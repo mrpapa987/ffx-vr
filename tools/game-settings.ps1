@@ -6,17 +6,26 @@
 # eyes - and starves the frame rate in heavy battles.
 #
 #   -Profile vr     Resolution=2560*1440, MSAA=4, and a ScreenMode that can show that size (below)
-#   -Profile flat   restore GameSetting.ini.flat-backup (made the first time vr is applied)
+#   -Profile flat   restore GameSetting.ini.flat-backup (made the first time vr is applied), and fps60.ini from
+#                   fps60.ini.flat-backup when -Fps ever made one
+#   -Fps <n>        (vr only, optional) also set fps= in FFX-60fps's fps60.ini next to FFX.exe (60..240, a multiple of
+#                   30; e.g. -Fps 90 with Virtual Desktop at 90 Hz). Only that line changes, the file is otherwise kept
+#                   byte for byte; a backup is made the first time. Without -Fps the file is not touched.
 #   -Width/-Height/-Msaa   override the vr numbers, e.g. -Width 3200 -Height 1800 -Msaa 4
 #   -ScreenMode auto|fullscreen|borderless|window   (vr only; default auto)
 #
 # ScreenMode (crash-1440): the game's SM_FULLSCREEN is a display mode change to exactly Width x Height. A size your
-# display does not list cannot be shown that way (the official launcher offers only listed sizes), and the owner's
-# 2560x1440 on a 4K monitor in SM_FULLSCREEN crashed at the headset start. SM_BORDERLESS never changes the display mode:
-# the game renders a Width x Height window at the top left of the desktop, any size up to the desktop's.
-#   auto        the desktop's own size keeps the ScreenMode you have; any other size gets SM_BORDERLESS
-#   fullscreen  SM_FULLSCREEN, only for a size the display lists (-Force to write it anyway)
-#   borderless  SM_BORDERLESS;  window: SM_WINDOW (a window with a title bar)
+# display does not list cannot be shown that way (the official launcher offers only listed sizes). SM_BORDERLESS never
+# changes the display mode: the game renders a Width x Height window at the top left of the desktop. But neither helped
+# with a size other than the desktop's (below).
+#   auto        the desktop's own size keeps the ScreenMode you have (SM_BORDERLESS when the file has none)
+#   fullscreen  SM_FULLSCREEN;  borderless: SM_BORDERLESS;  window: SM_WINDOW (a window with a title bar)
+#
+# The desktop's size (perf-docs, 23 Nov 2026): the game at 2560x1440 on a 4K desktop crashed at startup (0xC0000409,
+# about 5 s in, before any headset start), in SM_FULLSCREEN and in SM_BORDERLESS alike; with the DESKTOP set to
+# 2560x1440 (a custom resolution in NVIDIA Control Panel) it runs. So -Profile vr refuses a size that is not the
+# desktop's current size (-Force writes it anyway): add the size as a custom resolution (NVIDIA Control Panel > Display >
+# Change resolution > Customize, or your display's settings), set the desktop to it, then run this again.
 #
 # Close the game and its launcher first: they write GameSetting.ini themselves.
 #
@@ -27,7 +36,8 @@ param(
     [ValidateSet('vr', 'flat')] [string]$Profile = 'vr',
     [int]$Width = 2560, [int]$Height = 1440, [int]$Msaa = 4,
     [ValidateSet('auto', 'fullscreen', 'borderless', 'window')] [string]$ScreenMode = 'auto',
-    [switch]$Force
+    [switch]$Force,
+    [int]$Fps = 0           # 0 = leave fps60.ini alone
 )
 
 . (Join-Path $PSScriptRoot 'paths.ps1')      # helpers only; the game folder isn't needed here
@@ -79,12 +89,34 @@ public static class FfxvrDisplayModes {
     catch { return $null }
 }
 
+# FFX-60fps's fps60.ini (next to FFX.exe) and its backup; the game folder is looked up only when it is needed.
+# Its bytes are read and written as ISO-8859-1, which maps every byte to one character and back, so the file stays byte
+# for byte what it was outside the one fps= line (any 8-bit encoding, a BOM, CRLF); UTF-16 is refused.
+$latin1 = [Text.Encoding]::GetEncoding(28591)
+function Get-FfxvrFpsIni { $g = Find-FfxvrGame; if (-not $g) { return $null }; return (Join-Path $g 'fps60.ini') }
+
 if ($Profile -eq 'flat') {
     if (-not (Test-Path -LiteralPath $bak)) { Write-Host "No backup at $bak - nothing to restore"; exit 1 }
     Copy-Item -LiteralPath $bak -Destination $ini -Force
     Write-Host "Restored flat-screen settings from $bak"
+    $fini = Get-FfxvrFpsIni
+    if ($fini -and (Test-Path -LiteralPath "$fini.flat-backup")) {   # only when -Fps made one
+        Copy-Item -LiteralPath "$fini.flat-backup" -Destination $fini -Force
+        Write-Host "Restored $fini from its backup"
+    }
 }
 else {
+    # -Fps: checked before anything is written (a refusal leaves both files alone)
+    $fini = $null; $ftext = $null
+    if ($Fps -ne 0) {
+        if ($Fps -lt 60 -or $Fps -gt 240 -or $Fps % 30 -ne 0) { Write-Warning "-Fps $Fps: FFX-60fps takes 60..240 in steps of 30. Nothing written."; exit 1 }
+        $fini = Get-FfxvrFpsIni
+        if (-not $fini -or -not (Test-Path -LiteralPath $fini)) { Write-Warning "-Fps: no fps60.ini next to FFX.exe$(if ($fini) { " ($fini)" }) (is FFX-60fps installed? tools\build-fps60.ps1). Nothing written."; exit 1 }
+        $fb = [IO.File]::ReadAllBytes($fini)
+        if ($fb.Length -ge 2 -and (($fb[0] -eq 0xFF -and $fb[1] -eq 0xFE) -or ($fb[0] -eq 0xFE -and $fb[1] -eq 0xFF))) { Write-Warning "-Fps: $fini is UTF-16; not edited. Nothing written."; exit 1 }
+        $ftext = $latin1.GetString($fb)
+        if (-not [regex]::IsMatch($ftext, '(?mi)^fps[ \t]*=[ \t]*\d+')) { Write-Warning "-Fps: no fps= line in $fini. Nothing written."; exit 1 }
+    }
     $text = "$(Get-Content -LiteralPath $ini -Raw)"
     # The ScreenMode to write. Decided before anything is written, so a refusal leaves the file (and the backup) alone.
     $disp = Get-FfxvrDisplayModes
@@ -97,6 +129,14 @@ else {
         Write-Host "Display: desktop $($disp.Width)x$($disp.Height); 16:9 fullscreen sizes it lists: $($l -join ', ')"
     }
     $atDesktop = $null -ne $disp -and $Width -eq $disp.Width -and $Height -eq $disp.Height
+    if (-not $atDesktop) {   # perf-docs: the crash at startup with a size that is not the desktop's (fullscreen or borderless)
+        $dsz = if ($null -eq $disp) { 'could not be read' } else { "$($disp.Width)x$($disp.Height)" }
+        if (-not $Force) {
+            Write-Warning "$size is not the desktop's current size ($dsz). The game at 2560x1440 on a 4K desktop crashed at startup (0xC0000409) in fullscreen and in borderless alike. First add $size as a custom resolution in NVIDIA Control Panel (Display > Change resolution > Customize) or your display's settings, set the desktop to it, then run this again (or -Force to write it anyway). Nothing written."
+            exit 1
+        }
+        Write-Warning "-Force: writing $size, which is not the desktop's current size ($dsz)."
+    }
     $listed = $null -ne $disp -and $disp.Modes -contains $size
     $want = switch ($ScreenMode) {
         'fullscreen' { 'SM_FULLSCREEN' }
@@ -106,7 +146,7 @@ else {
     }
     if ($want -eq 'SM_FULLSCREEN' -and -not $listed -and -not $atDesktop) {
         if (-not $Force) {
-            Write-Warning "$size is not a fullscreen size this display lists$(if ($null -eq $disp) { ' (could not be checked)' }): SM_FULLSCREEN cannot show it (the 2560x1440 crash at the headset start). Use -ScreenMode borderless (or auto), a listed size, or -Force. Nothing written."
+            Write-Warning "$size is not a fullscreen size this display lists$(if ($null -eq $disp) { ' (could not be checked)' }): SM_FULLSCREEN cannot show it. Use -ScreenMode borderless (or auto), a listed size, or -Force. Nothing written."
             exit 1
         }
         Write-Warning "-Force: writing SM_FULLSCREEN at $size, which this display does not list."
@@ -149,5 +189,15 @@ else {
         if ($missing.Count -gt 0) { $msg += " (not set: $($missing -join ', '))" }
     }
     Write-Host $msg
+    if ($Fps -ne 0) {   # the one fps= line (the first), nothing else; the backup the first time
+        $re = New-Object System.Text.RegularExpressions.Regex('(?mi)^(fps[ \t]*=[ \t]*)\d+')
+        $fnew = $re.Replace($ftext, ('${1}' + $Fps), 1)
+        if ($fnew -ceq $ftext) { Write-Host "fps60.ini: fps=$Fps already" }
+        else {
+            if (-not (Test-Path -LiteralPath "$fini.flat-backup")) { Copy-Item -LiteralPath $fini -Destination "$fini.flat-backup"; Write-Host "Backed up $fini to $fini.flat-backup" }
+            [IO.File]::WriteAllBytes($fini, $latin1.GetBytes($fnew))
+            Write-Host "fps60.ini: fps=$Fps (set the game's V-Sync off above 60, and Virtual Desktop to the same rate)"
+        }
+    }
 }
 Get-Content -LiteralPath $ini | Where-Object { $_ -match '^(Resolution|MSAA|HDAO|PostAA|VSync|ScreenMode)=' }

@@ -16,7 +16,8 @@ from the mod's.
 ## Write these down first (2 minutes)
 
 - PC: GPU, CPU, Windows version.
-- Headset, Virtual Desktop version, and its settings: **refresh rate** (120 Hz recommended, 72 Hz works, avoid 90 Hz),
+- Headset, Virtual Desktop version, and its settings: **refresh rate** (90 Hz with FFX-60fps at `fps=90` recommended;
+  120 Hz with `fps=60` works),
   **SSW** (should be Disabled), quality preset, codec and bitrate if you changed them.
 - OpenXR runtime (VDXR is the tested one; `tools\install-mod.ps1` prints what it finds).
 - The game's resolution and V-Sync (should be off), whether FFX-60fps is installed and at what `fps=`, and whether a
@@ -175,9 +176,10 @@ With each: the view you were in, and the headset refresh rate. If the header sho
 or the picture is blurry and the header says "Game renders at ..., below the headset's per-eye ...", note that too.
 If it struggles, try `powershell -ExecutionPolicy Bypass -File .\tools\game-settings.ps1 -Profile vr` with the game
 and its launcher closed (2560x1440 instead of 4K; `-Profile flat` puts your own settings back) and record the same three
-lines again. On a monitor bigger than 2560x1440 that profile runs the game **borderless**: on the monitor the game is a
-2560x1440 window in the top-left corner of the desktop, not full screen. That is expected (the headset is unaffected);
-the script prints the ScreenMode it chose, and it refuses a fullscreen size your monitor does not list.
+lines again. **Set the Windows desktop to 2560x1440 first**: if your monitor does not list it, add it as a custom
+resolution in NVIDIA Control Panel (Display > Change resolution > Customize). The script refuses a size that is not the
+desktop's: a 2560x1440 game on a 4K desktop crashed at startup, fullscreen or borderless. Recommended with it: Virtual
+Desktop at 90 Hz and `-Fps 90` (FFX-60fps at 90), V-Sync off, the mod's anti-aliasing 4x.
 
 ## What to send back, and how
 

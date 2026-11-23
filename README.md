@@ -40,20 +40,41 @@ The chords and gestures the mod adds are on a second picture, under [Controls](#
 - **Meta Quest 3** with **[Virtual Desktop](https://www.vrdesktop.net/)** and its **VDXR** OpenXR runtime
   (chosen in the Virtual Desktop Streamer on the PC). That is the only tested headset and runtime;
   SteamVR is not supported in this alpha. Other Quest headsets may work but are untested.
-- **Virtual Desktop settings:** refresh rate **120 Hz** (72 Hz also works; avoid 90 Hz),
-  **SSW (Synchronous Spacewarp): Disabled**.
+- **Virtual Desktop settings:** **SSW (Synchronous Spacewarp): Disabled**. Refresh rate: see "Recommended settings"
+  below (**90 Hz with FFX-60fps at `fps=90`** on an RTX 3080 Ti; 120 Hz with `fps=60` also works).
 - **In the game's settings: V-Sync off** (the headset paces the frames).
 - **[Fahrenheit v1.0.0-alpha12](https://github.com/fahrenheit-crew/fahrenheit/releases/tag/v1.0.0-alpha12)**,
   the official release zip (the mod loader; older releases do not work with the current game).
 - **.NET 10 runtime, x86 (32-bit)**: `winget install Microsoft.DotNet.Runtime.10 --architecture x86`.
 - A GPU that renders the game twice per frame comfortably (tested on an RTX 3080 Ti).
-- Optional, recommended: **[FFX-60fps](https://github.com/peternguyenst/FFX-60fps)** at 60 fps
+- Optional, recommended: **[FFX-60fps](https://github.com/peternguyenst/FFX-60fps)** at 90 (or 60) fps
   (smoother motion; without it the game runs at 30).
 - Optional, and **not recommended without hardware stronger than an RTX 3080 Ti**: the
   **[Re-Remastered](https://www.nexusmods.com/finalfantasyxx2hdremaster/mods/244)** HD texture pack. It caused
   performance problems in VR on the developer's PC (RTX 3080 Ti), and it needs a lot of disk space: the Medium (2.5x)
   pack is about 18 GB of loose files once installed (the installer's `-Compress` roughly halves that), on top of the
   downloaded archive. Get everything else working first.
+
+### Recommended settings (RTX 3080 Ti, 23 Nov 2026)
+
+Best performance on the developer's RTX 3080 Ti, and it looks really good:
+
+- **The game at 2560x1440, with the Windows desktop at 2560x1440 too.** If your monitor does not list 2560x1440,
+  add it as a custom resolution in NVIDIA Control Panel (Display > Change resolution > Customize) and set the desktop
+  to it **before** starting the game. A 2560x1440 game on a 4K desktop crashed at startup, in fullscreen and borderless
+  alike. Then, with the game closed: `powershell -ExecutionPolicy Bypass -File .\tools\game-settings.ps1 -Profile vr -Fps 90`
+  (it refuses a size that is not the desktop's; `-Profile flat` puts your settings back).
+- **Virtual Desktop at 90 Hz**, SSW Disabled, and **FFX-60fps at `fps=90`**: every refresh is a new game frame.
+- **The game's V-Sync off**, and the mod's **anti-aliasing 4x** (F8 > View > Graphics & performance).
+
+The alternative is **120 Hz with `fps=60`**. It works: the mod fills every other refresh with the last frame turned by
+the stick. But characters near you can ghost during stick turns while you move. (Older notes said "avoid 90 Hz": that
+was for `fps=60` at 90 Hz, where 60 does not divide into 90 and the game falls back to 30. With `fps=90` it is the
+recommended rate.)
+
+If the frame rate in the headset drops, open Virtual Desktop's performance overlay. On 22 Nov a high **Encoding**
+latency capped it at about 90 frames a second at 120 Hz; changing the encoding settings and restarting the headset
+fixed it.
 
 ## Install
 
@@ -63,7 +84,8 @@ and follow the `README.md` inside. In short:
 
 1. Install Fahrenheit v1.0.0-alpha12 into `<game folder>\fahrenheit\` (its `bin` folder becomes
    `fahrenheit\bin`).
-2. Optionally install FFX-60fps per its own README (`fps=60`).
+2. Optionally install FFX-60fps per its own README, with `fps=90` for Virtual Desktop at 90 Hz (the recommended
+   setup below) or `fps=60` for 120 Hz.
 3. From the extracted folder, in PowerShell (not as administrator):
    `powershell -ExecutionPolicy Bypass -File .\tools\install-mod.ps1`
    It checks Fahrenheit, .NET x86, the 32-bit OpenXR runtime and FFX-60fps, copies the mod into

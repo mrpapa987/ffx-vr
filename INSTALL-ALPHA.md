@@ -213,8 +213,9 @@ Without it the load list is empty and you would have to start a new game.
 
 ### Virtual Desktop settings
 
-- **Refresh rate: 120 Hz** (72 Hz also works). Avoid 90 Hz: 60 fps doesn't divide into it, and
-  the game falls back to 30.
+- **Refresh rate: 90 Hz with FFX-60fps at `fps=90`** (recommended on an RTX 3080 Ti, with the game and the desktop at
+  2560x1440 and the mod's anti-aliasing at 4x), or 120 Hz with `fps=60` (it works, but characters near you can ghost
+  during stick turns while you move). The old "avoid 90 Hz" was for `fps=60` at 90 Hz, where the game falls back to 30.
 - **SSW (Synchronous Spacewarp): Disabled**, not "Always" (Auto is not tested with this build).
   The mod fills the refreshes between game frames itself, turned with the stick, so stick turns
   should be as smooth as head turns ("Extra-smooth stick turning (headset rate)" in F8 > Controls, on
@@ -279,7 +280,7 @@ double tap of the left menu button** (its menu).
 | Fahrenheit doesn't start at all | Not as administrator. Re-run `install-fahrenheit.ps1 -Zip <zip>` (step 4); it prints the installed version. Check `logs\run-*.txt`. |
 | Fahrenheit starts but the mod doesn't load (no F8 overlay) | `<game>\fahrenheit\mods\loadorder` must list `ffxvr` on a line of its own; `build-mod.ps1` adds it. |
 | Black for a few seconds at some scene changes | The headset should now keep showing the last picture (head-tracked) while the game loads. If it still goes black, send the logs: the `sr:` lines in `ffxvr_diag.log` say why. |
-| Ghosting when turning with the stick | Is "Extra-smooth stick turning (headset rate)" ticked in F8 > Controls > Turning? Then the Virtual Desktop refresh rate and SSW, above. If the game drops below 60 fps, use `game-settings.ps1 -Profile vr`. |
+| Ghosting when turning with the stick | At 120 Hz with `fps=60` characters near you can ghost during stick turns while you move; 90 Hz with `fps=90` has none. Otherwise: is "Extra-smooth stick turning (headset rate)" ticked in F8 > Controls > Turning, and SSW Disabled? |
 | Blurry, or a lower resolution than usual | The F8 overlay says "Game renders at ..., below the headset's per-eye ..." when this is the cause. Two ways to get there: (1) the monitor was off or asleep when the game started: in fullscreen the game then only got Virtual Desktop's virtual display, often 1920x1080. Keep the monitor on when you start the game, raise the virtual display's resolution in the Virtual Desktop Streamer if your version offers it, or use a 4K HDMI/DisplayPort dummy plug. (2) The game's own resolution is set lower than the headset's per-eye size (for example 2560x1440 from `game-settings.ps1 -Profile vr` with a high Virtual Desktop quality preset): raise it with `game-settings.ps1 -Width 3200 -Height 1800`, or lower the quality preset. |
 | Everything broke after a Steam update | A game patch moves the addresses Fahrenheit hooks. Wait for a Fahrenheit release that supports the new version (and an FFX VR update that names it). |
 

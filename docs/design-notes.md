@@ -8139,3 +8139,26 @@ perf-gpu; nothing here changes how the game renders.
   window at the desktop's top left (the game is DPI-aware: physical pixels), no mode change ever, and the swap chain
   follows the client area; the headset is unaffected.
 - **Not verified**: the cause itself; the hooks on Windows; the script on PowerShell 5.1 (read only).
+
+## 1440p at 90 Hz: what the owner found and settled on (branch `perf-docs`, 22-23 Nov 2026; ABI 73 kept)
+
+- **The crash was not the headset start.** The game at 2560x1440 on a 4K desktop crashed (0xC0000409) at startup,
+  about 5 s in, before any headset start, in SM_FULLSCREEN and in SM_BORDERLESS alike, and also with "Start in the
+  headset" unticked. The root cause is still unknown. The previous section's borderless advice is wrong for that case.
+- **What works:** a 2560x1440 custom resolution in NVIDIA Control Panel with the **desktop** set to it. The game at
+  SM_BORDERLESS 2560x1440 then runs; the start note says `display 2560x1440 @ 60 Hz, 2560x1440 listed`. GPU span 15 ms
+  (4K / 8x) -> 8.6 ms. `game-settings.ps1 -Profile vr` now refuses a size that is not the desktop's current size
+  (`-Force` overrides) and says to add the custom resolution first; at the desktop's size it keeps the player's
+  ScreenMode (SM_BORDERLESS when the file has none). New `-Fps <n>`: sets `fps=` in fps60.ini next to FFX.exe (the first
+  such line only, the file otherwise byte for byte: read and written as ISO-8859-1; UTF-16 refused), a backup
+  (`fps60.ini.flat-backup`) the first time, restored by `-Profile flat`; without `-Fps` the file is not touched.
+- **The 90 fps cap at 120 Hz was Virtual Desktop's encoding**, not the mod: xrEndFrame 6-11 ms with the GPU idle, about
+  90 frames a second accepted. A VD encoding change plus a headset restart brought back 60 extras a second. The docs
+  now tell players to read VD's performance overlay (Encoding latency) when the headset's frame rate drops.
+- **Ghosting:** at 120 Hz with the game at 60, the rotation-only extras ghost near characters when strafing past an NPC
+  while turning (an extra turns the last image but does not move it; the error is the eye's translation over the
+  distance, large near). Not fixed in code (translation-aware extras would be days to weeks).
+- **Settled, and recommended in the docs for an RTX 3080 Ti:** the game and the desktop at 2560x1440, Virtual Desktop at
+  90 Hz, FFX-60fps `fps=90`, the game's V-Sync off, the mod's MSAA 4x, SSW Disabled: every refresh a fresh frame, no
+  extras, nothing to ghost. 120 Hz with `fps=60` stays the documented alternative. The older "avoid 90 Hz" notes were for
+  `fps=60` at 90 Hz (60 does not divide into 90; PERF-002 falls back to 30) and are kept as history.

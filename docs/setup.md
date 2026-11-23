@@ -137,7 +137,30 @@ Bring-up order:
    `PERF-002=0` in fps60.ini stops the mod stepping the rate down on its own
    (it would read our headset waits as "cannot hold the rate").
 
-### 60 fps in the headset (settled 19 Oct 2026)
+### Recommended: 1440p at 90 Hz (23 Nov 2026)
+
+For best performance on an RTX 3080 Ti (the owner's settings, which he says look really good):
+
+- the game at **2560x1440, with the Windows desktop at 2560x1440** (a custom resolution in NVIDIA Control Panel when the
+  monitor does not list it: Display > Change resolution > Customize; then set the desktop to it);
+- **Virtual Desktop at 90 Hz**, SSW Disabled; **FFX-60fps at `fps=90`**; the game's **V-Sync off**;
+- the mod's anti-aliasing **4x** (F8 > View > Graphics & performance, `msaa=4`).
+
+With the game closed, `game-settings.ps1 -Profile vr -Fps 90` writes the game's part (Resolution, ScreenMode) and
+`fps=90` in fps60.ini (backups the first time; `-Profile flat` restores both). Every refresh is then a fresh game frame:
+nothing is reprojected and nothing ghosts. GPU span at 2560x1440 / 4x: about 8.6 ms (15 ms at 4K / 8x), under the
+11.1 ms period.
+
+The alternative is 120 Hz with `fps=60` (the section below): it works, but between the game's frames the mod only turns
+the last image (stick reprojection), so characters near you can ghost during stick turns while you move (strafing past
+an NPC while turning is the worst case). The 19 Oct advice to avoid 90 Hz is about `fps=60` at 90 Hz, where 60 does
+not divide into 90; with `fps=90` 90 Hz is the recommendation.
+
+If the frame rate in the headset drops (on 22 Nov only about 90 frames a second at 120 Hz, with xrEndFrame at 6-11 ms
+and the GPU idle), open Virtual Desktop's performance overlay: high **Encoding** latency was the cause there, fixed by
+changing VD's encoding settings and restarting the headset.
+
+### 60 fps in the headset (settled 19 Oct 2026; for 120 Hz, see above for the recommendation)
 
 The runtime (VDXR) paces frames to whole refresh slots, so the reachable
 rates are refresh / N. At 90 Hz that is 90 / 45 / 30 and the mod's PERF-002
@@ -163,24 +186,23 @@ kino0200/0300). The game still renders at **3840x2160 with 4x MSAA**
 pixels only buy supersampling. Nothing is changed by default; these are the
 settings to try, in this order, one at a time:
 
-1. **Game resolution 2560x1440** (close the game and its launcher first):
+1. **Game resolution 2560x1440.** First set the **Windows desktop** to 2560x1440 (if the monitor does not list it,
+   add it as a custom resolution in NVIDIA Control Panel: Display > Change resolution > Customize). Then, with the
+   game and its launcher closed:
 
        powershell -ExecutionPolicy Bypass -File .\tools\game-settings.ps1 -Profile vr
 
    It edits `GameSetting.ini` in Documents (a backup is made the first time;
-   `-Profile flat` restores it, ScreenMode included). **On a monitor larger than
-   2560x1440 it also writes `ScreenMode=SM_BORDERLESS`** (crash-1440): the game is
-   then a 2560x1440 window in the top-left corner of the desktop, not full screen,
-   and the display mode never changes. That is expected; the headset is unaffected.
-   SM_FULLSCREEN is a display mode change to exactly that size, and a size the
-   monitor does not list crashed the headset start (0xC0000409, 22 Nov, a 4K monitor
-   whose launcher lists only 1920x1080 and 3840x2160). The script prints the 16:9
-   fullscreen sizes your display lists and the ScreenMode it chose; `-ScreenMode
-   auto|fullscreen|borderless|window` picks it (default `auto`: the desktop's own size
-   keeps yours, any other size is borderless), and `-ScreenMode fullscreen` is refused
-   for an unlisted size unless `-Force`. A size larger than the desktop is refused for
-   borderless or window. A refusal writes nothing. If you miss the 4K sharpness, use
-   `-Width 2880 -Height 1620` (or 3200x1800). Check in F8 (hover the frame / GPU
+   `-Profile flat` restores it, ScreenMode included). **It refuses a size that is
+   not the desktop's current size** (`-Force` writes it anyway): a 2560x1440 game on a
+   4K desktop crashed at startup (0xC0000409, about 5 s in, before any headset start,
+   22-23 Nov) in SM_FULLSCREEN **and in SM_BORDERLESS**, so the borderless advice of
+   crash-1440 was wrong; with the desktop at 2560x1440 it runs (and the start note says
+   `2560x1440 listed`). At the desktop's size it keeps your ScreenMode (SM_BORDERLESS if
+   the file has none); `-ScreenMode auto|fullscreen|borderless|window` picks another.
+   `-Fps 90` also sets `fps=90` in FFX-60fps's fps60.ini (only that line; a backup the
+   first time). A refusal writes nothing. If you miss the 4K sharpness, use
+   `-Width 2880 -Height 1620` (or 3200x1800; the desktop at that size first). Check in F8 (hover the frame / GPU
    line at the top) that the text says `game renders 2560x1440`: if it still says 3840x2160, this launch path does
    not read `Resolution=` (as it ignores `MSAA=`), so set it in the game's
    launcher (`FFX&X-2_LAUNCHER.exe`) instead. The headset's eye image stays
@@ -229,7 +251,7 @@ the busy-GPU gate"):
 
 For a settings comparison at 4K, change the mod's anti-aliasing (F8 > View > Graphics &
 performance > Anti-aliasing 4x, then 2x; `msaa`) and run the eye-2 test once at each. The game's
-render size is step 1 above (borderless 2560x1440 on a larger monitor).
+render size is step 1 above (2560x1440 with the desktop at 2560x1440).
 
 ## Settings (ffxvr.ini)
 

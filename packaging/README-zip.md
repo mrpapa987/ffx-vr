@@ -78,9 +78,10 @@ Developers can build Fahrenheit from source: see `INSTALL-ALPHA.md` in the
 
 ## 3. FFX-60fps (recommended)
 
-The game runs at 30 fps. [FFX-60fps](https://github.com/peternguyenst/FFX-60fps) draws 60 by
+The game runs at 30 fps. [FFX-60fps](https://github.com/peternguyenst/FFX-60fps) draws 60 or 90 by
 smoothing between frames, which makes a big difference in VR. Install it per its own README
-(its files go next to `FFX.exe`), with `fps=60` in its `fps60.ini`.
+(its files go next to `FFX.exe`), with **`fps=90`** in its `fps60.ini` for Virtual Desktop at 90 Hz (recommended,
+section 5), or `fps=60` for 120 Hz. `tools\game-settings.ps1 -Profile vr -Fps 90` sets that line for you.
 
 ---
 
@@ -143,11 +144,16 @@ Without a headset, or with Virtual Desktop not connected, the game plays normall
 
 ### Virtual Desktop settings
 
-- **Refresh rate: 120 Hz** (72 Hz also works). Avoid 90 Hz: 60 fps doesn't divide into it.
+- **Refresh rate: 90 Hz with FFX-60fps at `fps=90`** (recommended; best performance on an RTX 3080 Ti, with the game
+  at 2560x1440, the desktop at 2560x1440 and the mod's anti-aliasing at 4x: section 6). Every refresh is then a new
+  game frame.
+- **Or 120 Hz with `fps=60`.** It works: the mod fills the refreshes between game frames itself, turned with the stick
+  ("Extra-smooth stick turning (headset rate)" in F8 > Controls, on by default; the `sr:` lines in `ffxvr_diag.log`
+  show what it does). But characters near you can ghost during stick turns while you move. (Older notes said "avoid
+  90 Hz": that was for `fps=60` at 90 Hz, where 60 doesn't divide into 90 and the game falls back to 30.)
 - **SSW (Synchronous Spacewarp): Disabled**, not "Always" (Auto is not tested with this build).
-  The mod fills the refreshes between game frames itself, turned with the stick, so stick turns
-  should be as smooth as head turns ("Extra-smooth stick turning (headset rate)" in F8 > Controls, on
-  by default; the `sr:` lines in `ffxvr_diag.log` show what it does).
+- **If the frame rate in the headset drops**, open Virtual Desktop's performance overlay. A high **Encoding** latency
+  capped it at about 90 frames a second once; changing the encoding settings and restarting the headset fixed it.
 - Set the game's **V-Sync off** (the headset paces the frames).
 - **Quit through the game's menu**, not by closing the window.
 - Play **seated**.
@@ -207,7 +213,7 @@ Prefix each with `powershell -ExecutionPolicy Bypass -File`.
 
 | What | Command |
 |---|---|
-| **Lighter render resolution**: 2560x1440 instead of 4K, much easier on the GPU (the mod does its own anti-aliasing) | `.\tools\game-settings.ps1 -Profile vr` (`-Profile flat` puts yours back) |
+| **Lighter render resolution**: 2560x1440 instead of 4K, much easier on the GPU (the mod does its own anti-aliasing). **First set the Windows desktop to 2560x1440**: if your monitor does not list it, add it as a custom resolution in NVIDIA Control Panel (Display > Change resolution > Customize). A 2560x1440 game on a 4K desktop crashed at startup. | `.\tools\game-settings.ps1 -Profile vr -Fps 90` with the game closed (it refuses a size that is not the desktop's; `-Fps 90` sets FFX-60fps to 90 for Virtual Desktop at 90 Hz; `-Profile flat` puts yours back) |
 | **Your existing saves**: Fahrenheit keeps its own save slots | `.\tools\import-steam-saves.ps1` copies your normal saves in (it never replaces a VR save unless you pass `-Force`); `.\tools\export-save-to-steam.ps1` copies one back |
 
 ### The optional target art
@@ -287,8 +293,8 @@ powershell -ExecutionPolicy Bypass -File .\tools\install-texture-pack.ps1 -Archi
 | Fahrenheit doesn't start at all | Not as administrator. Is Fahrenheit release {FAHRENHEIT_RELEASE} installed (section 2; `install-mod.ps1` shows the version it found)? Check `logs\run-*.txt`. |
 | No F8 overlay | The mod didn't load: re-run `install-mod.ps1` and check the .NET x86 runtime. |
 | Black for a few seconds at some scene changes | The headset should now keep showing the last picture (head-tracked) while the game loads. If it still goes black, send the logs: the `sr:` lines in `ffxvr_diag.log` say why. |
-| Ghosting when turning with the stick | Is "Extra-smooth stick turning (headset rate)" ticked in F8 > Controls > Turning? Then the Virtual Desktop refresh rate and SSW, above. If the game drops below 60 fps, try `game-settings.ps1 -Profile vr`. |
-| Blurry, or a lower resolution than usual | The F8 overlay says "Game renders at ..., below the headset's per-eye ..." when this is the cause. Two ways to get there: (1) the monitor was off or asleep when the game started: in fullscreen the game then only got Virtual Desktop's virtual display, often 1920x1080. Keep the monitor on when you start the game, raise the virtual display's resolution in the Virtual Desktop Streamer if your version offers it, or use a 4K HDMI/DisplayPort dummy plug. (2) The game's own resolution is set lower than the headset's per-eye size (for example 2560x1440 from `game-settings.ps1 -Profile vr` with a high Virtual Desktop quality preset): raise it with `game-settings.ps1 -Width 3200 -Height 1800`, or lower the quality preset. |
+| Ghosting when turning with the stick | At 120 Hz with `fps=60`, characters near you can ghost during stick turns while you move: the refreshes between game frames are turned, not moved. **90 Hz with `fps=90`** (section 5) has none. Otherwise: is "Extra-smooth stick turning (headset rate)" ticked in F8 > Controls > Turning, and SSW Disabled? If the game drops below its rate, see "Lighter render resolution" (section 6) and Virtual Desktop's performance overlay (section 5). |
+| Blurry, or a lower resolution than usual | The F8 overlay says "Game renders at ..., below the headset's per-eye ..." when this is the cause. Two ways to get there: (1) the monitor was off or asleep when the game started: in fullscreen the game then only got Virtual Desktop's virtual display, often 1920x1080. Keep the monitor on when you start the game, raise the virtual display's resolution in the Virtual Desktop Streamer if your version offers it, or use a 4K HDMI/DisplayPort dummy plug. (2) The game's own resolution is set lower than the headset's per-eye size (for example 2560x1440 from `game-settings.ps1 -Profile vr` with a high Virtual Desktop quality preset): raise it with `game-settings.ps1 -Width 3200 -Height 1800` (with the desktop at that size first), or lower the quality preset. |
 | Everything broke after a Steam update | A game patch moves the addresses Fahrenheit hooks. Wait for a Fahrenheit (and maybe FFX VR) update. |
 
 **Testing this alpha?** `TESTING.md` in this folder says what to try and what to send back.
