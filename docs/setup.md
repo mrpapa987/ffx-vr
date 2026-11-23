@@ -837,6 +837,8 @@ offers smooth turning), `hide_list`, `markers_game_art`, `hands_cal`, `hands_px_
 |---|---|---|
 | `gestures` | 1 | "Grab the world with the grips (seat and diorama)" |
 | `gest_tilt` | 1 | "wrist-roll tilt" (-2..2) |
+| `gest_pan_gain` | 1 | "pan speed" (1..6): the grab's pan per metre pulled, seat and diorama (third person stays 1:1) |
+| `gest_pan_accel` | 0 | "faster when pulled quickly" (0..2): more pan for a quick pull, from 0.25 m/s, full at 1 m/s |
 
 **Controls > Menu panel (in the headset)**
 

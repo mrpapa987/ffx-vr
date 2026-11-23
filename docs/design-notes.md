@@ -8162,3 +8162,22 @@ perf-gpu; nothing here changes how the game renders.
   90 Hz, FFX-60fps `fps=90`, the game's V-Sync off, the mod's MSAA 4x, SSW Disabled: every refresh a fresh frame, no
   extras, nothing to ghost. 120 Hz with `fps=60` stays the documented alternative. The older "avoid 90 Hz" notes were for
   `fps=60` at 90 Hz (60 does not divide into 90; PERF-002 falls back to 30) and are kept as history.
+
+## Grab-pan: a faster pull across the map (branch `perf-docs`, 23 Nov 2026; ABI 74)
+
+The owner: "in some scenes I feel like I am pulling a giant rope to move across the map" (the diorama's grab, 1:1 until
+now). Two settings, F8 > Controls > Grab the world, beside the wrist-roll tilt:
+
+- **`gest_pan_gain`** (1..6, default 1): a multiplier on the pan only, the one-hand pan and the two hands' midpoint pan;
+  the zoom, the turn and the tilt are unchanged.
+- **`gest_pan_accel`** (0..2, default 0 = off): gain_eff = gain x (1 + accel x clamp((speed - 0.25 m/s) / 0.75, 0, 1)^1.5),
+  the speed being the hand's (or the midpoint's) over the Present interval (`g_dt`), smoothed with a 50 ms time constant;
+  a new grab starts from 0. A slow pull stays precise, a quick one covers ground.
+- **A tracking glitch** (a move over 25 cm in one frame) pans nothing that frame, once either setting is off its default.
+  With both at their defaults the pan is exactly the old one: 1:1, no speed tracking, no filter (`gpan::is_default`).
+- **Scope: the seat and the diorama** (the grab's own label, "seat and diorama"), not third person: there the pan places the
+  camera a few metres from the player (`g_gest_move` is the orbit offset), and a gain would only make it jumpy.
+- **The quick-squeeze undo** still restores exactly: it copies back the offset taken at the squeeze (`g_grip_snap`), whatever
+  the pan did in between; the menu chord's undo the same.
+- The rules are in `ffxvr_grabpan.h` (pure, unit-tested by `grabpan_chk`); `ffxvr_gesture_set(enabled, tilt_gain, pan_gain,
+  pan_accel)`, ABI 73 -> 74.

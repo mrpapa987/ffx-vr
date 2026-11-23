@@ -451,6 +451,8 @@ public sealed unsafe partial class FFXVRModule {
         ImGui.SeparatorText("Grab the world");
         ui_check("gestures", "Grab the world with the grips (seat and diorama)", ref _gestures, UiTag.None, "One hand pans; two hands pan, turn, tilt and zoom."); ImGui.SameLine();
         ui_slider("gest_tilt", "wrist-roll tilt##gest", ref _gest_tilt, -2f, 2f, "%.1f", UiTag.None, "The tilt's gain (wrist roll).", 120f); ImGui.SameLine();
+        ui_slider("gest_pan_gain", "pan speed##gest", ref _gest_pan_gain, 1f, 6f, "%.1fx", UiTag.None, "How far the world moves per metre you pull it, in the seat and the diorama (1 = with your hand). Third person stays 1:1.", 120f); ImGui.SameLine();
+        ui_slider("gest_pan_accel", "faster when pulled quickly##gest", ref _gest_pan_accel, 0f, 2f, "%.1f", UiTag.None, "Extra pan speed for a quick pull (from 0.25 m/s, full at 1 m/s); slow pulls stay precise. 0 = off.", 120f); ImGui.SameLine();
         if (ImGui.SmallButton("reset grab")) { if (_fn_gesture_reset != null) _fn_gesture_reset(); }
         ui_tip("The grab's move, turn, tilt and zoom back to none (Numpad 5 too)");
 
