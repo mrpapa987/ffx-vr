@@ -7263,11 +7263,11 @@ static void od_gest_tick() {
         const LONG en = odb::enabled(g) ? 1 : 0; if (g_odf_enable != en) InterlockedExchange(&g_odf_enable, en);
         const LONG bu = g_frames - g_odf_any_frame <= odb::k_built_presents ? 1 : 0; if (g_odf_barup != bu) InterlockedExchange(&g_odf_barup, bu);   // (the plates in our countdown's fade)
         const int ev = g_odf_win.step(in.battle, fr, in.r.lulu, in.t);
-        if (ev == 1) { odf_win_snap(); g_odf_hits_shown = -1; }
+        if (ev == 1) { odf_win_snap(); g_odf_hits_shown = -1; g_odf_hits_game = -1; }   // (chain review F-1: no count of an earlier Fury)
         if (fr && in.r.lulu != 0) g_odf_hits_game = in.x.lulu_cnt;   // the game's count, read fresh in her window (the visuals fall back on it for a stale Present)
         const bool hd = odb::hide_now(g, fr, in.r.lulu, other);
         if (fr) g_odf_win.note(in.r.lulu, hd, odb::why_shown(g, fr, in.r.lulu, other), g_ui_last_frame_had_pass, g_frames - g_odb_lay_frame <= odb::k_built_presents);
-        if (ev == 2) odf_win_line(in.t);
+        if (ev == 2) { odf_win_line(in.t); g_odf_hits_game = -1; }   // F-1: after its line; a window opens on a fresh read, so this is what keeps the next window's stale first Presents from the last count
     }
     for (int i = 0; i < o.nh; ++i) xr_haptic(o.hap[i].hand, o.hap[i].amp, o.hap[i].sec);
     for (int i = 0; i < to.nh; ++i) xr_haptic(to.hap[i].hand, to.hap[i].amp, to.hap[i].sec);
