@@ -7494,7 +7494,7 @@ extern "C" __declspec(dllexport) int ffxvr_odv_set(int on, float size, int bar, 
 /// exactly one E8 there whose target is 0x8A1CE0, after the scissor packet's call (0x8FDEE0) and before the first sequence draw's
 /// (0x8AE2F0), as ffx-rust's port orders them (draw_btl_window). Pointed at odb_bg_stub like 0x89B416 (the same moment and checks:
 /// ffxvr_odb_patch calls it after its own patch, the DLL pinned, the battle UI not alive). Anything else: not patched, logged.
-static int odb_patch_bg(uintptr_t base) {
+static int odb_patch_bg(uintptr_t base, bool fury) {
     const uintptr_t f0 = base + (0x89B360u - 0x400000u), fn = base + (0x8A1CE0u - 0x400000u);
     const uintptr_t sc = base + (0x8FDEE0u - 0x400000u), sq = base + (0x8AE2F0u - 0x400000u);
     uint8_t b[0x89B411u - 0x89B360u] = {};
@@ -7523,8 +7523,8 @@ static int odb_patch_bg(uintptr_t base) {
     DWORD tmp = 0; VirtualProtect(reinterpret_cast<void*>(site), 5, old, &tmp);
     FlushInstructionCache(GetCurrentProcess(), reinterpret_cast<void*>(site), 5);
     g_odb_bg_site = site;
-    diag("odb: limit plates call-site patch: 0x%08X (at 0x%08X; the battle UI's call of TODrawLimitBG 0x8A1CE0) now calls our stub, which skips it while the game's Swordplay bar is hidden",
-         static_cast<unsigned>(site - base + 0x400000u), static_cast<unsigned>(site));
+    diag("odb: limit plates call-site patch: 0x%08X (at 0x%08X; the battle UI's call of TODrawLimitBG 0x8A1CE0) now calls our stub, which skips it while the game's Swordplay bar or Fury window is hidden (made for %s)",
+         static_cast<unsigned>(site - base + 0x400000u), static_cast<unsigned>(site), fury ? "the Fury window's hide, od_fury_hide2d" : "the Swordplay bar's hide, od_bar_hide2d");
     return 1;
 }
 /// ABI 71 (od-bar-art; managed, at init, with od_bar_hide2d): on = 1 points the battle UI's call of 0x897240 (Tidus's Swordplay
@@ -7565,7 +7565,7 @@ extern "C" __declspec(dllexport) int ffxvr_odb_patch(int on) {
     g_odb_patch_state = 1; g_odb_site = site;
     g_odb_word = reinterpret_cast<const volatile int16_t*>(base + (0x133D734u - 0x400000u));   // (round 4: the stub's own read of Tidus's state)
     diag("odb: Swordplay bar call-site patch: 0x89B416 (at 0x%08X, FFX.exe at 0x%08X) now calls our stub, which skips 0x897240 in Tidus's states 1-10 while our bar is enabled", static_cast<unsigned>(site), static_cast<unsigned>(base));
-    if (g_odb_bg_state == 0) g_odb_bg_state = odb_patch_bg(base);   // round 4: the limit plates, under the same flag (fury-count: once, whichever patch gets here first)
+    if (g_odb_bg_state == 0) g_odb_bg_state = odb_patch_bg(base, false);   // round 4: the limit plates, under the same flag (fury-count: once, whichever patch gets here first)
     odb_patch_seq(base);   // round 6: the held scenes (btidu), once for both hides
     return 1;
 }
@@ -7610,14 +7610,15 @@ extern "C" __declspec(dllexport) int ffxvr_odf_patch(int on) {
     g_odf_word = reinterpret_cast<const volatile int16_t*>(base + (0x133D708u - 0x400000u));   // (the stubs' own read of Lulu's state)
     diag("odf: Fury window call-site patch: 0x89B41B (at 0x%08X, FFX.exe at 0x%08X) now calls our stub, which skips 0x895660 in Lulu's states 1-10 while our countdown and hit count are enabled", static_cast<unsigned>(site), static_cast<unsigned>(base));
     // the plates and the held scenes: Lulu's stubs behind theirs (the patches are made here when the Swordplay bar's did not make them)
-    if (g_odb_bg_state == 0) g_odb_bg_state = odb_patch_bg(base);
+    const bool bg_here = g_odb_bg_state == 0;   // (N-1: the plates' patch made for the Fury window, or the Swordplay bar's made it)
+    if (bg_here) g_odb_bg_state = odb_patch_bg(base, true);
     if (g_odb_bg_state == 1 && g_odb_bg_fn != 0) { g_odf_bg_next = g_odb_bg_fn; g_odb_bg_fn = reinterpret_cast<uintptr_t>(&odf_bg_stub); g_odf_bg_chain = 1; }
     else g_odf_bg_chain = -1;
     odb_patch_seq(base);
     if (g_odb_seq_state == 1 && g_odb_seq_fn != 0) { g_odf_seq_next = g_odb_seq_fn; g_odb_seq_fn = reinterpret_cast<uintptr_t>(&odf_seq_stub); g_odf_seq_chain = 1; }
     else g_odf_seq_chain = -1;
-    diag("odf: the limit plates (0x8A1CE0): %s; the held \"blulu\" / \"blulu2\" scenes: %s", g_odf_bg_chain == 1 ? "Lulu's rule chained behind their stub" : "not patched (see the odb: plates line): they stay",
-         g_odf_seq_chain == 1 ? "Lulu's rule chained behind the scene draws' stub" : "not patched (see the odb: scene draw line): they stay");
+    diag("odf: the limit plates (0x8A1CE0): %s%s; the held \"blulu\" / \"blulu2\" scenes: %s", g_odf_bg_chain == 1 ? "Lulu's rule chained behind their stub" : "not patched (see the odb: plates line): they stay",
+         g_odf_bg_chain != 1 ? "" : bg_here ? " (the patch made here, for the Fury window)" : " (the patch made for the Swordplay bar, shared)", g_odf_seq_chain == 1 ? "Lulu's rule chained behind the scene draws' stub" : "not patched (see the odb: scene draw line): they stay");
     return 1;
 }
 /// Overdrive gestures (ABI 47): F8's text (render thread). which 0: the live line; 1: the last window's summary; 2: Auron's
