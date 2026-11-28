@@ -132,8 +132,8 @@ public sealed unsafe partial class FFXVRModule {
         if (on) _sr_ui_mode = _stick_reproject;
         if (ui_check("stick_reproject", "Extra-smooth stick turning (headset rate)##sr", ref on, UiTag.None, k_sr_tip)) _stick_reproject = on ? (_sr_ui_mode == 2 ? 2 : 1) : 0;
         if (_stick_reproject != 0) {
-            ImGui.SameLine(); ui_radio("stick_reproject", "first person + seat##sr", ref _stick_reproject, 1, UiTag.None, k_sr_tip);
-            ImGui.SameLine(); ui_radio("stick_reproject", "all views (approximate)##sr", ref _stick_reproject, 2, UiTag.Experimental, k_sr_tip);
+            ui_same(); ui_radio("stick_reproject", "first person + seat##sr", ref _stick_reproject, 1, UiTag.None, k_sr_tip);
+            ui_same(); ui_radio("stick_reproject", "all views (approximate)##sr", ref _stick_reproject, 2, UiTag.Experimental, k_sr_tip);
         }
     }
 
@@ -145,18 +145,17 @@ public sealed unsafe partial class FFXVRModule {
                         + "past the held frame). Screens, the stereo screen, the save screen and the glass break are held unturned. Test with Virtual "
                         + "Desktop at 120 Hz and SSW Disabled: the sr: line in ffxvr_diag.log has the numbers (once per headset session, and every 10 s with "
                         + "the verbose log, diag_verbose, at the top of the Developer tab).");
-        ImGui.TextDisabled(I($"stick_reproject={_stick_reproject} (Controls > Turning > Extra-smooth stick turning)"));
+        ui_grey(I($"stick_reproject={_stick_reproject} (Controls > Turning > Extra-smooth stick turning)"));
         ImGui.SetNextItemWidth(160f); ImGui.SliderFloat("margin before the slot's deadline (stick_reproject_margin_ms)##srd", ref _sr_margin_ms, 0.5f, 6f, "%.1f ms");
         ImGui.Checkbox("an extra frame first when a game frame cannot make the open slot (stick_reproject_predict)##srd", ref _sr_predict);
         ImGui.SetNextItemWidth(160f); ImGui.SliderFloat("wider rendered view per side (stick_overscan)##srd", ref _stick_overscan, 0f, 4f, "%.1f deg");
-        ImGui.Checkbox("loading keepalive only, unturned (keepalive; with stick_reproject off)##srd", ref _keepalive); ImGui.SameLine();
-        ImGui.TextDisabled("context multithread protection: never turned on (SR-X2: it hid the game's draws from the mod); the flush gate is the protection");
+        ImGui.Checkbox("loading keepalive only, unturned (keepalive; with stick_reproject off)##srd", ref _keepalive); ui_same_note("context multithread protection: never turned on (SR-X2: it hid the game's draws from the mod); the flush gate is the protection");
         ImGui.Checkbox("direction test: every extra frame turned 5 deg right (not saved)##srd", ref _sr_inject);
-        ImGui.SameLine(); ImGui.TextDisabled("the held frames should jump the way a right push turns the view");
+        ui_same_note("the held frames should jump the way a right push turns the view");
         if (ImGui.Button("stall the main thread 3 s##srd")) _sr_stall_req = true;
-        ImGui.SameLine(); ImGui.TextDisabled(_h7_join_ok ? "the headset should keep a head-tracked frame, then the game resumes" : "needs the job join hook (smooth_anchor=1 at launch)");
+        ui_same_note(_h7_join_ok ? "the headset should keep a head-tracked frame, then the game resumes" : "needs the job join hook (smooth_anchor=1 at launch)");
         string s = sr_status_text(out _);
-        if (s.Length > 0) ImGui.TextDisabled(esc(s));
-        ImGui.TextDisabled(esc(_sr_status));
+        if (s.Length > 0) ui_grey(esc(s));
+        ui_grey(esc(_sr_status));
     }
 }

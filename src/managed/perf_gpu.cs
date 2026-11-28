@@ -55,16 +55,16 @@ public sealed unsafe partial class FFXVRModule {
     private void perf_dev_ui() {
         ImGui.TextWrapped("GPU phases: with the verbose log on, every perf: line in ffxvr_diag.log (every 30 s) ends with the GPU time per phase "
                         + "(shadows, scene, post, UI, the mod's work after Present, the whole frame, the gap to the next frame), measured with timestamp queries.");
-        ImGui.TextDisabled("busy-GPU gate for the extra frames (sr_skip_busy):");
-        ImGui.SameLine(); ui_radio("sr_skip_busy", "off##srb", ref _sr_skip_busy, 0, UiTag.Dev, k_srb_tip);
-        ImGui.SameLine(); ui_radio("sr_skip_busy", "log only##srb", ref _sr_skip_busy, 1, UiTag.Dev, k_srb_tip);
-        ImGui.SameLine(); ui_radio("sr_skip_busy", "skip a busy slot##srb", ref _sr_skip_busy, 2, UiTag.Dev, k_srb_tip);
+        ui_grey("busy-GPU gate for the extra frames (sr_skip_busy):");
+        ui_same(); ui_radio("sr_skip_busy", "off##srb", ref _sr_skip_busy, 0, UiTag.Dev, k_srb_tip);
+        ui_same(); ui_radio("sr_skip_busy", "log only##srb", ref _sr_skip_busy, 1, UiTag.Dev, k_srb_tip);
+        ui_same(); ui_radio("sr_skip_busy", "skip a busy slot##srb", ref _sr_skip_busy, 2, UiTag.Dev, k_srb_tip);
         if (_pt_state == 0) {
             if (ImGui.Button("Measure: eye 2 off for 5 s##pt")) _pt_req = true;
             ui_tip("3 s with eye 2, then 5 s with eye 2's re-issue skipped (both eyes see eye 1: the view goes flat), then 3 s with it again; "
                                          + "the result is a perf: line in ffxvr_diag.log. Eye 2 comes back by itself. In the 3D headset view only (not on a screen).");
         }
-        else ImGui.TextDisabled(_pt_state == 2 ? "eye-2 test: eye 2 OFF (both eyes see eye 1)" : _pt_state == 1 ? "eye-2 test: measuring with eye 2 (before)" : _pt_state == 3 ? "eye-2 test: measuring with eye 2 (after)" : "eye-2 test: collecting the results");
+        else ui_grey(_pt_state == 2 ? "eye-2 test: eye 2 OFF (both eyes see eye 1)" : _pt_state == 1 ? "eye-2 test: measuring with eye 2 (before)" : _pt_state == 3 ? "eye-2 test: measuring with eye 2 (after)" : "eye-2 test: collecting the results");
         string s = perf_text();
         if (s.Length > 0) ImGui.TextWrapped(esc(s));
     }

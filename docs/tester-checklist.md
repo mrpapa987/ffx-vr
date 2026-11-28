@@ -67,6 +67,9 @@ As above. Also worth noting:
 - In the headset the F8 menu is a panel in the room, about 1 m ahead. Hold the **left grip**, then press the **left
   menu button**: it closes; the same again opens it. Point at it with a controller: a beam and a dot; the **trigger**
   clicks, the **stick** scrolls. Squeeze a grip on it to move it; **Bring here** puts it back in front of you.
+- Open each tab on the panel (View, Controls, Battle, Overdrives, Movies, Hands). Nothing should be cut off at the
+  panel's right edge: a row too wide for it continues on the next line. If something still is, tell us which tab and
+  which setting.
 - View > Starting > "Start in the headset" makes the next launch go straight into the headset, in first person.
 - Quit through the game's menu. When the game closes, `run-ffx.ps1` prints where it collected the logs.
 
@@ -113,6 +116,9 @@ In first person in the field (F8 > Hands > "VR hands: your own hands at the cont
   toward the enemies ("Battle diorama: start each battle from the default view"), and stays still while characters run
   in to attack. Move it with the grips: it should stay as you put it for that battle, and after the battle the field's
   diorama view should be as you left it before.
+- **Third person** (right grip + right stick click until you are behind your character): everyone should stay
+  visible here too. Use **Pray** with Yuna, and watch an enemy cast a spell at you (an Aerouge's Thundara, for one):
+  nobody else should vanish while it plays. Try the same in first person and in the diorama.
 - If you have **Holy** (or any big spell, overdrive or aeon attack): cast it once in first person and once in the
   diorama. With F8 > Battle > "Characters a spell draws by itself" on "in 3D", the target and the effects should be in
   the 3D view and the battle menus should stay on their panel. Tell us which spell and what you saw.

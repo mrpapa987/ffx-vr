@@ -119,19 +119,19 @@ public sealed unsafe partial class FFXVRModule {
         ui_check("sphere_fast", "Fast sphere grab##sfast", ref _sphere_fast, UiTag.None,
                  "In a Cloister of Trials, in first person, after a squeeze of your grip took or placed a sphere: the game runs several times faster until you have control again, so its take / place animation and its pauses pass in a fraction of the time. Only for a grab started with the grip (never for the A button), for 3 seconds at most, and the game is back at its own speed the moment the sequence ends or anything interrupts it (your own button or stick, a menu, a battle, another map, leaving first person), and it stays at its own speed if the scene is too heavy to run faster. Sounds of the sped-up moment may overlap. Djose only for now.");
         if (_sphere_fast) {
-            ImGui.SameLine();
+            ui_same();
             ui_slider_int("sphere_fast_factor", "speed##sfast", ref _sphere_fast_factor, 1, 12, _sphere_fast_factor <= 1 ? "off" : "x%d", UiTag.None,
                           "How many times faster the game runs during a grip-started sphere grab (1 = off). 6 by default.", 110f);
         }
-        if (_sphere_fast && !_sphere_hands) { ImGui.SameLine(); ImGui.TextDisabled("(needs \"Grab spheres with your hands\" on)"); }
-        if (_sphere_fast && _sphere_fast_factor > 1 && _sfast_hook > 1) { ImGui.SameLine(); ImGui.TextDisabled("(no effect: see Developer > Inspect)"); }
+        if (_sphere_fast && !_sphere_hands) { ui_same_note("(needs \"Grab spheres with your hands\" on)"); }
+        if (_sphere_fast && _sphere_fast_factor > 1 && _sfast_hook > 1) { ui_same_note("(no effect: see Developer > Inspect)"); }
         ui_check("sphere_carry_seq", "Sphere straight to and from your hand##sfast", ref _sphere_carry_seq, UiTag.None,
                  "In a Cloister of Trials, in first person, during a grab started with your grip: a sphere you take is drawn in your palm from the moment the game shows it, and a sphere you place stays in your palm until it is in the socket, instead of following the game's own hand animation in between. Off: the sphere is in your palm only while you have control, as before.");
-        if (_sphere_carry_seq && !_sphere_carry) { ImGui.SameLine(); ImGui.TextDisabled("(needs \"Carried sphere in your hand\" on)"); }
+        if (_sphere_carry_seq && !_sphere_carry) { ui_same_note("(needs \"Carried sphere in your hand\" on)"); }
     }
     /// F8 > Developer > Inspect: the detour's state (native's part is in the "sphere hands:" line).
     private void sfast_dev_ui() {
-        ImGui.TextDisabled(esc(I($"sphere fast: detour on the exec-frames getter: {_sfast_status} | calls {_sfast_calls}, faults {_sfast_faults} | the game's exec-frames byte now {sfast_byte_now()}")));
+        ui_grey(esc(I($"sphere fast: detour on the exec-frames getter: {_sfast_status} | calls {_sfast_calls}, faults {_sfast_faults} | the game's exec-frames byte now {sfast_byte_now()}")));
     }
     private int sfast_byte_now() { try { return FhUtil.get_at<sbyte>(k_sfast_byte); } catch { return -1; } }
 }

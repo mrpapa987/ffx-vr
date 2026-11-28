@@ -208,17 +208,20 @@ struct VisTrack {
 // The owner's recording (16 Nov 2026): the game's battle camera hides one character per action through the camera vote
 // (Armor Break its target for 0.9 s, Tidus's Attack hid Yuna for 1.2 s, an enemy's Blizzard another enemy for 2.3 s). In VR
 // the eyes are not the game's camera, so the hide protects nothing and takes a character away for a second. battle_cam_hide 0
-// (the default): while the mod draws a battle in first person or the diorama, a call msSetChrVisibleReq(i, 3, 0) is not
-// passed on to the game (managed's detour, battle_vis2.cs). Nothing else is touched: every other vote, every show (v not 0),
+// (the default): while the mod draws a battle in first person, third person or the diorama, a call msSetChrVisibleReq(i, 3, 0)
+// is not passed on to the game (managed's detour, battle_vis2.cs). Nothing else is touched: every other vote, every show (v not 0),
 // the game's own g_BtlCameraHides bookkeeping (set before the request, cleared by MsReturnCameraVisible, whose "show all"
 // calls pass through as always) and the game's hide queue (a hide the game would queue is the game's).
 constexpr uint32_t k_vote_camera = 3;   // msSetChrVisibleReq's k of the camera's request (+0x19)
 enum { CHS_GAME = 0,     // battle_cam_hide 1: the game's own behaviour
-       CHS_ON,           // battle_cam_hide 0, a VR battle in first person or the diorama, the detour is in: hides are skipped
+       CHS_ON,           // battle_cam_hide 0, a VR battle in first person, third person or the diorama, the detour is in: hides are skipped
        CHS_NOHOOK,       // ... the same, but the detour is not in (not inserted yet, or refused): nothing is skipped
        CHS_IDLE };       // battle_cam_hide 0, not in effect now (no battle, not in the headset, another view, or the headset shows the game's own camera on a screen)
-/// The views in which the mod replaces the game's camera for a battle: 1 first person, 2 the diorama.
-inline bool cam_hide_view(int view) { return view == 1 || view == 2; }
+/// The views in which the mod replaces the game's camera for a battle: 1 first person, 2 the diorama, 3 third person (menu-fit:
+/// the owner's log of Aerouge's Thundara and Yuna's Pray in third person, everyone else hidden by the camera's vote; third
+/// person follows a character with the mod's own camera, so the game camera's hides are as wrong there). Not 0, the seat view:
+/// its camera is the game's own, whose hides then do their job.
+inline bool cam_hide_view(int view) { return view == 1 || view == 2 || view == 3; }
 /// setting = ini battle_cam_hide; xr = the headset shows the mod's own camera this frame (the session is on and the frame is
 /// not going to a screen: review B1, on a screen the player looks through the game's camera, whose hides then matter);
 /// hook = managed's detour state (1 = inserted).
@@ -236,9 +239,9 @@ inline bool cam_hide_skip(bool active, uint32_t k, uint32_t v, uint32_t queue_bi
 inline const char* cam_hide_text(int state) {
     switch (state) {
         case CHS_GAME:   return "1: the game's own behaviour (its battle camera hides characters)";
-        case CHS_ON:     return "0: the mod skips the battle camera's hides while it draws this battle in VR (first person or the diorama); the detour on msSetChrVisibleReq is in";
+        case CHS_ON:     return "0: the mod skips the battle camera's hides while it draws this battle in VR (first person, third person or the diorama); the detour on msSetChrVisibleReq is in";
         case CHS_NOHOOK: return "0, but the detour on msSetChrVisibleReq is NOT in (not inserted yet, or refused): the camera's hides happen as in the game";
-        case CHS_IDLE:   return "0, not in effect now (not a battle drawn in VR in first person or the diorama, or the headset shows the game's own camera on a screen): the camera's hides happen as in the game";
+        case CHS_IDLE:   return "0, not in effect now (not a battle drawn in VR in first person, third person or the diorama, or the headset shows the game's own camera on a screen): the camera's hides happen as in the game";
         default:         return "?";
     }
 }

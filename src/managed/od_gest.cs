@@ -301,8 +301,8 @@ public sealed unsafe partial class FFXVRModule {
         ImGui.SeparatorText("Gestures");
         ui_check("od_gestures", "Overdrive gestures (the buttons keep working)", ref _od_gestures, UiTag.Common, "Overdrive inputs by moving the controllers; a pad and the controllers' buttons always work too.");
         if (!_od_gestures) ImGui.BeginDisabled(true);
-        ui_check("od_gest_lulu", "Lulu: circles for Fury##odg", ref _od_gest_lulu, UiTag.None, "Draw circles with either controller to spin Fury."); ImGui.SameLine();
-        ui_slider("od_circle_cm", "smallest circle (cm)##odg", ref _od_circle_cm, 1f, 20f, "%.0f", UiTag.None, null, 140f); ImGui.SameLine();
+        ui_check("od_gest_lulu", "Lulu: circles for Fury##odg", ref _od_gest_lulu, UiTag.None, "Draw circles with either controller to spin Fury."); ui_same();
+        ui_slider("od_circle_cm", "smallest circle (cm)##odg", ref _od_circle_cm, 1f, 20f, "%.0f", UiTag.None, null, 140f); ui_same(ui_w_slider("stick for Fury##odg", 120f));
         ImGui.SetNextItemWidth(120f);
         if (vrp_begin_combo("stick for Fury##odg", k_odg_stick[_od_lulu_stick])) {   // (vr-menu S2: its list draws its own background on the headset's panel)
             vrp_union_popup();   // vr-menu S2: the list shows on the menu panel too, with its background
@@ -311,31 +311,31 @@ public sealed unsafe partial class FFXVRModule {
         }
         ui_tip("ini: od_lulu_stick");
         ui_check("od_gest_tidus_swing", "Tidus: swing for Swordplay##odg", ref _od_gest_tidus, UiTag.None,
-                 "Swing the right controller for Slice & Dice / Spiral Cut: a swing presses A once; the light blade and a small copy of the bar show where it lands. Off by default: an early swing restarts the bar."); ImGui.SameLine();
+                 "Swing the right controller for Slice & Dice / Spiral Cut: a swing presses A once; the light blade and a small copy of the bar show where it lands. Off by default: an early swing restarts the bar."); ui_same();
         ui_slider("od_slash_speed", "swing speed (m/s)##odg", ref _od_slash_speed, 0.8f, 5f, "%.1f", UiTag.None, "The speed a swing (or Auron's slash) must reach.", 140f);
-        ImGui.Text("Auron's Bushido:"); ImGui.SameLine();
-        ui_radio("od_gest_auron", "off##odga", ref _od_gest_auron, 0, UiTag.Common, k_auron_tip); ImGui.SameLine();
-        ui_radio("od_gest_auron", "strike the targets##odga", ref _od_gest_auron, 2, UiTag.Common, k_auron_tip); ImGui.SameLine();
+        ImGui.TextWrapped("Auron's Bushido:"); ui_same();
+        ui_radio("od_gest_auron", "off##odga", ref _od_gest_auron, 0, UiTag.Common, k_auron_tip); ui_same();
+        ui_radio("od_gest_auron", "strike the targets##odga", ref _od_gest_auron, 2, UiTag.Common, k_auron_tip); ui_same();
         ui_radio("od_gest_auron", "slashes and punches##odga", ref _od_gest_auron, 1, UiTag.Common | UiTag.Experimental, k_auron_tip);
         ui_check("od_gest_haptics", "Buzz on hits and misses##odg", ref _od_gest_haptics, UiTag.None, "Also on a wrong Bushido input or a Swordplay miss from a button.");
         ui_check("od_visuals", "Guides near your hands##odv", ref _od_visuals, UiTag.None, "In the headset: Fury a ring and the spins; Swordplay a light blade and the bar; Bushido the inputs ahead.");
-        if (_od_visuals) { ImGui.SameLine(); ui_slider("od_visual_size", "size##odv", ref _od_visual_size, 0.5f, 2f, "%.1f", UiTag.None, null, 140f); }
+        if (_od_visuals) { ui_same(); ui_slider("od_visual_size", "size##odv", ref _od_visual_size, 0.5f, 2f, "%.1f", UiTag.None, null, 140f); }
         if (!_od_visuals) ImGui.BeginDisabled(true);
         ui_check("od_bar_art", "Overdrive bar art (local pack)##odb", ref _od_bar_art, UiTag.None,
                  "Tidus's Swordplay bar drawn from the art pack in the mod folder's art\\odbar (the optional download ffxvr-target-art, AI-generated, or a pack of your own: docs/design-notes.md in the repository; not in the mod's zip), and a countdown bar for Lulu's Fury. Without the pack, or off, the plain bar (where \"Swordplay / Fury bar\" below puts it) and no countdown.");
-        ImGui.SameLine(); ui_check("od_bar_plate", "ornate base plate##odb", ref _od_bar_plate, UiTag.None, "With the bar art: the pack's ornate plate behind the bar.");
-        ImGui.SameLine(); ui_check("od_bar_hide2d", "Hide the game's Swordplay bar##odb", ref _od_bar_hide2d, UiTag.NextLaunch,
+        ui_same(); ui_check("od_bar_plate", "ornate base plate##odb", ref _od_bar_plate, UiTag.None, "With the bar art: the pack's ornate plate behind the bar.");
+        ui_same(); ui_check("od_bar_hide2d", "Hide the game's Swordplay bar##odb", ref _od_bar_hide2d, UiTag.NextLaunch,
                  "In the headset's 3D view, with Tidus's swing on and our bar placeable (in front, or above a tracked right hand), the game's own Swordplay bar is left out of the UI panel for the whole Swordplay window, and the limit window's background plates from the end of the intro until our bar has faded; the timer stays. Lulu's window stays (it shows Fury's hit count). Turning it on takes effect at the next launch (the patch is made at launch; while patched it follows this box at once).");
-        ImGui.SameLine(); ui_check("od_hide2d_scenes", "and the window's frame scene##odb", ref _od_hide2d_scenes, UiTag.None,
+        ui_same(); ui_check("od_hide2d_scenes", "and the window's frame scene##odb", ref _od_hide2d_scenes, UiTag.None,
                  "With the game's Swordplay bar (or Auron's Bushido row, with \"strike the targets\") hidden: the window's held frame scene (the game's \"btidu\", \"bauro\" / \"bauro2\") is left out too, from the moment its intro has played. Only those scenes; the battle's own windows stay.");
-        ImGui.Text("Swordplay / Fury bar:"); ImGui.SameLine();
-        ui_radio("od_bar_place", "in front of you##odbp", ref _od_bar_place, 0, UiTag.None, "Tidus's bar (and Lulu's countdown) straight out in front of your eyes, following your head slowly, drawn over the game's UI panel. Lulu's ring stays at your hand."); ImGui.SameLine();
+        ImGui.TextWrapped("Swordplay / Fury bar:"); ui_same();
+        ui_radio("od_bar_place", "in front of you##odbp", ref _od_bar_place, 0, UiTag.None, "Tidus's bar (and Lulu's countdown) straight out in front of your eyes, following your head slowly, drawn over the game's UI panel. Lulu's ring stays at your hand."); ui_same();
         ui_radio("od_bar_place", "above your hand (as before)##odbp", ref _od_bar_place, 1, UiTag.None, "16 cm above the right hand (Lulu's countdown above her ring), as before.");
         if (_od_bar_place == 0) {
-            ImGui.SameLine(); ui_slider("od_bar_dist", "distance (m)##odbp", ref _od_bar_dist, 0.35f, 1.2f, "%.2f", UiTag.None, "How far in front of your eyes the bar is.", 120f);
-            ImGui.SameLine(); ui_slider("od_bar_height", "height (m)##odbp", ref _od_bar_height, -0.4f, 0.4f, "%.2f", UiTag.None, "Up (+) or down (-) from eye level.", 120f);
+            ui_same(); ui_slider("od_bar_dist", "distance (m)##odbp", ref _od_bar_dist, 0.35f, 1.2f, "%.2f", UiTag.None, "How far in front of your eyes the bar is.", 120f);
+            ui_same(); ui_slider("od_bar_height", "height (m)##odbp", ref _od_bar_height, -0.4f, 0.4f, "%.2f", UiTag.None, "Up (+) or down (-) from eye level.", 120f);
         }
-        ImGui.TextDisabled(esc(odg_text(7)));
+        ui_grey(esc(odg_text(7)));
         if (!_od_visuals) ImGui.EndDisabled();
         if (!_od_gestures) ImGui.EndDisabled();
         string warn = odg_text(3);
@@ -344,7 +344,7 @@ public sealed unsafe partial class FFXVRModule {
         ui_check("", "Overdrives always ready (the game's debug flag; set in every battle while ticked)##odar", ref _od_always_ready, UiTag.None,
                  "Sets the game's own \"overdrive always available\" flag in every battle this session while ticked; the flag is cleared at each battle's end "
                + "and when you untick it. Not saved. While it is on the overdrive gauge is not spent, so a save made later keeps a full gauge.");
-        if (_od_always_wrote) { ImGui.SameLine(); ImGui.TextDisabled("set in this battle"); }
+        if (_od_always_wrote) { ui_same_note("set in this battle"); }
         ImGui.SeparatorText("Bushido targets");
         odt_ui();
     }
@@ -353,36 +353,36 @@ public sealed unsafe partial class FFXVRModule {
         if (ImGui.Button("Practice targets##odt") && _fn_odt_practice != null) _fn_odt_practice(1);
         if (ImGui.IsItemHovered(ImGuiHoveredFlags.None)) vrp_tooltip("A random 3-8 Bushido symbols and a 4 s bar, any time with the headset on (no overdrive window open): the blades, the hits and the buzz as in battle, nothing is sent to the game. With the menu panel in the headset it slides aside until it clears the targets (or hides, if that is too far), then comes back; otherwise close F8 after pressing (its layer is drawn over the 3D view, plates included).");
         string replay = odg_text(5);
-        ImGui.SameLine();
+        ui_same(ui_w_button("Replay last Bushido##odt"));
         if (replay.Length == 0) ImGui.BeginDisabled(true);
         if (ImGui.Button("Replay last Bushido##odt") && _fn_odt_practice != null) _fn_odt_practice(2);
         if (replay.Length == 0) ImGui.EndDisabled();
-        ImGui.SameLine(); ImGui.TextDisabled(esc(odg_text(4)));
+        ui_same_note(odg_text(4));
         ui_slider("od_targets_blade_pitch", "Blade angle (deg)##odt", ref _od_tgt_pitch, -45f, 45f, "%.0f", UiTag.None, "The blade's pitch in your hand.", 130f);
-        ImGui.SameLine(); ui_slider("od_targets_dist2", "distance (m)##odt", ref _od_tgt_dist, 0.35f, 0.9f, "%.2f", UiTag.None, "The targets' distance in front of you.", 130f);
-        ImGui.SameLine(); ui_slider("od_targets_height2", "height (m)##odt", ref _od_tgt_height, -0.5f, 0f, "%.2f", UiTag.None, "The targets' height (0 = eye height).", 130f);
-        ImGui.SameLine(); ui_slider("od_targets_size", "size##odt", ref _od_tgt_size, 0.6f, 1.6f, "%.1f", UiTag.None, "A multiplier on the 24 cm plate.", 130f);
-        ImGui.SameLine(); ui_slider("od_targets_spread", "spacing (m)##odt", ref _od_tgt_spread, 0.25f, 0.6f, "%.2f", UiTag.None,
+        ui_same(); ui_slider("od_targets_dist2", "distance (m)##odt", ref _od_tgt_dist, 0.35f, 0.9f, "%.2f", UiTag.None, "The targets' distance in front of you.", 130f);
+        ui_same(); ui_slider("od_targets_height2", "height (m)##odt", ref _od_tgt_height, -0.5f, 0f, "%.2f", UiTag.None, "The targets' height (0 = eye height).", 130f);
+        ui_same(); ui_slider("od_targets_size", "size##odt", ref _od_tgt_size, 0.6f, 1.6f, "%.1f", UiTag.None, "A multiplier on the 24 cm plate.", 130f);
+        ui_same(); ui_slider("od_targets_spread", "spacing (m)##odt", ref _od_tgt_spread, 0.25f, 0.6f, "%.2f", UiTag.None,
                                     "Between the left spot (the d-pad arrows) and the right spot (A / B / X / Y, L1 / R1). Never less than the plate's width + 2 cm (bigger targets push them apart).", 130f);
         ui_slider("od_targets_time", "More time for Bushido (x)##odt", ref _od_tgt_time, 1f, 3f, "%.1f", UiTag.None,
                   "In strike the targets, the game's input timer runs this many times slower while the targets window is open (1 = the game's own time). Practice targets' bar uses it too. The game also counts the extra seconds left at the end toward Bushido's damage bonus (up to x1.5 with the whole time left), so a fast finish with more time hits harder. Nothing changes for the slashes and punches or any other overdrive.", 130f);
         ui_check("od_targets_art", "Target art (local pack)##odt", ref _od_tgt_art, UiTag.None,
                  "Textured medallions for the targets from the art pack in the mod folder's art\\targets (the optional download ffxvr-target-art, AI-generated, or a pack of your own: docs/design-notes.md in the repository; not in the mod's zip). Without the pack, or off, the flat plates.");
-        ImGui.SameLine(); ImGui.TextDisabled(esc(odg_text(6)));
+        ui_same_note(odg_text(6));
         ui_check("od_targets_badge", "Show the button letter##odt", ref _od_tgt_badge, UiTag.None,
                  "Every target shows one big arrow: the way to cut (A down, B right, X left, Y up, L1 left, R1 right; the d-pad as itself). Tick this to also show the button's letter, small, at the bottom of the rim.");
-        ImGui.SameLine(); ui_check("od_targets_hide2d", "Hide the game's Bushido row##odt", ref _od_tgt_hide2d, UiTag.NextLaunch,
+        ui_same(); ui_check("od_targets_hide2d", "Hide the game's Bushido row##odt", ref _od_tgt_hide2d, UiTag.NextLaunch,
                  "From just before a strike-the-targets window opens until it closes, the game's own row of Bushido buttons is left out of the UI panel (it is drawn above the targets in the headset). The timer stays. Takes effect at the next launch (the patch and the detour are made at launch; their state: Developer > Logging & status).");
 
-        ImGui.TextDisabled(replay.Length > 0 ? "last Bushido seen: " + esc(replay) : "Replay last Bushido: after one Bushido this session");
+        ui_grey(replay.Length > 0 ? "last Bushido seen: " + esc(replay) : "Replay last Bushido: after one Bushido this session");
     }
     /// <summary>Developer > Logging & status: the Bushido row's two ways (was in the row checkbox's tooltip, built every frame).</summary>
     private string odt_row_text() => I($"Bushido row hide: the detour on 0x892740 ({_odt_row_status}; {_odt_row_check}; calls {_odt_row_calls}, hidden {_odt_row_hidden}, faults {_odt_row_faults}) and the call-site patch at 0x89B411 ({odt_patch_name(_odt_patch_state)}); either is enough, each Bushido's odt line in ffxvr_diag.log says which ran");
     /// <summary>Developer > Battle internals: the test aid and Auron's raw sequence.</summary>
     private void odg_debug_ui() {
         if (!ImGui.TreeNode("Overdrive gestures (test aid)")) return;
-        ImGui.TextDisabled("overdrives always ready: F8 > Overdrives > Gestures (since 9 Nov)");
-        ImGui.TextDisabled("Auron's expected sequence (raw, the last read): " + esc(odg_text(2)));
+        ui_grey("overdrives always ready: F8 > Overdrives > Gestures (since 9 Nov)");
+        ui_grey("Auron's expected sequence (raw, the last read): " + esc(odg_text(2)));
         ImGui.TreePop();
     }
 }

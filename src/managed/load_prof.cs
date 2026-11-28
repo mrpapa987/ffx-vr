@@ -162,19 +162,19 @@ public sealed unsafe partial class FFXVRModule {
     /// <summary>Developer > Loading: the engine lock (one radio set; it was also on the main page) and the profiler's switch.</summary>
     private void lp_debug_ui() {
         // LD2-R-3: the test mode is never saved
-        ImGui.Text("engine lock (load_lock_release):"); ImGui.SameLine();
-        ui_radio("load_lock_release", "off##llrd", ref _load_lock_release, 0, UiTag.NextLaunch, k_llr_tip); ImGui.SameLine();
-        ui_radio("load_lock_release", "battle loads (default)##llrd", ref _load_lock_release, 1, UiTag.NextLaunch, k_llr_tip); ImGui.SameLine();
+        ImGui.TextWrapped("engine lock (load_lock_release):"); ui_same();
+        ui_radio("load_lock_release", "off##llrd", ref _load_lock_release, 0, UiTag.NextLaunch, k_llr_tip); ui_same();
+        ui_radio("load_lock_release", "battle loads (default)##llrd", ref _load_lock_release, 1, UiTag.NextLaunch, k_llr_tip); ui_same();
         ui_radio("load_lock_release", "all loads (test)##llrd", ref _load_lock_release, 2, UiTag.NextLaunch, k_llr_tip);
         if (_load_lock_release == 2) ui_warn("all loads (test) is on: not saved (the next launch is back on battle loads)", k_amber);
         string sess = li_session_text();
-        ImGui.TextDisabled("  released while waiting for the headset; " + (_load_lock_release == 2 ? "all loads (test): battle entries and way backs, area / event map changes, save loads, the title's load, cluster loads the main thread waits for" : "battle entries and way backs")
+        ui_grey("  released while waiting for the headset; " + (_load_lock_release == 2 ? "all loads (test): battle entries and way backs, area / event map changes, save loads, the title's load, cluster loads the main thread waits for" : "battle entries and way backs")
                          + (_ld_any ? "" : " | the load hooks are not installed (they follow diag_load_lines / load_lock_release / hd_cluster_cache at launch): no load is seen")
                          + (_fn_lock_release_status != null ? " | " + esc(lp_status_text()) : "") + (sess.Length > 0 ? " | " + esc(sess) : ""));
-        ImGui.Text("load profiler (diag_load_prof): one \"prof:\" block after each \"load:\" line"); ImGui.SameLine();
-        ui_radio("diag_load_prof", "off##dlp", ref _diag_load_prof, 0, UiTag.NextLaunch, "The sampler follows this at once; the two exact probes hook at launch."); ImGui.SameLine();
-        ui_radio("diag_load_prof", "loader thread##dlp", ref _diag_load_prof, 1, UiTag.NextLaunch, "The sampler follows this at once; the two exact probes hook at launch."); ImGui.SameLine();
+        ImGui.TextWrapped("load profiler (diag_load_prof): one \"prof:\" block after each \"load:\" line"); ui_same();
+        ui_radio("diag_load_prof", "off##dlp", ref _diag_load_prof, 0, UiTag.NextLaunch, "The sampler follows this at once; the two exact probes hook at launch."); ui_same();
+        ui_radio("diag_load_prof", "loader thread##dlp", ref _diag_load_prof, 1, UiTag.NextLaunch, "The sampler follows this at once; the two exact probes hook at launch."); ui_same();
         ui_radio("diag_load_prof", "+ render thread##dlp", ref _diag_load_prof, 2, UiTag.NextLaunch, "The sampler follows this at once; the two exact probes hook at launch.");
-        ImGui.TextDisabled($"  the sampler follows this at once; the two exact probes (0x465AB0, 0x58FC20) hook at launch: {(_ld_any ? esc(_pr_status) : "off (no load hooks: no phase, no window, no probe)")}");
+        ui_grey($"  the sampler follows this at once; the two exact probes (0x465AB0, 0x58FC20) hook at launch: {(_ld_any ? esc(_pr_status) : "off (no load hooks: no phase, no window, no probe)")}");
     }
 }

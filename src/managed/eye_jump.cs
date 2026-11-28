@@ -144,16 +144,16 @@ public sealed unsafe partial class FFXVRModule {
     }
     /// <summary>F8 > View > Comfort, under the camera cuts (the counters: Developer > Logging & status).</summary>
     private void ej_ui() {
-        ImGui.Text("Blink when the view jumps:"); ImGui.SameLine();
-        ui_slider_int("eye_jump_blink", "frames##ej", ref _eye_jump_blink, 0, 15, _eye_jump_blink == 0 ? "off" : "%d", UiTag.None, "A short blink when the eye jumps in one step (0 = off).", 140f); ImGui.SameLine();
+        ImGui.TextWrapped("Blink when the view jumps:"); ui_same();
+        ui_slider_int("eye_jump_blink", "frames##ej", ref _eye_jump_blink, 0, 15, _eye_jump_blink == 0 ? "off" : "%d", UiTag.None, "A short blink when the eye jumps in one step (0 = off).", 140f); ui_same();
         ui_slider("eye_jump_units", "distance (units)##ej", ref _eye_jump_units, 4f, 40f, "%.0f", UiTag.None, "A jump over this distance blinks.", 140f);
     }
     private const string k_bf_tip = "In battle, turn the view toward the enemies: off, by the body's forward, or by where you look.";
     /// <summary>F8 > Battle > Battle view.</summary>
     private void ej_face_ui() {
-        ImGui.Text("Face the enemies:"); ImGui.SameLine();
-        ui_radio("battle_face", "off##bf", ref _battle_face, 0, UiTag.None, k_bf_tip); ImGui.SameLine();
-        ui_radio("battle_face", "body forward##bf", ref _battle_face, 1, UiTag.None, k_bf_tip); ImGui.SameLine();
+        ImGui.TextWrapped("Face the enemies:"); ui_same();
+        ui_radio("battle_face", "off##bf", ref _battle_face, 0, UiTag.None, k_bf_tip); ui_same();
+        ui_radio("battle_face", "body forward##bf", ref _battle_face, 1, UiTag.None, k_bf_tip); ui_same();
         ui_radio("battle_face", "where you look##bf", ref _battle_face, 2, UiTag.None, k_bf_tip);
     }
 }

@@ -191,7 +191,7 @@ public sealed unsafe partial class FFXVRModule {
     }
     /// <summary>F8 > View > First person (the hold's state: Developer > Logging & status).</summary>
     private void fpev_ui() {
-        ui_check("fp_event_hold", "Steady view during scripted moves##fpev", ref _fp_event_hold, UiTag.None, "Hold the eye where you stood while the game moves you at an interaction (control off) in first person: it must move you within 1.5 s; a camera cut that moves you past the slack, or comes 3 s after it moved you to the slack, lets go. On by default."); ImGui.SameLine();
+        ui_check("fp_event_hold", "Steady view during scripted moves##fpev", ref _fp_event_hold, UiTag.None, "Hold the eye where you stood while the game moves you at an interaction (control off) in first person: it must move you within 1.5 s; a camera cut that moves you past the slack, or comes 3 s after it moved you to the slack, lets go. On by default."); ui_same();
         ui_slider("fp_event_leash", "slack (units)##fpev", ref _fp_event_leash, 5f, 40f, "%.0f", UiTag.None, "How far the game may move you before the eye trails.", 140f);
     }
 

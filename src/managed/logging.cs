@@ -106,21 +106,21 @@ public sealed unsafe partial class FFXVRModule {
     /// <summary>Top of Developer > Logging & status: the versions, which diagnostics are on, diag_verbose (developer mode: the same key
     /// as the header's Developer checkbox, vr-menu-design 2.5), and the log's size.</summary>
     private void log_debug_ui() {
-        ImGui.TextDisabled(esc($"FFX VR {s_mod_version} | native {_native_version} | Fahrenheit {s_fh_version}"));
+        ui_grey(esc($"FFX VR {s_mod_version} | native {_native_version} | Fahrenheit {s_fh_version}"));
         var on = diag_on();
         if (on.Count > 0) {
             ImGui.PushStyleColor(ImGuiCol.Text, new Vector4(1f, 0.8f, 0.3f, 1f));
             ImGui.TextWrapped(esc(I($"diagnostics: {on.Count} on ({string.Join(", ", on)}). A player's install has them all off: tools\\set-logging.ps1 -Profile Release")));
             ImGui.PopStyleColor(1);
         }
-        else ImGui.TextDisabled("diagnostics: all off (the release default; tools\\set-logging.ps1 -Profile Dev turns the developer's set on)");
+        else ui_grey("diagnostics: all off (the release default; tools\\set-logging.ps1 -Profile Dev turns the developer's set on)");
         ui_check("diag_verbose", "developer mode / verbose log (diag_verbose): the periodic summaries in ffxvr_diag.log, the camera trace, Ctrl+F9 dumps (any diagnostic on: log cap 64 MB instead of 4)", ref _diag_verbose, UiTag.None,
                  "The same switch as the header's Developer checkbox: unticking it hides this tab. The camera trace file starts fresh at the next launch.");
         if (_now >= _log_size_at) {
             _log_size_at = _now + 1.0;
             try { var fi = new FileInfo(Path.Combine(Path.GetDirectoryName(_ini_path) ?? ".", "ffxvr_diag.log")); _log_size = fi.Exists ? fi.Length : -1; } catch { _log_size = -1; }
         }
-        ImGui.TextDisabled(_log_size < 0 ? "ffxvr_diag.log: not written yet this session"
+        ui_grey(_log_size < 0 ? "ffxvr_diag.log: not written yet this session"
                                          : I($"ffxvr_diag.log: {_log_size / 1024} KB this session (cap {Math.Max(log_cap_mb(), _log_cap_max)} MB, never lowered before the next start; the previous session is ffxvr_diag.prev.log)"));
     }
 }

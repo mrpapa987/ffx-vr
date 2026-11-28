@@ -454,10 +454,10 @@ public sealed unsafe partial class FFXVRModule {
     private void diag7_ui() {
         if (!ImGui.TreeNode("Build 7 diagnostics (log only)")) return;
         ImGui.TextWrapped($"{(_diag7 ? "on" : "off")}: {esc(_d7_status)}");
-        ImGui.Text($"calls: target pointer {_d7_tgt_calls_total}, turn pointer {_d7_turn_calls_total}, job join {_d7_join_calls_total} (post-join {_d7_join_post_total}), resize {_d7_rsz_calls}; record faults {_d7_main_faults}");
+        ImGui.TextWrapped($"calls: target pointer {_d7_tgt_calls_total}, turn pointer {_d7_turn_calls_total}, job join {_d7_join_calls_total} (post-join {_d7_join_post_total}), resize {_d7_rsz_calls}; record faults {_d7_main_faults}");
         ImGui.Checkbox("show cursor anchors (monitor)", ref _d7_dots);
-        ImGui.SameLine(); ImGui.TextDisabled("magenta: the game's anchor through the game camera; yellow ring: where the game put it; cyan: the turn triangle's anchor");
-        ImGui.TextDisabled("Lines in ffxvr_diag.log (diag_build7=1): cursor:, timing:, pan-scan:, stall, xinput set:, backbuffer:, resize. The logging and the stall watchdog follow the ini at once; the game-function hooks follow cursor_source / smooth_anchor (or diag_build7) at launch.");
+        ui_same_note("magenta: the game's anchor through the game camera; yellow ring: where the game put it; cyan: the turn triangle's anchor");
+        ui_grey("Lines in ffxvr_diag.log (diag_build7=1): cursor:, timing:, pan-scan:, stall, xinput set:, backbuffer:, resize. The logging and the stall watchdog follow the ini at once; the game-function hooks follow cursor_source / smooth_anchor (or diag_build7) at launch.");
         ImGui.TreePop();
     }
 }

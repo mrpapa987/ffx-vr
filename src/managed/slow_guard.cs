@@ -25,13 +25,13 @@ public sealed unsafe partial class FFXVRModule {
 
     /// <summary>Developer tab: the two settings and the guard's line (its state, the baselines, the last trigger and what fixed it).</summary>
     private void slow_debug_ui() {
-        ImGui.Checkbox("slow-GPU guard (slow_guard)##slowg", ref _slow_guard); ImGui.SameLine();
+        ImGui.Checkbox("slow-GPU guard (slow_guard)##slowg", ref _slow_guard); ui_same(ui_w_check("may restart the VR session (slow_guard_restart)##slowr"));
         ImGui.Checkbox("may restart the VR session (slow_guard_restart)##slowr", ref _slow_guard_restart);
         if (_fn_slow_status == null) return;
         int* v = stackalloc int[6];
         byte* p = _fn_slow_status(v, 6);
         string line = p != null ? System.Runtime.InteropServices.Marshal.PtrToStringAnsi((nint)p) ?? "" : "";
         if (v[0] >= 2 && v[0] <= 9) { ImGui.PushStyleColor(ImGuiCol.Text, new Vector4(1f, 0.8f, 0.3f, 1f)); ImGui.TextWrapped(esc(line)); ImGui.PopStyleColor(1); }   // an episode under way
-        else ImGui.TextDisabled(esc(line));
+        else ui_grey(esc(line));
     }
 }

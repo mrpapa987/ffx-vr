@@ -117,11 +117,10 @@ public sealed unsafe partial class FFXVRModule {
     private void shadow_debug_ui() {
         ImGui.TextWrapped("The game draws each character from straight above into a tile of its shadow atlas (the ShadowManager's light camera). "
                         + "Left alone, both eyes get the game's tiles. The old behaviour moved that camera with the head, so a shadow showed in one eye only.");
-        ImGui.TextDisabled(I($"shadow_cam={_shadow_cam}, fp_self_shadow={_fp_self_shadow} (View > Graphics & performance, View > First person)"));
-        if (_fn_shadow_status != null) ImGui.TextDisabled(esc(shadow_status_text()));
-        ImGui.TextDisabled("ShadowManager pool: " + esc(_sp_status));
-        ImGui.SetNextItemWidth(160); ImGui.SliderFloat("near: always a shadow within (units, 0 = no budget)##sgnear", ref _shadow_near, 0f, 2000f, "%.0f"); ImGui.SameLine();
-        ImGui.SetNextItemWidth(120); ImGui.SliderInt("characters with a shadow##sgbudget", ref _shadow_budget, 2, 8); ImGui.SameLine();
-        ImGui.TextDisabled("11.4 units a metre; farther characters get a shadow only while the budget allows, and stay drawn without one");
+        ui_grey(I($"shadow_cam={_shadow_cam}, fp_self_shadow={_fp_self_shadow} (View > Graphics & performance, View > First person)"));
+        if (_fn_shadow_status != null) ui_grey(esc(shadow_status_text()));
+        ui_grey("ShadowManager pool: " + esc(_sp_status));
+        ImGui.SetNextItemWidth(160); ImGui.SliderFloat("near: always a shadow within (units, 0 = no budget)##sgnear", ref _shadow_near, 0f, 2000f, "%.0f"); ui_same(ui_w_slider("characters with a shadow##sgbudget", 120));
+        ImGui.SetNextItemWidth(120); ImGui.SliderInt("characters with a shadow##sgbudget", ref _shadow_budget, 2, 8); ui_same_note("11.4 units a metre; farther characters get a shadow only while the budget allows, and stay drawn without one");
     }
 }

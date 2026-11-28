@@ -9,11 +9,12 @@ namespace FFXVR;
 // 1. The battle camera's hide (F8 > Battle > "Characters the game's battle camera hides", ini battle_cam_hide, default 0 =
 //    keep them shown). The owner's recording: the game's battle camera hides one character per action through the camera's
 //    visibility request (Armor Break its target, Tidus's Attack hid Yuna, an enemy's Blizzard another enemy), for about a
-//    second each. While the mod draws a battle in VR in first person or the diorama (both replace the game's camera), a call
-//    msSetChrVisibleReq(i, 3, 0), the camera's request set to "hide", is not passed on to the game. Every other call runs the
+//    second each. While the mod draws a battle in VR in first person, third person or the diorama (all three replace the game's
+//    camera; third person since menu-fit, after the owner's log of Thundara and Pray in it), a call msSetChrVisibleReq(i, 3, 0),
+//    the camera's request set to "hide", is not passed on to the game. Every other call runs the
 //    game's own function with its own arguments: the other three requests (main, appear, effect), every "show", and the
 //    camera's hides outside VR battles or with the setting at 1. Nothing is written to the game.
-//    The detour is inserted the first frame the setting is 0 in a battle drawn in VR in first person or the diorama.
+//    The detour is inserted the first frame the setting is 0 in a battle drawn in VR in first person, third person or the diorama.
 // 2. Effect sprites aimed at the eyes (F8 > Battle > "Aim spell effects at your eyes", ini fx_face_eyes, default 0). The game's
 //    PS2 effect code builds its sprites facing the game's camera, which in VR looks somewhere else (up to 170 degrees off in
 //    the owner's recording). With the setting on, in a battle drawn in VR in first person or the diorama, the game's six
@@ -70,7 +71,7 @@ public sealed unsafe partial class FFXVRModule {
     [UnmanagedFunctionPointer(CallingConvention.Cdecl)] private delegate uint d_bch_req(uint i, uint k, uint v);
     private d_bch_req? _h_bch, _o_bch; private nint _a_bch;
     private int _bch_hook;   // 0 not tried, 1 inserted, 3 refused / failed, 4 FFX.exe not found, 5 no native helper
-    private string _bch_status = "not inserted (it is inserted the first frame battle_cam_hide is 0 in a battle drawn in VR in first person or the diorama)";
+    private string _bch_status = "not inserted (it is inserted the first frame battle_cam_hide is 0 in a battle drawn in VR in first person, third person or the diorama)";
     private int _bch_faults;                           // (int: written on the game's thread, read on the render thread for F8)
     private readonly int[] _bch_st = new int[4];
 
@@ -167,7 +168,7 @@ public sealed unsafe partial class FFXVRModule {
     /// The game's msSetChrVisibleReq (0x797080; the game's main thread, at every change of a battle actor's visibility
     /// request). Any call that is not a hide through the camera's request (k 3, v's low byte 0) runs the game's own function
     /// at once, with the game's own arguments, and returns its result. A camera hide is put to native (bvis::cam_hide_skip:
-    /// battle_cam_hide 0, a battle drawn in VR in first person or the diorama, the game's hide queue not armed): skipped =
+    /// battle_cam_hide 0, a battle drawn in VR in first person, third person or the diorama, the game's hide queue not armed): skipped =
     /// the game's function is not called and the answer is what it would have returned (1 when the actor has a character);
     /// anything else, or any doubt, runs the game's function. Nothing is written to the game. Never throws into the caller.
     private uint h_bch_req(uint i, uint k, uint v) {
@@ -288,28 +289,28 @@ public sealed unsafe partial class FFXVRModule {
 
     // -- F8 ------------------------------------------------------------------------------------------------------------------
 
-    private const string k_bch_tip = "The game's battle camera hides a character for about a second during some actions (the one its camera would sit in or pass through: the target of Armor Break, the party member beside an attacker). In the headset your eyes are not that camera. Keep them shown: while a battle is drawn in VR in first person or the diorama (not on a screen in the headset), those hides are skipped; everything else the game hides (a spell's fade, a defeated enemy, party members off the field) stays the game's. Hide them: the game's own behaviour.";
+    private const string k_bch_tip = "The game's battle camera hides a character for about a second during some actions (the one its camera would sit in or pass through: the target of Armor Break, the party member beside an attacker). In the headset your eyes are not that camera. Keep them shown: while a battle is drawn in VR in first person, third person or the diorama (not on a screen in the headset, and not in the seat view, which looks through the game's camera), those hides are skipped; everything else the game hides (a spell's fade, a defeated enemy, party members off the field) stays the game's. Hide them: the game's own behaviour.";
     private const string k_fxf_tip = "The game builds spell sprites (glows, sparks, beams) facing its own battle camera, which in the headset looks somewhere else, so they can look flat or squashed. On: in a battle drawn in VR in first person or the diorama they are built facing your head instead (level, the same for both eyes). Experimental: if an effect looks wrong or sits in the wrong place with it on, untick it and send ffxvr_diag.log. With the battle research log (Developer > Inspect) also on, one more game hook counts how often an effect takes the game's camera by a route this box does not cover; without the log that hook is not installed.";
     private const string k_l3d_tip = "Holy and some other spells draw one character a second time, by itself, after the rest of the picture is finished, and then draw their effects over it. In 3D: that character and those effects stay in the 3D view, and the battle menus stay on their panel. On the menu panel, as before: the old behaviour, where that character lands flat on the menu panel and the spell's effects and the battle menus are not shown for that part of the spell. If a spell looks wrong with \"in 3D\", pick the other one and send ffxvr_diag.log.";
     /// F8 > Battle.
     private void bv2_ui() {
         ImGui.SeparatorText("Characters and effects");
-        ImGui.Text("Characters the game's battle camera hides:"); ImGui.SameLine();
-        ui_radio("battle_cam_hide", "keep them shown##bch", ref _battle_cam_hide, 0, UiTag.None, k_bch_tip); ImGui.SameLine();
+        ImGui.TextWrapped("Characters the game's battle camera hides:"); ui_same();
+        ui_radio("battle_cam_hide", "keep them shown##bch", ref _battle_cam_hide, 0, UiTag.None, k_bch_tip); ui_same();
         ui_radio("battle_cam_hide", "hide them, as the game does##bch", ref _battle_cam_hide, 1, UiTag.None, k_bch_tip);
-        if (_battle_cam_hide == 0 && _bch_hook > 1) { ImGui.SameLine(); ImGui.TextDisabled("(no effect: see Developer > Inspect)"); }
-        ImGui.Text("Characters a spell draws by itself:"); ImGui.SameLine();
-        ui_radio("late_3d_layer", "in 3D##l3d", ref _late_3d_layer, 1, UiTag.None, k_l3d_tip); ImGui.SameLine();
+        if (_battle_cam_hide == 0 && _bch_hook > 1) { ui_same_note("(no effect: see Developer > Inspect)"); }
+        ImGui.TextWrapped("Characters a spell draws by itself:"); ui_same();
+        ui_radio("late_3d_layer", "in 3D##l3d", ref _late_3d_layer, 1, UiTag.None, k_l3d_tip); ui_same();
         ui_radio("late_3d_layer", "on the menu panel, as before##l3d", ref _late_3d_layer, 0, UiTag.None, k_l3d_tip);
         ui_check("fx_face_eyes", "Aim spell effects at your eyes##fxf", ref _fx_face_eyes, UiTag.Experimental, k_fxf_tip);
-        if (_fx_face_eyes && _fxf_hook > 1) { ImGui.SameLine(); ImGui.TextDisabled("(no effect: see Developer > Inspect)"); }
+        if (_fx_face_eyes && _fxf_hook > 1) { ui_same_note("(no effect: see Developer > Inspect)"); }
     }
-    private static readonly string[] k_bch_state = { "the game's behaviour (battle_cam_hide 1)", "skipping the camera's hides", "wanted, the detour is not in", "not in effect now (not a VR battle in first person or the diorama, or the headset shows a screen)" };   // = native bvis::CHS_*
+    private static readonly string[] k_bch_state = { "the game's behaviour (battle_cam_hide 1)", "skipping the camera's hides", "wanted, the detour is not in", "not in effect now (not a VR battle in first person, third person or the diorama, or the headset shows a screen)" };   // = native bvis::CHS_*
     /// F8 > Developer > Inspect.
     private void bv2_dev_ui() {
         int s = _bch_st[0];
-        ImGui.TextDisabled(esc(I($"battle camera hide: {(s >= 0 && s < k_bch_state.Length ? k_bch_state[s] : "?")} | hides skipped this session {_bch_st[1]}, camera hides asked {_bch_st[2]}, events lost {_bch_st[3]}, faults {_bch_faults} | msSetChrVisibleReq detour: {_bch_status}")));
-        ImGui.TextDisabled(esc(I($"late 3D layers: late_3d_layer {_late_3d_layer} | frames with one this session {_l3d_frames} | magic id reads failed {_l3d_faults} | the counts per 10 s are in the ui: line of ffxvr_diag.log")));
-        ImGui.TextDisabled(esc(I($"fx face eyes: {(_fx_face_eyes ? (_fxf_st[0] != 0 ? "on, a head pose is published" : "on, no head pose now (not a VR battle in first person or the diorama, or the headset shows a screen)") : "off")} | part runs seen {_fxf_st[1]}, re-aimed {_fxf_st[2]}, not: no pose {_fxf_st[3]}, the view's copy differs {_fxf_st[4]}, a matrix did not invert {_fxf_st[5]}, no basis {_fxf_st[6]}, nested {_fxf_st[7]} | MsCopyCameraMatrix calls inside re-aimed runs {_fxf_st[9]} | frame censuses asked {_fxf_st[8]} | detour calls {_fxf_calls}, faults {_fxf_faults} | pppRunPart detour: {_fxf_status} | MsCopyCameraMatrix counting detour: {_fxcc_status}")));
+        ui_grey(esc(I($"battle camera hide: {(s >= 0 && s < k_bch_state.Length ? k_bch_state[s] : "?")} | hides skipped this session {_bch_st[1]}, camera hides asked {_bch_st[2]}, events lost {_bch_st[3]}, faults {_bch_faults} | msSetChrVisibleReq detour: {_bch_status}")));
+        ui_grey(esc(I($"late 3D layers: late_3d_layer {_late_3d_layer} | frames with one this session {_l3d_frames} | magic id reads failed {_l3d_faults} | the counts per 10 s are in the ui: line of ffxvr_diag.log")));
+        ui_grey(esc(I($"fx face eyes: {(_fx_face_eyes ? (_fxf_st[0] != 0 ? "on, a head pose is published" : "on, no head pose now (not a VR battle in first person or the diorama, or the headset shows a screen)") : "off")} | part runs seen {_fxf_st[1]}, re-aimed {_fxf_st[2]}, not: no pose {_fxf_st[3]}, the view's copy differs {_fxf_st[4]}, a matrix did not invert {_fxf_st[5]}, no basis {_fxf_st[6]}, nested {_fxf_st[7]} | MsCopyCameraMatrix calls inside re-aimed runs {_fxf_st[9]} | frame censuses asked {_fxf_st[8]} | detour calls {_fxf_calls}, faults {_fxf_faults} | pppRunPart detour: {_fxf_status} | MsCopyCameraMatrix counting detour: {_fxcc_status}")));
     }
 }

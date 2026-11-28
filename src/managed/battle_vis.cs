@@ -546,8 +546,8 @@ public sealed unsafe partial class FFXVRModule {
     private const string k_bh_tip = "In a first-person battle your own character's body is hidden. By model: only the draws of your character's own model are hidden, so an aeon or a party member who comes close is never hidden with it (if the model cannot be read yet, the distance rule is used meanwhile). By distance: every character draw at the eyes' anchor is hidden, as before.";
     /// F8 > View > First person.
     private void bh_ui() {
-        ImGui.Text("Your body in battle:"); ImGui.SameLine();
-        ui_radio("fp_battle_hide", "hide by model (only your own character)##fbh", ref _fp_battle_hide, 1, UiTag.None, k_bh_tip); ImGui.SameLine();
+        ImGui.TextWrapped("Your body in battle:"); ui_same();
+        ui_radio("fp_battle_hide", "hide by model (only your own character)##fbh", ref _fp_battle_hide, 1, UiTag.None, k_bh_tip); ui_same();
         ui_radio("fp_battle_hide", "hide by distance (the old rule)##fbh", ref _fp_battle_hide, 0, UiTag.None, k_bh_tip);
     }
     private static readonly string[] k_bh_rule = { "off (not a first-person battle)", "distance (the setting)", "distance meanwhile (no keys yet)", "distance meanwhile (his keys not seen on a draw yet)", "identity" };   // = native bvis::M_*
@@ -557,16 +557,16 @@ public sealed unsafe partial class FFXVRModule {
                  "Read-only research log. While it is on, a detour sits on the game's command parser (MsParseCommand); it always runs the game's own function and changes nothing. Developer mode alone does not install it.");
         if (ImGui.Button("Log the command table##bv") && _bv_dump_t < 0) { _bv_dump_t = 0; _bv_dump_id = 0; _bv_dump_lines = 0; d7_log("cmdtab: === the game's command tables: id, name, record fields (the tables' layout per ffx-rust's kernel.md: not confirmed by us)"); }
         ui_tip("Writes every command, item and monster-command id with its name to ffxvr_diag.log, once (\"cmdtab:\" lines). Needs the battle research log on; the names are there once a save is loaded. The game stutters for a second or two while it writes.");
-        if (_bv_dump_t >= 0) { ImGui.SameLine(); ImGui.TextDisabled(esc(I($"writing... {_bv_dump_lines} records"))); }
-        else if (!_diag_battle) { ImGui.SameLine(); ImGui.TextDisabled("(needs the battle research log on)"); }
+        if (_bv_dump_t >= 0) { ui_same_note(I($"writing... {_bv_dump_lines} records")); }
+        else if (!_diag_battle) { ui_same_note("(needs the battle research log on)"); }
         int n = 0;
         if (_fn_bvis_status != null) { fixed (int* st = _bv_st) { n = _fn_bvis_status(st, 14); } }
         if (n >= 14) {
             string[] rule = k_bh_rule;
             int m = _bv_st[8];
-            ImGui.TextDisabled(esc(I($"battle log: {(_bv_st[0] != 0 ? I($"logging battle {_bv_st[1]}") : _diag_battle ? "waiting for a battle" : "off")} | lines this session: cmd {_bv_st[2]}, vis {_bv_st[3]}, fx {_bv_st[4]}, not written (the budgets) {_bv_st[5]} | this battle's commands: from the hook {_bv_st[6]}, polled {_bv_st[7]} | magic id {_bv_st[13]}")));
-            ImGui.TextDisabled(esc(I($"battle log: MsParseCommand detour: {_bv_hook_status} | calls {_bv_calls}, faults {_bv_faults}, dropped {_bv_dropped}, text faults {_bv_text_faults}, frame faults {_bv_tick_faults}, frames without the actor table {_bv_snap_miss}")));
-            ImGui.TextDisabled(esc(I($"battle body hide: rule {(m >= 0 && m < rule.Length ? rule[m] : "?")} | his keys {_bv_st[9]}, table {_bv_st[10]} keys (build {_bh_gen}, {Math.Max(_bh_owners - 1, 0)} other actors) | draws hidden by his keys last frame {_bv_st[11]} | body hide: BATTLE lines {_bv_st[12]} | at the last push: rule {_bh_mode}, hidden {_bh_hidden}, his keys {_bh_self_n}")));
+            ui_grey(esc(I($"battle log: {(_bv_st[0] != 0 ? I($"logging battle {_bv_st[1]}") : _diag_battle ? "waiting for a battle" : "off")} | lines this session: cmd {_bv_st[2]}, vis {_bv_st[3]}, fx {_bv_st[4]}, not written (the budgets) {_bv_st[5]} | this battle's commands: from the hook {_bv_st[6]}, polled {_bv_st[7]} | magic id {_bv_st[13]}")));
+            ui_grey(esc(I($"battle log: MsParseCommand detour: {_bv_hook_status} | calls {_bv_calls}, faults {_bv_faults}, dropped {_bv_dropped}, text faults {_bv_text_faults}, frame faults {_bv_tick_faults}, frames without the actor table {_bv_snap_miss}")));
+            ui_grey(esc(I($"battle body hide: rule {(m >= 0 && m < rule.Length ? rule[m] : "?")} | his keys {_bv_st[9]}, table {_bv_st[10]} keys (build {_bh_gen}, {Math.Max(_bh_owners - 1, 0)} other actors) | draws hidden by his keys last frame {_bv_st[11]} | body hide: BATTLE lines {_bv_st[12]} | at the last push: rule {_bh_mode}, hidden {_bh_hidden}, his keys {_bh_self_n}")));
         }
     }
 }

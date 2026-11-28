@@ -444,6 +444,6 @@ public sealed unsafe partial class FFXVRModule {
     /// <summary>F8 > Developer > Inspect: the checkbox and the state.</summary>
     private void wpn_ui() {
         ui_check("diag_weapon", "Weapon research log (diag_weapon): in ffxvr_diag.log, in battles: the party's motion state, their weapon actors, the weapon models' draws and the VR hands (\"wpn:\" lines)", ref _diag_weapon);
-        ImGui.TextDisabled(esc(I($"wpn: {(_wpn_active ? I($"logging battle {_wpn_battle}") : _diag_weapon ? "waiting for a battle" : "off")} | lines {_wpn_lines} of {k_wpn_lines_max}, snapshots {_wpn_full} of {k_wpn_full_max}, motion events {_wpn_ev} of {k_wpn_ev_max}")));
+        ui_grey(esc(I($"wpn: {(_wpn_active ? I($"logging battle {_wpn_battle}") : _diag_weapon ? "waiting for a battle" : "off")} | lines {_wpn_lines} of {k_wpn_lines_max}, snapshots {_wpn_full} of {k_wpn_full_max}, motion events {_wpn_ev} of {k_wpn_ev_max}")));
     }
 }

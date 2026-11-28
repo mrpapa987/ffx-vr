@@ -16349,7 +16349,7 @@ extern "C" __declspec(dllexport) int ffxvr_bch_decide(uint32_t i, uint32_t k, ui
     return 1;
 }
 /// The battle camera's hide, once a frame (render thread, from push_all before the battle research log's frame). setting =
-/// ini battle_cam_hide; battle, xr = in a battle, the headset session is on; view = the view (1 first person, 2 the diorama);
+/// ini battle_cam_hide; battle, xr = in a battle, the headset session is on; view = the view (1 first person, 2 the diorama, 3 third person);
 /// hook = managed's detour state (1 inserted). Review B1: the hides are skipped only while the mod's own camera is what the
 /// player sees. A frame that goes to a screen in the headset (the 3D cinema screen, the big screen, the slow guard's
 /// screen, a pinned battle start, a menu) is drawn from the game's camera, whose hides then do their job: not in effect. The skipped hides since the last call go to the log (one vis: line each, with

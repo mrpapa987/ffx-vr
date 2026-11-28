@@ -466,7 +466,7 @@ public sealed unsafe partial class FFXVRModule {
     /// <summary>F8 > Developer > Inspect: the checkbox and the state.</summary>
     private void sph_ui() {
         ui_check("diag_sphere", "Sphere research log (diag_sphere): in ffxvr_diag.log, the sphere / socket / talk / text state (\"sph:\" lines), anywhere; in a Cloister of Trials it runs with any diagnostic on", ref _diag_sphere);
-        ImGui.TextDisabled(esc(I($"sph: map {_sph_map} {(_sph_trial >= 0 ? "(" + SphTrial.T[_sph_trial].name + "'s cloister)" : "(not a cloister)")} | {(_diag_sphere || (_sph_trial >= 0 && diag_any()) ? "logging" : _sph_active ? "no log (read for sphere hands only)" : "off")} | compact lines {_sph_lines} of {k_sph_lines_max}, snapshots {_sph_full} of {k_sph_full_max}")));
+        ui_grey(esc(I($"sph: map {_sph_map} {(_sph_trial >= 0 ? "(" + SphTrial.T[_sph_trial].name + "'s cloister)" : "(not a cloister)")} | {(_diag_sphere || (_sph_trial >= 0 && diag_any()) ? "logging" : _sph_active ? "no log (read for sphere hands only)" : "off")} | compact lines {_sph_lines} of {k_sph_lines_max}, snapshots {_sph_full} of {k_sph_full_max}")));
         sphh_dev_ui();   // sphere hands: the target, the prediction, the sequence (sphere_hands.cs)
     }
 }

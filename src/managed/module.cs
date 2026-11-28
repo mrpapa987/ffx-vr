@@ -1575,11 +1575,11 @@ public sealed unsafe partial class FFXVRModule : FhModule {   // partial: the bu
     private void draw_dev_tab() {
         if (ImGui.CollapsingHeader("Logging & status", ImGuiTreeNodeFlags.DefaultOpen)) {
             log_debug_ui();   // release prep: the version, "diagnostics: N on", diag_verbose, the log's size (logging.cs)
-            ImGui.Text($"{ImGui.GetIO().Framerate:F1} fps   native: {esc(_native_status)}   detours: {esc(_detour_status)}");
+            ImGui.TextWrapped($"{ImGui.GetIO().Framerate:F1} fps   native: {esc(_native_status)}   detours: {esc(_detour_status)}");
             ImGui.Checkbox("Fahrenheit's text ignores the Windows display scale (fh_dpi_fix, as Fahrenheit #376)", ref _fh_dpi_fix);
-            ImGui.SameLine(); ImGui.TextDisabled(I($"Windows scale {ImGui.GetMainViewport().DpiScale:F2}x; Fahrenheit's own: {(_dpi_fh_fonts == 1 ? "scaled" : _dpi_fh_fonts == 0 ? "not scaled" : "?")}; turned off {_dpi_offs}x; our text {ImGui.GetFontSize():F1} px (pushed {_our_px:F1}, overlay_text_scale {_overlay_text_scale:F2})"));
+            ui_same_note(I($"Windows scale {ImGui.GetMainViewport().DpiScale:F2}x; Fahrenheit's own: {(_dpi_fh_fonts == 1 ? "scaled" : _dpi_fh_fonts == 0 ? "not scaled" : "?")}; turned off {_dpi_offs}x; our text {ImGui.GetFontSize():F1} px (pushed {_our_px:F1}, overlay_text_scale {_overlay_text_scale:F2})"));
             if (_fn_counter != null)
-                ImGui.Text($"draws: indexed {_fn_counter(1)}, plain {_fn_counter(2)}   UpdateSubresource {_fn_counter(7)}   buffers {(_fn_buffer_count != null ? _fn_buffer_count() : -1)}");
+                ImGui.TextWrapped($"draws: indexed {_fn_counter(1)}, plain {_fn_counter(2)}   UpdateSubresource {_fn_counter(7)}   buffers {(_fn_buffer_count != null ? _fn_buffer_count() : -1)}");
             timer_debug_ui();  // grid-timer: timer_fix, limiter_probe, fast_reads (cpu_report.cs)
             slow_debug_ui();   // the slow-GPU guard: its two settings and its state line (slow_guard.cs)
             diag7_ui();        // build 7: status line, "show cursor anchors"
@@ -1589,7 +1589,7 @@ public sealed unsafe partial class FFXVRModule : FhModule {   // partial: the bu
         if (ImGui.CollapsingHeader("Camera & stereo")) {
             if (ImGui.TreeNode("Camera (from the game's constant buffers)")) {
                 float* c = stackalloc float[48];
-                if (_fn_get_camera == null || _fn_get_camera(c) == 0) ImGui.Text("not read yet");
+                if (_fn_get_camera == null || _fn_get_camera(c) == 0) ImGui.TextWrapped("not read yet");
                 else {
                     float t0 = c[3], t1 = c[7], t2 = c[11];
                     float px = -(c[0] * t0 + c[4] * t1 + c[8]  * t2);
@@ -1597,14 +1597,14 @@ public sealed unsafe partial class FFXVRModule : FhModule {   // partial: the bu
                     float pz = -(c[2] * t0 + c[6] * t1 + c[10] * t2);
                     float yaw   = MathF.Atan2(c[8], c[10]) * 180f / MathF.PI;
                     float pitch = MathF.Asin(Math.Clamp(-c[9], -1f, 1f)) * 180f / MathF.PI;
-                    ImGui.Text($"yaw {yaw,7:F1}  pitch {pitch,6:F1}   position {px,9:F2} {py,9:F2} {pz,9:F2}");
+                    ImGui.TextWrapped($"yaw {yaw,7:F1}  pitch {pitch,6:F1}   position {px,9:F2} {py,9:F2} {pz,9:F2}");
                     float m0 = c[16 + 0], m5 = c[16 + 5];
                     if (MathF.Abs(m0) > 1e-6f && MathF.Abs(m5) > 1e-6f)
-                        ImGui.Text($"game FOV: {2f * MathF.Atan(1f / m5) * 180f / MathF.PI:F1} vertical, {2f * MathF.Atan(1f / m0) * 180f / MathF.PI:F1} horizontal");
+                        ImGui.TextWrapped($"game FOV: {2f * MathF.Atan(1f / m5) * 180f / MathF.PI:F1} vertical, {2f * MathF.Atan(1f / m0) * 180f / MathF.PI:F1} horizontal");
                     if (ImGui.TreeNode("matrices")) {
-                        for (int r = 0; r < 4; r++) ImGui.Text($"{c[r*4+0],10:F4} {c[r*4+1],10:F4} {c[r*4+2],10:F4} {c[r*4+3],10:F4}");
+                        for (int r = 0; r < 4; r++) ImGui.TextWrapped($"{c[r*4+0],10:F4} {c[r*4+1],10:F4} {c[r*4+2],10:F4} {c[r*4+3],10:F4}");
                         ImGui.Spacing();
-                        for (int r = 0; r < 4; r++) ImGui.Text($"{c[16+r*4+0],10:F4} {c[16+r*4+1],10:F4} {c[16+r*4+2],10:F4} {c[16+r*4+3],10:F4}");
+                        for (int r = 0; r < 4; r++) ImGui.TextWrapped($"{c[16+r*4+0],10:F4} {c[16+r*4+1],10:F4} {c[16+r*4+2],10:F4} {c[16+r*4+3],10:F4}");
                         ImGui.TreePop();
                     }
                 }
@@ -1612,48 +1612,47 @@ public sealed unsafe partial class FFXVRModule : FhModule {   // partial: the bu
             }
 
             if (ImGui.TreeNode("Camera override")) {
-                ImGui.Checkbox("enabled", ref _ovr_enabled); ImGui.SameLine();
-                ImGui.Checkbox("freeze game camera", ref _ovr_freeze); ImGui.SameLine();
+                ImGui.Checkbox("enabled", ref _ovr_enabled); ui_same(ui_w_check("freeze game camera"));
+                ImGui.Checkbox("freeze game camera", ref _ovr_freeze); ui_same(ui_w_button("reset"));
                 if (ImGui.Button("reset")) { _ovr_yaw = _ovr_pitch = 0; _ovr_right = _ovr_up = _ovr_forward = 0; }
                 ImGui.SliderFloat("yaw",     ref _ovr_yaw,     -180f, 180f);
                 ImGui.SliderFloat("pitch",   ref _ovr_pitch,    -89f,  89f);
                 ImGui.SliderFloat("right",   ref _ovr_right,  -2000f, 2000f);
                 // up / forward are seat_height / seat_forward: drawn once, in View > Seat height / forward (+-2000 in developer mode)
-                ImGui.TextDisabled(I($"up {_ovr_up:F0}, forward {_ovr_forward:F0}: View > Seat height / Seat forward (seat_height, seat_forward)"));
+                ui_grey(I($"up {_ovr_up:F0}, forward {_ovr_forward:F0}: View > Seat height / Seat forward (seat_height, seat_forward)"));
                 int mask = _fn_override_mask != null ? _fn_override_mask() : 0;
-                ImGui.Text($"buffers patched: {(_fn_override_applied != null ? _fn_override_applied() : -1)}   blocks:"
+                ImGui.TextWrapped($"buffers patched: {(_fn_override_applied != null ? _fn_override_applied() : -1)}   blocks:"
                          + ((mask & 1)  != 0 ? " view" : "") + ((mask & 2)  != 0 ? " inv" : "") + ((mask & 4) != 0 ? " pos" : "")
                          + ((mask & 8)  != 0 ? " VP" : "")   + ((mask & 16) != 0 ? " VW" : "")  + ((mask & 32) != 0 ? " PVW" : "")
                          + ((mask & 64) != 0 ? " IVW" : "") + ((mask & 128) != 0 ? " shifted" : "") + ((mask & 256) != 0 ? " product-only" : ""));
-                ImGui.TextDisabled("Numpad: 4/6 yaw, 8/2 pitch, +/- forward/back, 7/9 up/down, 5 reset (numpad 0 is the fps mod's turbo)");
+                ui_grey("Numpad: 4/6 yaw, 8/2 pitch, +/- forward/back, 7/9 up/down, 5 reset (numpad 0 is the fps mod's turbo)");
                 ImGui.TreePop();
             }
 
             if (ImGui.TreeNode("Second eye")) {
                 ImGui.Checkbox("render eye 2", ref _stereo_on);
                 ImGui.SliderFloat("eye separation without headset", ref _ipd, 0f, 30f);
-                ImGui.Checkbox("preview window", ref _eye2_preview); ImGui.SameLine();
-                ImGui.RadioButton("final", ref _eye2_source, 0); ImGui.SameLine();
-                ImGui.RadioButton("scene", ref _eye2_source, 1); ImGui.SameLine();
+                ImGui.Checkbox("preview window", ref _eye2_preview); ui_same(ui_w_check("final"));
+                ImGui.RadioButton("final", ref _eye2_source, 0); ui_same(ui_w_check("scene"));
+                ImGui.RadioButton("scene", ref _eye2_source, 1); ui_same(ui_w_check("scene eye 1"));
                 ImGui.RadioButton("scene eye 1", ref _eye2_source, 2);
-                if (_fn_eye2_draws != null) ImGui.Text($"eye-2 draws last frame: {_fn_eye2_draws()}" + (_fn_eye2_same_inputs != null ? $"   (with the same inputs as eye 1, at most: {_fn_eye2_same_inputs()})" : ""));
+                if (_fn_eye2_draws != null) ImGui.TextWrapped($"eye-2 draws last frame: {_fn_eye2_draws()}" + (_fn_eye2_same_inputs != null ? $"   (with the same inputs as eye 1, at most: {_fn_eye2_same_inputs()})" : ""));
                 ImGui.TreePop();
             }
 
             if (ImGui.TreeNode("Headset tests (frame hold, swapchain timeouts)")) {
                 ImGui.Checkbox("drop the eye image every frame (the headset holds the last frame for 30 frames, then goes black; untick to resume)", ref _xr_drop_image);
-                if (ImGui.SmallButton("simulate 20 swapchain wait timeouts")) _xr_sim_timeouts_req = 20; ImGui.SameLine();
-                if (ImGui.SmallButton("simulate 60")) _xr_sim_timeouts_req = 60; ImGui.SameLine();
-                ImGui.TextDisabled("ffxvr_diag.log: 'swapchain N wait ... (try N)' then 'recovered after N tries'");
+                if (ImGui.SmallButton("simulate 20 swapchain wait timeouts")) _xr_sim_timeouts_req = 20; ui_same(ui_w_button("simulate 60"));
+                if (ImGui.SmallButton("simulate 60")) _xr_sim_timeouts_req = 60; ui_same_note("ffxvr_diag.log: 'swapchain N wait ... (try N)' then 'recovered after N tries'");
                 ImGui.TreePop();
             }
 
             if (ImGui.TreeNode("Effects without a camera (fog, water: ghosting experiment)")) {
                 ImGui.TextWrapped("Scene draws whose constant buffers carry no camera we recognise are drawn identically in both eyes, which shows as ghosting. Try each setting in a foggy or watery spot, then press Frame census so the log lists those draws.");
-                ImGui.RadioButton("draw in both eyes (default)", ref _noimg_mode, 0); ImGui.SameLine();
-                ImGui.RadioButton("eye 1 only", ref _noimg_mode, 1); ImGui.SameLine();
+                ImGui.RadioButton("draw in both eyes (default)", ref _noimg_mode, 0); ui_same(ui_w_check("eye 1 only"));
+                ImGui.RadioButton("eye 1 only", ref _noimg_mode, 1); ui_same(ui_w_check("hide"));
                 ImGui.RadioButton("hide", ref _noimg_mode, 2);
-                if (_fn_noimg_draws != null) { ImGui.SameLine(); ImGui.TextDisabled($"such draws so far: {_fn_noimg_draws()}"); }
+                if (_fn_noimg_draws != null) { ui_same_note($"such draws so far: {_fn_noimg_draws()}"); }
                 ImGui.TreePop();
             }
         }
@@ -1675,14 +1674,14 @@ public sealed unsafe partial class FFXVRModule : FhModule {   // partial: the bu
             if (ImGui.TreeNode("Find a draw (bisect scene draws)")) {
                 int total = _fn_scene_draws != null ? (int)_fn_scene_draws() : 0;
                 ImGui.TextWrapped($"Scene draws last frame: {total}. Hide a range of them (or show only that range) and narrow it down until the thing you want to identify disappears; then Frame census lists the draw's shaders. Draw order is stable while you stand still.");
-                ImGui.RadioButton("off", ref _bisect_mode, 0); ImGui.SameLine();
-                ImGui.RadioButton("hide range", ref _bisect_mode, 1); ImGui.SameLine();
+                ImGui.RadioButton("off", ref _bisect_mode, 0); ui_same(ui_w_check("hide range"));
+                ImGui.RadioButton("hide range", ref _bisect_mode, 1); ui_same(ui_w_check("show only range"));
                 ImGui.RadioButton("show only range", ref _bisect_mode, 2);
                 int hi = Math.Max(total, 1);
                 ImGui.SliderInt("from", ref _bisect_a, 0, hi); ImGui.SliderInt("to", ref _bisect_b, 0, hi);
-                if (ImGui.Button("first half")) { _bisect_a = 0; _bisect_b = hi / 2; } ImGui.SameLine();
-                if (ImGui.Button("second half")) { _bisect_a = hi / 2 + 1; _bisect_b = hi; } ImGui.SameLine();
-                if (ImGui.Button("split: lower")) { _bisect_b = (_bisect_a + _bisect_b) / 2; } ImGui.SameLine();
+                if (ImGui.Button("first half")) { _bisect_a = 0; _bisect_b = hi / 2; } ui_same(ui_w_button("second half"));
+                if (ImGui.Button("second half")) { _bisect_a = hi / 2 + 1; _bisect_b = hi; } ui_same(ui_w_button("split: lower"));
+                if (ImGui.Button("split: lower")) { _bisect_b = (_bisect_a + _bisect_b) / 2; } ui_same(ui_w_button("split: upper"));
                 if (ImGui.Button("split: upper")) { _bisect_a = (_bisect_a + _bisect_b) / 2 + 1; }
                 ImGui.TreePop();
             }
@@ -1699,8 +1698,8 @@ public sealed unsafe partial class FFXVRModule : FhModule {   // partial: the bu
 
             if (ImGui.TreeNode("UI panel internals")) {
                 uidepth_debug_ui();   // adaptive UI panel: ui_adaptive_min, ui_adaptive_margin, the projection slot, the status (the rest: View > Panels)
-                if (_fn_ui_draws != null) ImGui.Text($"UI draws last frame: {_fn_ui_draws()}");
-                if (_fn_dream_status != null) ImGui.TextDisabled("dream filter: " + esc(dream_status_text()));
+                if (_fn_ui_draws != null) ImGui.TextWrapped($"UI draws last frame: {_fn_ui_draws()}");
+                if (_fn_dream_status != null) ui_grey("dream filter: " + esc(dream_status_text()));
                 ImGui.TreePop();
             }
 
@@ -1720,40 +1719,38 @@ public sealed unsafe partial class FFXVRModule : FhModule {   // partial: the bu
 
         if (ImGui.CollapsingHeader("First person & body")) {
             ImGui.PushID("dev_fp");   // the old tree node's ID scope (a collapsing header pushes none)
-            ImGui.Checkbox("smooth follow anchor: the eyes follow the drawn (60 fps) body, not the 30 Hz logic position", ref _smooth_anchor); ImGui.SameLine();
-            ImGui.TextDisabled($"{esc(_sa_status)} (snapshot {(_sa_age >= 999 ? "none" : $"{_sa_age} frames old")}{(_sa_rejects > 0 ? $", {_sa_rejects} refused as implausible" : "")}){(_sa_flat > 60 ? " - the drawn root equals the logic position: is FFX-60fps smoothing on (F7)?" : "")}");
+            ImGui.Checkbox("smooth follow anchor: the eyes follow the drawn (60 fps) body, not the 30 Hz logic position", ref _smooth_anchor);
+            ui_same_note($"{_sa_status} (snapshot {(_sa_age >= 999 ? "none" : $"{_sa_age} frames old")}{(_sa_rejects > 0 ? $", {_sa_rejects} refused as implausible" : "")}){(_sa_flat > 60 ? " - the drawn root equals the logic position: is FFX-60fps smoothing on (F7)?" : "")}");
             ride_debug_ui();   // chocobo: the riding status (ride.cs; the options: View > First person)
             if (_c2_active) ImGui.TextWrapped("Game cursor source: in the headset the game's target hand and turn triangle are skipped where the game draws them, and our markers replace them. The pointer rule and the two default cursor rows below are off; the hide list still hides what picks added. The \"legacy cursor source\" checkbox under Battle internals brings the old behaviour back (unticking the sprite-signature checkbox does not).");
             if (_c2_active) ImGui.BeginDisabled(true);
-            ImGui.Checkbox("hide the game's battle pointers by position, headset only: any small plain or 1024-atlas quad in the column above where a character projects through the game's camera", ref _hide_pointers); ImGui.SameLine();
-            if (_c2_active) { ImGui.EndDisabled(); ImGui.TextDisabled("(off: game cursor source)"); }
-            else ImGui.TextDisabled($"hidden last frame: {_pointer_stats & 0xFFFF}, characters projected: {_pointer_stats >> 16}");
-            ImGui.Checkbox("hide the game's battle cursors by sprite signature, headset only (the list is filled by picking, under Inspect)", ref _hide_cursor); ImGui.SameLine();
-            ImGui.TextDisabled($"candidates {_rect_stats >> 16}, rect unknown {_rect_stats & 0xFFFF}");
+            ImGui.Checkbox("hide the game's battle pointers by position, headset only: any small plain or 1024-atlas quad in the column above where a character projects through the game's camera", ref _hide_pointers);
+            if (_c2_active) { ImGui.EndDisabled(); ui_same_note("(off: game cursor source)"); }
+            else ui_same_note($"hidden last frame: {_pointer_stats & 0xFFFF}, characters projected: {_pointer_stats >> 16}");
+            ImGui.Checkbox("hide the game's battle cursors by sprite signature, headset only (the list is filled by picking, under Inspect)", ref _hide_cursor); ui_same_note($"candidates {_rect_stats >> 16}, rect unknown {_rect_stats & 0xFFFF}");
             for (int i = 0; i < _hide_list.Count; i++) {
                 float[] e = _hide_list[i];
                 int slot = -1; for (int k = 0; k < _hide_push_n; k++) if (_hide_push_src[k] == i) slot = k;   // C2-1: the pushed slot of this row (the game source drops the two defaults)
                 string hits = slot >= 0 ? $"hidden last frame: {_hide_hits[slot]}" : _c2_active && c2_is_default(e) ? "(off: game cursor source)" : "(not pushed: native takes 16)";
                 string row = $"  {(e[0] == 0 ? "textureless" : $"{e[0]:F0}x{e[1]:F0} atlas")} quad {e[2]:F0}-{e[3]:F0} x {e[4]:F0}-{e[5]:F0} units   {hits}";
-                if (slot >= 0) ImGui.Text(esc(row)); else ImGui.TextDisabled(esc(row)); ImGui.SameLine();
+                if (slot >= 0) ImGui.TextWrapped(esc(row)); else ui_grey(esc(row)); ui_same(ui_w_button($"remove##hl{i}"));
                 if (ImGui.SmallButton($"remove##hl{i}")) { _hide_list.RemoveAt(i); _hide_list_dirty = true; break; }
             }
             if (ImGui.SmallButton("reset the list to the two known cursors")) { _hide_list.Clear(); _hide_list.AddRange(hide_list_defaults()); _hide_list_dirty = true; }
-            ImGui.Text("cursor experiment - hide 2D draws:"); ImGui.SameLine();
-            ImGui.RadioButton("off##uh", ref _ui_hide, 0); ImGui.SameLine(); ImGui.RadioButton("1024x1024 atlas, in battle##uh", ref _ui_hide, 3); ImGui.SameLine();
-            ImGui.RadioButton("1024x1024 atlas, always##uh", ref _ui_hide, 1); ImGui.SameLine(); ImGui.RadioButton("+ textureless draws##uh", ref _ui_hide, 2); ImGui.SameLine();
-            ImGui.RadioButton("textureless only, in battle##uh", ref _ui_hide, 4); ImGui.SameLine();
-            ImGui.RadioButton("textureless except window backgrounds, in battle##uh", ref _ui_hide, 5); ImGui.SameLine(); ImGui.TextDisabled($"hidden last frame: {_ui_hidden_n}");
+            ImGui.TextWrapped("cursor experiment - hide 2D draws:"); ui_same(ui_w_check("off##uh"));
+            ImGui.RadioButton("off##uh", ref _ui_hide, 0); ui_same(ui_w_check("1024x1024 atlas, in battle##uh")); ImGui.RadioButton("1024x1024 atlas, in battle##uh", ref _ui_hide, 3); ui_same(ui_w_check("1024x1024 atlas, always##uh"));
+            ImGui.RadioButton("1024x1024 atlas, always##uh", ref _ui_hide, 1); ui_same(ui_w_check("+ textureless draws##uh")); ImGui.RadioButton("+ textureless draws##uh", ref _ui_hide, 2); ui_same(ui_w_check("textureless only, in battle##uh"));
+            ImGui.RadioButton("textureless only, in battle##uh", ref _ui_hide, 4); ui_same(ui_w_check("textureless except window backgrounds, in battle##uh"));
+            ImGui.RadioButton("textureless except window backgrounds, in battle##uh", ref _ui_hide, 5); ui_same_note($"hidden last frame: {_ui_hidden_n}");
             ImGui.SliderFloat("head, in battle: ignore points further out than (units; 0 = off)", ref _fp_head_reach, 0f, 40f, "%.1f");   // every anchor mode: the pick also feeds the displaced-body eye in mode 0
             if (_fp_head_anchor != 0) {
                 ImGui.SliderFloat("eye offset above the head bone", ref _fp_head_up, -5f, 10f);
                 ImGui.SliderFloat("head smoothing (1 = none, 0.1 = heavy)", ref _fp_head_smooth, 0.05f, 1f);
                 if (_fp_head_anchor == 2) ImGui.SliderFloat("eye offset forward of the head bone (the bone is the neck joint)", ref _fp_head_fwd, 0f, 6f);
             }
-            ImGui.Checkbox("hide the player's body", ref _fp_hide_body); ImGui.SameLine();
-            ImGui.SliderFloat("hide radius", ref _fp_hide_radius, 0.1f, 12f); ImGui.SameLine(); ImGui.TextDisabled("the player's parts sit exactly on the actor position; an NPC you talk to is 1+ units away, so keep this small");
-            ImGui.SetNextItemWidth(160); ImGui.InputText("head parts (indices, e.g. 2,3)", ref _fp_head_parts, 64); ImGui.SameLine();
-            ImGui.TextDisabled($"player parts drawn into the scene last frame: {(_fn_fp_parts != null ? _fn_fp_parts() : 0)}");
+            ImGui.Checkbox("hide the player's body", ref _fp_hide_body); ui_same(ui_w_slider("hide radius", 0f));
+            ImGui.SliderFloat("hide radius", ref _fp_hide_radius, 0.1f, 12f); ui_same_note("the player's parts sit exactly on the actor position; an NPC you talk to is 1+ units away, so keep this small");
+            ImGui.SetNextItemWidth(160); ImGui.InputText("head parts (indices, e.g. 2,3)", ref _fp_head_parts, 64); ui_same_note($"player parts drawn into the scene last frame: {(_fn_fp_parts != null ? _fn_fp_parts() : 0)}");
             hands2_debug_ui();   // VR hands v2: the debug bits, the pose dump (hands.cs)
             if (!_hands_dev) { _hands_on = false; }   // VR hands are tabled: hidden unless hands_dev=1 in the ini (docs/design-notes.md, "VR hands: state of play")
             if (_hands_dev && _fn_bones_capture != null && ImGui.Button($"capture bone palettes (one frame -> ffxvr_bones_{_bones_take + 1}.bin)")) {
@@ -1764,29 +1761,28 @@ public sealed unsafe partial class FFXVRModule : FhModule {   // partial: the bu
             }
             if (_hands_dev && _fn_hands_set != null) {
                 ImGui.Separator();
-                ImGui.Checkbox("VR hands (first person): Tidus's arms follow the controllers", ref _hands_on); ImGui.SameLine();
+                ImGui.Checkbox("VR hands (first person): Tidus's arms follow the controllers", ref _hands_on); ui_same(ui_w_check("collapse the head bones"));
                 ImGui.Checkbox("collapse the head bones", ref _hands_head);
-                ImGui.Text("draw:"); ImGui.SameLine();
-                ImGui.RadioButton("whole body", ref _hands_show, 0); ImGui.SameLine(); ImGui.RadioButton("arms", ref _hands_show, 1); ImGui.SameLine();
-                ImGui.RadioButton("forearms + hands", ref _hands_show, 2); ImGui.SameLine(); ImGui.RadioButton("hands only", ref _hands_show, 3);
-                if (_fn_hands_status != null) { uint hf; nint why = _fn_hands_status(&hf); ImGui.SameLine(); ImGui.TextDisabled($"{esc(System.Runtime.InteropServices.Marshal.PtrToStringAnsi(why))}  frames {hf}"); }
-                ImGui.SetNextItemWidth(90); ImGui.SliderFloat("hand yaw", ref _hands_yaw, -180f, 180f, "%.0f"); ImGui.SameLine();
-                ImGui.SetNextItemWidth(90); ImGui.SliderFloat("pitch", ref _hands_pitch, -180f, 180f, "%.0f"); ImGui.SameLine();
-                ImGui.SetNextItemWidth(90); ImGui.SliderFloat("roll", ref _hands_roll, -180f, 180f, "%.0f"); ImGui.SameLine();
-                ImGui.SetNextItemWidth(70); ImGui.SliderFloat("out", ref _hands_off_r, -0.15f, 0.15f, "%.2f m"); ImGui.SameLine();
-                ImGui.SetNextItemWidth(70); ImGui.SliderFloat("up", ref _hands_off_u, -0.15f, 0.15f, "%.2f m"); ImGui.SameLine();
+                ImGui.TextWrapped("draw:"); ui_same(ui_w_check("whole body"));
+                ImGui.RadioButton("whole body", ref _hands_show, 0); ui_same(ui_w_check("arms")); ImGui.RadioButton("arms", ref _hands_show, 1); ui_same(ui_w_check("forearms + hands"));
+                ImGui.RadioButton("forearms + hands", ref _hands_show, 2); ui_same(ui_w_check("hands only")); ImGui.RadioButton("hands only", ref _hands_show, 3);
+                if (_fn_hands_status != null) { uint hf; nint why = _fn_hands_status(&hf); ui_same_note($"{System.Runtime.InteropServices.Marshal.PtrToStringAnsi(why)}  frames {hf}"); }
+                ImGui.SetNextItemWidth(90); ImGui.SliderFloat("hand yaw", ref _hands_yaw, -180f, 180f, "%.0f"); ui_same(ui_w_slider("pitch", 90));
+                ImGui.SetNextItemWidth(90); ImGui.SliderFloat("pitch", ref _hands_pitch, -180f, 180f, "%.0f"); ui_same(ui_w_slider("roll", 90));
+                ImGui.SetNextItemWidth(90); ImGui.SliderFloat("roll", ref _hands_roll, -180f, 180f, "%.0f"); ui_same(ui_w_slider("out", 70));
+                ImGui.SetNextItemWidth(70); ImGui.SliderFloat("out", ref _hands_off_r, -0.15f, 0.15f, "%.2f m"); ui_same(ui_w_slider("up", 70));
+                ImGui.SetNextItemWidth(70); ImGui.SliderFloat("up", ref _hands_off_u, -0.15f, 0.15f, "%.2f m"); ui_same(ui_w_slider("back", 70));
                 ImGui.SetNextItemWidth(70); ImGui.SliderFloat("back", ref _hands_off_b, -0.15f, 0.15f, "%.2f m");
-                ImGui.TextDisabled("calibration: turn the hand about the grip until the fingers point along the controller; offsets move the wrist off the grip");
+                ui_grey("calibration: turn the hand about the grip until the fingers point along the controller; offsets move the wrist off the grip");
                 if (_fn_hands_calibrate != null && _fn_hands_cal_data != null) {
                     double now = ImGui.GetTime();
                     if (ImGui.Button("calibrate: 10 s countdown")) _hands_cal_at = now + 10.0;
-                    ImGui.SameLine();
                     if (_hands_cal_at > 0) {
                         if (now >= _hands_cal_at) { _fn_hands_calibrate(); _hands_cal_at = -1; }
-                        else ImGui.Text($"{(int)Math.Ceiling(_hands_cal_at - now)} ... hold both arms STRAIGHT OUT IN FRONT, shoulder width, PALMS DOWN, fingers forward");
+                        else ui_same_text($"{(int)Math.Ceiling(_hands_cal_at - now)} ... hold both arms STRAIGHT OUT IN FRONT, shoulder width, PALMS DOWN, fingers forward");
                     }
-                    else ImGui.TextDisabled("pose: arms straight out in front, palms down; the buzz = captured");
-                    ImGui.SameLine(); if (ImGui.SmallButton("reset calibration")) { float* id = stackalloc float[18]; for (int i = 0; i < 18; i++) id[i] = (i % 9) % 4 == 0 ? 1f : 0f; _fn_hands_cal_data(id, 1); _hands_cal_ini = ""; if (_fn_hands_side != null) _fn_hands_side(-2, _hands_stretch); _hands_px_left = -1; }
+                    else ui_same_note("pose: arms straight out in front, palms down; the buzz = captured");
+                    ui_same(ui_w_button("reset calibration")); if (ImGui.SmallButton("reset calibration")) { float* id = stackalloc float[18]; for (int i = 0; i < 18; i++) id[i] = (i % 9) % 4 == 0 ? 1f : 0f; _fn_hands_cal_data(id, 1); _hands_cal_ini = ""; if (_fn_hands_side != null) _fn_hands_side(-2, _hands_stretch); _hands_px_left = -1; }
                     float* rc = stackalloc float[18]; uint seen = _fn_hands_cal_data(rc, 0);
                     if (seen != _hands_cal_seen) {   // a capture happened: persist it
                         _hands_cal_seen = seen; var sb2 = new System.Text.StringBuilder(); for (int i = 0; i < 18; i++) { if (i > 0) sb2.Append(','); sb2.Append(rc[i].ToString("F4", System.Globalization.CultureInfo.InvariantCulture)); }
@@ -1795,60 +1791,60 @@ public sealed unsafe partial class FFXVRModule : FhModule {   // partial: the bu
                 }
                 ImGui.SetNextItemWidth(120); ImGui.SliderFloat("arm stretch (to reach a real arm's length)", ref _hands_stretch, 1f, 2f, "%.2fx");
                 if (_fn_hands_dump != null) { if (ImGui.SmallButton("dump one frame of bone groups to ffxvr_diag.log")) _fn_hands_dump(); }
-                ImGui.SameLine(); ImGui.Checkbox("NaN cut at the seam", ref _hands_nan); ImGui.SameLine(); ImGui.Checkbox("split draw per hand", ref _hands_split);
+                ui_same(ui_w_check("NaN cut at the seam")); ImGui.Checkbox("NaN cut at the seam", ref _hands_nan); ui_same(ui_w_check("split draw per hand")); ImGui.Checkbox("split draw per hand", ref _hands_split);
                 if (_fn_hands_method != null) _fn_hands_method(_hands_nan ? 1 : 0, _hands_split ? 1 : 0);
-                ImGui.Text("sorting out the sides:"); ImGui.SameLine();
-                if (ImGui.SmallButton("the arm models are on the wrong sides: flip")) { if (_fn_hands_side != null) { int r2 = _fn_hands_side(-3, _hands_stretch); _hands_px_left = r2 & 1; } } ImGui.SameLine();
-                ImGui.Checkbox("swap arms", ref _hands_swap); ImGui.SameLine(); ImGui.Checkbox("mirror targets", ref _hands_mirror); ImGui.SameLine();
-                ImGui.RadioButton("both", ref _hands_only, 0); ImGui.SameLine(); ImGui.RadioButton("left controller only", ref _hands_only, 1); ImGui.SameLine(); ImGui.RadioButton("right only", ref _hands_only, 2);
+                ImGui.TextWrapped("sorting out the sides:"); ui_same(ui_w_button("the arm models are on the wrong sides: flip"));
+                if (ImGui.SmallButton("the arm models are on the wrong sides: flip")) { if (_fn_hands_side != null) { int r2 = _fn_hands_side(-3, _hands_stretch); _hands_px_left = r2 & 1; } } ui_same(ui_w_check("swap arms"));
+                ImGui.Checkbox("swap arms", ref _hands_swap); ui_same(ui_w_check("mirror targets")); ImGui.Checkbox("mirror targets", ref _hands_mirror); ui_same(ui_w_check("both"));
+                ImGui.RadioButton("both", ref _hands_only, 0); ui_same(ui_w_check("left controller only")); ImGui.RadioButton("left controller only", ref _hands_only, 1); ui_same(ui_w_check("right only")); ImGui.RadioButton("right only", ref _hands_only, 2);
             }
             if (_hands_dev && _fn_bone_wiggle != null && _fn_bone_status != null) {
                 int* slots = stackalloc int[32]; int matches; int nrec = _fn_bone_status(slots, &matches);
-                ImGui.Text("bone finder:"); ImGui.SameLine(); ImGui.Checkbox("lift one bone", ref _wig_on); ImGui.SameLine();
-                ImGui.SetNextItemWidth(100); ImGui.SliderInt("record", ref _wig_rec, 0, Math.Max(0, nrec - 1)); ImGui.SameLine();
+                ImGui.TextWrapped("bone finder:"); ui_same(ui_w_check("lift one bone")); ImGui.Checkbox("lift one bone", ref _wig_on); ui_same(ui_w_slider("record", 100));
+                ImGui.SetNextItemWidth(100); ImGui.SliderInt("record", ref _wig_rec, 0, Math.Max(0, nrec - 1)); ui_same(ui_w_slider("slot", 100));
                 int nsl = (_wig_rec >= 0 && _wig_rec < nrec) ? slots[_wig_rec] : 0;
-                ImGui.SetNextItemWidth(100); ImGui.SliderInt("slot", ref _wig_slot, 0, Math.Max(0, nsl - 1)); ImGui.SameLine();
+                ImGui.SetNextItemWidth(100); ImGui.SliderInt("slot", ref _wig_slot, 0, Math.Max(0, nsl - 1)); ui_same(ui_w_slider("units up", 80));
                 ImGui.SetNextItemWidth(80); ImGui.SliderFloat("units up", ref _wig_amt, 0.5f, 10f, "%.1f");
                 if (ImGui.IsKeyPressed(ImGuiKey.PageUp)) _wig_slot = Math.Min(Math.Max(0, nsl - 1), _wig_slot + 1);
                 if (ImGui.IsKeyPressed(ImGuiKey.PageDown)) _wig_slot = Math.Max(0, _wig_slot - 1);
                 var sb = new System.Text.StringBuilder(); for (int r = 0; r < nrec; r++) { if (r > 0) sb.Append(' '); sb.Append(slots[r]); }
-                ImGui.TextDisabled($"PgUp/PgDn: next/previous slot.   player records last frame: {nrec} (slots: {sb})   this bone also in {matches} other slots");
+                ui_grey($"PgUp/PgDn: next/previous slot.   player records last frame: {nrec} (slots: {sb})   this bone also in {matches} other slots");
                 _fn_bone_wiggle(_wig_rec, _wig_slot, _wig_on ? _wig_amt : 0f);
                 // Labelling: a button per body part names the current slot, saves, and steps to the next slot.
                 string cur = _bone_labels.TryGetValue((_wig_rec, _wig_slot), out string? cl) ? cl : "(unlabelled)";
-                ImGui.Text($"record {_wig_rec} slot {_wig_slot}: {esc(cur)}"); ImGui.SameLine();
+                ImGui.TextWrapped($"record {_wig_rec} slot {_wig_slot}: {esc(cur)}"); ui_same(ui_w_button("clear"));
                 if (ImGui.SmallButton("clear")) { _bone_labels.Remove((_wig_rec, _wig_slot)); bone_labels_save(); }
                 for (int i = 0; i < k_bone_names.Length; i++) {
-                    if (i % 8 != 0) ImGui.SameLine();
+                    if (i % 8 != 0) ui_same(ui_w_button(k_bone_names[i]));
                     if (ImGui.SmallButton(k_bone_names[i])) { _bone_labels[(_wig_rec, _wig_slot)] = k_bone_names[i]; bone_labels_save(); _wig_slot = Math.Min(Math.Max(0, nsl - 1), _wig_slot + 1); }
                 }
                 int labelled = 0; foreach (var kv in _bone_labels) if (kv.Key.Item1 == _wig_rec) labelled++;
-                ImGui.TextDisabled($"labelled {labelled} of {nsl} slots in record {_wig_rec}; saved to bone_labels.txt");
+                ui_grey($"labelled {labelled} of {nsl} slots in record {_wig_rec}; saved to bone_labels.txt");
                 if (_fn_bones_seq != null && _fn_bones_seq_left != null) {
                     int left = _fn_bones_seq_left();
                     if (ImGui.Button($"record {_seq_frames} frames of record {_wig_rec}'s palette (then move around)")) _fn_bones_seq(_wig_rec, _seq_frames);
-                    ImGui.SameLine(); ImGui.SetNextItemWidth(100); ImGui.SliderInt("frames", ref _seq_frames, 60, 1200);
-                    ImGui.SameLine(); ImGui.TextDisabled(left > 0 ? $"recording: {left} frames left" : "-> ffxvr_bones_seq.bin");
+                    ui_same(ui_w_slider("frames", 100)); ImGui.SetNextItemWidth(100); ImGui.SliderInt("frames", ref _seq_frames, 60, 1200);
+                    ui_same_note(left > 0 ? $"recording: {left} frames left" : "-> ffxvr_bones_seq.bin");
                 }
                 if (ImGui.TreeNode("labels so far")) {
                     foreach (string name in k_bone_names) {
                         var sl = new List<string>(); foreach (var kv in _bone_labels) if (kv.Value == name) sl.Add(kv.Key.Item1 == _wig_rec ? kv.Key.Item2.ToString() : $"{kv.Key.Item1}:{kv.Key.Item2}");
-                        if (sl.Count > 0) ImGui.Text($"{name,-16} {string.Join(" ", sl)}");
+                        if (sl.Count > 0) ImGui.TextWrapped($"{name,-16} {string.Join(" ", sl)}");
                     }
                     ImGui.TreePop();
                 }
             }
             ImGui.SetNextItemWidth(200); ImGui.SliderInt("show only part # (-1 = off; use in third person to find the head)", ref _fp_solo, -1, 31);
-            if (_fn_fp_hidden != null) ImGui.Text($"draws hidden: {_fn_fp_hidden()}");
+            if (_fn_fp_hidden != null) ImGui.TextWrapped($"draws hidden: {_fn_fp_hidden()}");
             body_hide_ui();   // the on-foot ownership: radius, NPC parts kept visible (body_hide.cs)
-            ImGui.InputText("player model names (comma list, best first)", ref _fp_actor, 64); ImGui.SameLine();
-            ImGui.TextDisabled((_fp_actor_idx < 0 ? "no live actor" : _fp_how.Length > 0 ? esc(_fp_how) : $"actor {_fp_actor_idx}") + (_ride_att ? " | " + esc(_ride_status) : ""));
+            ImGui.InputText("player model names (comma list, best first)", ref _fp_actor, 64);
+            ui_same_note((_fp_actor_idx < 0 ? "no live actor" : _fp_how.Length > 0 ? _fp_how : $"actor {_fp_actor_idx}") + (_ride_att ? " | " + _ride_status : ""));
             ImGui.PopID();
         }
 
         if (ImGui.CollapsingHeader("Battle internals")) {
             ImGui.PushID("dev_battle");
-            ImGui.Checkbox("draw target / turn markers", ref _markers_on); ImGui.SameLine();
+            ImGui.Checkbox("draw target / turn markers", ref _markers_on); ui_same(ui_w_check("as 3D geometry in the headset"));
             ImGui.Checkbox("as 3D geometry in the headset", ref _markers_3d);
             ImGui.TextWrapped($"cursor source: {esc(_c2_status)}");
             bool legacy_src = !_cursor_game_cfg;
@@ -1856,11 +1852,11 @@ public sealed unsafe partial class FFXVRModule : FhModule {   // partial: the bu
                          "Off = the game cursor source (its hooks are installed at launch with cursor_source=game or diag_build7=1).")) _cursor_game_cfg = !legacy_src;
             if (!_c2_active) ImGui.SliderFloat("pointer clearance above the head", ref _marker_height, -20f, 60f);   // the legacy source's (the game source's lift: Battle > Target cursor)
             if (_cursor_look_game) {
-                ImGui.Checkbox("sample the atlas the other way up (only if the hand shows the wrong art)", ref _c3_vflip_inv); ImGui.SameLine();
+                ImGui.Checkbox("sample the atlas the other way up (only if the hand shows the wrong art)", ref _c3_vflip_inv); ui_same(ui_w_button("dump the battle atlas"));
                 if (_fn_cursor_atlas_dump != null && ImGui.SmallButton("dump the battle atlas")) _fn_cursor_atlas_dump();
-                ImGui.SameLine(); ImGui.TextDisabled("-> battle_atlas.dds next to the mod, details in ffxvr_diag.log");
+                ui_same_note("-> battle_atlas.dds next to the mod, details in ffxvr_diag.log");
             }
-            ImGui.Text($"drawn this frame: {_markers_drawn}");
+            ImGui.TextWrapped($"drawn this frame: {_markers_drawn}");
             odg_debug_ui();    // overdrive gestures: the test aid (overdrives always ready), Auron's raw sequence (od_gest.cs)
             ImGui.PopID();
         }
@@ -1876,7 +1872,7 @@ public sealed unsafe partial class FFXVRModule : FhModule {   // partial: the bu
             bt_debug_ui();
             lp_debug_ui();
             hc_ui();
-            ImGui.TextDisabled($"hooks seen working 0x{seen_mask:X} (0x1FF the core nine; 0x200 open, 0x400 read, 0x800 post fixups, 0x1000 / 0x2000 pool alloc / free, 0x4000 / 0x8000 texture section / create)");
+            ui_grey($"hooks seen working 0x{seen_mask:X} (0x1FF the core nine; 0x200 open, 0x400 read, 0x800 post fixups, 0x1000 / 0x2000 pool alloc / free, 0x4000 / 0x8000 texture section / create)");
             ImGui.PopID();
         }
 
@@ -1895,19 +1891,19 @@ public sealed unsafe partial class FFXVRModule : FhModule {   // partial: the bu
 
             if (ImGui.TreeNode("Pick a UI element (flat mode: hover it with the mouse, press F9)")) {
                 ImGui.TextWrapped("F9 logs every 2D UI draw under the mouse to ffxvr_diag.log (texture, index count, rectangle, constant buffer) and lists them here. F10 toggles slow motion so things that flash by (damage numbers) can be hovered.");
-                ImGui.SliderInt("slow motion: ms of sleep per frame", ref _slowmo_ms, 20, 1000); ImGui.SameLine(); ImGui.Checkbox("on (F10)", ref _slowmo_on);
-                ImGui.Text("highlight (F11 cycles):"); ImGui.SameLine();
-                ImGui.RadioButton("off##hv", ref _hover_mode, 0); ImGui.SameLine(); ImGui.RadioButton("the quads under the mouse##hv", ref _hover_mode, 1); ImGui.SameLine(); ImGui.RadioButton("every UI quad the mod sees##hv", ref _hover_mode, 2);
-                ImGui.TextDisabled("yellow = under the mouse (what F9 would pick), red = the pointer rule would hide it, green cross = a character's position through the game camera, white = other sprites");
-                ImGui.Text($"picks so far: {_pick_n}");
-                if (_pick_text.Length == 0) ImGui.TextDisabled("(nothing picked yet)");
+                ImGui.SliderInt("slow motion: ms of sleep per frame", ref _slowmo_ms, 20, 1000); ui_same(ui_w_check("on (F10)")); ImGui.Checkbox("on (F10)", ref _slowmo_on);
+                ImGui.TextWrapped("highlight (F11 cycles):"); ui_same(ui_w_check("off##hv"));
+                ImGui.RadioButton("off##hv", ref _hover_mode, 0); ui_same(ui_w_check("the quads under the mouse##hv")); ImGui.RadioButton("the quads under the mouse##hv", ref _hover_mode, 1); ui_same(ui_w_check("every UI quad the mod sees##hv")); ImGui.RadioButton("every UI quad the mod sees##hv", ref _hover_mode, 2);
+                ui_grey("yellow = under the mouse (what F9 would pick), red = the pointer rule would hide it, green cross = a character's position through the game camera, white = other sprites");
+                ImGui.TextWrapped($"picks so far: {_pick_n}");
+                if (_pick_text.Length == 0) ui_grey("(nothing picked yet)");
                 else {
                     string[] hits = _pick_text.Split('\n'); int hi = 0;
                     foreach (string h in hits) {
                         int bar = h.IndexOf("|sig="); string text = bar >= 0 ? h[..bar] : h;
                         ImGui.TextWrapped(esc(text));
                         if (bar >= 0) {
-                            string[] f = h[(bar + 5)..].Split(','); ImGui.SameLine();
+                            string[] f = h[(bar + 5)..].Split(','); ui_same(ui_w_button($"hide this##pk{hi}"));
                             if (f.Length == 4 && ImGui.SmallButton($"hide this##pk{hi}")) {
                                 var ci = System.Globalization.CultureInfo.InvariantCulture;
                                 float tw = float.Parse(f[0], ci), th = float.Parse(f[1], ci), w = float.Parse(f[2], ci), hh = float.Parse(f[3], ci);
@@ -1926,18 +1922,18 @@ public sealed unsafe partial class FFXVRModule : FhModule {   // partial: the bu
 
         if (ImGui.CollapsingHeader("Captures")) {
             ImGui.PushID("dev_captures");
-            ImGui.TextDisabled("Files land next to the mod; run-ffx.ps1 collects them.");
-            if (_fn_frame_arm != null) { if (ImGui.Button("Frame census")) { _fn_frame_arm(); _frame_census_n++; } ImGui.SameLine(); ImGui.Text($"{_frame_census_n}  ffxvr_frame.log: one frame's targets, draws, resolves (the automatic census at the first glass break goes to ffxvr_frame_auto.log)"); }
-            if (_fn_motion_log != null) { if (ImGui.Button("Motion log (3 s)")) _fn_motion_log(180); ImGui.SameLine(); ImGui.Text("per drawn frame: actor position vs rendered position, view yaw, head yaw -> ffxvr_diag.log (walk and turn with the stick while it runs; Numpad 5 also starts it)"); }
-            if (_fn_ui_atlas_dump != null) { if (ImGui.Button("Dump UI atlases")) _fn_ui_atlas_dump(); ImGui.SameLine(); ImGui.Text("the 1024x1024 sprite sheets the UI samples this frame -> ui_atlas_*.dds next to the mod (do it in a battle with a target selected)"); }
-            if (_fn_census_arm != null) { if (ImGui.Button("Stack census (character draws)")) _fn_census_arm(1872, 16384); ImGui.SameLine(); ImGui.Text("ffxvr_stacks.log: the game's call chains behind one frame's skinned-character uploads (where the draw/cull loop lives)"); }
+            ui_grey("Files land next to the mod; run-ffx.ps1 collects them.");
+            if (_fn_frame_arm != null) { if (ImGui.Button("Frame census")) { _fn_frame_arm(); _frame_census_n++; } ui_same_text($"{_frame_census_n}  ffxvr_frame.log: one frame's targets, draws, resolves (the automatic census at the first glass break goes to ffxvr_frame_auto.log)"); }
+            if (_fn_motion_log != null) { if (ImGui.Button("Motion log (3 s)")) _fn_motion_log(180); ui_same_text("per drawn frame: actor position vs rendered position, view yaw, head yaw -> ffxvr_diag.log (walk and turn with the stick while it runs; Numpad 5 also starts it)"); }
+            if (_fn_ui_atlas_dump != null) { if (ImGui.Button("Dump UI atlases")) _fn_ui_atlas_dump(); ui_same_text("the 1024x1024 sprite sheets the UI samples this frame -> ui_atlas_*.dds next to the mod (do it in a battle with a target selected)"); }
+            if (_fn_census_arm != null) { if (ImGui.Button("Stack census (character draws)")) _fn_census_arm(1872, 16384); ui_same_text("ffxvr_stacks.log: the game's call chains behind one frame's skinned-character uploads (where the draw/cull loop lives)"); }
             if (_fn_dump_cb != null) {
-                ImGui.SetNextItemWidth(90); ImGui.InputInt("##cbsize", ref _dump_cb_size, 0); ImGui.SameLine();
+                ImGui.SetNextItemWidth(90); ImGui.InputInt("##cbsize", ref _dump_cb_size, 0); ui_same(ui_w_button("Dump buffer layout"));
                 if (ImGui.Button("Dump buffer layout")) _fn_dump_cb((uint)Math.Max(_dump_cb_size, 64), 2);
-                ImGui.SameLine(); ImGui.Text("ffxvr_diag.log: the next 2 uploads of that byte size, block by block (hut walls: 1456)");
+                ui_same_text("ffxvr_diag.log: the next 2 uploads of that byte size, block by block (hut walls: 1456)");
             }
-            if (_fn_measure != null)   { if (ImGui.Button("Measure + images")) { _fn_measure(); _measure_n++; } ImGui.SameLine(); ImGui.Text($"{_measure_n}  ffxvr_diag.log + img_*.bmp: eye 1 vs eye 2"); }
-            if (_fn_dump_seq != null)  { if (ImGui.Button("8-frame sequence")) _fn_dump_seq(8); ImGui.SameLine(); ImGui.Text("seq_*.bmp: both eyes, 8 consecutive frames"); }
+            if (_fn_measure != null)   { if (ImGui.Button("Measure + images")) { _fn_measure(); _measure_n++; } ui_same_text($"{_measure_n}  ffxvr_diag.log + img_*.bmp: eye 1 vs eye 2"); }
+            if (_fn_dump_seq != null)  { if (ImGui.Button("8-frame sequence")) _fn_dump_seq(8); ui_same_text("seq_*.bmp: both eyes, 8 consecutive frames"); }
             ImGui.PopID();
         }
     }
@@ -2241,9 +2237,8 @@ public sealed unsafe partial class FFXVRModule : FhModule {   // partial: the bu
     }
     private void draw_actors() {
         Actor* actors = Globals.actors;
-        if (actors == null) { ImGui.Text("no actor table"); return; }
-        bool log_it = ImGui.Button("log this table"); ImGui.SameLine();
-        ImGui.TextDisabled("drawn = a draw at the actor's position this frame; hide = byte +180; f194/f198 = flag words; cd = cull distance (+174), d = distance to the game camera (+178); a = alpha (+354); mv = model visible byte; att = attached to actor # (+19C; 'ext' outside the table): riding, its position is the drawn root (+200)");
+        if (actors == null) { ImGui.TextWrapped("no actor table"); return; }
+        bool log_it = ImGui.Button("log this table"); ui_same_note("drawn = a draw at the actor's position this frame; hide = byte +180; f194/f198 = flag words; cd = cull distance (+174), d = distance to the game camera (+178); a = alpha (+354); mv = model visible byte; att = attached to actor # (+19C; 'ext' outside the table): riding, its position is the drawn root (+200)");
         ImGui.Text("idx  id   name          position                 drawn hide  f194      f198     cd      d      a   mv  att");
         float* wp = stackalloc float[128 * 3];
         int nwp = _fn_world_positions != null ? _fn_world_positions(wp, 128) : 0;
@@ -2270,7 +2265,7 @@ public sealed unsafe partial class FFXVRModule : FhModule {   // partial: the bu
             for (int k = 0; k < nwp; k++) { float dx = wp[k*3] - rx, dy = wp[k*3+1] - ry, dz = wp[k*3+2] - rz; if (dx*dx + dy*dy + dz*dz < 9f) { drawn = true; break; } }
             string line = $"{i,3} {a.chr_id,4}  {actor_name(a.chr_name),-12} ({a.chr_pos_vec.X,7:F1},{a.chr_pos_vec.Y,7:F1},{a.chr_pos_vec.Z,7:F1})  {(drawn ? "yes" : " no"),4}  {hide:X2}  {f194:X8} {f198:X8} {cd,6:F1} {dist,6:F1} {alpha,5:F2}  {mv:X2}  {att,3}" +
                           (par != 0 ? $"  drawn root ({apos.X:F1},{apos.Y:F1},{apos.Z:F1})" : "");
-            ImGui.Text(esc(line));   // actor names read from the game
+            ImGui.Text(esc(line));   // actor names read from the game (menu-fit: a table, not wrapped: the tab scrolls sideways)
             sb?.Append("\n  ").Append(line);
         }
         if (sb != null) { optpos_log(actors, sb); _logger.Info(sb.ToString()); }
@@ -2911,8 +2906,8 @@ public sealed unsafe partial class FFXVRModule : FhModule {   // partial: the bu
             if (_ini_note.Length > 0) { ImGui.PushStyleColor(ImGuiCol.Text, new Vector4(1f, 0.8f, 0.3f, 1f)); ImGui.TextWrapped(esc(_ini_note)); ImGui.PopStyleColor(1); }   // R30 / B8-12
             if (_native_mismatch) ImGui.TextWrapped("The VR mod is not running. Reinstall the mod, so that ffxvr.dll and ffxvr_native.dll come from the same build; core.log has the details.");
             else if (_native_failed) ImGui.TextWrapped("The VR mod is not running: it could not hook the game's renderer. core.log and ffxvr_native.log have the details.");
-            else ImGui.TextDisabled("starting: waiting for the game's renderer");
-            ImGui.TextDisabled("F8: hide");
+            else ui_grey("starting: waiting for the game's renderer");
+            ui_grey("F8: hide");
         }
         else draw_menu();   // the header (the detour and ini warnings in it), the tabs (menu.cs)
     }

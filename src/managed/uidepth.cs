@@ -66,19 +66,19 @@ public sealed unsafe partial class FFXVRModule {
 
     /// <summary>F8 > View > Panels, under the floating panel (the status: Developer > Logging & status).</summary>
     private void uidepth_ui() {
-        ui_check("ui_adaptive", "Bring the panel in front of nearby objects", ref _ui_adaptive, UiTag.None, "Adaptive depth: the UI panel comes in front of near objects."); ImGui.SameLine();
+        ui_check("ui_adaptive", "Bring the panel in front of nearby objects", ref _ui_adaptive, UiTag.None, "Adaptive depth: the UI panel comes in front of near objects."); ui_same();
         ui_slider("ui_backing", "Darken behind the panel##uidb", ref _ui_backing, 0f, 1f, "%.2f", UiTag.None, "A dark backing behind the UI (0 = off).", 140f);
     }
 
     /// <summary>Developer > Rendering > UI panel internals (the adaptive depth and the backing: View > Panels).</summary>
     private void uidepth_debug_ui() {
-        ImGui.TextDisabled(I($"ui_adaptive={(_ui_adaptive ? 1 : 0)}, ui_backing={_ui_backing:F2} (View > Panels)"));
-        ImGui.SetNextItemWidth(140); ImGui.SliderFloat("nearest (m)##uidmin", ref _ui_adaptive_min, 0.3f, 2f, "%.2f"); ImGui.SameLine();
+        ui_grey(I($"ui_adaptive={(_ui_adaptive ? 1 : 0)}, ui_backing={_ui_backing:F2} (View > Panels)"));
+        ImGui.SetNextItemWidth(140); ImGui.SliderFloat("nearest (m)##uidmin", ref _ui_adaptive_min, 0.3f, 2f, "%.2f"); ui_same(ui_w_slider("margin (x the nearest depth)##uidmargin", 140));
         ImGui.SetNextItemWidth(140); ImGui.SliderFloat("margin (x the nearest depth)##uidmargin", ref _ui_adaptive_margin, 0.5f, 1f, "%.2f");
-        ImGui.Text("depth linearised with:"); ImGui.SameLine();
-        ImGui.RadioButton("auto (default)##uidproj", ref _ui_adaptive_proj, 0); ImGui.SameLine();
-        ImGui.RadioButton("near-variant projection##uidproj", ref _ui_adaptive_proj, 1); ImGui.SameLine();
+        ImGui.TextWrapped("depth linearised with:"); ui_same(ui_w_check("auto (default)##uidproj"));
+        ImGui.RadioButton("auto (default)##uidproj", ref _ui_adaptive_proj, 0); ui_same(ui_w_check("near-variant projection##uidproj"));
+        ImGui.RadioButton("near-variant projection##uidproj", ref _ui_adaptive_proj, 1); ui_same(ui_w_check("main projection (reads ~2x; test only, not saved)##uidproj"));
         ImGui.RadioButton("main projection (reads ~2x; test only, not saved)##uidproj", ref _ui_adaptive_proj, 2);
-        if (_fn_uidepth_status != null) ImGui.TextDisabled(esc(uidepth_status_text()));   // a percent sign in it ("UI on 45 percent of the panel") is text, not a format
+        if (_fn_uidepth_status != null) ui_grey(esc(uidepth_status_text()));   // a percent sign in it ("UI on 45 percent of the panel") is text, not a format
     }
 }

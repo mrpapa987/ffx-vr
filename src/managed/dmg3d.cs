@@ -330,11 +330,11 @@ public sealed unsafe partial class FFXVRModule {
     private void dmg3d_ui() {
         ui_check("dmg3d_show", "3D damage numbers", ref _dmg3d, UiTag.Experimental, "Battle: the damage / heal numbers at each target in the world (\"Miss\" and the other words stay on the panel).");
         if (!_dmg3d) return;
-        ui_slider("dmg3d_scale", "size##dmg3d", ref _dmg_size, 0.3f, 3f, "%.2f", UiTag.None, null, 160f); ImGui.SameLine();
-        ui_slider("dmg3d_lift", "lift##dmg3d", ref _dmg_lift, -10f, 20f, "%.1f units", UiTag.None, null, 160f); ImGui.SameLine();
+        ui_slider("dmg3d_scale", "size##dmg3d", ref _dmg_size, 0.3f, 3f, "%.2f", UiTag.None, null, 160f); ui_same();
+        ui_slider("dmg3d_lift", "lift##dmg3d", ref _dmg_lift, -10f, 20f, "%.1f units", UiTag.None, null, 160f); ui_same();
         ui_check("dmg3d_hide2d", "hide the flat numbers##dmg3d", ref _dmg_hide2d, UiTag.NextLaunch, _dmg_hide_at_launch
                  ? "The game's flat numbers are left off the panel. Applies at once: the hook it needs was installed at launch."
                  : "The game's flat numbers are left off the panel. Turned on, it takes effect at the next launch: the setting is saved now, the hook it needs is installed at launch.");
-        if (!_dmg_atlas) ImGui.TextDisabled("battle.dds not found yet (found at the first target menu or number of a battle)");
+        if (!_dmg_atlas) ui_grey("battle.dds not found yet (found at the first target menu or number of a battle)");
     }
 }

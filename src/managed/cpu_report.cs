@@ -86,9 +86,9 @@ public sealed unsafe partial class FFXVRModule {
 
     /// <summary>Developer > Logging & status: the two grid-timer settings and fast_reads; their numbers are on the cpu: line.</summary>
     private void timer_debug_ui() {
-        ImGui.Checkbox("1 ms timer, no Windows timer throttling (timer_fix)##tfix", ref _timer_fix); ImGui.SameLine();
-        ImGui.Checkbox("time the game's frame limiter (limiter_probe)##lprobe", ref _limiter_probe); ImGui.SameLine();
+        ImGui.Checkbox("1 ms timer, no Windows timer throttling (timer_fix)##tfix", ref _timer_fix); ui_same(ui_w_check("time the game's frame limiter (limiter_probe)##lprobe"));
+        ImGui.Checkbox("time the game's frame limiter (limiter_probe)##lprobe", ref _limiter_probe); ui_same(ui_w_check("fast guarded reads (fast_reads)##freads"));
         ImGui.Checkbox("fast guarded reads (fast_reads)##freads", ref _fast_reads);
-        ImGui.SameLine(); ImGui.TextDisabled("(cpu: line in ffxvr_diag.log)");
+        ui_same_note("(cpu: line in ffxvr_diag.log)");
     }
 }

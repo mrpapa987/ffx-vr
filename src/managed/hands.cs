@@ -450,11 +450,11 @@ public sealed unsafe partial class FFXVRModule {
 
     /// <summary>F8 > Hands (the tab that replaced the "VR hands (experimental)" header; no experimental tag since release 0.1.0-alpha.1).</summary>
     private void hands2_ui() {
-        if (_fn_hands2_set == null) { ImGui.TextDisabled("VR hands need the native helper's hands support (not loaded)."); return; }
+        if (_fn_hands2_set == null) { ui_grey("VR hands need the native helper's hands support (not loaded)."); return; }
         ui_check("vr_hands", "VR hands: your own hands at the controllers##h2on", ref _vr_hands, UiTag.Common, "Hands drawn at the controllers in first person (with your body hidden) and the views ticked below.");
         int* v = stackalloc int[k_h2_status_n];
         string st = hands2_status(v);
-        if (st.Length > 0) { ImGui.SameLine(); ImGui.TextDisabled(esc(st)); }
+        if (st.Length > 0) { ui_same_note(st); }
         bool body = _fp_body_mode != 0 || !_fp_hide_body || (_hands_dev && _hands_on);
         if (_vr_hands && body) {
             ImGui.PushStyleColor(ImGuiCol.Text, new Vector4(1f, 0.8f, 0.3f, 1f));
@@ -472,29 +472,28 @@ public sealed unsafe partial class FFXVRModule {
             ImGui.PopStyleColor(1);
         }
         hands2_pack_ui(v);
-        ImGui.Text("show in: first person (with your body hidden), and"); ImGui.SameLine();
+        ImGui.TextWrapped("show in: first person (with your body hidden), and"); ui_same();
         bool dio = (_vr_hands_views & 2) != 0, tp = (_vr_hands_views & 4) != 0, seat = (_vr_hands_views & 8) != 0;
         if (ui_check("vr_hands_views", "the diorama##h2v2", ref dio)) _vr_hands_views = dio ? _vr_hands_views | 2 : _vr_hands_views & ~2;
-        ImGui.SameLine(); if (ui_check("vr_hands_views", "third person##h2v4", ref tp)) _vr_hands_views = tp ? _vr_hands_views | 4 : _vr_hands_views & ~4;
-        ImGui.SameLine(); if (ui_check("vr_hands_views", "the seat view##h2v8", ref seat)) _vr_hands_views = seat ? _vr_hands_views | 8 : _vr_hands_views & ~8;
-        ImGui.TextDisabled("In the diorama and the seat view the hands are your own size in the scaled world: life-size to you, giant beside the miniature, and they go behind its walls and ground like a real hand would.");
-        ImGui.TextDisabled("Never in battle, on screens, menus, FMVs, battle transitions or under the dream filter. A controller put down for 10 s (nothing touched) hides its hand (with the touch sensors only).");
-        ui_slider("vr_hands_rest_curl", "idle finger curl##h2rc", ref _vr_hands_rest_curl, 0f, 1f, "%.2f", UiTag.None, null, 160f); ImGui.SameLine();
-        ui_slider("vr_hands_scale", "size##h2sc", ref _vr_hands_scale, 0.8f, 1.25f, "%.2f x", UiTag.None, null, 160f); ImGui.SameLine();
+        ui_same(); if (ui_check("vr_hands_views", "third person##h2v4", ref tp)) _vr_hands_views = tp ? _vr_hands_views | 4 : _vr_hands_views & ~4;
+        ui_same(); if (ui_check("vr_hands_views", "the seat view##h2v8", ref seat)) _vr_hands_views = seat ? _vr_hands_views | 8 : _vr_hands_views & ~8;
+        ui_grey("In the diorama and the seat view the hands are your own size in the scaled world: life-size to you, giant beside the miniature, and they go behind its walls and ground like a real hand would.");
+        ui_grey("Never in battle, on screens, menus, FMVs, battle transitions or under the dream filter. A controller put down for 10 s (nothing touched) hides its hand (with the touch sensors only).");
+        ui_slider("vr_hands_rest_curl", "idle finger curl##h2rc", ref _vr_hands_rest_curl, 0f, 1f, "%.2f", UiTag.None, null, 160f); ui_same();
+        ui_slider("vr_hands_scale", "size##h2sc", ref _vr_hands_scale, 0.8f, 1.25f, "%.2f x", UiTag.None, null, 160f); ui_same(ui_w_button("defaults##h2rs"));
         if (ImGui.SmallButton("defaults##h2rs")) { _vr_hands_rest_curl = 0.20f; _vr_hands_scale = 1.00f; }
-        if (_vr_hands && v[16] == 0 && v[5] == 1) ImGui.TextDisabled("The controllers' touch sensors are not bound (another runtime or profile?): the fingers follow the trigger and grip only, and a controller put down is not hidden.");
+        if (_vr_hands && v[16] == 0 && v[5] == 1) ui_grey("The controllers' touch sensors are not bound (another runtime or profile?): the fingers follow the trigger and grip only, and a controller put down is not hidden.");
         if (_fn_hands2_cal != null) {
             if (_h2_cancels_seen >= 0 && v[10] != _h2_cancels_seen) _h2_cancel_note_until = _now + 10.0;   // SF-2: native dropped a late request
             _h2_cancels_seen = v[10];
             if (_h2_cal_at > 0) {
-                ImGui.Text(I($"{(int)Math.Ceiling(_h2_cal_at - _now)} ... hold both arms STRAIGHT OUT IN FRONT, shoulder width, PALMS DOWN, fingers forward"));
-                ImGui.SameLine(); if (ImGui.SmallButton("cancel##h2cal")) _h2_cal_at = -1;
+                ImGui.TextWrapped(I($"{(int)Math.Ceiling(_h2_cal_at - _now)} ... hold both arms STRAIGHT OUT IN FRONT, shoulder width, PALMS DOWN, fingers forward"));
+                ui_same(ui_w_button("cancel##h2cal")); if (ImGui.SmallButton("cancel##h2cal")) _h2_cal_at = -1;
             }
-            else if (v[9] != 0) ImGui.Text("capturing ...");
+            else if (v[9] != 0) ImGui.TextWrapped("capturing ...");
             else if (ImGui.Button("calibrate: 10 s countdown##h2cal")) _h2_cal_at = _now + 10.0;
-            ImGui.SameLine(); if (ImGui.SmallButton("reset calibration##h2cal")) _vr_hands_cal = "";   // hands2_push sends the default
-            ImGui.SameLine();
-            ImGui.TextDisabled(I($"calibrated: left {((v[7] & 1) != 0 ? "yes" : "no (default)")}, right {((v[7] & 2) != 0 ? "yes" : "no (default)")}"));
+            ui_same(ui_w_button("reset calibration##h2cal")); if (ImGui.SmallButton("reset calibration##h2cal")) _vr_hands_cal = "";   // hands2_push sends the default
+            ui_same_note(I($"calibrated: left {((v[7] & 1) != 0 ? "yes" : "no (default)")}, right {((v[7] & 2) != 0 ? "yes" : "no (default)")}"));
             if (_now < _h2_cancel_note_until) {
                 ImGui.PushStyleColor(ImGuiCol.Text, new Vector4(1f, 0.8f, 0.3f, 1f));
                 ImGui.TextWrapped("The last calibration was cancelled: the countdown ended without a 3D frame and a tracked controller (a menu, a movie or a load?). Nothing changed; try again in the field.");
@@ -506,14 +505,14 @@ public sealed unsafe partial class FFXVRModule {
         carry_ui();  // the carried sphere in the hand (carry.cs)
         sfast_ui();  // the fast sphere sequence, the sphere in the palm through it (sphere_fast.cs)
         if (ImGui.TreeNode("fine tune##h2ft")) {
-            ui_slider("vr_hands_yaw", "yaw##h2", ref _vr_hands_yaw, -45f, 45f, "%.0f deg", UiTag.None, null, 110f); ImGui.SameLine();
-            ui_slider("vr_hands_pitch", "pitch##h2", ref _vr_hands_pitch, -45f, 45f, "%.0f deg", UiTag.None, null, 110f); ImGui.SameLine();
+            ui_slider("vr_hands_yaw", "yaw##h2", ref _vr_hands_yaw, -45f, 45f, "%.0f deg", UiTag.None, null, 110f); ui_same();
+            ui_slider("vr_hands_pitch", "pitch##h2", ref _vr_hands_pitch, -45f, 45f, "%.0f deg", UiTag.None, null, 110f); ui_same();
             ui_slider("vr_hands_roll", "roll##h2", ref _vr_hands_roll, -45f, 45f, "%.0f deg", UiTag.None, null, 110f);
-            ui_slider("vr_hands_off_right", "out##h2", ref _vr_hands_off_r, -0.10f, 0.10f, "%.3f m", UiTag.None, null, 110f); ImGui.SameLine();
-            ui_slider("vr_hands_off_up", "up##h2", ref _vr_hands_off_u, -0.10f, 0.10f, "%.3f m", UiTag.None, null, 110f); ImGui.SameLine();
-            ui_slider("vr_hands_off_back", "back##h2", ref _vr_hands_off_b, -0.10f, 0.10f, "%.3f m", UiTag.None, null, 110f); ImGui.SameLine();
+            ui_slider("vr_hands_off_right", "out##h2", ref _vr_hands_off_r, -0.10f, 0.10f, "%.3f m", UiTag.None, null, 110f); ui_same();
+            ui_slider("vr_hands_off_up", "up##h2", ref _vr_hands_off_u, -0.10f, 0.10f, "%.3f m", UiTag.None, null, 110f); ui_same();
+            ui_slider("vr_hands_off_back", "back##h2", ref _vr_hands_off_b, -0.10f, 0.10f, "%.3f m", UiTag.None, null, 110f); ui_same(ui_w_button("reset##h2ft"));
             if (ImGui.SmallButton("reset##h2ft")) { _vr_hands_yaw = _vr_hands_pitch = _vr_hands_roll = 0f; _vr_hands_off_r = _vr_hands_off_u = _vr_hands_off_b = 0f; }
-            ImGui.TextDisabled("In the hand's own frame: yaw turns about the back of the hand, pitch tips the fingers up or down, roll turns about the fingers; out, up and back move it from the thumb side, out of the back of the hand, toward the elbow.");
+            ui_grey("In the hand's own frame: yaw turns about the back of the hand, pitch tips the fingers up or down, roll turns about the fingers; out, up and back move it from the thumb side, out of the back of the hand, toward the elbow.");
             ImGui.TreePop();
         }
     }
@@ -523,15 +522,15 @@ public sealed unsafe partial class FFXVRModule {
     private void hands2_tap_ui() {
         if (_fn_hands2_tap_set == null || !ImGui.TreeNode("gestures##h2g")) return;
         ui_check("vr_hands_tap", "tap to press action (squeeze the grip and push your hand forward)##h2tap", ref _vr_hands_tap);
-        ui_slider("vr_hands_tap_sens", "tap sensitivity##h2ts", ref _vr_hands_tap_sens, 0.5f, 2f, "%.2f", UiTag.None, null, 160f); ImGui.SameLine();
+        ui_slider("vr_hands_tap_sens", "tap sensitivity##h2ts", ref _vr_hands_tap_sens, 0.5f, 2f, "%.2f", UiTag.None, null, 160f);
         _vr_hands_tap_sens = float.IsFinite(_vr_hands_tap_sens) ? Math.Clamp(_vr_hands_tap_sens, 0.5f, 2f) : 1f;   // review N2: Ctrl+click typing
-        ImGui.TextDisabled(I($"(tap distance: a push of {10f / _vr_hands_tap_sens:F0} cm)")); ImGui.SameLine();
+        ui_same_note(I($"(tap distance: a push of {10f / _vr_hands_tap_sens:F0} cm)")); ui_same(ui_w_button("default##h2ts"));
         if (ImGui.SmallButton("default##h2ts")) _vr_hands_tap_sens = 1.00f;
-        ui_check("vr_hands_tap_dialogue", "also advance dialogue (tap while a text box is up)##h2tapd", ref _vr_hands_tap_dialogue); ImGui.SameLine();
+        ui_check("vr_hands_tap_dialogue", "also advance dialogue (tap while a text box is up)##h2tapd", ref _vr_hands_tap_dialogue); ui_same();
         ui_check("vr_hands_tap_haptic", "haptic tick##h2taph", ref _vr_hands_tap_haptic);
-        ui_check("vr_hands_tap_point", "require a pointing finger (index off the trigger)##h2tapp", ref _vr_hands_tap_point); ImGui.SameLine();
+        ui_check("vr_hands_tap_point", "require a pointing finger (index off the trigger)##h2tapp", ref _vr_hands_tap_point); ui_same();
         ui_check("vr_hands_tap_hold_grip", "don't pass the grip to the game while a tap can fire (LB / RB)##h2tapg", ref _vr_hands_tap_hold_grip);
-        ImGui.TextDisabled(esc("Squeeze the grip and push your hand forward about a hand's width (" + (10f / _vr_hands_tap_sens).ToString("F0", CI) + " cm) toward what you are facing. "
+        ui_grey(esc("Squeeze the grip and push your hand forward about a hand's width (" + (10f / _vr_hands_tap_sens).ToString("F0", CI) + " cm) toward what you are facing. "
                            + "It presses " + _vr_hands_tap_button.ToUpperInvariant() + (_vr_hands_tap_button == "a" ? " (confirm: talk, examine, open)" : " (vr_hands_tap_button in the ini; A is confirm)") + ". Only in first person in the field: never in battle, menus, the sphere grid, the save screen, movies or blitzball, "
                            + "while you turn with the stick or move your head fast, while you have no control of the character or a choice box is up, or (unless ticked above) while a text box is up. A reach with the grip squeezed presses too: let go of the grip when you don't mean it. "
                            + "With \"don't pass the grip\" ticked, a grip squeezed where a tap can fire is held back from the game (LB / RB) until you let go."));
@@ -541,11 +540,11 @@ public sealed unsafe partial class FFXVRModule {
             byte* line = _fn_hands2_tap_status(v, k_tap_status_n);
             string ln = line != null ? Marshal.PtrToStringAnsi((nint)line) ?? "" : "";
             string arm = v[2] > 0.5f && v[3] > 0.5f ? "armed (grip L + R)" : v[3] > 0.5f ? "armed (grip R)" : v[2] > 0.5f ? "armed (grip L)" : "not armed (squeeze a grip)";
-            ImGui.Text(esc(I($"{arm} | push forward: L {v[15] * 100f,4:F1}  R {v[16] * 100f,4:F1} cm of {v[7] * 100f:F0} cm (the last push stays 2 s){(v[8] > 0.5f ? " | PRESSING" : "")}{(v[17] > 0.5f ? " | grips held back from the game" : "")}")));
-            ImGui.TextDisabled(esc(ln));
-            ImGui.TextDisabled(esc(I($"taps: L {v[5]:F0} R {v[6]:F0}, not taps {v[9]:F0} | game: {(!(_vr_hands && _vr_hands_tap) ? "-" : _tap_plan == TapPlan.k_none ? "not read this frame (hands can't show)" : _tap_plan == TapPlan.k_battle ? "not read this frame (no tap outside first person)" : hands2_tap_game_text(_tap_game_last < 0 ? 0 : _tap_game_last))} | text boxes: {(_tap_text_info.Length > 0 ? _tap_text_info : "-")}")));
-            ImGui.TextDisabled(esc(gates_readout()));   // gates: the game's own flags as last read (the movie id read now)
-            if (_gs_pick_last.Length > 0) ImGui.TextDisabled(esc("last pick mismatch: " + _gs_pick_last));
+            ImGui.TextWrapped(esc(I($"{arm} | push forward: L {v[15] * 100f,4:F1}  R {v[16] * 100f,4:F1} cm of {v[7] * 100f:F0} cm (the last push stays 2 s){(v[8] > 0.5f ? " | PRESSING" : "")}{(v[17] > 0.5f ? " | grips held back from the game" : "")}")));
+            ui_grey(esc(ln));
+            ui_grey(esc(I($"taps: L {v[5]:F0} R {v[6]:F0}, not taps {v[9]:F0} | game: {(!(_vr_hands && _vr_hands_tap) ? "-" : _tap_plan == TapPlan.k_none ? "not read this frame (hands can't show)" : _tap_plan == TapPlan.k_battle ? "not read this frame (no tap outside first person)" : hands2_tap_game_text(_tap_game_last < 0 ? 0 : _tap_game_last))} | text boxes: {(_tap_text_info.Length > 0 ? _tap_text_info : "-")}")));
+            ui_grey(esc(gates_readout()));   // gates: the game's own flags as last read (the movie id read now)
+            if (_gs_pick_last.Length > 0) ui_grey(esc("last pick mismatch: " + _gs_pick_last));
         }
         ImGui.TreePop();
     }
@@ -555,7 +554,7 @@ public sealed unsafe partial class FFXVRModule {
     private void hands2_pack_ui(int* v) {
         if (!_h2_scan_tried && _fn_hands2_pack != null) hands2_scan(false);
         HandPack? sel = hands2_find(_vr_hands_pack);
-        ImGui.Text("hand model:"); ImGui.SameLine(); ImGui.SetNextItemWidth(340);
+        ImGui.TextWrapped("hand model:"); ui_same(ui_w_slider("##h2pk", 340f)); ImGui.SetNextItemWidth(340);
         string preview = sel != null ? sel.label : _vr_hands_pack + " (not found)";
         if (vrp_begin_combo("##h2pk", preview)) {   // (vr-menu S2: its list draws its own background on the headset's panel)
             vrp_union_popup();   // vr-menu S2: the list shows on the menu panel too, with its background
@@ -573,30 +572,30 @@ public sealed unsafe partial class FFXVRModule {
             ImGui.EndCombo();
         }
         ui_tip("The hand model drawn at the controllers\nini: vr_hands_pack");
-        ImGui.SameLine(); if (ImGui.SmallButton("rescan##h2pk")) hands2_scan(true);
+        ui_same(ui_w_button("rescan##h2pk")); if (ImGui.SmallButton("rescan##h2pk")) hands2_scan(true);
         if (_h2_pack_try > 0 && !string.IsNullOrEmpty(_h2_pack_sent)) {   // review N6: the fallback is drawn, not the selection
-            ImGui.SameLine(); ImGui.TextDisabled(esc($"(using '{_h2_pack_sent}': '{_vr_hands_pack}' could not be loaded)"));
+            ui_same_note($"(using '{_h2_pack_sent}': '{_vr_hands_pack}' could not be loaded)");
         }
         if (sel != null) {
             string by = (sel.author.Length > 0 ? "by " + sel.author : "") + (sel.licence.Length > 0 ? (sel.author.Length > 0 ? " | " : "") + "licence: " + sel.licence : "");
             string load = v[11] == 2 && _h2_pack_sent_p == sel ? I($" | {v[12]} vertices, {v[17]} texture{(v[17] == 1 ? "" : "s")}{(v[18] > 0 ? I($" ({v[18]} failed: base colour)") : "")}, loaded in {v[19] / 10.0:F1} ms") : v[11] == 1 ? " | loading ..." : "";
-            ImGui.TextDisabled(esc(by + load));
-            if (sel.priv) ImGui.TextDisabled("Made from a model you own: it stays on this PC. Do not share the pack folder.");
+            ui_grey(esc(by + load));
+            if (sel.priv) ui_grey("Made from a model you own: it stays on this PC. Do not share the pack folder.");
         }
-        ImGui.TextDisabled("Your own hands from a model you own: tools\\import-hands.ps1 (README: \"Your own hands\"), then rescan.");
+        ui_grey("Your own hands from a model you own: tools\\import-hands.ps1 (README: \"Your own hands\"), then rescan.");
     }
 
     /// <summary>Developer > First person & body: the vr_hands_debug bits and the one-shot pose dump.</summary>
     private void hands2_debug_ui() {
         if (_fn_hands2_set == null) return;
-        ImGui.Text("VR hands v2:"); ImGui.SameLine();
+        ImGui.TextWrapped("VR hands v2:"); ui_same(ui_w_check("wrist axes (red X, green Y out of the back of the hand, blue Z toward the elbow)##h2d1"));
         bool axes = (_vr_hands_debug & 1) != 0, boxes = (_vr_hands_debug & 2) != 0, lines = (_vr_hands_debug & 4) != 0;
         if (ImGui.Checkbox("wrist axes (red X, green Y out of the back of the hand, blue Z toward the elbow)##h2d1", ref axes)) _vr_hands_debug = axes ? _vr_hands_debug | 1 : _vr_hands_debug & ~1;
-        ImGui.SameLine();
+        ui_same(ui_w_check("boxes instead of the hand mesh##h2d2"));
         if (ImGui.Checkbox("boxes instead of the hand mesh##h2d2", ref boxes)) _vr_hands_debug = boxes ? _vr_hands_debug | 2 : _vr_hands_debug & ~2;
-        ImGui.SameLine();
+        ui_same(ui_w_check("a placement line per drawn frame in ffxvr_diag.log (300 at most)##h2d4"));
         if (ImGui.Checkbox("a placement line per drawn frame in ffxvr_diag.log (300 at most)##h2d4", ref lines)) _vr_hands_debug = lines ? _vr_hands_debug | 4 : _vr_hands_debug & ~4;
-        ImGui.SameLine(); if (ImGui.SmallButton("log one pose dump##h2d8")) _h2_dump_frames = 120;   // the next drawn frame within about 2 s
+        ui_same(ui_w_button("log one pose dump##h2d8")); if (ImGui.SmallButton("log one pose dump##h2d8")) _h2_dump_frames = 120;   // the next drawn frame within about 2 s
     }
 }
 

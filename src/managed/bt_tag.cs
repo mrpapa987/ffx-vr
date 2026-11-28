@@ -63,9 +63,9 @@ public sealed unsafe partial class FFXVRModule {
     private const string k_btg_tip = "How a swap hands the eyes on: wait until he arrives, tag and wait on the spot, or tag and ride in with him.";
     /// <summary>F8 > Battle > Battle view, under the battle follow.</summary>
     private void btg_ui() {
-        ImGui.Text("When characters swap:"); ImGui.SameLine();
-        ui_radio("bt_tag", "wait for him##btag", ref _bt_tag, 0, UiTag.None, k_btg_tip); ImGui.SameLine();
-        ui_radio("bt_tag", "tag on the spot##btag", ref _bt_tag, 1, UiTag.None, k_btg_tip); ImGui.SameLine();
+        ImGui.TextWrapped("When characters swap:"); ui_same();
+        ui_radio("bt_tag", "wait for him##btag", ref _bt_tag, 0, UiTag.None, k_btg_tip); ui_same();
+        ui_radio("bt_tag", "tag on the spot##btag", ref _bt_tag, 1, UiTag.None, k_btg_tip); ui_same();
         ui_radio("bt_tag", "ride in with him##btag", ref _bt_tag, 2, UiTag.None, k_btg_tip);
     }
 

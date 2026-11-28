@@ -91,16 +91,16 @@ public sealed unsafe partial class FFXVRModule {
                                     + "Off: the grips are LB / RB at once everywhere (the old behaviour).";
     /// <summary>F8 > Controls > Controllers: the grips, the VD overlay mask, the save screen (the states: Developer > Logging & status).</summary>
     private void qc_ui() {
-        ImGui.Text("Quick grip squeeze = L1 / R1:"); ImGui.SameLine();
-        ui_radio("grip_lbrb", "off##griplbrb", ref _grip_lbrb, 0, UiTag.None, k_grip_tip); ImGui.SameLine();
-        ui_radio("grip_lbrb", "in battle, seat and diorama##griplbrb", ref _grip_lbrb, 1, UiTag.None, k_grip_tip); ImGui.SameLine();
+        ImGui.TextWrapped("Quick grip squeeze = L1 / R1:"); ui_same();
+        ui_radio("grip_lbrb", "off##griplbrb", ref _grip_lbrb, 0, UiTag.None, k_grip_tip); ui_same();
+        ui_radio("grip_lbrb", "in battle, seat and diorama##griplbrb", ref _grip_lbrb, 1, UiTag.None, k_grip_tip); ui_same();
         ui_radio("grip_lbrb", "everywhere##griplbrb", ref _grip_lbrb, 2, UiTag.None, k_grip_tip);
-        if (_grip_lbrb != 0) { ImGui.SameLine(); ui_slider_int("grip_tap_ms", "squeeze length (ms)##griplbrb", ref _grip_tap_ms, 150, 500, "%d", UiTag.None, null, 140f); }
+        if (_grip_lbrb != 0) { ui_same(); ui_slider_int("grip_tap_ms", "squeeze length (ms)##griplbrb", ref _grip_tap_ms, 150, 500, "%d", UiTag.None, null, 140f); }
         ui_check("vd_overlay_mask", "Keep Virtual Desktop's chord (both stick clicks) away from the game", ref _vd_overlay_mask, UiTag.None, "Both stick clicks open Virtual Desktop's overlay: the game gets neither Back nor R3.");
         bool im = _imgui_vrpad != 0, im_all = _imgui_vrpad == 2;
         if (ui_check("imgui_vrpad", "Controllers in Fahrenheit's save screen", ref im, UiTag.None, "Off: not installed at the next launch either.")) _imgui_vrpad = im ? (im_all ? 2 : 1) : 0;
         if (im) {
-            ImGui.SameLine();
+            ui_same();
             if (ui_check("imgui_vrpad", "and in every mod menu (Start and Back too)##imall", ref im_all, UiTag.None, "Both grips + menu is then Fahrenheit's soft reset (a game over in battle)."))
                 _imgui_vrpad = im_all ? 2 : 1;
         }

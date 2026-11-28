@@ -308,14 +308,18 @@ and the header counts them.
 
 **In the headset the menu is a panel fixed in the room** (`vr_menu_panel=1`, the
 default, with "Show mod menus in the headset" on). F8 opens it about 1 m ahead of
-your eyes and 0.15 m below them, upright and facing you, about 0.47 x 0.53 m
+your eyes and 0.15 m below them, upright and facing you, about 0.53 x 0.53 m
 (one line of text about 0.9 degrees tall). It opens where you left it if that is
 within 50 degrees of where you look and 3 m; otherwise in front of you. Home, the
 headset's recentre and **Bring here** (in the header, and **Bring it here** in
 Controls > Menu panel) put it in front again. On the TV the same window sits at
 the right edge of the screen at a fixed size, without a title bar (F8 closes it);
 the flat window keeps its own place and size for when the headset is off. Its
-tooltips appear under the item, on the panel. The panel stays up during movies.
+tooltips appear under the item, on the panel. A row of settings too wide for the
+window continues on the next line (in the flat window too, when you make it
+narrow); anything still wider than the window (a long developer readout) can be
+scrolled to sideways with the scrollbar at the bottom of the tab (point at it and
+drag it with the trigger, as you drag a slider). The panel stays up during movies.
 During a Bushido targets round (Practice targets, or Auron's overdrive with the
 targets) it slides aside until it is clear of the targets (about 53 degrees at the
 default layout and size), then comes back; if that would be more than 60 degrees
@@ -436,12 +440,13 @@ monster-command id with its name once (`cmdtab:` lines). To record a case for a 
 
 **Characters the game's battle camera hides** (Battle > Characters and effects, `battle_cam_hide`, default 0): the
 game's battle camera hides one character for about a second during some actions (the target of Armor Break, the party
-member beside an attacker: the one its camera would sit in). `0`, "keep them shown": while a battle is drawn in the
-headset in first person or the diorama (in 3D, not on the big screen or the 3D cinema screen, where you look through the
-game's own camera) those hides are skipped, so every character stays visible; anything else the game
+member beside an attacker: the one its camera would sit in; also everyone but the caster for some spells, such as an
+enemy's Thundara or Yuna's Pray). `0`, "keep them shown": while a battle is drawn in the headset in first person, third
+person or the diorama (in 3D, not on the big screen or the 3D cinema screen, where you look through the game's own
+camera) those hides are skipped, so every character stays visible; anything else the game
 hides stays hidden (a spell's fade such as Holy's, a defeated enemy, party members off the field), and in first person
 your own body is hidden by the mod as before. `1`, "hide them, as the game does": the game's own behaviour (also what the
-seat view and third person always get). With `0` one detour is inserted on the game's visibility setter the first time a
+seat view always gets: there you look through the game's own camera). With `0` one detour is inserted on the game's visibility setter the first time a
 battle is drawn that way; `ffxvr_diag.log` gets a `vis:` line per skipped hide while the battle research log is on.
 
 **Characters a spell draws by itself** (Battle > Characters and effects, `late_3d_layer`, default 1): Holy, and

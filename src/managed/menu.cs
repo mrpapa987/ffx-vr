@@ -113,18 +113,22 @@ public sealed unsafe partial class FFXVRModule {
     // -- the widget helpers -----------------------------------------------------------------------------------------------
 
     private bool ui_check(string key, string label, ref bool v, UiTag tags = UiTag.None, string? tip = null) {
+        ui_fit_next(ui_w_check(label));   // menu-fit: after ui_same(), a new line when it does not fit
         bool ch = ImGui.Checkbox(label, ref v); ui_after(key, tags, tip); return ch;
     }
     private bool ui_radio(string key, string label, ref int v, int value, UiTag tags = UiTag.None, string? tip = null) {
+        ui_fit_next(ui_w_check(label));
         bool ch = ImGui.RadioButton(label, ref v, value);
         ui_after(key, v == value ? tags : tags & ~UiTag.NextLaunch, tip);   // review N5: one "next launch" per row, on the selected choice
         return ch;
     }
     private bool ui_slider(string key, string label, ref float v, float lo, float hi, string fmt, UiTag tags = UiTag.None, string? tip = null, float width = 0f) {
+        ui_fit_next(ui_w_slider(label, width));
         if (width > 0f) ImGui.SetNextItemWidth(width);
         bool ch = ImGui.SliderFloat(label, ref v, lo, hi, fmt); ui_after(key, tags, tip); return ch;
     }
     private bool ui_slider_int(string key, string label, ref int v, int lo, int hi, string fmt, UiTag tags = UiTag.None, string? tip = null, float width = 0f) {
+        ui_fit_next(ui_w_slider(label, width));
         if (width > 0f) ImGui.SetNextItemWidth(width);
         bool ch = ImGui.SliderInt(label, ref v, lo, hi, fmt); ui_after(key, tags, tip); return ch;
     }
@@ -142,17 +146,87 @@ public sealed unsafe partial class FFXVRModule {
         if ((tags & UiTag.NextLaunch) != 0 && _nl_pending.Contains(key)) ui_tag("next launch", "Saved now; it takes effect at the next launch of the game.");
         if ((tags & UiTag.Dev) != 0) ui_tag("dev", "Shown in developer mode only.", false);
     }
-    /// <summary>A small tag on the same line (80 % of our text size), amber or grey, with its own tooltip.</summary>
+    /// <summary>A small tag on the same line (80 % of our text size), amber or grey, with its own tooltip; on the next line when
+    /// the line is full (menu-fit: measured at the tag's own size).</summary>
     private void ui_tag(string text, string tip, bool amber = true) {
-        ImGui.SameLine();
         ImGui.PushFont(null, _our_px * 0.8f);
-        try { if (amber) ImGui.TextColored(k_tag_amber, text); else ImGui.TextDisabled(text); }
+        try { ui_same(ui_w_text(text)); if (amber) ImGui.TextColored(k_tag_amber, text); else ImGui.TextDisabled(text); }
         finally { ImGui.PopFont(); }
         ui_tip(tip);
     }
+    // -- rows that wrap (menu-fit) ----------------------------------------------------------------------------------------
+    // A row of widgets joined by ImGui.SameLine() ran past the window's right edge and was clipped: the headset's window has a
+    // fixed size and the flat one is as wide as the player left it. Between two items of a row, ui_same() replaces
+    // ImGui.SameLine(): the next item stays on the line only when it fits in what is left of it (GetContentRegionAvail().X after
+    // the SameLine), else it starts a new line (ImGui.NewLine undoes the SameLine). ui_same(w) is told the next item's width
+    // (ui_w_text, ui_w_button, ui_w_check, ui_w_slider: the sizes ImGui gives those items); ui_same() with none leaves it to the
+    // widget helper that comes next (ui_check, ui_radio, ui_slider, ui_slider_int measure themselves first: ui_fit_next). A bare
+    // item after ui_same() simply stays on the line, as after ImGui.SameLine(). Nothing else changes: the same widgets, keys,
+    // values and tooltips, in the same order.
+    private bool    _mf_armed;          // ui_same() was called and nothing drawn since: the cursor is still at _mf_at
+    private Vector2 _mf_at;
+    private int     _mf_wraps, _mf_over;   // this window, this frame: items moved to a new line; items wider than a whole line
+    private readonly int[] _mf_tab_wraps = new int[7], _mf_tab_over = new int[7];   // per tab (k_tab_*), the last frame it was drawn
+    private int _mf_hdr_wraps, _mf_hdr_over;   // the header, last frame
+    private int _mf_logged;                    // tabs (bits) whose overflow was logged this session (developer mode)
+
+    /// <summary>A label's width as ImGui draws it (up to a "##").</summary>
+    private static float ui_w_label(string label) {
+        int h = label.IndexOf("##", StringComparison.Ordinal);
+        string v = h >= 0 ? label[..h] : label;
+        return v.Length > 0 ? ImGui.CalcTextSize(v).X : 0f;
+    }
+    private static float ui_w_text(string s) => ImGui.CalcTextSize(s).X;
+    /// <summary>Button and SmallButton: the label and the frame padding either side.</summary>
+    private static float ui_w_button(string label) => ui_w_label(label) + 2f * ImGui.GetStyle().FramePadding.X;
+    /// <summary>Checkbox and RadioButton: the frame-high box, then the label after the inner spacing.</summary>
+    private static float ui_w_check(string label) { float t = ui_w_label(label); return ImGui.GetFrameHeight() + (t > 0f ? ImGui.GetStyle().ItemInnerSpacing.X + t : 0f); }
+    /// <summary>SliderFloat / SliderInt / a combo: its width (0: the window's item width), then the label after the inner spacing.</summary>
+    private static float ui_w_slider(string label, float width) { float t = ui_w_label(label); return (width > 0f ? width : ImGui.CalcItemWidth()) + (t > 0f ? ImGui.GetStyle().ItemInnerSpacing.X + t : 0f); }
+
+    /// <summary>Between two items of a row, the next one w pixels wide: ImGui.SameLine(), then a new line instead when it does not
+    /// fit in what is left of this one.</summary>
+    private void ui_same(float w) {
+        ImGui.SameLine();
+        _mf_armed = false;
+        ui_fit(w, true);
+    }
+    /// <summary>Between two items of a row, the next one a widget helper (it measures itself before it draws: ui_fit_next).</summary>
+    private void ui_same() {
+        ImGui.SameLine();
+        _mf_armed = true; _mf_at = ImGui.GetCursorScreenPos();
+    }
+    /// <summary>A widget helper, first thing: the wrap ui_same() asked for, if nothing was drawn since.</summary>
+    private void ui_fit_next(float w) {
+        bool row = _mf_armed && ImGui.GetCursorScreenPos() == _mf_at;
+        _mf_armed = false;
+        ui_fit(w, row);
+    }
+    private void ui_fit(float w, bool row) {
+        if (row && ImGui.GetContentRegionAvail().X < w) { ImGui.NewLine(); _mf_wraps++; }
+        if (ImGui.GetContentRegionAvail().X + 0.5f < w) _mf_over++;   // wider than a whole line: clipped (or scrolled to, in a tab)
+    }
+    /// <summary>After an item: a note on the same line when it fits, else on a line of its own, wrapped to the window (grey by
+    /// default). s is plain text (a '%' is shown as it is).</summary>
+    private void ui_same_note(string s, Vector4? col = null) => ui_same_wrapped(s, col ?? *ImGui.GetStyleColorVec4(ImGuiCol.TextDisabled));
+    /// <summary>The same in the normal text colour.</summary>
+    private void ui_same_text(string s) => ui_same_wrapped(s, *ImGui.GetStyleColorVec4(ImGuiCol.Text));
+    private void ui_same_wrapped(string s, Vector4 col) {
+        ImGui.SameLine();
+        _mf_armed = false;
+        bool fits = ImGui.GetContentRegionAvail().X >= ImGui.CalcTextSize(s).X;
+        if (!fits) { ImGui.NewLine(); _mf_wraps++; }
+        ImGui.PushStyleColor(ImGuiCol.Text, col);
+        if (fits) ImGui.TextUnformatted(s); else ImGui.TextWrapped(esc(s));
+        ImGui.PopStyleColor(1);
+    }
+
     /// <summary>Above a tab's experimental items, which come last (design 2.4).</summary>
     private static void ui_exp_separator() { ImGui.Spacing(); ImGui.Separator(); }
     private static void ui_warn(string s, Vector4 c) { ImGui.PushStyleColor(ImGuiCol.Text, c); ImGui.TextWrapped(esc(s)); ImGui.PopStyleColor(1); }
+    /// <summary>menu-fit: ImGui.TextDisabled, wrapped at the window's edge instead of running past it (fmt as TextDisabled takes
+    /// it: a '%' is escaped by the caller, esc).</summary>
+    private static void ui_grey(string fmt) { ImGui.PushStyleColor(ImGuiCol.Text, *ImGui.GetStyleColorVec4(ImGuiCol.TextDisabled)); ImGui.TextWrapped(fmt); ImGui.PopStyleColor(1); }
 
     /// <summary>s cut to w pixels with "..." (the header's one-line status).</summary>
     private static string fit(string s, float w) {
@@ -169,7 +243,9 @@ public sealed unsafe partial class FFXVRModule {
     private void draw_menu() {
         if (_fn_xr_set == null) { ImGui.TextWrapped($"Native helper: {esc(_native_status)}"); return; }
         menu_refresh();
+        _mf_wraps = 0; _mf_over = 0; _mf_armed = false;   // menu-fit: this window's counts (Developer > Logging & status)
         draw_header();
+        _mf_hdr_wraps = _mf_wraps; _mf_hdr_over = _mf_over; _mf_wraps = 0; _mf_over = 0;
         int sel = -1;
         // Mixed (review N4): shrink to the style's minimum tab width, then scroll, so a narrow window keeps the labels readable
         if (ImGui.BeginTabBar("##ffxvr_tabs", ImGuiTabBarFlags.FittingPolicyMixed | ImGuiTabBarFlags.NoTooltip)) {
@@ -193,20 +269,39 @@ public sealed unsafe partial class FFXVRModule {
         // (1 s heartbeat, slot-0 readback); another tab, or the window closed, disarms them. It is never restored at launch (above),
         // so being selected means it was clicked this session.
         if (sel == k_tab_dev && _fn_diag_keepalive != null) _fn_diag_keepalive(2);
+        // menu-fit: rows wrap (ui_same); what is still wider than the window can be scrolled to sideways, as a safety net (the
+        // scrollbar is the child's own, inside the window: on the headset's panel, where the laser pointer drags it as it drags a
+        // slider). With that flag ImGui wraps text at the widest item's edge, not the window's: the wrap is pushed at the window's
+        // edge, so wrapped text stays as before.
         try {
-            if (ImGui.BeginChild(k_tab_child[sel], Vector2.Zero, ImGuiChildFlags.NavFlattened)) {
-                switch (sel) {
-                    case k_tab_view: tab_view(); break;
-                    case k_tab_controls: tab_controls(); break;
-                    case k_tab_battle: tab_battle(); break;
-                    case k_tab_overdrives: tab_overdrives(); break;
-                    case k_tab_movies: tab_movies(); break;
-                    case k_tab_hands: tab_hands(); break;
-                    case k_tab_dev: draw_dev_tab(); break;
+            if (ImGui.BeginChild(k_tab_child[sel], Vector2.Zero, ImGuiChildFlags.NavFlattened, ImGuiWindowFlags.HorizontalScrollbar)) {
+                ImGui.PushTextWrapPos(ImGui.GetCursorPosX() + ImGui.GetContentRegionAvail().X);
+                try {
+                    switch (sel) {
+                        case k_tab_view: tab_view(); break;
+                        case k_tab_controls: tab_controls(); break;
+                        case k_tab_battle: tab_battle(); break;
+                        case k_tab_overdrives: tab_overdrives(); break;
+                        case k_tab_movies: tab_movies(); break;
+                        case k_tab_hands: tab_hands(); break;
+                        case k_tab_dev: draw_dev_tab(); break;
+                    }
                 }
+                finally { ImGui.PopTextWrapPos(); }
             }
         }
         finally { ImGui.EndChild(); }
+        _mf_tab_wraps[sel] = _mf_wraps; _mf_tab_over[sel] = _mf_over;
+        if (_mf_over > 0 && _diag_verbose && (_mf_logged & (1 << sel)) == 0) {   // the self-check, once a tab a session, in developer mode
+            _mf_logged |= 1 << sel;
+            _logger.Info(I($"menu: {_mf_over} item(s) in the {k_tab_label[sel]} tab are wider than the window ({ImGui.GetWindowWidth():F0} px, {ImGui.GetFontSize():F1} px text, {(_vrp_drawing ? "the headset's panel" : "the flat window")}): they are clipped at its right edge, or scrolled to sideways (menu-fit self-check)"));
+        }
+    }
+    /// <summary>menu-fit: the self-check's counts, for Developer > Logging & status.</summary>
+    private string mf_text() {
+        var sb = new System.Text.StringBuilder(I($"menu rows: header {_mf_hdr_wraps} wrapped, {_mf_hdr_over} too wide"));
+        for (int i = 0; i < k_tab_label.Length; i++) sb.Append(I($"; {k_tab_label[i]} {_mf_tab_wraps[i]} / {_mf_tab_over[i]}"));
+        return sb.Append(" (wrapped / too wide, the last frame each was drawn; too wide = clipped or scrolled to)").ToString();
     }
 
     private const string k_dev_tip = "Developer mode: shows the Developer tab and turns on the verbose log: periodic lines in ffxvr_diag.log (up to 64 MB a session "
@@ -224,10 +319,10 @@ public sealed unsafe partial class FFXVRModule {
         float devw = ImGui.GetFrameHeight() + style.ItemInnerSpacing.X + ImGui.CalcTextSize("Developer").X;
         ImGui.Checkbox("Headset", ref _xr_want);   // session only; pushed every frame by push_all, until the native side accepts (it waits for the first 3D frame)
         ui_tip("The headset view, this session (View > Starting: start in the headset)\nnot saved (this session only)");
-        ImGui.SameLine(); if (ImGui.Button("Recentre") && _fn_xr_recenter != null) _fn_xr_recenter();
+        ui_same(ui_w_button("Recentre")); if (ImGui.Button("Recentre") && _fn_xr_recenter != null) _fn_xr_recenter();
         ui_tip("Home: the view and the big screen in front of you again");
         if (_vrp_shown && _fn_panel_place != null) {   // vr-menu S2: the menu panel in front again
-            ImGui.SameLine(); if (ImGui.Button("Bring here")) _fn_panel_place(1);
+            ui_same(ui_w_button("Bring here")); if (ImGui.Button("Bring here")) _fn_panel_place(1);
             ui_tip("This menu's panel in front of you again (Home does it too). Grip the panel to move it; both grips to resize it.");
         }
         string st = xr_status_text();
@@ -239,20 +334,24 @@ public sealed unsafe partial class FFXVRModule {
             brief += " - " + sh; st += "\n" + sh;
         }
         ImGui.SameLine();
-        ImGui.TextDisabled(esc(fit(brief, right - devw - sp - ImGui.GetCursorPosX())));
+        float stw = right - devw - sp - ImGui.GetCursorPosX();
+        if (stw < 4f * ImGui.GetFontSize()) { ImGui.NewLine(); _mf_wraps++; stw = right - devw - sp - ImGui.GetCursorPosX(); }   // menu-fit: no room left of Developer: the status on a line of its own
+        ImGui.TextDisabled(esc(fit(brief, stw)));
         if (st.Length > 0) ui_tip(st);
         ImGui.SameLine(Math.Max(right - devw, ImGui.GetItemRectMax().X - ImGui.GetWindowPos().X + sp));
         ImGui.Checkbox("Developer", ref _diag_verbose);   // developer mode = diag_verbose (design 2.5); its tooltip is built only on hover
         if (tip_hovered()) vrp_tooltip(k_dev_tip + (_diag_on_n > 0 ? I($"\ndiagnostics on: {_diag_on_n} ({_diag_on_list})") : "\ndiagnostics: all off") + "\nini: diag_verbose");
 
-        if (_perf_short.Length > 0) { ImGui.TextDisabled(esc(_perf_short)); ui_tip(_perf_full); ImGui.SameLine(); }
-        ImGui.TextDisabled(esc($"FFX VR {s_mod_version}"));
+        Vector4 grey = *ImGui.GetStyleColorVec4(ImGuiCol.TextDisabled);
+        string ver = $"FFX VR {s_mod_version}";
+        if (_perf_short.Length > 0) { ui_warn(_perf_short, grey); ui_tip(_perf_full); ui_same(ui_w_text(ver)); }   // menu-fit: wrapped, the version after it when it fits
+        ui_grey(esc(ver));
         if (tip_hovered()) vrp_tooltip($"FFX VR {s_mod_version} | native {_native_version} | Fahrenheit {s_fh_version}");
         if (_diag_on_n > 0) {
-            ImGui.SameLine(); ImGui.TextColored(k_tag_amber, I($"log: {_diag_on_n} on"));
+            ui_same_note(I($"log: {_diag_on_n} on"), k_tag_amber);
             if (tip_hovered()) vrp_tooltip($"diagnostics on: {_diag_on_list}. A player's install has them all off: tools\\set-logging.ps1 -Profile Release");
         }
-        if (_diag_verbose && !_verbose_at_launch) ImGui.TextDisabled("Verbose log on for this session. The camera trace starts fresh at the next launch.");
+        if (_diag_verbose && !_verbose_at_launch) ui_warn("Verbose log on for this session. The camera trace starts fresh at the next launch.", grey);
 
         // warnings, only when present
         if (_detour_status != "installed") ui_warn($"Draw detours: {_detour_status}. Stereo, cursor hiding and the UI panel may not work; core.log has the details.", k_red);
@@ -266,11 +365,11 @@ public sealed unsafe partial class FFXVRModule {
         int over = _perf_full.IndexOf("\nOver the knee:", StringComparison.Ordinal);
         if (over >= 0) { int e = _perf_full.IndexOf('\n', over + 1); ui_warn(e > 0 ? _perf_full[(over + 1)..e] : _perf_full[(over + 1)..], k_amber); }
         if (_nl_pending.Count > 0) {
-            ImGui.TextColored(k_amber, I($"{_nl_pending.Count} change{(_nl_pending.Count == 1 ? " applies" : "s apply")} at the next launch"));
+            ui_warn(I($"{_nl_pending.Count} change{(_nl_pending.Count == 1 ? " applies" : "s apply")} at the next launch"), k_amber);
             if (tip_hovered()) vrp_tooltip("Saved now, applied when the game next starts (the hooks they need are installed at launch): " + string.Join(", ", _nl_pending));
         }
         if (!_diag_verbose && _dev_off_n > 0) {
-            ImGui.TextDisabled(I($"{_dev_off_n} developer setting{(_dev_off_n == 1 ? " is" : "s are")} not at the default (turn on Developer to see them)"));
+            ui_warn(I($"{_dev_off_n} developer setting{(_dev_off_n == 1 ? " is" : "s are")} not at the default (turn on Developer to see them)"), grey);
             ui_tip("Changed in ffxvr.ini, drawn only in the Developer tab: " + _dev_off_list);
         }
         dev_live_ui();   // review S3: session-only developer states still running with Developer off
@@ -284,8 +383,8 @@ public sealed unsafe partial class FFXVRModule {
         string s = "Developer tools still active:" + (_slowmo_on ? " slow motion (F10)," : "") + (_hover_mode != 0 ? " the UI highlight (F11)," : "")
                  + (_bisect_mode != 0 ? (_bisect_mode == 1 ? " a hidden draw range," : " only a draw range shown,") : "") + (_ovr_freeze ? " the game camera frozen," : "")
                  + (eye2 ? " eye 2 rendered without the headset," : "") + (lift ? " a bone lifted (bone finder)," : "");
-        ImGui.TextColored(k_amber, esc(s.TrimEnd(',')));
-        ImGui.SameLine(); if (ImGui.SmallButton("clear##devlive")) dev_live_clear();
+        ui_warn(s.TrimEnd(','), k_amber);   // menu-fit: wrapped
+        ui_same(ui_w_button("clear##devlive")); if (ImGui.SmallButton("clear##devlive")) dev_live_clear();
         ui_tip("Turns them all off (they are session-only and not saved). Developer shows their controls again.");
     }
     private void dev_live_clear() {
@@ -308,55 +407,55 @@ public sealed unsafe partial class FFXVRModule {
         ImGui.SeparatorText("Starting");
         ui_check("headset_autostart", "Start in the headset", ref _headset_autostart, UiTag.Common, "At launch the headset view starts by itself at the first 3D frame.");
         if (_headset_autostart) {
-            ImGui.Text("Start in:"); ImGui.SameLine();
-            ui_radio("start_view", "seat##sv", ref _start_view, 0, UiTag.Common, k_start_tip); ImGui.SameLine();
-            ui_radio("start_view", "first person##sv", ref _start_view, 1, UiTag.Common, k_start_tip); ImGui.SameLine();
-            ui_radio("start_view", "third person##sv", ref _start_view, 3, UiTag.Common, k_start_tip); ImGui.SameLine();
+            ImGui.TextWrapped("Start in:"); ui_same();
+            ui_radio("start_view", "seat##sv", ref _start_view, 0, UiTag.Common, k_start_tip); ui_same();
+            ui_radio("start_view", "first person##sv", ref _start_view, 1, UiTag.Common, k_start_tip); ui_same();
+            ui_radio("start_view", "third person##sv", ref _start_view, 3, UiTag.Common, k_start_tip); ui_same();
             ui_radio("start_view", "diorama##sv", ref _start_view, 2, UiTag.Common, k_start_tip);
             ui_check("overlay_at_start", "Open this menu at start", ref _overlay_at_start, UiTag.None, "Off: no mod window until F8 when the headset starts by itself.");
         }
 
         ImGui.SeparatorText("View");
         int fp_before = _fp_mode;
-        ImGui.Text("View:"); ImGui.SameLine();
-        ui_radio("", "seat##vm", ref _fp_mode, 0, UiTag.Common, k_view_tip); ImGui.SameLine();
-        ui_radio("", "first person##vm", ref _fp_mode, 1, UiTag.Common, k_view_tip); ImGui.SameLine();
-        ui_radio("", "third person##vm", ref _fp_mode, 3, UiTag.Common, k_view_tip); ImGui.SameLine();
+        ImGui.TextWrapped("View:"); ui_same();
+        ui_radio("", "seat##vm", ref _fp_mode, 0, UiTag.Common, k_view_tip); ui_same();
+        ui_radio("", "first person##vm", ref _fp_mode, 1, UiTag.Common, k_view_tip); ui_same();
+        ui_radio("", "third person##vm", ref _fp_mode, 3, UiTag.Common, k_view_tip); ui_same();
         ui_radio("", "diorama##vm", ref _fp_mode, 2, UiTag.Common, k_view_tip + " The diorama follows the player.");
         if (_fp_mode != fp_before) apply_mode_scale(fp_before, _fp_mode);
         ui_slider("world_scale", "World size##ws", ref _xr_scale, 10f, 300f, "%.0f units/m", UiTag.Common, "The seat view's and the diorama's scale (first and third person are always life-size).");
-        ImGui.SameLine(); ImGui.TextDisabled(_xr_scale < 20f ? "life-size" : _xr_scale < 60f ? "large model" : "tabletop diorama");
-        ui_check("head_position", "Lean with your head", ref _xr_translate, UiTag.None, "The view follows your head's position, not only its turn."); ImGui.SameLine();
+        ui_same_note(_xr_scale < 20f ? "life-size" : _xr_scale < 60f ? "large model" : "tabletop diorama");
+        ui_check("head_position", "Lean with your head", ref _xr_translate, UiTag.None, "The view follows your head's position, not only its turn."); ui_same();
         ui_check("seat", "Seat view: look around freely", ref _xr_seat, UiTag.None, "In the seat view your head owns the orientation.");
         ui_check("headset_fov", "Use the headset's full field of view", ref _xr_fov);
         ui_slider("pitch_follow", "Follow the camera's tilt##pf", ref _xr_pitch_follow, 0f, 1f, "%.2f", UiTag.None, "0 keeps the horizon level; 1 follows the game camera's tilt (the original view).");
         float sr = _diag_verbose ? 2000f : 300f, sf = _diag_verbose ? 2000f : 600f;   // developer mode: the old camera override's range
         ui_slider("seat_height", "Seat height##seat", ref _ovr_up, -sr, sr, "%.0f units", UiTag.None, "Raise or lower the seat view (Numpad 7 / 9).");
         ui_slider("seat_forward", "Seat forward##seat", ref _ovr_forward, -sf, sf, "%.0f units", UiTag.None, "Move the seat view forward or back (Numpad + / -).");
-        ImGui.SameLine(); if (ImGui.Button("Reset##seat")) { _ovr_yaw = _ovr_pitch = 0; _ovr_right = _ovr_up = _ovr_forward = 0; }
+        ui_same(ui_w_button("Reset##seat")); if (ImGui.Button("Reset##seat")) { _ovr_yaw = _ovr_pitch = 0; _ovr_right = _ovr_up = _ovr_forward = 0; }
         ui_tip("Seat height and forward back to 0 (the camera override's yaw, pitch and right too; Numpad 5 does the same)");
 
         ImGui.SeparatorText("Third person & diorama");
-        ImGui.Text("Third person:"); ImGui.SameLine();
-        ui_slider("tp_distance", "distance##tp", ref _tp_dist, 4f, 120f, "%.0f", UiTag.None, "In third person the grips zoom this distance, not the world.", 120f); ImGui.SameLine();
-        ui_slider("tp_height", "height##tp", ref _tp_h, 0f, 60f, "%.0f", UiTag.None, null, 120f); ImGui.SameLine();
-        ui_slider("tp_pitch", "pitch##tp", ref _tp_pitch, -60f, 30f, "%.0f deg", UiTag.None, null, 120f); ImGui.SameLine();
+        ImGui.TextWrapped("Third person:"); ui_same();
+        ui_slider("tp_distance", "distance##tp", ref _tp_dist, 4f, 120f, "%.0f", UiTag.None, "In third person the grips zoom this distance, not the world.", 120f); ui_same();
+        ui_slider("tp_height", "height##tp", ref _tp_h, 0f, 60f, "%.0f", UiTag.None, null, 120f); ui_same();
+        ui_slider("tp_pitch", "pitch##tp", ref _tp_pitch, -60f, 30f, "%.0f deg", UiTag.None, null, 120f); ui_same();
         ui_slider("tp_follow_rate", "heading follows the run##tp", ref _tp_follow_rate, 0f, 180f, "%.0f deg/s", UiTag.None, "0 = a fixed heading, like first person (recommended).", 140f);
-        ImGui.Text("Diorama:"); ImGui.SameLine();
-        ui_slider("follow_distance", "follow distance##dio", ref _fp_follow_dist, 10f, 300f, "%.0f", UiTag.None, null, 160f); ImGui.SameLine();
+        ImGui.TextWrapped("Diorama:"); ui_same();
+        ui_slider("follow_distance", "follow distance##dio", ref _fp_follow_dist, 10f, 300f, "%.0f", UiTag.None, null, 160f); ui_same();
         ui_slider("follow_height", "follow height##dio", ref _fp_follow_h, 0f, 150f, "%.0f", UiTag.None, null, 160f);
-        ui_slider("diorama_floor", "Diorama floor##dio", ref _diorama_floor, 0f, 40f, "%.0f", UiTag.None, "Never below this many units above the player's feet (0 = off; suspended while a grip is held).", 160f); ImGui.SameLine();
+        ui_slider("diorama_floor", "Diorama floor##dio", ref _diorama_floor, 0f, 40f, "%.0f", UiTag.None, "Never below this many units above the player's feet (0 = off; suspended while a grip is held).", 160f); ui_same();
         ui_slider("anchor_smooth_ms", "Follow smoothing (ms)##asm", ref _anchor_smooth_ms, 0f, 150f, "%.0f", UiTag.None, "Third person and the diorama follow the player with this lag (0 = snap; 24 to try).", 160f);
 
         ImGui.SeparatorText("First person");
-        ImGui.Text("Your body:"); ImGui.SameLine();
-        ui_radio("fp_body_mode", "hide all##fpb", ref _fp_body_mode, 0); ImGui.SameLine();
-        ui_radio("fp_body_mode", "show body, hide head##fpb", ref _fp_body_mode, 1); ImGui.SameLine();
+        ImGui.TextWrapped("Your body:"); ui_same();
+        ui_radio("fp_body_mode", "hide all##fpb", ref _fp_body_mode, 0); ui_same();
+        ui_radio("fp_body_mode", "show body, hide head##fpb", ref _fp_body_mode, 1); ui_same();
         ui_radio("fp_body_mode", "show everything##fpb", ref _fp_body_mode, 2);
         bh_ui();            // your body in battle: by model or by distance (battle_vis.cs)
-        ImGui.Text("Eye height:"); ImGui.SameLine();
-        ui_radio("fp_head_anchor", "fixed##fha", ref _fp_head_anchor, 0); ImGui.SameLine();
-        ui_radio("fp_head_anchor", "follow the head (swim, crouch)##fha", ref _fp_head_anchor, 1, UiTag.None, "The eye follows the head bone's height."); ImGui.SameLine();
+        ImGui.TextWrapped("Eye height:"); ui_same();
+        ui_radio("fp_head_anchor", "fixed##fha", ref _fp_head_anchor, 0); ui_same();
+        ui_radio("fp_head_anchor", "follow the head (swim, crouch)##fha", ref _fp_head_anchor, 1, UiTag.None, "The eye follows the head bone's height."); ui_same();
         ui_radio("fp_head_anchor", "full head bone##fha", ref _fp_head_anchor, 2, UiTag.None, "The eye follows the head bone, leaning too.");
         if (_fp_head_anchor == 0) ui_slider("fp_eye_height", "Eye height (units)##feh", ref _fp_eye_h, 0f, 40f, "%.0f", UiTag.None, null, 160f);
         shadow_self_ui();   // your own shadow (shadow_cam.cs)
@@ -364,21 +463,21 @@ public sealed unsafe partial class FFXVRModule {
         ride_ui();          // riding (ride.cs)
 
         ImGui.SeparatorText("Comfort");
-        ImGui.Text("On a camera cut:"); ImGui.SameLine();
-        ui_check("cut_recentre", "face the new view##cut", ref _cut_recentre, UiTag.None, "Turn to face the game camera's new direction at a cut."); ImGui.SameLine();
+        ImGui.TextWrapped("On a camera cut:"); ui_same();
+        ui_check("cut_recentre", "face the new view##cut", ref _cut_recentre, UiTag.None, "Turn to face the game camera's new direction at a cut."); ui_same();
         ui_check("cut_blink", "blink##cut", ref _cut_blink, UiTag.None, "A short fade at a camera cut.");
         ui_check("follow_pans", "Follow camera pans##pans", ref _follow_pans, UiTag.None, "Turn with the game camera when it pans.");
-        if (_follow_pans) { ImGui.SameLine(); ui_slider("follow_rate", "speed (deg/s)##pans", ref _follow_rate, 5f, 360f, "%.0f", UiTag.None, null, 160f); }
+        if (_follow_pans) { ui_same(); ui_slider("follow_rate", "speed (deg/s)##pans", ref _follow_rate, 5f, 360f, "%.0f", UiTag.None, null, 160f); }
         ej_ui();   // blink when the view jumps (eye_jump.cs)
 
         ImGui.SeparatorText("Panels");
         ui_check("ui_panel", "Game menus and subtitles on a floating panel", ref _ui_on, UiTag.None, "The game's menus, subtitles and HUD on their own panel in front of you.");
-        ui_slider("ui_distance", "Panel distance (m)##uip", ref _ui_dist, 0.5f, 4f, "%.2f", UiTag.Common, null, 160f); ImGui.SameLine();
+        ui_slider("ui_distance", "Panel distance (m)##uip", ref _ui_dist, 0.5f, 4f, "%.2f", UiTag.Common, null, 160f); ui_same();
         ui_slider("ui_width", "size (m)##uip", ref _ui_width, 0.5f, 4f, "%.2f", UiTag.Common, "The panel's width.", 160f);
         if (_ui_on) uidepth_ui();   // in front of nearby objects, the dark backing (uidepth.cs)
         dream_ui();                 // the flashback filter (dream_overlay.cs)
-        ImGui.Text("Painted rooms (huts):"); ImGui.SameLine();
-        ui_radio("backdrop_mode", "on the big screen##bd", ref _backdrop_mode, 1, UiTag.None, k_backdrop_tip); ImGui.SameLine();
+        ImGui.TextWrapped("Painted rooms (huts):"); ui_same();
+        ui_radio("backdrop_mode", "on the big screen##bd", ref _backdrop_mode, 1, UiTag.None, k_backdrop_tip); ui_same();
         ui_radio("backdrop_mode", "3D props over the painting##bd", ref _backdrop_mode, 0, UiTag.None, k_backdrop_tip);
         ui_check("imgui_layer", "Show mod menus in the headset (this menu, Fahrenheit's menus)", ref _imgui_layer);
         if (_imgui_layer) fh_menu_ui();   // the save screen on the big screen (module.cs)
@@ -388,22 +487,22 @@ public sealed unsafe partial class FFXVRModule {
         int ots = (int)MathF.Round(text_scale_step(_overlay_text_scale) * 20f);
         if (ui_slider_int("overlay_text_scale", "Menu text size##ots", ref ots, 10, 40, I($"{ots / 20f:F2}"), UiTag.Common,
                           "This menu, Eye 2 and the labels (the size now: Developer > Logging & status).", 160f)) _overlay_text_scale = text_scale_step(ots / 20f);
-        ImGui.SameLine(); if (ImGui.SmallButton("default##ots")) _overlay_text_scale = 1f;
+        ui_same(ui_w_button("default##ots")); if (ImGui.SmallButton("default##ots")) _overlay_text_scale = 1f;
 
         if (ImGui.CollapsingHeader("Graphics & performance")) {
             shadow_ui();   // character shadows (shadow_cam.cs)
             ui_check("cull_dist", "Never hide distant characters (no pop-in)", ref _cull_dist, UiTag.None, "No distance or frustum cull of characters (a code patch; unticking restores it).");
-            if (_fn_cull_dist_get != null && _fn_cull_dist_get() == 0 && _cull_dist_rc != 0) { ImGui.SameLine(); ImGui.TextColored(k_amber, I($"not applied (rc {_cull_dist_rc}, see ffxvr_diag.log)")); }
+            if (_fn_cull_dist_get != null && _fn_cull_dist_get() == 0 && _cull_dist_rc != 0) { ui_same_note(I($"not applied (rc {_cull_dist_rc}, see ffxvr_diag.log)"), k_amber); }
             ui_check("cull_scene", "Draw the whole scene (fixes edge pop-in; costs GPU)", ref _cull_scene, UiTag.None, "No frustum cull of the scene: what the game camera does not see stays drawn when you look around.");
-            if (_fn_cull_scene_get != null && _fn_cull_scene_get() == 0 && _cull_scene_rc != 0) { ImGui.SameLine(); ImGui.TextColored(k_amber, I($"not applied (rc {_cull_scene_rc}, see ffxvr_diag.log)")); }
-            ImGui.Text("Anti-aliasing:"); ImGui.SameLine();
-            ui_radio("msaa", "game (8x)##msaa", ref _msaa, 0, UiTag.None, k_msaa_tip); ImGui.SameLine();
-            ui_radio("msaa", "4x##msaa", ref _msaa, 4, UiTag.None, k_msaa_tip); ImGui.SameLine();
+            if (_fn_cull_scene_get != null && _fn_cull_scene_get() == 0 && _cull_scene_rc != 0) { ui_same_note(I($"not applied (rc {_cull_scene_rc}, see ffxvr_diag.log)"), k_amber); }
+            ImGui.TextWrapped("Anti-aliasing:"); ui_same();
+            ui_radio("msaa", "game (8x)##msaa", ref _msaa, 0, UiTag.None, k_msaa_tip); ui_same();
+            ui_radio("msaa", "4x##msaa", ref _msaa, 4, UiTag.None, k_msaa_tip); ui_same();
             ui_radio("msaa", "2x##msaa", ref _msaa, 2, UiTag.None, k_msaa_tip);
             if (msaa_next_scene()) ui_tag("next scene", "Saved now; it takes effect when the game next creates its scene targets (a scene change).");
-            ImGui.Text("Water trails (frame blending):"); ImGui.SameLine();
-            ui_radio("hist_mode", "off##hist", ref _hist_mode, 1, UiTag.None, k_hist_tip); ImGui.SameLine();
-            ui_radio("hist_mode", "game##hist", ref _hist_mode, 0, UiTag.None, k_hist_tip); ImGui.SameLine();
+            ImGui.TextWrapped("Water trails (frame blending):"); ui_same();
+            ui_radio("hist_mode", "off##hist", ref _hist_mode, 1, UiTag.None, k_hist_tip); ui_same();
+            ui_radio("hist_mode", "game##hist", ref _hist_mode, 0, UiTag.None, k_hist_tip); ui_same();
             ui_radio("hist_mode", "skip pass##hist", ref _hist_mode, 2, UiTag.None, k_hist_tip);
             haze_ui();   // heat shimmer, the experimental per-eye choice last (haze.cs)
         }
@@ -430,36 +529,36 @@ public sealed unsafe partial class FFXVRModule {
     private void tab_controls() {
         ImGui.SeparatorText("Controllers");
         ui_check("vrpad", "Use the Quest controllers as the gamepad", ref _vrpad, UiTag.Common, k_pad_map);
-        ui_check("haptics", "Controller rumble", ref _haptics, UiTag.Common, "The game's vibration on the controllers (the in-game Vibration option still decides)."); ImGui.SameLine();
+        ui_check("haptics", "Controller rumble", ref _haptics, UiTag.Common, "The game's vibration on the controllers (the in-game Vibration option still decides)."); ui_same();
         ui_slider("haptics_gain", "strength##hap", ref _haptics_gain, 0f, 1f, "%.2f", UiTag.Common, null, 160f);
         if (_fn_haptic != null) {
-            ImGui.SameLine(); if (ImGui.SmallButton("test left")) _fn_haptic(0, 0.5f, 0.1f);
-            ImGui.SameLine(); if (ImGui.SmallButton("test right")) _fn_haptic(1, 0.5f, 0.1f);
+            ui_same(ui_w_button("test left")); if (ImGui.SmallButton("test left")) _fn_haptic(0, 0.5f, 0.1f);
+            ui_same(ui_w_button("test right")); if (ImGui.SmallButton("test right")) _fn_haptic(1, 0.5f, 0.1f);
         }
         qc_ui();   // the quick squeeze, the Virtual Desktop chord, the save screen (quest_ctl.cs)
 
         ImGui.SeparatorText("Turning");
-        ui_check("turn_stick", "Turn with the right stick", ref _turn_stick, UiTag.None, "Numpad 1 / 3 turn too."); ImGui.SameLine();
+        ui_check("turn_stick", "Turn with the right stick", ref _turn_stick, UiTag.None, "Numpad 1 / 3 turn too."); ui_same();
         ui_slider("turn_rate", "speed##turn", ref _turn_rate, 30f, 240f, "%.0f deg/s", UiTag.Common, null, 160f);
         sr_ui();   // extra-smooth stick turning (stickrep.cs)
 
         ImGui.SeparatorText("Moving");
-        ui_check("move_remap", "Walk where you look (first person)", ref _move_remap, UiTag.Common, "The left stick walks relative to where you look."); ImGui.SameLine();
+        ui_check("move_remap", "Walk where you look (first person)", ref _move_remap, UiTag.Common, "The left stick walks relative to where you look."); ui_same();
         ui_check("move_invert", "invert##move", ref _move_invert, UiTag.Common);
         qc_walk_ui();   // ... only while walking (quest_ctl.cs)
 
         ImGui.SeparatorText("Grab the world");
-        ui_check("gestures", "Grab the world with the grips (seat and diorama)", ref _gestures, UiTag.None, "One hand pans; two hands pan, turn, tilt and zoom."); ImGui.SameLine();
-        ui_slider("gest_tilt", "wrist-roll tilt##gest", ref _gest_tilt, -2f, 2f, "%.1f", UiTag.None, "The tilt's gain (wrist roll).", 120f); ImGui.SameLine();
-        ui_slider("gest_pan_gain", "pan speed##gest", ref _gest_pan_gain, 1f, 6f, "%.1fx", UiTag.None, "How far the world moves per metre you pull it, in the seat and the diorama (1 = with your hand). Third person stays 1:1.", 120f); ImGui.SameLine();
-        ui_slider("gest_pan_accel", "faster when pulled quickly##gest", ref _gest_pan_accel, 0f, 2f, "%.1f", UiTag.None, "Extra pan speed for a quick pull (from 0.25 m/s, full at 1 m/s); slow pulls stay precise. 0 = off.", 120f); ImGui.SameLine();
+        ui_check("gestures", "Grab the world with the grips (seat and diorama)", ref _gestures, UiTag.None, "One hand pans; two hands pan, turn, tilt and zoom."); ui_same();
+        ui_slider("gest_tilt", "wrist-roll tilt##gest", ref _gest_tilt, -2f, 2f, "%.1f", UiTag.None, "The tilt's gain (wrist roll).", 120f); ui_same();
+        ui_slider("gest_pan_gain", "pan speed##gest", ref _gest_pan_gain, 1f, 6f, "%.1fx", UiTag.None, "How far the world moves per metre you pull it, in the seat and the diorama (1 = with your hand). Third person stays 1:1.", 120f); ui_same();
+        ui_slider("gest_pan_accel", "faster when pulled quickly##gest", ref _gest_pan_accel, 0f, 2f, "%.1f", UiTag.None, "Extra pan speed for a quick pull (from 0.25 m/s, full at 1 m/s); slow pulls stay precise. 0 = off.", 120f); ui_same(ui_w_button("reset grab"));
         if (ImGui.SmallButton("reset grab")) { if (_fn_gesture_reset != null) _fn_gesture_reset(); }
         ui_tip("The grab's move, turn, tilt and zoom back to none (Numpad 5 too)");
 
         vrp_ui();   // vr-menu S2: the menu panel in the headset (vrpanel.cs)
 
         ImGui.SeparatorText("Help");
-        ImGui.TextDisabled("Home: recentre.  End: next view.  F8: this menu.  (?)");
+        ui_grey("Home: recentre.  End: next view.  F8: this menu.  (?)");
         ui_tip(k_help_text);
     }
 
@@ -468,10 +567,10 @@ public sealed unsafe partial class FFXVRModule {
     /// <summary>Battle (design 2.3, tab "Battle"): the 3D damage numbers (experimental) last.</summary>
     private void tab_battle() {
         ImGui.SeparatorText("Battle view");
-        ImGui.Text("Battle view:"); ImGui.SameLine();
-        ui_radio("battle_view", "as now##bv", ref _battle_view, -1, UiTag.Common, k_bv_tip); ImGui.SameLine();
-        ui_radio("battle_view", "first person##bv", ref _battle_view, 1, UiTag.Common, k_bv_tip); ImGui.SameLine();
-        ui_radio("battle_view", "third person##bv", ref _battle_view, 3, UiTag.Common, k_bv_tip); ImGui.SameLine();
+        ImGui.TextWrapped("Battle view:"); ui_same();
+        ui_radio("battle_view", "as now##bv", ref _battle_view, -1, UiTag.Common, k_bv_tip); ui_same();
+        ui_radio("battle_view", "first person##bv", ref _battle_view, 1, UiTag.Common, k_bv_tip); ui_same();
+        ui_radio("battle_view", "third person##bv", ref _battle_view, 3, UiTag.Common, k_bv_tip); ui_same();
         ui_radio("battle_view", "diorama##bv", ref _battle_view, 2, UiTag.Common, k_bv_tip);
         ui_check("battle_anchor", "Battle diorama: centre on the fight", ref _battle_anchor, UiTag.None, "In battle the diorama centres on the fight (the party members on the field and the enemies), not on the player.");
         ui_check("battle_view_reset", "Battle diorama: start each battle from the default view", ref _battle_view_reset, UiTag.None, "A battle seen in the diorama starts at the default distance, height, tilt and size, looking from the party toward the enemies, not where the view was left. What you move during a battle stays for that battle; after it the field's view is put back.");
@@ -490,14 +589,14 @@ public sealed unsafe partial class FFXVRModule {
         ImGui.SeparatorText("Target cursor");
         ui_check("cursor_look", "Use the game's cursor art", ref _cursor_look_game, UiTag.None, "The hand from battle.dds and the game's spinning triangle (needs the game cursor source).");
         if (_cursor_look_game) {
-            if (!_c3_atlas_ok) { ImGui.SameLine(); ImGui.TextDisabled("battle.dds not found yet (found at the first target menu of a battle; red triangles until then)"); }
+            if (!_c3_atlas_ok) { ui_same_note("battle.dds not found yet (found at the first target menu of a battle; red triangles until then)"); }
             ui_slider("cursor_hand_size", "Hand size##cur", ref _cursor_hand_size, 0.3f, 3f, "%.2f", UiTag.None, null, 160f);
         }
         ui_slider("marker_scale", "Cursor size##cur", ref _marker_scale, 0.3f, 3f, "%.2f", UiTag.None, null, 160f);
-        if (_c2_active) { ImGui.SameLine(); ui_slider("marker_lift", "lift##cur", ref _marker_lift, -5f, 20f, "%.1f", UiTag.None, "Above the game's own anchor.", 160f); }
-        ImGui.Text("Your own marker in first person:"); ImGui.SameLine();
-        ui_radio("fp_self_marker", "low##fps", ref _fp_self_marker, 0, UiTag.None, "No turn marker; a self-target small at chest height."); ImGui.SameLine();
-        ui_radio("fp_self_marker", "hidden##fps", ref _fp_self_marker, 1); ImGui.SameLine();
+        if (_c2_active) { ui_same(); ui_slider("marker_lift", "lift##cur", ref _marker_lift, -5f, 20f, "%.1f", UiTag.None, "Above the game's own anchor.", 160f); }
+        ImGui.TextWrapped("Your own marker in first person:"); ui_same();
+        ui_radio("fp_self_marker", "low##fps", ref _fp_self_marker, 0, UiTag.None, "No turn marker; a self-target small at chest height."); ui_same();
+        ui_radio("fp_self_marker", "hidden##fps", ref _fp_self_marker, 1); ui_same();
         ui_radio("fp_self_marker", "normal##fps", ref _fp_self_marker, 2);
 
         ImGui.SeparatorText("Blitzball");
@@ -518,20 +617,20 @@ public sealed unsafe partial class FFXVRModule {
         fmv3d_ui();   // fmv_relief.cs
 
         ImGui.SeparatorText("Big screen (2D scenes, menus, movies)");
-        ImGui.Text("Big screen for 2D scenes:"); ImGui.SameLine();
-        ui_radio("screen_mode", "auto##scr", ref _xr_screen_mode, 0); ImGui.SameLine();
-        ui_radio("screen_mode", "always##scr", ref _xr_screen_mode, 1); ImGui.SameLine();
+        ImGui.TextWrapped("Big screen for 2D scenes:"); ui_same();
+        ui_radio("screen_mode", "auto##scr", ref _xr_screen_mode, 0); ui_same();
+        ui_radio("screen_mode", "always##scr", ref _xr_screen_mode, 1); ui_same();
         ui_radio("screen_mode", "never##scr", ref _xr_screen_mode, 2);
-        ui_slider("screen_width", "Screen size (m)##scr", ref _xr_screen_width, 1f, 8f, "%.1f", UiTag.Common, "The big screen's width; applies at once.", 160f); ImGui.SameLine();
+        ui_slider("screen_width", "Screen size (m)##scr", ref _xr_screen_width, 1f, 8f, "%.1f", UiTag.Common, "The big screen's width; applies at once.", 160f); ui_same();
         ui_slider("screen_distance", "distance (m)##scr", ref _xr_screen_dist, 1f, 6f, "%.1f", UiTag.Common, "Applies at once; Home re-places the screen in front of you.", 160f);
 
         ImGui.SeparatorText("3D cinema screen");
-        ImGui.Text("3D cinema screen (the game's camera, in 3D):"); ImGui.SameLine();
-        ui_check("stereo_screen_blitz", "in blitzball##s3", ref _s3_blitz); ImGui.SameLine();
+        ImGui.TextWrapped("3D cinema screen (the game's camera, in 3D):"); ui_same();
+        ui_check("stereo_screen_blitz", "in blitzball##s3", ref _s3_blitz); ui_same();
         ui_check("stereo_screen_all", "everywhere##s3", ref _s3_all, UiTag.None, "3D scenes on the big screen, through the game's own camera, in 3D.");
         if (_s3_blitz || _s3_all) {
             ui_slider("stereo_screen_depth", "Depth##s3", ref _s3_depth, 0f, 3f, "%.2f", UiTag.None, "1 = standard; 0 = flat.");
-            ui_check("stereo_screen_auto", "Auto depth##s3", ref _s3_auto, UiTag.None, "The screen plane follows the subject, and nothing pops out further than the given part of the screen."); ImGui.SameLine();
+            ui_check("stereo_screen_auto", "Auto depth##s3", ref _s3_auto, UiTag.None, "The screen plane follows the subject, and nothing pops out further than the given part of the screen."); ui_same();
             ui_slider("stereo_screen_max_pop", "max pop-out (% of the screen)##s3pop", ref _s3_max_pop, 0f, 6f, "%.1f", UiTag.None, "0 = nothing in front of the screen.", 120f);
             if (!_s3_auto) ui_slider("stereo_screen_plane", "Screen plane##s3", ref _s3_plane, 50f, 2000f, "%.0f", UiTag.None, "Game units: nearer pops out, farther goes in.");
         }
@@ -548,43 +647,43 @@ public sealed unsafe partial class FFXVRModule {
     private void dev_status_ui() {
         if (ImGui.TreeNode("Headset and controllers")) {
             ImGui.TextWrapped(esc(xr_status_text()));   // the OpenXR runtime's name is in it
-            if (_fn_xr_screen_now != null && _xr_on) { int sn = _fn_xr_screen_now(); ImGui.Text(sn == 1 ? "showing: virtual screen" : sn == 2 ? "showing: stereo screen" : "showing: 3D scene"); }
+            if (_fn_xr_screen_now != null && _xr_on) { int sn = _fn_xr_screen_now(); ImGui.TextWrapped(sn == 1 ? "showing: virtual screen" : sn == 2 ? "showing: stereo screen" : "showing: 3D scene"); }
             if (_fn_vrpad_status != null) {
                 float* st = stackalloc float[24]; byte* pl = stackalloc byte[64]; byte* pr = stackalloc byte[64]; uint frames;
                 int ready = _fn_vrpad_status(st, pl, pr, 64, &frames);
-                if (ready == 0) ImGui.TextDisabled(_xr_on ? "controllers: no input this frame (headset not focused, or no bindings)" : "controllers: headset off");
+                if (ready == 0) ui_grey(_xr_on ? "controllers: no input this frame (headset not focused, or no bindings)" : "controllers: headset off");
                 else {
-                    ImGui.Text($"controllers: syncing ({frames} frames)   left: {esc(Marshal.PtrToStringAnsi((nint)pl))}   right: {esc(Marshal.PtrToStringAnsi((nint)pr))}");
+                    ImGui.TextWrapped($"controllers: syncing ({frames} frames)   left: {esc(Marshal.PtrToStringAnsi((nint)pl))}   right: {esc(Marshal.PtrToStringAnsi((nint)pr))}");
                     for (int h = 0; h < 2; h++) {
                         float* o = st + h * 12;
-                        ImGui.Text($"  {(h == 0 ? "L" : "R")}: {(o[0] > 0 ? "on " : "off")} stick ({o[1],5:F2},{o[2],5:F2}){(o[3] > 0 ? "*" : " ")}  {(h == 0 ? "X" : "A")}{(o[4] > 0 ? "#" : "-")} {(h == 0 ? "Y" : "B")}{(o[5] > 0 ? "#" : "-")}  trig {o[6]:F2} grip {o[7]:F2}  {(h == 0 ? (o[8] > 0 ? "menu#" : "menu-") : "     ")}  pose {(o[9] > 0 ? "grip" : "----")}/{(o[10] > 0 ? "aim" : "---")}");
+                        ImGui.TextWrapped($"  {(h == 0 ? "L" : "R")}: {(o[0] > 0 ? "on " : "off")} stick ({o[1],5:F2},{o[2],5:F2}){(o[3] > 0 ? "*" : " ")}  {(h == 0 ? "X" : "A")}{(o[4] > 0 ? "#" : "-")} {(h == 0 ? "Y" : "B")}{(o[5] > 0 ? "#" : "-")}  trig {o[6]:F2} grip {o[7]:F2}  {(h == 0 ? (o[8] > 0 ? "menu#" : "menu-") : "     ")}  pose {(o[9] > 0 ? "grip" : "----")}/{(o[10] > 0 ? "aim" : "---")}");
                     }
                 }
             }
             {
                 int hs = _haptics_status, src = (hs >> 16) & 0xF;
-                ImGui.TextDisabled($"rumble: {(((hs >> 20) & 1) != 0 ? "hooked" : "XInputSetState not hooked")}, source {(src == 1 ? "the game's XInputSetState" : src == 2 ? "the game's pad block" : src == 3 ? "in-game Vibration off" : "none (headset off or not focused, haptics off, or a pad in use with the VR pad off)")}, motors left {hs & 0xFF} right {(hs >> 8) & 0xFF} (of 254)");
+                ui_grey($"rumble: {(((hs >> 20) & 1) != 0 ? "hooked" : "XInputSetState not hooked")}, source {(src == 1 ? "the game's XInputSetState" : src == 2 ? "the game's pad block" : src == 3 ? "in-game Vibration off" : "none (headset off or not focused, haptics off, or a pad in use with the VR pad off)")}, motors left {hs & 0xFF} right {(hs >> 8) & 0xFF} (of 254)");
             }
-            ImGui.TextDisabled($"grab: {(_gest_active != 0 ? "GRABBING   " : "")}world scale now {_xr_scale * _gest_scale_mul:F0} units/m (base {_xr_scale:F0} x {_gest_scale_mul:F2}), grab offset ({_gest_move_x:F0}, {_gest_move_y:F0}, {_gest_move_z:F0})");
+            ui_grey($"grab: {(_gest_active != 0 ? "GRABBING   " : "")}world scale now {_xr_scale * _gest_scale_mul:F0} units/m (base {_xr_scale:F0} x {_gest_scale_mul:F2}), grab offset ({_gest_move_x:F0}, {_gest_move_y:F0}, {_gest_move_z:F0})");
             if (_fn_move_status != null) {
                 float yv, yc, dd; uint calls; int hooked;
                 _fn_move_status(&yv, &yc, &dd, &calls, &hooked);
-                ImGui.TextDisabled(hooked != 0 ? $"pad reads: {calls}  view {yv:F0}° camera {yc:F0}° stick turned {dd:F0}°" : "pad hook not installed");
+                ui_grey(hooked != 0 ? $"pad reads: {calls}  view {yv:F0}° camera {yc:F0}° stick turned {dd:F0}°" : "pad hook not installed");
             }
-            ImGui.TextDisabled("walk gate: " + esc(qc_text(0)));
-            ImGui.TextDisabled("grips: " + esc(qc_text(1)));
-            ImGui.TextDisabled(esc(imgui_pad_status()));
+            ui_grey("walk gate: " + esc(qc_text(0)));
+            ui_grey("grips: " + esc(qc_text(1)));
+            ui_grey(esc(imgui_pad_status()));
             ImGui.TreePop();
         }
         if (ImGui.TreeNode("View, comfort and panels")) {
-            if (_fn_cut_count != null) ImGui.TextDisabled($"cuts seen: {_fn_cut_count()}");
+            if (_fn_cut_count != null) ui_grey($"cuts seen: {_fn_cut_count()}");
             if (_fn_eye_jump_set != null) {
-                ImGui.TextDisabled($"eye jumps: seen {_ej_stats[0]}, blinked {_ej_stats[1]} (extended {_ej_stats[2]}, held back {_ej_stats[3]}){(_cut_blink ? $"; cut blinks held back {_ej_stats[6]}" : "")}");
-                ImGui.TextDisabled($"battle face: turned {_ej_stats[4]}, kept {_ej_stats[5]} (under 15 deg)");
+                ui_grey($"eye jumps: seen {_ej_stats[0]}, blinked {_ej_stats[1]} (extended {_ej_stats[2]}, held back {_ej_stats[3]}){(_cut_blink ? $"; cut blinks held back {_ej_stats[6]}" : "")}");
+                ui_grey($"battle face: turned {_ej_stats[4]}, kept {_ej_stats[5]} (under 15 deg)");
             }
-            if (_fn_fp_event != null) ImGui.TextDisabled(I($"event hold: {(_fpev_st[0] == 1f ? $"holding {_fpev_st[1]:F1} s, the eye {_fpev_st[2]:F1} units off" : _fpev_st[0] == 2f ? "gliding back" : "not holding")}; holds {_fpev_st[3]:F0}"));
-            if (_xr_want) { string s = sr_status_text(out _); if (s.Length > 0) ImGui.TextDisabled("stick turning: " + esc(s)); }
-            if (_fn_imgui_draws != null) ImGui.TextDisabled($"mod menu layer draws {_fn_imgui_draws()} (shown when this overlay or the save screen is open, or at {_imgui_min_draws}+ draws)");
+            if (_fn_fp_event != null) ui_grey(I($"event hold: {(_fpev_st[0] == 1f ? $"holding {_fpev_st[1]:F1} s, the eye {_fpev_st[2]:F1} units off" : _fpev_st[0] == 2f ? "gliding back" : "not holding")}; holds {_fpev_st[3]:F0}"));
+            if (_xr_want) { string s = sr_status_text(out _); if (s.Length > 0) ui_grey("stick turning: " + esc(s)); }
+            if (_fn_imgui_draws != null) ui_grey($"mod menu layer draws {_fn_imgui_draws()} (shown when this overlay or the save screen is open, or at {_imgui_min_draws}+ draws)");
             if (_fn_imgui_status != null) {
                 int* v = stackalloc int[6];
                 if (_fn_imgui_status(v, 6) >= 6) {
@@ -592,40 +691,41 @@ public sealed unsafe partial class FFXVRModule {
                     string head = v[0] != 0 ? (v[2] != 0 ? "save screen open: on the screen, placed where you faced; " : "save screen open: on the screen; ") : "";
                     string size = v[4] > 0 ? $", {v[4]}x{v[5]}" : "";
                     string refused = v[3] > 0 ? $", {v[3]} draws refused (no blend state)" : "";
-                    ImGui.TextDisabled(esc($"{head}layer {where}{size}{refused}"));
+                    ui_grey(esc($"{head}layer {where}{size}{refused}"));
                 }
             }
-            if (_xr_want && _fn_uidepth_status != null) ImGui.TextDisabled("UI panel: " + esc(uidepth_live_text()));
-            if (_fn_dream_status != null) ImGui.TextDisabled("flashback filter: " + esc(dream_status_text()));
-            if (_fn_backdrop_draws != null) ImGui.TextDisabled($"backdrop draws seen: {_fn_backdrop_draws()}");
+            if (_xr_want && _fn_uidepth_status != null) ui_grey("UI panel: " + esc(uidepth_live_text()));
+            if (_fn_dream_status != null) ui_grey("flashback filter: " + esc(dream_status_text()));
+            if (_fn_backdrop_draws != null) ui_grey($"backdrop draws seen: {_fn_backdrop_draws()}");
             if (_fn_panel_state != null)   // vr-menu S2
-                ImGui.TextDisabled(I($"menu panel: {(_vrp_available ? "available" : "not available")}, {(_vrp_shown ? "shown" : "not shown")}, {_vrp_state[8]:F2} x {_vrp_state[9]:F2} m at {_vrp_state[10]:F2} m, scale {_vrp_state[5]:F2}, grips latched {_vrp_latched}, grabs {_vrp_state[6]:F0}, misses {_vrp_state[7]:F0}, slide {_vrp_state[11]:F0} deg"));
-            if (_xr_want && _fn_haze_status != null) ImGui.TextDisabled("heat haze: " + esc(haze_live_text()));
+                ui_grey(I($"menu panel: {(_vrp_available ? "available" : "not available")}, {(_vrp_shown ? "shown" : "not shown")}, {_vrp_state[8]:F2} x {_vrp_state[9]:F2} m at {_vrp_state[10]:F2} m, scale {_vrp_state[5]:F2}, grips latched {_vrp_latched}, grabs {_vrp_state[6]:F0}, misses {_vrp_state[7]:F0}, slide {_vrp_state[11]:F0} deg"));
+            ui_warn(mf_text(), *ImGui.GetStyleColorVec4(ImGuiCol.TextDisabled));   // menu-fit: the rows that wrapped and the items still too wide (wrapped, grey)
+            if (_xr_want && _fn_haze_status != null) ui_grey("heat haze: " + esc(haze_live_text()));
             if ((_s3_blitz || _s3_all) && _s3_auto && _fn_screen3d_status != null) {
                 int vis; float nd, sd, pl, sp; _fn_screen3d_status(&vis, &nd, &sd, &pl, &sp);
-                ImGui.TextDisabled($"3D cinema screen: {vis} characters in view, nearest {nd:F0}, subject {sd:F0}; screen plane {pl:F0}, eye separation {sp:F1} (background limited by the {_xr_screen_width:F1} m screen)");
+                ui_grey($"3D cinema screen: {vis} characters in view, nearest {nd:F0}, subject {sd:F0}; screen plane {pl:F0}, eye separation {sp:F1} (background limited by the {_xr_screen_width:F1} m screen)");
             }
             ImGui.TreePop();
         }
         if (ImGui.TreeNode("Battle, overdrives and rendering")) {
-            ImGui.TextDisabled(esc(ba_status()));   // battle_anchor.cs: counted and dropped
-            if (_btl_who.Length > 0) ImGui.TextDisabled($"battle first person now: {esc(_btl_who)}");   // an actor name read from the game
-            ImGui.TextDisabled(_in_blitz ? $"blitzball overlay: routed last frame {_blitz_overlay_n}" : "blitzball overlay: not in blitzball");
-            if (_fn_bt_status != null) ImGui.TextDisabled("battle start: " + esc(bt_status_text()));
+            ui_grey(esc(ba_status()));   // battle_anchor.cs: counted and dropped
+            if (_btl_who.Length > 0) ui_grey($"battle first person now: {esc(_btl_who)}");   // an actor name read from the game
+            ui_grey(_in_blitz ? $"blitzball overlay: routed last frame {_blitz_overlay_n}" : "blitzball overlay: not in blitzball");
+            if (_fn_bt_status != null) ui_grey("battle start: " + esc(bt_status_text()));
             if (_dmg3d) {
                 if (_fn_dmg_status != null) fixed (uint* u = _dmg_st) _fn_dmg_status(u, 18);
-                ImGui.TextDisabled(I($"3D damage numbers: battle.dds {(_dmg_atlas ? "held" : "not found yet")}; digits now {_dmg_st[5]}, numbers seen {_dmg_st[11]}; targets without the game's anchor {_dmg_chr_ff + _dmg_chr_none}; queue check matched {_dmg_q_ok} / mismatch {_dmg_q_mismatch}{(_dmg_hide_at_launch ? I($"; hide: {esc(_dmg_hook_status)}, calls {_dmg_draw_calls}, digits taken off {_dmg_hidden_digits}") : "")}"));
+                ui_grey(I($"3D damage numbers: battle.dds {(_dmg_atlas ? "held" : "not found yet")}; digits now {_dmg_st[5]}, numbers seen {_dmg_st[11]}; targets without the game's anchor {_dmg_chr_ff + _dmg_chr_none}; queue check matched {_dmg_q_ok} / mismatch {_dmg_q_mismatch}{(_dmg_hide_at_launch ? I($"; hide: {esc(_dmg_hook_status)}, calls {_dmg_draw_calls}, digits taken off {_dmg_hidden_digits}") : "")}"));
             }
-            ImGui.TextDisabled("overdrives: " + esc(odg_text(0)));
-            ImGui.TextDisabled("overdrives, last: " + esc(odg_text(1)));
-            ImGui.TextDisabled(esc(odt_row_text()));
-            if (_fn_cull_dist_get != null) ImGui.TextDisabled("characters cull patch: " + (_fn_cull_dist_get() != 0 ? "patched" : (_cull_dist_rc != 0 ? I($"not applied (rc {_cull_dist_rc}, see diag log)") : "off")));
-            if (_fn_cull_scene_get != null) ImGui.TextDisabled("scene cull patch: " + (_fn_cull_scene_get() != 0 ? "patched" : (_cull_scene_rc != 0 ? I($"not applied (rc {_cull_scene_rc}, see diag log)") : "off")));
+            ui_grey("overdrives: " + esc(odg_text(0)));
+            ui_grey("overdrives, last: " + esc(odg_text(1)));
+            ui_grey(esc(odt_row_text()));
+            if (_fn_cull_dist_get != null) ui_grey("characters cull patch: " + (_fn_cull_dist_get() != 0 ? "patched" : (_cull_dist_rc != 0 ? I($"not applied (rc {_cull_dist_rc}, see diag log)") : "off")));
+            if (_fn_cull_scene_get != null) ui_grey("scene cull patch: " + (_fn_cull_scene_get() != 0 ? "patched" : (_cull_scene_rc != 0 ? I($"not applied (rc {_cull_scene_rc}, see diag log)") : "off")));
             if (_fn_msaa_status != null) {
                 uint seen, changed, lw, lh, ln; _fn_msaa_status(&seen, &changed, &lw, &lh, &ln);
-                ImGui.TextDisabled(seen == 0 ? "MSAA: takes effect when the game next creates its scene targets" : $"MSAA: targets created {seen} (overridden {changed}), last {lw}x{lh} @ {ln} samples");
+                ui_grey(seen == 0 ? "MSAA: takes effect when the game next creates its scene targets" : $"MSAA: targets created {seen} (overridden {changed}), last {lw}x{lh} @ {ln} samples");
             }
-            if (_fn_hist_draws != null) ImGui.TextDisabled($"frame blending draws seen: {_fn_hist_draws()}");
+            if (_fn_hist_draws != null) ui_grey($"frame blending draws seen: {_fn_hist_draws()}");
             ImGui.TreePop();
         }
     }

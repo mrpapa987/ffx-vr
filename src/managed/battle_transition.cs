@@ -67,9 +67,9 @@ public sealed unsafe partial class FFXVRModule {
     private const string k_bt_tip = "The glass break at a battle start: the world frozen around you, the shatter locked to your head, or the original (flat, as before).";
     /// <summary>F8 > Battle > Battle start (the transition's status: Developer > Logging & status).</summary>
     private void bt_ui() {
-        ImGui.Text("Battle start effect:"); ImGui.SameLine();
-        ui_radio("battle_transition", "frozen world##bt", ref _battle_transition, 2, UiTag.Common, k_bt_tip); ImGui.SameLine();
-        ui_radio("battle_transition", "head-locked##bt", ref _battle_transition, 1, UiTag.Common, k_bt_tip); ImGui.SameLine();
+        ImGui.TextWrapped("Battle start effect:"); ui_same();
+        ui_radio("battle_transition", "frozen world##bt", ref _battle_transition, 2, UiTag.Common, k_bt_tip); ui_same();
+        ui_radio("battle_transition", "head-locked##bt", ref _battle_transition, 1, UiTag.Common, k_bt_tip); ui_same();
         ui_radio("battle_transition", "original##bt", ref _battle_transition, 0, UiTag.Common, k_bt_tip);
     }
 

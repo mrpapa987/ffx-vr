@@ -308,10 +308,9 @@ public sealed unsafe partial class FFXVRModule {
     /// <summary>Developer > First person & body: the body hide line.</summary>
     private void body_hide_ui() {
         if (_fn_fp_self_set == null) return;
-        if (_ride_att) { ImGui.TextDisabled(esc($"body hide: riding (the chocobo rule, radius {_ride_hide_radius:F1})")); return; }
-        ImGui.Text(esc($"body hide: radius {_fph_radius:F2}, NPC parts kept visible last frame {_fph_kept}") + "  "); ImGui.SameLine();
-        ImGui.TextDisabled(esc($"(other actors' roots sent: {_fph_others_n}; a draw nearer one of them than the player's root is theirs; a draw tied with one, a shared scene anchor, goes by its model)"));
-        ImGui.TextDisabled(esc($"IB table: {_ib_n} segment keys (build {_ib_gen}); matched draws decided by it last frame: the player's {(uint)_fph_ib_dec >> 16}, another actor's {_fph_ib_dec & 0xFFFF}"));
+        if (_ride_att) { ui_grey(esc($"body hide: riding (the chocobo rule, radius {_ride_hide_radius:F1})")); return; }
+        ImGui.TextWrapped(esc($"body hide: radius {_fph_radius:F2}, NPC parts kept visible last frame {_fph_kept}") + "  "); ui_same_note($"(other actors' roots sent: {_fph_others_n}; a draw nearer one of them than the player's root is theirs; a draw tied with one, a shared scene anchor, goes by its model)");
+        ui_grey(esc($"IB table: {_ib_n} segment keys (build {_ib_gen}); matched draws decided by it last frame: the player's {(uint)_fph_ib_dec >> 16}, another actor's {_fph_ib_dec & 0xFFFF}"));
     }
 }
 

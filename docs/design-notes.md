@@ -7498,13 +7498,13 @@ game's arguments. Why this point and not another:
 - The hide queue: when the two words share a bit the call is passed on, so that scene's fix runs as written.
 - Nothing is written to the game by the mod at any point.
 
-**When it acts** (`bvis::cam_hide_state`): `battle_cam_hide` 0, in a battle, the view first person or the diorama (the
-two views that replace the game's camera for a battle), **and the headset showing the mod's own camera this frame**
+**When it acts** (`bvis::cam_hide_state`): `battle_cam_hide` 0, in a battle, the view first person, third person or the
+diorama (the three views that replace the game's camera for a battle; third person since menu-fit, below), **and the headset showing the mod's own camera this frame**
 (review B1: the session on, the override on and the frame not going to a screen; the 3D cinema screen "everywhere", the
 big screen "always", the slow guard's screen, a battle start pinned to the screen and a menu all show the game's own
 camera, whose hides then do their job, so they are kept there: the same condition as part 2's pose). In the seat view the eyes ride the game's
-camera, so its hides are kept; **third person** keeps them too in this build (a one-line change if the owner wants it
-there). Outside that, and with the setting at 1, the detour passes everything on. The detour is inserted the first frame
+camera, so its hides are kept; **third person** kept them too in this build (a one-line change if the owner wants it
+there): menu-fit (28 Nov 2026) made that change after the owner's log of Thundara and Pray in third person. Outside that, and with the setting at 1, the detour passes everything on. The detour is inserted the first frame
 those conditions hold (late, on the render thread, bracketed like build 1's; one hitch, once a session) and never
 otherwise. Fahrenheit alpha12 and its bundled modules do not hook 0x797080 (its call table lists the address without a
 signature), so there is no foreign chain; Fahrenheit's own chaining is used as for our other detours.
@@ -7522,7 +7522,7 @@ ever written to repair either.
 **The log** (with `diag_battle` on; build 1's lines stay true: with a hide skipped no vote changes, so no actor line is
 written, and the flag's line says who skipped):
 
-    vis: battle 3 frame 51000 | battle_cam_hide 0: the mod skips the battle camera's hides while it draws this battle in VR (first person or the diorama); the detour on msSetChrVisibleReq is in
+    vis: battle 3 frame 51000 | battle_cam_hide 0: the mod skips the battle camera's hides while it draws this battle in VR (first person, third person or the diorama); the detour on msSetChrVisibleReq is in
     vis: battle 3 frame 51246 | actor 21 'White Element (m078)' | camera hide SKIPPED by the mod (battle_cam_hide 0): the game's battle camera asked to hide it (msSetChrVisibleReq(21, 3 = camera, 0)); the call was not passed on: no vote changed, it stays drawn | 1 hide(s) skipped since the last frame, effect-camera mode 0x00 | acting: #12 actor 2 'Auron (c003)' 0x30AB 'Armor Break' (12 frames ago) | command actor now 2
     vis: battle 3 frame 51246 | g_BtlCameraHides 0x112C9FE 0 -> 1 (a battle camera asked to hide characters: MsSetChrVisibleCamera; battle_cam_hide 0: the mod skipped 1 hide(s) so far this battle, so no actor's camera vote changes; the flag stays 1 from here on, as in the game) | magic 0xFFFF | acting: ...
     vis: === battle 3 ended (...) | ... | camera hides skipped by the mod: 5
@@ -7745,8 +7745,8 @@ Ours, not tested in play:
   changes nothing.
 - `glue2_test` (3832): build 2's glue of `ffxvr_native.cpp` verbatim against stand-ins, with a model of the game's
   setter, its three camera callers and managed's two detours: the rule's whole truth table (never another vote, never a
-  show, the queue), the state's, the ring; the hide skipped only in a VR battle in first person or the diorama with the
-  detour in; the actor untouched; the game's flag and its "show all" exactly the game's; a bound actor; a record without
+  show, the queue), the state's, the ring; the hide skipped only in a VR battle in first person, third person (since
+  menu-fit) or the diorama with the detour in; the actor untouched; the game's flag and its "show all" exactly the game's; a bound actor; a record without
   a character; all 31 at once; the setting changed mid-battle; the log's lines and counts; fx_face_eyes through the
   exports (no pose when off or when the headset shows a screen, the bracket, the restore, a nested run, the counters, the
   fx: lines per magic file, the census asked once per magic file and twice a session).
@@ -8181,3 +8181,73 @@ now). Two settings, F8 > Controls > Grab the world, beside the wrist-roll tilt:
   the pan did in between; the menu chord's undo the same.
 - The rules are in `ffxvr_grabpan.h` (pure, unit-tested by `grabpan_chk`); `ffxvr_gesture_set(enabled, tilt_gain, pan_gain,
   pan_accel)`, ABI 73 -> 74.
+
+## Menu-fit: the battle camera's hides in third person, and F8 rows that wrap (branch `menu-fit`, 28 Nov 2026; ABI 74 kept)
+
+### 1. Third person keeps everyone shown (`battle_cam_hide` 0)
+
+The owner's battle research log: at the battle's start `view 3, following chr 4` and `battle_cam_hide 0, not in effect now
+(not a battle drawn in VR in first person or the diorama, ...)`; then Aerouge's Thundara hid actor 20 'Larva' and Yuna's
+Pray hid Lulu, Rikku and a weapon actor, each `camera 1 -> 0 (HIDES)`, and the battle's summary said `camera hides skipped
+by the mod: 0`. In third person the mod replaces the game's camera too (it follows a character, life-size, behind and
+above), so the game camera's hides protect nothing there either. `bvis::cam_hide_view` now takes views 1, 2 and 3; the
+seat view (0) still gets the game's hides, since there the eyes ride the game's own camera. The state's texts (native
+`cam_hide_text`, managed `k_bch_state`, the detour's status, the F8 tooltip) and setup.md say "first person, third person
+or the diorama". Nothing else changes: the rule `cam_hide_skip`, the detour, the queue, a frame shown on a screen.
+
+The other battle features with a view rule, checked:
+- **The late 3D layer** (`late_3d_layer`): no view rule at all (`l3d::verdict` takes the setting and the battle only), so
+  third person already has it.
+- **`fx_face_eyes`** (experimental, off by default): managed's gate is `_fp_mode == 1 || _fp_mode == 2`, the same "the
+  mod replaces the game's camera" reasoning, so in third person the box does nothing (sprites keep facing the game's
+  camera). Not changed here: nobody has reported it, it is an opt-in experiment with its own caveats (review S2), and
+  turning it on in third person is a separate decision (one line in `bv2_tick` and its texts).
+- **The identity body hide** (`fp_battle_hide`): first person only by design (it hides your own body); in third person
+  the followed character must be seen. Correct as is.
+- **The battle diorama's anchor** (`battle_anchor`, `battle_view_reset`): the diorama's table on the fight; third person
+  follows a character by design (the log's `following chr 4`). Not the same rule.
+- (Also checked: `battle_face` already takes first and third person, `eye_jump.cs`.)
+
+### 2. The F8 window's rows no longer run past its right edge
+
+What the panel shows: the headset's F8 window is its own ImGui window, fixed at the display's right edge, set every
+frame, with no scrollbar of its own; native routes its draws into a 1536 x 1536 capture and shows the window's rectangle
+1:1 on the panel (`vpanel::crop`, cut at 1536 from the top-left). It is the whole window, not a crop of the 1920 x 1080
+ImGui layer (that layer keeps everything else: F7, the save screen). So what was cut off was ImGui's own clipping at the
+window's right edge: rows of widgets joined by `ImGui.SameLine()` (three or four sliders, five radio buttons, a checkbox
+and its note) and long single-line texts ran past it. The flat window had the same rows, clipped at whatever width the
+player left it.
+
+- **Rows wrap** (`menu.cs`, "rows that wrap"): `ui_same()` / `ui_same(w)` replace `ImGui.SameLine()` between two items of
+  a row everywhere in the F8 window (every tab and the header, 300-odd places). The next item stays on the line only
+  when it fits in `GetContentRegionAvail().X` after the SameLine, else `ImGui.NewLine()` starts a new line. Widths are
+  ImGui's own: a checkbox or radio is the frame height plus the inner spacing plus its label (up to a `##`), a button
+  its label plus twice the frame padding, a slider its width (or the window's item width) plus the label; the style is
+  read at the time, so the headset's bigger padding and spacing count. The widget helpers measure themselves: after
+  `ui_same()` with no width, `ui_check`, `ui_radio`, `ui_slider` and `ui_slider_int` decide before they draw, and only
+  when nothing was drawn since (the cursor is still where `ui_same()` left it); a bare item after it simply stays on the
+  line, as before. The small tags (`experimental`, `next launch`, `dev`) wrap the same way at their own size. A note
+  after a widget (`ui_same_note`, `ui_same_text`) stays on the line when it fits, else goes on a line of its own,
+  wrapped. Single-line texts (`ImGui.TextDisabled`, `ImGui.Text`) are drawn wrapped (`ui_grey`, `ImGui.TextWrapped`,
+  the same format rules), except the header's one-line status (cut to fit, as before), the tags and the actor table.
+- **Scrolling, as a safety net:** the tab's child window has `ImGuiWindowFlags.HorizontalScrollbar`, so an item still
+  wider than the window (a long developer checkbox label, the actor table) can be scrolled to. The scrollbar is the
+  child's own, drawn inside the window: on the panel, where the laser pointer drags it exactly as it drags a slider (the
+  trigger is ImGui's left button, held through a drag begun on the panel). With that flag ImGui wraps text at the widest
+  item's edge rather than the window's, so the tab pushes a wrap position at the window's visible edge
+  (`PushTextWrapPos`): wrapped text is as before.
+- **Width:** the headset's window is 34 x 34 em (was 30 x 34; `vrp_size`): fewer rows wrap, and 34 x 45 px (the largest
+  text the headset's window allows) is 1530, still inside the 1536 capture. It is narrower only when the display or the
+  capture leaves less room, never under the old 30 em. The panel is that much wider in the room (0.53 m at the owner's
+  35 px and scale 1, was 0.47). It is also held inside the display's height less 2 em (at least 20 em): ImGui clips a
+  window at the display's edge, which on a short display took the tab's bottom, and now its scrollbar, away. The flat
+  window is unchanged (its first size 30 x 34 em, then imgui.ini).
+- **Nothing else:** the same widgets, keys, values, ranges and tooltips, in the same order. ABI 74 kept: no export changed.
+- **Self-check (Developer > Logging & status > View, comfort and panels):** `menu rows: header N wrapped, M too wide; View
+  a / b; ...`: per tab, the items moved to a new line and the items still wider than a whole line, the last frame each
+  was drawn. In developer mode, the first frame a tab has an item too wide writes one `menu: ... wider than the window`
+  line to core.log (once a tab a session).
+- Checked by `mfit_chk` (scratchpad): the strip (this branch's lines out of every file is 620cafa byte for byte), the
+  keys, labels and tooltips the same multiset as 620cafa's, every `ui_same()` followed by a widget helper, every
+  `ui_same(w)` measuring the item that follows, no `ImGui.SameLine()` left in the F8 window but the Developer
+  checkbox's alignment, and the wrap rule itself against a model of ImGui's line layout (SameLine, NewLine, ItemSize).

@@ -249,18 +249,18 @@ public sealed unsafe partial class FFXVRModule {
 
     /// <summary>F8 > View > First person: the riding options.</summary>
     private void ride_ui() {
-        ImGui.Text("Riding: smooth the bobbing:"); ImGui.SameLine();
-        ui_radio("ride_smooth", "off##rs", ref _ride_smooth, 0); ImGui.SameLine();
-        ui_radio("ride_smooth", "height##rs", ref _ride_smooth, 1); ImGui.SameLine();
-        ui_radio("ride_smooth", "height + sideways##rs", ref _ride_smooth, 2); ImGui.SameLine();
+        ImGui.TextWrapped("Riding: smooth the bobbing:"); ui_same();
+        ui_radio("ride_smooth", "off##rs", ref _ride_smooth, 0); ui_same();
+        ui_radio("ride_smooth", "height##rs", ref _ride_smooth, 1); ui_same();
+        ui_radio("ride_smooth", "height + sideways##rs", ref _ride_smooth, 2); ui_same();
         ui_slider("ride_smooth_ms", "ms##rsms", ref _ride_smooth_ms, 0f, 1000f, "%.0f", UiTag.None, "The smoothing's lag.", 140f);
-        ui_check("ride_hide_mount", "Riding: also hide the chocobo##rhm", ref _ride_hide_mount, UiTag.None, "First person: if its head and neck are in the way."); ImGui.SameLine();
+        ui_check("ride_hide_mount", "Riding: also hide the chocobo##rhm", ref _ride_hide_mount, UiTag.None, "First person: if its head and neck are in the way."); ui_same();
         ui_slider("ride_hide_radius", "radius##rhr", ref _ride_hide_radius, 0.5f, 12f, "%.1f", UiTag.None, "The hide radius while riding.", 120f);
     }
     /// <summary>Developer > First person & body: the riding status.</summary>
     private void ride_debug_ui() {
-        ImGui.Text("chocobo:"); ImGui.SameLine();
-        if (_ride_att) ImGui.Text(esc(_ride_status) + $" - rider parts matched last frame {_ride_counts & 0xFFFF}, bird parts {_ride_counts >> 16} ({(_ride_hide_mount ? "hidden" : "shown")}; first person only)");
-        else ImGui.TextDisabled("on foot (riding = the followed actor is attached to another actor's bone, +0x19C)");
+        ImGui.TextWrapped("chocobo:");
+        if (_ride_att) ui_same_text(_ride_status + $" - rider parts matched last frame {_ride_counts & 0xFFFF}, bird parts {_ride_counts >> 16} ({(_ride_hide_mount ? "hidden" : "shown")}; first person only)");
+        else ui_same_note("on foot (riding = the followed actor is attached to another actor's bone, +0x19C)");
     }
 }

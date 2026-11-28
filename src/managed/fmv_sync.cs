@@ -26,7 +26,7 @@ public sealed unsafe partial class FFXVRModule {
     private string _fmv_line = "";
 
     /// <summary>The Developer tab's FMV line (render thread, only while the tab is drawn).</summary>
-    private void fmv_debug_ui() => ImGui.TextDisabled(esc(fmv_line()));
+    private void fmv_debug_ui() => ui_grey(esc(fmv_line()));
 
     private string fmv_line() {
         if (_fn_safe_read == null) return "FMV: not read (no native helper)";

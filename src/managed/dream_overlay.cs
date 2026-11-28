@@ -39,9 +39,9 @@ public sealed unsafe partial class FFXVRModule {
     private const string k_dream_tip = "The game's dream filter (a sepia flashback look) in the headset: hidden, tinting both eyes, or on the UI panel as before.";
     /// <summary>F8 > View > Panels (the status: Developer > Logging & status).</summary>
     private void dream_ui() {
-        ImGui.Text("Flashback (sepia) filter:"); ImGui.SameLine();
-        ui_radio("dream_overlay", "hide##dream", ref _dream_overlay, 1, UiTag.None, k_dream_tip); ImGui.SameLine();
-        ui_radio("dream_overlay", "tint both eyes##dream", ref _dream_overlay, 2, UiTag.None, k_dream_tip); ImGui.SameLine();
+        ImGui.TextWrapped("Flashback (sepia) filter:"); ui_same();
+        ui_radio("dream_overlay", "hide##dream", ref _dream_overlay, 1, UiTag.None, k_dream_tip); ui_same();
+        ui_radio("dream_overlay", "tint both eyes##dream", ref _dream_overlay, 2, UiTag.None, k_dream_tip); ui_same();
         ui_radio("dream_overlay", "on the panel (old)##dream", ref _dream_overlay, 0, UiTag.None, k_dream_tip);
     }
 }

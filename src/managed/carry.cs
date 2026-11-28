@@ -121,7 +121,7 @@ public sealed unsafe partial class FFXVRModule {
     private void carry_ui() {
         ui_check("sphere_carry", "Carried sphere in your hand##carry", ref _sphere_carry, UiTag.None,
                  "In a Cloister of Trials, in first person with the VR hands: the sphere Tidus carries is drawn in the palm of the hand whose grip took it (the right hand if you took it with the A button). During the game's own take and place animations it is where the game draws it (a grab started with your grip keeps it in your palm: \"Sphere straight to and from your hand\", below), and so it is whenever the hands are hidden. Djose only for now.");
-        if (_sphere_carry && !_sphere_hands) { ImGui.SameLine(); ImGui.TextDisabled("(needs \"Grab spheres with your hands\" on)"); }
+        if (_sphere_carry && !_sphere_hands) { ui_same_note("(needs \"Grab spheres with your hands\" on)"); }
     }
     /// F8 > Developer > Inspect: the palm offset, the test mode and the native state.
     private void carry_dev_ui() {
@@ -134,7 +134,7 @@ public sealed unsafe partial class FFXVRModule {
         byte* s = _fn_carry_status(k_carry_slot, v, 16);
         string line = s != null ? Marshal.PtrToStringAnsi((nint)s) ?? "" : "";
         ImGui.TextWrapped(esc("carry: " + line));
-        ImGui.TextDisabled(esc(I($"managed: {_carry_note} | carried value {v[9]:F0}, quiet frames {v[10]:F0} | last frame: nearest buffer {v[8]:F2} units from the root (tolerance {k_carry_tol:F1}), moved by translation only {v[7]:F0}")));
+        ui_grey(esc(I($"managed: {_carry_note} | carried value {v[9]:F0}, quiet frames {v[10]:F0} | last frame: nearest buffer {v[8]:F2} units from the root (tolerance {k_carry_tol:F1}), moved by translation only {v[7]:F0}")));
     }
 }
 

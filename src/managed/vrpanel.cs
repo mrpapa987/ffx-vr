@@ -4,7 +4,7 @@ namespace FFXVR;
 
 // vr-menu S2 (research vr-menu-design.md section 3, in the session scratchpad): the F8 window's own panel in the headset. While the
 // headset is on (and the ImGui layer and vr_menu_panel are on, and native has the panel ready) the F8 window is drawn as a separate
-// ImGui window "FFX VR###ffxvr_vr" at the right edge of the screen, 30 x 34 em, opaque, with bigger padding; every frame its rectangle
+// ImGui window "FFX VR###ffxvr_vr" at the right edge of the screen, 34 x 34 em (30 before menu-fit), opaque, with bigger padding; every frame its rectangle
 // (and that of a combo list or tooltip it opened, the window's own beside it) goes to native (ffxvr_panel_set), which sends every
 // ImGui draw clipped inside it into the panel's own capture and shows that 1:1 as a world-locked quad fixed in the room
 // (ffxvr_native.cpp vpanel_*; ffxvr_panel.h). The head-locked ImGui layer keeps everything else (the save screen, F7). ImGui draws a
@@ -97,14 +97,27 @@ public sealed unsafe partial class FFXVRModule {
     private bool vrp_use() => _vr_menu_panel && _xr_on && _imgui_layer && _vrp_available && _fn_panel_set != null;
 
     /// <summary>our_font_px's VR rule (design 3.2): in the headset's window the text is at least 28 px (the panel image never far below
-    /// the display's density) and at most 45 px (a 30 x 34 em window must fit the 1536 x 1536 panel). final: the size after FontScaleDpi.</summary>
+    /// the display's density) and at most 45 px (a 34 x 34 em window must fit the 1536 x 1536 panel: 34 x 45 = 1530). final: the size after FontScaleDpi.</summary>
     private float vrp_font(float final) => vrp_use() ? Math.Clamp(final, 28f, 45f) : final;
 
-    /// <summary>draw_window in the headset: the F8 window as its own window at the right edge, 30 x 34 em, opaque, bigger targets.</summary>
+    private const float k_vrp_w_em = 34f, k_vrp_h_em = 34f, k_vrp_w_min_em = 30f, k_vrp_h_min_em = 20f;   // menu-fit: 34 em wide (it was 30, the size the tabs were first laid out for)
+    private const float k_vrp_side = 1536f;   // = native vpanel::k_side: the panel's capture, in backbuffer pixels (= ImGui's: the routing assumes it)
+    /// <summary>menu-fit: the headset's window, 34 x 34 em; narrower only to stay inside the panel's 1536-pixel capture (its crop is
+    /// cut there) and the display with an em to spare, and never under 30 em (then as before menu-fit). Lower only when the display
+    /// is shorter than 34 em and two (ImGui clips a window at the display's edge: the tab's scrollbar at the bottom would be lost),
+    /// never under 20 em. The panel shows the whole window 1:1 (not a crop of the 1920 x 1080 ImGui layer, which keeps everything
+    /// else), so a wider window is a wider panel.</summary>
+    private static Vector2 vrp_size(float em, Vector2 ds) {
+        float w = MathF.Min(k_vrp_w_em * em, MathF.Min(k_vrp_side, ds.X - 2f * em));
+        float h = MathF.Min(k_vrp_h_em * em, MathF.Min(k_vrp_side, ds.Y - 2f * em));
+        return new Vector2(MathF.Max(w, k_vrp_w_min_em * em), MathF.Max(h, k_vrp_h_min_em * em));
+    }
+
+    /// <summary>draw_window in the headset: the F8 window as its own window at the right edge, 34 x 34 em (vrp_size), opaque, bigger targets.</summary>
     private void draw_window_vr() {
         float em = ImGui.GetFontSize();
         Vector2 ds = ImGui.GetIO().DisplaySize;
-        var size = new Vector2(30f * em, 34f * em);
+        var size = vrp_size(em, ds);
         ImGui.SetNextWindowPos(new Vector2(MathF.Max(0f, ds.X - size.X - em), em), ImGuiCond.Always);
         ImGui.SetNextWindowSize(size, ImGuiCond.Always);
         Vector4 bg = *ImGui.GetStyleColorVec4(ImGuiCol.WindowBg); bg.W = 1f;   // opaque: compresses cleanly in Virtual Desktop's video
@@ -303,18 +316,18 @@ public sealed unsafe partial class FFXVRModule {
                + "That press does not pause the game, and the grip makes no quick-squeeze L1 and grabs nothing (in the field the grip is still L1 while held, as always). The menu button alone is still Start. "
                + "Virtual Desktop keeps long presses and double taps of that button for its own menu. Two short buzzes: opened; one longer: closed.");
         if (!_vr_menu_panel) return;
-        ui_slider("vr_menu_distance", "distance (m)##vrp", ref _vr_menu_distance, 0.4f, 2.5f, "%.2f", UiTag.None, "Where it opens: this far ahead of your eyes. Letting go of the panel sets it.", 140f); ImGui.SameLine();
-        ui_slider("vr_menu_height", "height (m)##vrp", ref _vr_menu_height, -0.6f, 0.3f, "%.2f", UiTag.None, "Where it opens: its centre against your eye height. Letting go of the panel sets it.", 140f); ImGui.SameLine();
+        ui_slider("vr_menu_distance", "distance (m)##vrp", ref _vr_menu_distance, 0.4f, 2.5f, "%.2f", UiTag.None, "Where it opens: this far ahead of your eyes. Letting go of the panel sets it.", 140f); ui_same();
+        ui_slider("vr_menu_height", "height (m)##vrp", ref _vr_menu_height, -0.6f, 0.3f, "%.2f", UiTag.None, "Where it opens: its centre against your eye height. Letting go of the panel sets it.", 140f); ui_same();
         ui_slider("vr_menu_scale", "size##vrp", ref _vr_menu_scale, 0.6f, 2f, "%.2fx", UiTag.None, "1 = one line of text about 0.9 degrees tall at 1 m. Resizing it with both grips sets it.", 140f);
         if (_fn_panel_place != null && ImGui.SmallButton("Bring it here##vrp")) _fn_panel_place(1);
         ui_tip("The panel in front of you again (Home and the headset's recentre do the same).");
-        ImGui.TextUnformatted("pointer:"); ImGui.SameLine();
+        ImGui.TextUnformatted("pointer:"); ui_same();
         const string hand_tip = "Which controller points at this panel. Either: the one pointing at it (the last to arrive, or the one that pulls its trigger on it).";
-        ui_radio("vr_menu_hand", "either hand##vrph", ref _vr_menu_hand, 0, UiTag.None, hand_tip); ImGui.SameLine();
-        ui_radio("vr_menu_hand", "right##vrph", ref _vr_menu_hand, 1, UiTag.None, hand_tip); ImGui.SameLine();
-        ui_radio("vr_menu_hand", "left##vrph", ref _vr_menu_hand, 2, UiTag.None, hand_tip); ImGui.SameLine();
+        ui_radio("vr_menu_hand", "either hand##vrph", ref _vr_menu_hand, 0, UiTag.None, hand_tip); ui_same();
+        ui_radio("vr_menu_hand", "right##vrph", ref _vr_menu_hand, 1, UiTag.None, hand_tip); ui_same();
+        ui_radio("vr_menu_hand", "left##vrph", ref _vr_menu_hand, 2, UiTag.None, hand_tip); ui_same();
         ui_check("vr_menu_haptics", "ticks##vrp", ref _vr_menu_haptics, UiTag.None, "A light tick on each new item under the pointer, a buzz on a click.");
-        if (_vr_menu_panel && _xr_on && _imgui_layer && !_vrp_available) { ImGui.SameLine(); ImGui.TextDisabled("(not available: the panel shaders or swapchain failed, see ffxvr_diag.log)"); }
-        if (!_imgui_layer) { ImGui.SameLine(); ImGui.TextDisabled("(needs \"Show mod menus in the headset\", View > Panels)"); }
+        if (_vr_menu_panel && _xr_on && _imgui_layer && !_vrp_available) { ui_same_note("(not available: the panel shaders or swapchain failed, see ffxvr_diag.log)"); }
+        if (!_imgui_layer) { ui_same_note("(needs \"Show mod menus in the headset\", View > Panels)"); }
     }
 }

@@ -244,7 +244,7 @@ public sealed unsafe partial class FFXVRModule {
     private void sphh_ui() {
         ui_check("sphere_hands", "Grab spheres with your hands (Cloisters of Trials)##sphh", ref _sphere_hands, UiTag.None,
                  "In a Cloister of Trials, in first person with the VR hands: a label names the sphere or socket a hand comes near; a squeeze of that hand's grip there (or one started within the label's range and held as the hand arrives) takes or places the sphere with no prompt, and a note says what happened. Each line of the prompt is answered when the game is ready for it, so nothing is left for you to press. The prompts are answered automatically only in English; in another language the grip presses A once and the prompt shows as usual. Djose only for now.");
-        if (_sphere_hands && !_vr_hands) { ImGui.SameLine(); ImGui.TextDisabled("(needs the VR hands on)"); }
+        if (_sphere_hands && !_vr_hands) { ui_same_note("(needs the VR hands on)"); }
     }
     /// F8 > Developer > Inspect: the native state (the target, the prediction, the sequence).
     private void sphh_dev_ui() {
@@ -254,7 +254,7 @@ public sealed unsafe partial class FFXVRModule {
         byte* s = _fn_sph_status(v, 16);
         string line = s != null ? Marshal.PtrToStringAnsi((nint)s) ?? "" : "";
         ImGui.TextWrapped(esc("sphere hands: " + line));
-        ImGui.TextDisabled(esc(I($"gate: {(_sphh_gate.Length > 0 ? _sphh_gate : "open")} | zones {_sphh_nz}, targets {_sphh_nt}, sphere model 0x{_sphh_res:X8} | label target worker {v[2]:F0} hand {v[3]:F0} action {v[4]:F0} at {v[5]:F2} m (opacity {v[6]:F2}) | reach L {v[14]:F0} R {v[15]:F0} | sequence phase {v[7]:F0} why {v[8]:F0} presses {v[9]:F0}")));
+        ui_grey(esc(I($"gate: {(_sphh_gate.Length > 0 ? _sphh_gate : "open")} | zones {_sphh_nz}, targets {_sphh_nt}, sphere model 0x{_sphh_res:X8} | label target worker {v[2]:F0} hand {v[3]:F0} action {v[4]:F0} at {v[5]:F2} m (opacity {v[6]:F2}) | reach L {v[14]:F0} R {v[15]:F0} | sequence phase {v[7]:F0} why {v[8]:F0} presses {v[9]:F0}")));
     }
     /// The compact sph: line's part (the grab state), and its share of the line's signature.
     private string sphh_brief(out long sig) {
