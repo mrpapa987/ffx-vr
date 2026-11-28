@@ -286,7 +286,13 @@ public sealed unsafe partial class FFXVRModule {
         // slider). With that flag ImGui wraps text at the widest item's edge, not the window's: the wrap is pushed at the window's
         // edge, so wrapped text stays as before.
         try {
-            if (ImGui.BeginChild(k_tab_child[sel], Vector2.Zero, ImGuiChildFlags.NavFlattened, ImGuiWindowFlags.HorizontalScrollbar)) {
+            // in the headset the child's scrollbar grabs at least an em long (menu-fit review S2): pushed for BeginChild alone, which
+            // draws and drags the scrollbars, so the sliders inside keep their own grab (weapon-hands review N8)
+            if (_vrp_drawing) ImGui.PushStyleVar(ImGuiStyleVar.GrabMinSize, MathF.Round(ImGui.GetFontSize()));
+            bool tab_open;
+            try { tab_open = ImGui.BeginChild(k_tab_child[sel], Vector2.Zero, ImGuiChildFlags.NavFlattened, ImGuiWindowFlags.HorizontalScrollbar); }
+            finally { if (_vrp_drawing) ImGui.PopStyleVar(); }
+            if (tab_open) {
                 ImGui.PushTextWrapPos(ImGui.GetCursorPosX() + ImGui.GetContentRegionAvail().X);
                 try {
                     switch (sel) {

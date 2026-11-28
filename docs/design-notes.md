@@ -8277,14 +8277,17 @@ character's Attack, two weapon changes, Spiral Cut, Dragon Fang, Defend, swaps).
   drew every weapon segment in all 208 probed frames but the weapon change's two alpha-0 frames: no culling.
 - The weapon stays on its joint through melee attacks (the body runs to the enemy and back: 0x51, 0x58, 0x59 (0x5A, 0x5B),
   0x9A / 0x99, 0x51, 0x9C / 0x9B, 0x10) and both overdrives. Wakka's ball (0x59 to 0x5D) and Lulu's doll (0x59, 2.9 s) leave
-  it: +0x4B6 = 1, no parent. 0x82 is both the arrival pose after a swap (9.5 units from home) and an in-place flinch
-  (under 2.2 units). Dragon Fang's 0xB0 starts 1.5 s before the Bushido window and lasts through it; the root stays home.
+  it: +0x4B6 = 1, no parent. Hold-class motions against the last idle root: in-place flinches and hits at 2.3 units or
+  less, dodges (0x80 to 0x82) at 3.7 to 5.6 units, and 0x82 is also the arrival pose after a swap's run (about 9.5 units).
+  Dragon Fang's 0xB0 starts 1.5 s before the Bushido window and lasts through it; the root stays home (Spiral Cut's 0x78,
+  0x79 too). The attack cue holds the running command through its motions (the `wpn:` lines' cue count 1 with the actor
+  from 0x78 to 0xB1): Spiral Cut's entry lists Swordplay 0x3119 then 0x3060, Dragon Fang's Bushido 0x311B then 0x3065.
 - A weapon change (Defend's motions 0x28 to 0x2A, the weapon's alpha 0.88, 0, 0.12, 1) keeps the actor and gives a new
   model id and a new +0x830 (0 for one block), with new index-buffer keys. Keys are new at every load (battle start, swap).
 - Yuna's `w015` draws its 822-index segment from a **1792-byte** constant buffer, the other from 1872 bytes. The probe's
   read at +640 (the skinned layout's world matrix) equalled the 1872-byte segment's W of the same actor in all 79 frames,
-  rotation and translation, standing or running; `write_camera` already tries that placement for every size whose
-  +576 + 320 fits.
+  rotation and translation, standing or running. (`write_camera` places the camera blocks by its own search, +416 first,
+  stopping at the first that matches; for this layout the view block is at +64, so W is at its +576.)
 
 **The rule** (`ffxvr_wpnh.h`, pure; `wpnh::Rule::step` once a Present from `ffxvr_wpnh_set`): held only when all hold, else
 the game's own draw.
@@ -8293,25 +8296,38 @@ the game's own draw.
    built from that model in this battle;
 3. it is shown: +0x180 0 and alpha above 0 (a fade is drawn in the hand with the game's alpha);
 4. the battle motion (Chr+0x3F0) is idle, weak, guard, magic, item or hurt;
-5. his drawn root is within 4 units of his home spot (his root at his last idle frame, reset on a new followed character
-   or battle); not dead, not stone.
+5. his drawn root is within 3 units of his home spot (his root at his last idle frame, reset on a new followed character
+   or battle): flinches and hits stay, dodges (3.7 units and more) let go; an avoid motion (0x80 to 0x82) straight after a
+   move is a swap's arrival and never held (`W_ARRIVE`), whatever the distance; not dead, not stone.
 Four frames in a row of "held" put the target in the hand; any frame without it puts it back. The weight follows in
-0.15 s; a hard reason (1 to 3, keys, dead, a new followed character) drops it at once. The armour model follows the
-weapon's weight when it is usable itself.
+0.15 s; a hard reason (1 to 3, keys, dead, a new followed character: its first frame reports `W_CHR`) drops it at once.
+A weapon change (the Weapon command 0x3004) keeps the weight: while he guards (0x28 to 0x2A) with the same weapon actor
+that was held, the fade to alpha 0, the +0x830 of 0 and the new model's missing keys do not let go, for at most 2 s
+(`k_change_s`); a hand's slot is armed only while its keys are usable (`Out::keys`), so nothing is moved without a model,
+and the new model fades in in the hand once managed has walked its keys (the frame it appears). The armour model follows
+the weapon's weight when it is usable itself.
 
 **The overdrive windows (stage 2b):** with Tidus's swing gesture (`od_gest_tidus_swing`) or Auron's strike the targets on
-and `weapon_hands_od` on, a latch starts on an edge: his motion 0x78 beginning, or his od state word going from 0 to 1 or
-more. While it holds the weapon is held whatever the motion (rule 5 not used). It ends when the window closes (the word
-back to 0 after it was 1 or more), on an attack or a move, or after 4 s with no window (a skill that is not an
-overdrive). Auron's hand-back at his window's end blends over 0.35 s. Meanwhile the right hand's procedural blade body is
-not drawn (odt's blade, odv's Tidus blade; the trails stay). Detection still uses the controller's pose (the weapon is
+and `weapon_hands_od` on, a latch starts on an edge: his motion 0x78 beginning while his running command is his overdrive
+(`C_ODCMD`: managed finds his entry in the attack cue at 0xD2AC70 (0x48 bytes each, the count at 0xD2BDE1, battle_vis.cs's
+statics) whose group's list is Swordplay 0x3119 or Bushido 0x311B, seen within 3 s), or his od state word going from 0
+to 1 or more. 0x78 alone is not enough: it is `MOT_SKILL_00`, the game's generic skill motion (Fahrenheit's mot_btl.cs),
+so other skills may start with it (in the logs it appears only in the two overdrives: not verified for the rest). While
+the latch holds the weapon is held whatever the motion; rule 5 still applies until a window opens (the lead-ins are in
+place: the root does not move), not inside it. It ends when the window closes (the word back to 0 after it was 1 or
+more), on an attack or a move, when he leaves his spot before a window, or after 4 s with no window. The od word is the
+last good read's for up to 3 failed reads in a row (`wpnh::OdKeep`). Auron's hand-back at his window's end blends over
+0.35 s. Meanwhile the right hand's procedural blade body is not drawn (odt's blade, odv's Tidus blade; the trails stay),
+but only while the real weapon was actually drawn in the hand within the last 2 frames (carry's moved count, stamped by
+frame) and the push is fresh (`wpnh_blade_live`: a stale flag never hides a blade). Detection still uses the controller's pose (the weapon is
 rigid in it); `weapon_hands_od_tip` (Developer, default 0) makes the right blade's hit test reach the held weapon's tip:
 `odt::hand_geo`, the grip table's blade length (Tidus 100 cm, Auron 120 cm, guesses), the same direction (the controller's
 -Z, tilted by `od_targets_blade_pitch`), so the grip must be tuned to lie along the controller first.
 
 **The draws** (carry, `ffxvr_carry.h`): slots 0 (the weapon, the right controller) and 1 (the armour model, the left), new
 target `F_GRIP`: the controller's grip pose as this frame's latch places it (`carry_grip_now`: `g_hs`, the first-person
-base, no hide rule: the VR hands are hidden in battle), times the grip table's frame, blended from the game's frame by the
+base, no hide rule: the VR hands are hidden in battle; `hands_latch` latches the poses at every tick, VR hands on or off,
+so `vr_hands` 0 and the slow-GPU guard's hands step leave it working), times the grip table's frame, blended from the game's frame by the
 slot's weight (`blend_target`: the root's rotation along the shortest arc, its origin on a line), then `anchor` (the
 model's own scale kept). `F_NEAR` with an 8-unit tolerance and the other shown actors of the same model as before. A small
 buffer (1792..1871 bytes) gets carry's world position only when its own blocks prove the world family at +576
@@ -8326,8 +8342,17 @@ off the hand) is moved to the palm side; Lulu and Rikku have no dump: guesses. T
 controller and 7.5 cm down. Tuned per character in F8 > Developer > Weapons (`weapon_grip_<name>`, `armour_grip_<name>`).
 
 **Managed** (`weapon_hands.cs`): each frame of a first-person battle one guarded read of the followed character's Chr record
-(3.5 KB) and his two weapon records, the frame's actor-table snapshot; the chain walk (IbChain) when a model's identity
-(slot, +0x830, model id, battle) changes or every 2 s (`wpnh::keys_due`, mirrored). Nothing is written to the game.
+(3.5 KB) and his two weapon records, the frame's actor-table snapshot, and for Tidus and Auron the attack cue; the chain
+walk (IbChain) when a model's identity (slot, +0x830, model id, battle) changes, every frame in an identity's first second
+(a segment whose GPU buffer is not built yet is skipped by the walk: it comes in on a later walk), then every 2 s
+(`wpnh::keys_due`, mirrored). The keys are replaced only by a walk that read whole; a failed walk keeps the same model's
+keys and tries again in 0.25 s. A frame or three whose reads fail (no follow, the Chr record) resend the last good push, so
+a transient failure is not a new character. Nothing is written to the game.
+
+**The identification test** (stage 1, Developer > Weapons, this session only): `F_IDTEST` makes the glue arm both slots with
+carry's `F_HIDE` added, so whenever the weapon would be in the hand its matched draws are skipped instead: every segment
+(both halves of Yuna's staff, its 1792-byte segment too) should vanish at the game's hand, and a piece still drawn is one
+the keys or the world test did not match. Nothing is moved then and the procedural blade is not hidden.
 
 **Logs:** one `wpnh:` line per battle with `diag_battle` or `diag_weapon` on: the frames, the time in the hand, the takes
 and overdrive windows, the hand-backs by reason, the key sets built, the draws moved and refused (by carry's verdicts) and
@@ -8336,5 +8361,8 @@ the moved images of the small layout. F8 > Developer > Weapons shows the state.
 **Not verified in the game:** the grips (M is a guess from the bone layout; the seeds put each weapon at the game's own
 angle in the hand); whether the 1792-byte variant draws its world family from the blocks moved; effects bound to a weapon
 (glows) and its shadow stay at the game's hand; Lulu's, Wakka's, Rikku's and Kimahri's weapons were not probed in first
-person. Checked by `wpnh_chk` (scratchpad): the rule against the logs' timelines, the blend, the small layout, the slot
-rules, the odt geometry, text pins and mutants, and every earlier suite on this tree.
+person; whether non-overdrive skills start with 0x78 (now harmless: the latch needs the cue's overdrive command). Checked by
+`wpnh_chk` (scratchpad): the rule against the logs' timelines, the blend, the small layout, the slot rules, the odt
+geometry; the native glue extracted verbatim and run against stand-ins (`glue_test`: carry's draw side and the push: the
+slots, the blade's hide, the od keep, the identification test, the status and the `wpnh:` line); text pins and mutants,
+and every earlier suite on this tree.

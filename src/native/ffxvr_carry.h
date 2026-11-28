@@ -239,8 +239,9 @@ enum : unsigned { B_W = 1, B_VW = 2, B_WI = 4, B_PVW = 8, B_IVW = 16 };
 constexpr uint32_t k_world_off = 576, k_min_size = 1872;
 // weapon-hands: Yuna's staff (w015) draws its 822-index segment from a 1792-byte buffer (the 28 Nov first-person log). Its world
 // matrix is at the skinned layout's +576 from the view block: the probe's read there equalled the 1872-byte segment's W of the
-// same actor in all 79 frames, rotation and translation, standing or running; write_camera tries that placement for every size
-// whose +576 + 320 fits. Such an image counts only when its blocks prove it (small_world_ok); no palette fits it.
+// same actor in all 79 frames, rotation and translation, standing or running (write_camera places the camera blocks by its own
+// search, +416 first, stopping at the first that matches: the view block at +64 there). Such an image counts only when its
+// blocks prove it (small_world_ok); no palette fits it.
 constexpr uint32_t k_min_size_small = 1792;
 /// One eye's image of a skinned-layout constant buffer (the layout at the top), moved by D (affine, rotation times one scale).
 /// pal_off / pal_n: the palette's place and its affine slots (ffxvr_native.cpp palette_start / palette_slots through

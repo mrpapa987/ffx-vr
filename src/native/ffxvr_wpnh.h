@@ -4,7 +4,8 @@
 // weapon (his weapon record of hand 0) is drawn in the right controller and his armour model (hand 1) in the left, at true scale,
 // while he stands in place; the game's own animation takes them back for attacks, moves, skills, throws and Lulu's doll. Pure:
 // no Windows, no D3D; the glue is ffxvr_wpnh_set in ffxvr_native.cpp (the draws are moved by carry, ffxvr_carry.h, slots 0 and 1,
-// with the F_GRIP target: the controller's grip pose, so no VR hands are needed), managed weapon_hands.cs reads the game.
+// with the F_GRIP target: the controller's grip pose, latched at every tick with the VR hands on or off), managed
+// weapon_hands.cs reads the game.
 // Unit-tested in scratch (wpnh_chk/wpnh_test.cpp). The evidence: docs/design-notes.md "Weapon hands, stages 1, 2 and 2b" (the
 // owner's logs of 28 Nov: the third-person one and the first-person one).
 //
@@ -14,13 +15,21 @@
 //      a model (+0x830 not 0) and keys built from that model in this battle;
 //   3. it is shown: hide +0x180 == 0 and alpha +0x354 > 0 (a fade is drawn in the hand with the game's alpha);
 //   4. the battle motion (Chr+0x3F0, wpn::phase) is idle, weak, guard, magic, item or hurt;
-//   5. his drawn root is within k_home_units of his home spot: his root at his last idle frame (reset on a new followed character
-//      or battle). In-place flinches were at 2.2 units or less in the log, the arrival of a swap (motion 0x82) about 9.5.
+//   5. his drawn root is within k_home_units (3) of his home spot: his root at his last idle frame (reset on a new followed
+//      character or battle). In the logs in-place flinches and hits were at 2.3 units or less, dodges (0x80..0x82) at 3.7 to 5.6
+//      (let go: the game's sidestep), a swap's arrival (0x82 after a run) about 9.5; an avoid motion straight after a move is the
+//      arrival, never held (W_ARRIVE).
 //   Not dead or stone. Everything else (attack 0x52 / 0x58..0x5D, move, skill, special, win, dead, sleep, none) is the game's.
-// The overdrive windows (stage 2b, F_OD): with Tidus's Swordplay swing gesture or Auron's strike the targets on, a latch from his
-// skill motion 0x78 beginning (or his od state word going from 0 to 1 or more: edges only) holds the weapon whatever the motion until the window closes (the
-// word back to 0 after it was 1 or more), an attack or a move, or k_od_wait_s with no window. Rule 5 is not used while latched (Auron's
-// Bushido stance 0xB0 starts 1.5 s before the window and lasts through it, with his root at home).
+//   A weapon change (the Weapon command: Defend's guard motions with the weapon fading to alpha 0, +0x830 0 for a block, then the
+//   new model with new keys) keeps the weight while he guards with the same weapon actor, for at most k_change_s: nothing is drawn
+//   at alpha 0, and the new model comes up in the hand once its keys are built (Out::keys says when a hand's keys may be used).
+// The overdrive windows (stage 2b, F_OD): with Tidus's Swordplay swing gesture or Auron's strike the targets on, a latch holds the
+// weapon whatever the motion. It starts on an edge: his motion 0x78 beginning while his command is his overdrive (C_ODCMD: the
+// running command's cue holds Swordplay 0x3119 or Bushido 0x311B; 0x78 is the game's generic MOT_SKILL_00, so other skills start
+// with it too), or his od state word going from 0 to 1 or more. It ends when the window closes (the word back to 0 after it was 1
+// or more), on an attack or a move, when his root leaves home before any window opened (rule 5 holds until then; Auron's Bushido
+// stance 0xB0 starts 1.5 s before the window with his root at home, Spiral Cut's lead-in is in place), or after k_od_wait_s with
+// no window. Inside the window rule 5 is not used.
 // The blend: k_take_frames frames in a row of HELD put the target at 1 (in the hand), any frame without it at 0; the weight moves
 // toward the target in k_blend_s (k_blend_auron_od_s for Auron's hand-back at his Bushido window's end). A hard reason (rules 1-3,
 // a new followed character, stale keys, dead) drops the weight to 0 at once: the game's draw that frame.
@@ -35,16 +44,19 @@ namespace wpnh {
 constexpr int   k_chr_n = 7;                  // the party: Tidus, Yuna, Auron, Kimahri, Wakka, Lulu, Rikku (chr 0..6)
 constexpr int   k_keys = 16;                  // = carry::k_keys (segments of one model)
 constexpr int   k_avoid = 8;                  // other shown actors of a model, per hand
-constexpr float k_home_units = 4.f;           // rule 5
+constexpr float k_home_units = 3.f;           // rule 5
 constexpr int   k_take_frames = 4;
 constexpr float k_blend_s = 0.15f, k_blend_auron_od_s = 0.35f;
 constexpr double k_od_wait_s = 4.0;           // 0x78 to the window: 1.4 s (Tidus) and 2.0 s (Auron) in the log
 constexpr float k_tol = 8.f;                  // carry F_NEAR: units between an upload's world translation and the root read at Present
 constexpr double k_keys_age_s = 2.0;          // managed walks a model's chain again after this, as carry.cs does
+constexpr double k_keys_fresh_s = 1.0;        // ... and every frame for this long after a new identity (segments whose GPU buffers come late)
+constexpr double k_change_s = 2.0;            // a weapon change's hold (the log: about 1 s from 0x28 to the new model's idle)
+constexpr int   k_od_keep = 3;                // frames an od read may fail before the word counts as 0 (OdKeep)
 
 // -- the push (managed weapon_hands.cs WhPush; x86, 4-byte fields; native checks bytes) ------------------------------------------
-enum : int32_t { F_ON = 1, F_ARMOUR = 2, F_OD = 4, F_TIP = 8, F_LOG = 16 };
-enum : int32_t { C_RIDES = 1, C_OFF0 = 2, C_OFF1 = 4, C_DEAD = 8, C_STONE = 16, C_TAG = 32 };
+enum : int32_t { F_ON = 1, F_ARMOUR = 2, F_OD = 4, F_TIP = 8, F_LOG = 16, F_IDTEST = 32 };   // F_IDTEST: hide the matched draws instead (carry::F_HIDE; Developer)
+enum : int32_t { C_RIDES = 1, C_OFF0 = 2, C_OFF1 = 4, C_DEAD = 8, C_STONE = 16, C_TAG = 32, C_ODCMD = 64 };   // C_ODCMD: his running command is his overdrive
 struct Hand {
     int32_t  slot;                 // the actor's table slot (-1: no actor)
     uint32_t model;                // its +0x830 (0: released or loading)
@@ -112,10 +124,13 @@ inline bool same(const Sig& a, const Sig& b) { return a.slot == b.slot && a.mode
 inline Sig cur_sig(const Hand& h, int32_t battle) { Sig s; s.slot = h.slot; s.model = h.model; s.model_id = h.model_id; s.battle = battle; return s; }
 inline Sig key_sig(const Hand& h) { Sig s; s.slot = h.kslot; s.model = h.kmodel; s.model_id = h.kmodel_id; s.battle = h.kbattle; return s; }
 /// managed's trigger (weapon_hands.cs wh_keys_due mirrors it): walk the model's chain again when the current identity differs
-/// from the keys', or they are k_keys_age_s old, or there are none (a model that is there).
-inline bool keys_due(const Sig& cur, const Sig& built, int nkeys, double age_s) {
+/// from the keys', there are none (a model that is there), they are k_keys_age_s old, or the identity is younger than
+/// k_keys_fresh_s (fresh_s: since it was first walked; a fresh model's segments may get their GPU buffers a few frames late).
+/// A walk that does not read whole keeps the old keys when the identity is the same (managed replaces them only on success).
+inline bool keys_due(const Sig& cur, const Sig& built, int nkeys, double age_s, double fresh_s) {
     if (cur.slot < 0 || cur.model == 0) return false;
-    return !same(cur, built) || nkeys <= 0 || !(age_s < k_keys_age_s);
+    if (!same(cur, built) || nkeys <= 0) return true;
+    return !(fresh_s >= 0.0 && fresh_s < k_keys_fresh_s ? age_s <= 0.0 : age_s < k_keys_age_s);
 }
 /// The keys may be used this frame: built from this very model in this battle, and some.
 inline bool keys_ok(const Hand& h, int32_t battle) { return h.nkeys > 0 && h.model != 0 && same(cur_sig(h, battle), key_sig(h)); }
@@ -123,13 +138,14 @@ inline bool keys_ok(const Hand& h, int32_t battle) { return h.nkeys > 0 && h.mod
 // -- the rule -----------------------------------------------------------------------------------------------------------------------
 enum Why : int {
     W_NONE = 0, W_OFF, W_NO_CHR, W_TAG, W_NO_WEAPON, W_DETACHED, W_THROWN, W_HIDDEN, W_KEYS, W_DEAD,
-    W_ATTACK, W_MOVE, W_SKILL, W_SPECIAL, W_WIN, W_OTHER, W_AWAY, W_NO_HOME, W_CHR, W_OD_END, W_OD_WAIT, W_N
+    W_ATTACK, W_MOVE, W_SKILL, W_SPECIAL, W_WIN, W_OTHER, W_AWAY, W_NO_HOME, W_CHR, W_OD_END, W_OD_WAIT, W_ARRIVE, W_N
 };
 static const char* const k_why[W_N] = {
     "held", "off (the setting or the gates)", "no party member followed", "a battle tag's hold", "no weapon actor", "the weapon does not ride him",
     "thrown (off the hand)", "hidden or faded out", "no keys for this model yet", "dead or stone",
     "an attack", "a move", "a skill", "a special or overdrive", "the victory pose", "another motion", "moved off his spot",
-    "no home spot yet (not idle since he was followed)", "a new followed character", "the overdrive window ended", "no overdrive window opened"
+    "no home spot yet (not idle since he was followed)", "a new followed character", "the overdrive window ended", "no overdrive window opened",
+    "the arrival after a run (an avoid motion straight after a move)"
 };
 inline const char* why_name(int w) { return w >= 0 && w < W_N ? k_why[w] : "?"; }
 /// The motion's reason (rule 4): W_NONE for the classes that may hold.
@@ -146,6 +162,12 @@ inline int class_why(int motion) {
     }
 }
 inline bool hard(int w) { return w >= W_OFF && w <= W_DEAD; }   // the game's draw at once, no blend
+/// The od word as the latch reads it: the last good read's for up to k_od_keep failed reads in a row, then 0 (od_frame's read can
+/// fail for a frame; one such frame mid-window must not read as the window's end).
+struct OdKeep {
+    int word = 0, miss = 0;
+    int step(bool ok, int w) { if (ok) { word = w; miss = 0; return w; } if (miss < k_od_keep) { miss++; return word; } word = 0; return 0; }
+};
 inline float dist3(const float* a, const float* b) { const float x = a[0] - b[0], y = a[1] - b[1], z = a[2] - b[2]; return std::sqrt(x * x + y * y + z * z); }
 inline bool finite3(const float* v) { return std::isfinite(v[0]) && std::isfinite(v[1]) && std::isfinite(v[2]); }
 
@@ -159,6 +181,7 @@ struct Sum {
 };
 struct Out {
     float w[2] = { 0.f, 0.f };     // the blend weight per hand (0 the game's draw, 1 in the controller)
+    bool  keys[2] = { false, false };   // the hand's keys may be used this frame (built from its model in this battle)
     int   why = W_OFF;             // this frame's reason (W_NONE: held)
     bool  latched = false;         // an overdrive window's hold
     bool  ended = false;           // a battle ended with this push: `last` is its summary
@@ -169,6 +192,8 @@ struct Rule {
     bool have_home = false; float home[3] = { 0.f, 0.f, 0.f };
     bool latch = false, saw_window = false; double latch_t0 = 0.0;
     int prev_motion = -1, prev_od = 0;   // the latch starts on an edge only: 0x78 begun, or the window opening
+    int prev_cls = W_NONE;               // the last frame's class reason that was not an avoid motion (W_ARRIVE)
+    int held_slot = -1; double change_t0 = -1.0;   // the weapon actor last held; a weapon change's start
     int take = 0; float target = 0.f, w = 0.f, rate_s = k_blend_s;
     bool have_t = false; double t_last = 0.0;
     Sig built[2];
@@ -195,9 +220,10 @@ struct Rule {
         const bool on = (p.flags & F_ON) != 0;
         if (!on) why = W_OFF;
         else if (p.chr < 0 || p.chr >= k_chr_n) why = W_NO_CHR;
-        if (p.chr != chr) {
+        const bool chr_new = p.chr != chr;
+        if (chr_new) {
             if (w > 0.f || target > 0.f) sum.back[W_CHR]++;
-            chr = p.chr; have_home = false; latch = false; take = 0; target = 0.f; w = 0.f; prev_motion = -1; prev_od = 0;
+            chr = p.chr; have_home = false; latch = false; take = 0; target = 0.f; w = 0.f; prev_motion = -1; prev_od = 0; prev_cls = W_NONE; held_slot = -1; change_t0 = -1.0;
         }
         const Hand& wh = p.h[0];
         const int cls = class_why(p.motion);
@@ -210,6 +236,15 @@ struct Rule {
             else if (!keys_ok(wh, battle)) why = W_KEYS;
             else if ((p.cflags & (C_DEAD | C_STONE)) != 0) why = W_DEAD;
         }
+        // a weapon change while he holds it: the same actor, guard motions, a fade, a model swap, new keys (at most k_change_s)
+        const int ph0 = wpn::phase(p.motion);
+        bool change = false;
+        if ((why == W_HIDDEN || why == W_NO_WEAPON || why == W_KEYS) && ph0 == wpn::PH_GUARD && target > 0.f && wh.slot >= 0 && wh.slot == held_slot
+            && (p.cflags & (C_DEAD | C_STONE | C_TAG | C_OFF0)) == 0 && wh.attached) {
+            if (change_t0 < 0.0) change_t0 = t;
+            if (t - change_t0 <= k_change_s) { change = true; why = W_NONE; }
+        }
+        if (!change) change_t0 = -1.0;
         // the home spot: his root at an idle frame
         const int ph = wpn::phase(p.motion);
         if (on && finite3(p.root) && (ph == wpn::PH_IDLE || ph == wpn::PH_WEAK) && !latch) { have_home = true; memcpy(home, p.root, sizeof(home)); }
@@ -218,24 +253,29 @@ struct Rule {
         int od_end = W_NONE;
         if (!od_on) latch = false;
         else {
-            const bool edge = (p.motion == 0x78 && prev_motion != 0x78) || (od_word >= 1 && prev_od == 0);
+            const bool edge = (p.motion == 0x78 && prev_motion != 0x78 && (p.cflags & C_ODCMD) != 0) || (od_word >= 1 && prev_od == 0);
             if (!latch && edge && cls != W_ATTACK && cls != W_MOVE) { latch = true; saw_window = od_word >= 1; latch_t0 = t; }
             if (latch) {
                 if (od_word >= 1 && !saw_window) saw_window = true;
                 if (saw_window && od_word == 0) od_end = W_OD_END;
                 else if (cls == W_ATTACK || cls == W_MOVE) od_end = cls;
                 else if (!saw_window && !(t - latch_t0 <= k_od_wait_s)) od_end = W_OD_WAIT;
+                else if (!saw_window && (!have_home || !finite3(p.root) || !(dist3(p.root, home) <= k_home_units))) od_end = have_home ? W_AWAY : W_NO_HOME;   // rule 5 until a window
                 if (od_end != W_NONE) latch = false;
             }
         }
         prev_motion = p.motion; prev_od = od_word;
-        if (why == W_NONE) {
+        const bool avoid = p.motion >= 0x80 && p.motion <= 0x82;
+        if (why == W_NONE && !change) {
             if (latch) { /* held whatever the motion */ }
             else if (od_end != W_NONE) why = od_end;
             else if (cls != W_NONE) why = cls;
+            else if (avoid && prev_cls == W_MOVE) why = W_ARRIVE;   // a swap's arrival (0x82 after the run in): never held
             else if (!have_home) why = W_NO_HOME;
             else if (!finite3(p.root) || !(dist3(p.root, home) <= k_home_units)) why = W_AWAY;
         }
+        if (!avoid) prev_cls = cls;
+        if (chr_new && why == W_NONE) why = W_CHR;   // (the new character's first frame says so)
         // the target and the weight
         const bool want = why == W_NONE;
         take = want ? (take < 1000000 ? take + 1 : take) : 0;
@@ -247,17 +287,19 @@ struct Rule {
         }
         if (tgt == 1.f) rate_s = k_blend_s;
         target = tgt;
-        if (hard(why) || why == W_CHR) w = 0.f;
+        if (hard(why) || chr_new) w = 0.f;
         else if (dt > 0.0) {
             const float step = static_cast<float>(dt) / (rate_s > 1e-3f ? rate_s : 1e-3f);
             w = target > w ? (w + step < target ? w + step : target) : (w - step > target ? w - step : target);
         }
         if (w >= 1.f) { sum.frames_held++; sum.held_s += dt; }
+        if (why == W_NONE && !change && w > 0.f) held_slot = wh.slot;
         // the armour follows the weapon's weight when it is usable itself
         const Hand& ah = p.h[1];
         const bool arm_ok = (p.flags & F_ARMOUR) != 0 && ah.slot >= 0 && ah.model != 0 && ah.attached && ah.hide == 0 && ah.alpha > 0.f
                             && (p.cflags & C_OFF1) == 0 && keys_ok(ah, battle);
         o.w[0] = w; o.w[1] = arm_ok ? w : 0.f;
+        o.keys[0] = keys_ok(wh, battle); o.keys[1] = arm_ok;
         if (o.w[1] > 0.f) sum.armour_frames++;
         o.why = why; o.latched = latch;
         return o;

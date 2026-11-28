@@ -890,6 +890,11 @@ carry::Slots g_carry; carry::SphereGate g_carry_gate;
 uint32_t g_carry_hands_frame = 0xFFFFFFFFu; bool g_carry_hands_ok = false;   // carry_palm_now: this frame's "the hands will be drawn"
 bool g_carry_log_move = false;                                             // the next move writes its carry: line (one per pick-up)
 extern bool g_wpnh_real_blade; extern float g_wpnh_reach;                  // weapon-hands (stage 2b; set by ffxvr_wpnh_set, read by the overdrive visuals and targets)
+extern uint32_t g_wpnh_frame;                                              // ... its push's frame
+/// weapon-hands (review S2): the right hand's real weapon in an overdrive window, as the last push saw it (moved in the hand within
+/// the last 2 frames); false once managed has not pushed for a frame (a stale flag never hides a blade).
+static bool wpnh_blade_live() { return g_wpnh_real_blade && g_wpnh_frame != 0xFFFFFFFFu && g_frames - g_wpnh_frame <= 1u; }
+static float wpnh_reach_live() { return wpnh_blade_live() ? g_wpnh_reach : 0.f; }
 static inline bool fp_others_live() { return g_fp_others_n > 0 && g_frames - g_fp_others_frame <= 1u; }
 static inline bool fp_others_sent() { return g_frames - g_fp_others_frame <= 1u; }   // managed walked the table (n may be 0)
 static void ride_d2(const float* w, float* dr, float* dm) {
@@ -7043,7 +7048,7 @@ static bool odt_count_write(float v, uint32_t expect) {
 static void odt_tick(const odg::FrameIn& gi, const odg::FrameOut& go, odt::TickOut& to) {
     odt::In ti; ti.t = gi.t; ti.sample_new = gi.sample_new;
     for (int h = 0; h < 2; ++h) { ti.hand[h].ok = gi.valid[h]; ti.hand[h].p = gi.p[h]; memcpy(ti.hand[h].q, g_vrpad.hand[h].grip_q, sizeof(ti.hand[h].q)); }   // tracked poses only (review S1)
-    ti.hand[1].reach = g_wpnh_reach;   // weapon-hands (stage 2b, weapon_hands_od_tip): the real weapon's blade length in the right hand, 0 none
+    ti.hand[1].reach = wpnh_reach_live();   // weapon-hands (stage 2b, weapon_hands_od_tip): the real weapon's blade length in the right hand, 0 none
     ti.eye = odg::v3(0.5f * (g_xr_raw_p[0] + g_xr_raw_p1[0]), 0.5f * (g_xr_raw_p[1] + g_xr_raw_p1[1]), 0.5f * (g_xr_raw_p[2] + g_xr_raw_p1[2]));
     if (!odv::finite3(ti.eye)) ti.eye = odg::v3(g_xr_raw_p[0], g_xr_raw_p[1], g_xr_raw_p[2]);
     memcpy(ti.head_q, g_xr_raw_q, sizeof(ti.head_q)); ti.space_epoch = g_xr_space_epoch;
@@ -12647,7 +12652,7 @@ static void odv_build() {
     odv::In in; in.t = odv_now(); in.on = g_odv_on && g_xr_active; in.size = g_odv_size;
     const odg::Driver& d = g_odg;
     in.win = d.open ? odt::odv_window(d.sess.od, d.sess.targets) : odg::OD_NONE; in.inject = d.open && d.inject_now != odg::OD_NONE && d.inject_now == in.win;   // (the targets scheme: not Auron's row)
-    in.real_blade = g_wpnh_real_blade;   // weapon-hands (stage 2b): Tidus's real sword in the right hand: no light blade
+    in.real_blade = wpnh_blade_live();   // weapon-hands (stage 2b): Tidus's real sword in the right hand: no light blade
     for (int h = 0; h < 2; ++h) {
         const XrHand& hd = g_vrpad.hand[h]; odv::HandIn& o = in.hand[h];
         o.ok = g_vrpad.ready && hd.grip_valid && hd.grip_tracked; o.p = odg::v3(hd.grip_p[0], hd.grip_p[1], hd.grip_p[2]); memcpy(o.q, hd.grip_q, sizeof(o.q));
@@ -13005,7 +13010,7 @@ static void odt_build() {
     odt_art_frame(true);   // the art pack: loaded at the first targets drawn (render thread), g_odt.art set
     odt::In in; in.t = odv_now();
     for (int h = 0; h < 2; ++h) { const XrHand& hd = g_vrpad.hand[h]; in.hand[h].ok = g_vrpad.ready && hd.grip_valid; in.hand[h].p = odg::v3(hd.grip_p[0], hd.grip_p[1], hd.grip_p[2]); memcpy(in.hand[h].q, hd.grip_q, sizeof(in.hand[h].q)); }
-    in.hand[1].reach = g_wpnh_reach; in.real_blade[1] = g_wpnh_real_blade;   // weapon-hands (stage 2b): the real weapon in the right hand: no procedural blade body there
+    in.hand[1].reach = wpnh_reach_live(); in.real_blade[1] = wpnh_blade_live();   // weapon-hands (stage 2b): the real weapon in the right hand: no procedural blade body there
     in.eye = odg::v3(0.5f * (g_xr_raw_p[0] + g_xr_raw_p1[0]), 0.5f * (g_xr_raw_p[1] + g_xr_raw_p1[1]), 0.5f * (g_xr_raw_p[2] + g_xr_raw_p1[2]));
     if (!odv::finite3(in.eye)) in.eye = odg::v3(g_xr_raw_p[0], g_xr_raw_p[1], g_xr_raw_p[2]);
     memcpy(in.head_q, g_xr_raw_q, sizeof(in.head_q));
@@ -13695,8 +13700,10 @@ static void hands_grip_ref(const XrHand& hd, const float* ref_q, const float* re
 
 namespace {   // the globals' anonymous namespace (line 94), where write_camera's forward declaration is
 /// write_camera, at the tick (render thread, under g_mutex: nothing here locks). Also runs a pending calibration capture.
+/// weapon-hands review S1: the poses are latched at every tick, VR hands on or off (vr_hands=0, the slow-GPU guard's hands step):
+/// carry's F_GRIP (the weapon in the controller) reads them; the hands themselves still draw only with vr_hands on
+/// (hands_hide_why's H2_OFF comes first). A few copies a tick.
 static void hands_latch(const float* Pj) {
-    if (!g_h2cfg.on && g_h2_cal_req == 0) return;
     g_hs.frame = g_frames; g_hs.pkt = g_vrpad_packet; g_hs.valid = g_vrpad.ready;
     g_hs.hand[0] = g_vrpad.hand[0]; g_hs.hand[1] = g_vrpad.hand[1];
     memcpy(g_hs.ref_q, g_xr_ref_q, sizeof(g_hs.ref_q)); memcpy(g_hs.ref_p, g_xr_ref_p, sizeof(g_hs.ref_p));
@@ -14456,7 +14463,7 @@ extern "C" __declspec(dllexport) int ffxvr_wpn_phase(int motion, int idle) { ret
 /// p' = o + s R p), [10..12] its origin, [13] s (world units per metre), [14..22] the grip pose's rotation, [23..25] its origin,
 /// [26] the squeeze, [27] the trigger. Then [56] 1 when the base is first person's, [57] the base's view (0 seat, 1 first
 /// person, 2 diorama, 3 third person; -1 none yet), [58] the poses' source (1 the tick's latch of this or the last frame, 0 the
-/// controllers as they are now: VR hands off), [59] the hands' draw: bit 0 left, bit 1 right, drawn on this frame or the last,
+/// controllers as they are now: no tick latched them; since weapon-hands' review S1 the latch runs with the VR hands off too), [59] the hands' draw: bit 0 left, bit 1 right, drawn on this frame or the last,
 /// [60] the last reason the hands were not drawn (H2Why; 0 none). n = the floats wanted (64 at most). Returns the count written.
 extern "C" __declspec(dllexport) int ffxvr_wpn_hands(float* out, int n) {
     if (out == nullptr || n <= 0) return 0;
@@ -15050,7 +15057,7 @@ static bool carry_palm_now(int h, float* R9, float* o3, float* s) {
 }
 /// weapon-hands (F_GRIP): the controller's grip pose in render space (R 3 x 3, the axes as columns; the origin; world units per
 /// metre) from the tick's latch and the first-person base, as ffxvr_wpn_hands and the hands draw place it, with no hide rule: the
-/// VR hands are not drawn in battle. False when the latch is older than a frame, the base is not first person, or the controller
+/// VR hands are not drawn in battle (and hands_latch latches the poses with vr_hands off too: review S1). False when the latch is older than a frame, the base is not first person, or the controller
 /// is not tracked.
 static bool carry_grip_now(int h, float* R9, float* o3, float* s) {
     if (h < 0 || h > 1) return false;
@@ -15203,6 +15210,8 @@ int        g_wpnh_flags = 0, g_wpnh_chr = -1, g_wpnh_bytes_bad = 0;
 uint32_t   g_wpnh_verdicts[2][carry::V_N] = {};   // this battle's draws per carry verdict (per hand)
 uint32_t   g_wpnh_small = 0;                       // this battle's moved images of the small layout (Yuna's 1792-byte segment)
 uint32_t   g_wpnh_lines = 0;
+uint32_t   g_wpnh_moved_frame = 0xFFFFFFFFu;       // the last frame the weapon's draws were moved (review S2: the blade's hide)
+wpnh::OdKeep g_wpnh_od; int g_wpnh_od_chr = -1;    // review N4: the od word through a failed read or three
 bool       g_wpnh_real_blade = false;              // stage 2b: the right hand holds the real weapon in an overdrive window (odt / odv)
 float      g_wpnh_reach = 0.f;                     // ... and with weapon_hands_od_tip the right blade's length (m), else 0
 static double wpnh_now() { LARGE_INTEGER q; QueryPerformanceCounter(&q); return g_qpf.QuadPart ? static_cast<double>(q.QuadPart) / static_cast<double>(g_qpf.QuadPart) : 0.0; }
@@ -15242,12 +15251,16 @@ extern "C" __declspec(dllexport) int ffxvr_wpnh_set(const wpnh::Push* p, const u
     // the frame that just ended: carry's verdicts for both slots, then the counts roll over
     for (int h = 0; h < 2; ++h) {
         carry::Slot& t = g_carry.s[k_wpnh_slot[h]];
-        if (t.have && g_frames - g_wpnh_frame <= 1u) for (int v = 0; v < carry::V_N; ++v) g_wpnh_verdicts[h][v] += t.st.n[v];
+        if (t.have && g_frames - g_wpnh_frame <= 1u) {
+            for (int v = 0; v < carry::V_N; ++v) g_wpnh_verdicts[h][v] += t.st.n[v];
+            if (h == 0 && t.act && t.st.n[carry::V_MOVE] > 0) g_wpnh_moved_frame = g_frames;   // the weapon was drawn in the hand
+        }
         g_carry.roll(k_wpnh_slot[h]);
     }
     g_wpnh_frame = g_frames;
     int od_word = 0; bool od_gest = false;
-    if (g_od.ok) od_word = p->chr == 0 ? g_od.tidus : p->chr == 2 ? g_od.auron : 0;
+    if (p->chr != g_wpnh_od_chr) { g_wpnh_od = wpnh::OdKeep(); g_wpnh_od_chr = p->chr; }
+    od_word = g_wpnh_od.step(g_od.ok, p->chr == 0 ? g_od.tidus : p->chr == 2 ? g_od.auron : 0);   // (review N4: a failed read keeps the word)
     if (p->chr == 0) od_gest = g_odg.cfg.on && g_odg.cfg.tidus;
     else if (p->chr == 2) od_gest = g_odg.cfg.on && g_odg.targets_now();
     const wpnh::Out o = g_wpnh.step(*p, wpnh_now(), od_word, od_gest);
@@ -15258,9 +15271,10 @@ extern "C" __declspec(dllexport) int ffxvr_wpnh_set(const wpnh::Push* p, const u
         const int i = k_wpnh_slot[h];
         carry::Slot& t = g_carry.s[i];
         const wpnh::Hand& hd = p->h[h];
-        if (!(o.w[h] > 0.f) || keys == nullptr) { t.act = false; t.flags = 0; t.nk = 0; t.blend = 0.f; t.have = false; continue; }
+        if (!(o.w[h] > 0.f) || !o.keys[h] || keys == nullptr) { t.act = false; t.flags = 0; t.nk = 0; t.blend = 0.f; t.have = false; continue; }
         carry::Desc d = {}; d.bytes = static_cast<int32_t>(sizeof(carry::Desc)); d.slot = i;
         d.flags = carry::F_ON | carry::F_GRIP | carry::F_NEAR; d.hand = h == 0 ? 1 : 0;   // the weapon in the right controller, the armour in the left
+        if (p->flags & wpnh::F_IDTEST) d.flags |= carry::F_HIDE;   // review N7 (Developer, this session): the matched draws hidden instead: the identification alone
         float g[7]; memcpy(g, hd.grip, sizeof(g)); wpnh::grip_matrix(g, d.m);
         memcpy(d.root, hd.root, sizeof(d.root)); d.tol = wpnh::k_tol;
         d.nkeys = hd.nkeys < 0 ? 0 : hd.nkeys > wpnh::k_keys ? wpnh::k_keys : hd.nkeys;
@@ -15270,7 +15284,7 @@ extern "C" __declspec(dllexport) int ffxvr_wpnh_set(const wpnh::Push* p, const u
         if (t.act) bits |= h == 0 ? (o.w[0] >= 1.f ? 3 : 1) : 8;
     }
     if (o.latched) bits |= 4;
-    g_wpnh_real_blade = o.latched && o.w[0] >= 0.5f && g_carry.s[k_wpnh_slot[0]].act;
+    g_wpnh_real_blade = o.latched && o.w[0] >= 0.5f && g_carry.s[k_wpnh_slot[0]].act && g_wpnh_moved_frame != 0xFFFFFFFFu && g_frames - g_wpnh_moved_frame <= 2u;   // review S2: drawn in the hand lately
     g_wpnh_reach = g_wpnh_real_blade && (p->flags & wpnh::F_TIP) != 0 && p->h[0].grip[6] >= 5.f ? p->h[0].grip[6] * 0.01f : 0.f;
     return bits;
 }
