@@ -26,10 +26,15 @@
 #
 # The desktop's size (perf-docs, 23 Nov 2026): the game at 2560x1440 on a 4K desktop crashed at startup (0xC0000409,
 # about 5 s in, before any headset start), in SM_FULLSCREEN and in SM_BORDERLESS alike; with the DESKTOP set to
-# 2560x1440 (a custom resolution in NVIDIA Control Panel) it runs. So -Profile vr refuses a size that is not the
-# desktop's current size (-Force writes it anyway): add the size as a custom resolution (NVIDIA Control Panel > Display >
-# Change resolution > Customize, or your display's settings), set the desktop to it, then run this again. Or let
-# run-ffx.ps1 -Desktop <size> set the desktop for each run, and pass the same -Desktop here (desktop-res, 28 Nov 2026).
+# 2560x1440 (a custom resolution in NVIDIA Control Panel) it ran. The cause (res-fix, 28 Nov 2026) is the game's own: its
+# Esc menu, built at the title, formats the label of the Resolution's entry in the display's mode list into 12 bytes, and a
+# Resolution the display does not list has no entry, so the label is made from whatever lies before the list and overruns
+# the buffer. The mod's res-fix (FFX VR from that build on) patches that label at launch, so a size the display does not
+# list is now written in SM_BORDERLESS (or SM_WINDOW) up to the desktop's size, with a note: it relies on the fix (the game
+# started without the mod would still crash at the title). SM_FULLSCREEN still needs a size the display lists (it changes
+# the display mode to exactly that size); -Force writes it anyway. The custom resolution stays the fallback: add the size
+# (NVIDIA Control Panel > Display > Change resolution > Customize, or your display's settings) and it is listed, with the
+# desktop at 4K or set to it (run-ffx.ps1 -Desktop <size>, and the same -Desktop here; desktop-res, 28 Nov 2026).
 #
 # Close the game and its launcher first: they write GameSetting.ini themselves.
 #
@@ -144,14 +149,6 @@ else {
         $disp.Width = [int]($dsk -split 'x')[0]; $disp.Height = [int]($dsk -split 'x')[1]
     }
     $atDesktop = $null -ne $disp -and $Width -eq $disp.Width -and $Height -eq $disp.Height
-    if (-not $atDesktop) {   # perf-docs: the crash at startup with a size that is not the desktop's (fullscreen or borderless)
-        $dsz = if ($null -eq $disp) { 'could not be read' } else { "$($disp.Width)x$($disp.Height)" }
-        if (-not $Force) {
-            Write-Warning "$size is not the desktop's current size ($dsz). The game at 2560x1440 on a 4K desktop crashed at startup (0xC0000409) in fullscreen and in borderless alike. First add $size as a custom resolution in NVIDIA Control Panel (Display > Change resolution > Customize) or your display's settings, set the desktop to it, then run this again; or start the game with run-ffx.ps1 -Desktop $size, which sets the desktop for the run, and pass -Desktop $size here too (or -Force to write it anyway). Nothing written."
-            exit 1
-        }
-        Write-Warning "-Force: writing $size, which is not the desktop's current size ($dsz)."
-    }
     $listed = $null -ne $disp -and $disp.Modes -contains $size
     $want = switch ($ScreenMode) {
         'fullscreen' { 'SM_FULLSCREEN' }
@@ -171,6 +168,9 @@ else {
         exit 1
     }
     if ($ScreenMode -eq 'auto' -and $want -ne $have -and -not $atDesktop) { Write-Host "ScreenMode: $size is not the desktop's size, so SM_BORDERLESS (no display mode change; the game's window at the top left of the desktop)" }
+    if (-not $listed -and $want -ne 'SM_FULLSCREEN') {   # res-fix: an unlisted Resolution relies on the mod's patch of the game's Esc-menu label
+        Write-Host "Note: $size is not a mode this display lists$(if ($null -eq $disp) { ' (its modes could not be read)' }). The game itself crashes at the title with such a Resolution (its Esc menu's resolution label, 0xC0000409); FFX VR's res-fix patches that at launch (its log says 'res: the Esc menu's resolution label call 0x6FCCFD ... now calls our stub'). Started without the mod, or if it ever crashes there, add $size as a custom resolution so the display lists it (docs\setup.md), or use a listed size."
+    }
 
     if (-not (Test-Path -LiteralPath $bak)) { Copy-Item -LiteralPath $ini -Destination $bak; Write-Host "Backed up original to $bak" }
     # A key that is not in the file is not added (its format is the game's); say so, so a missing key cannot pass silently

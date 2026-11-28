@@ -191,12 +191,12 @@ With each: the view you were in, and the headset refresh rate. If the header sho
 or the picture is blurry and the header says "Game renders at ..., below the headset's per-eye ...", note that too.
 If it struggles, try `powershell -ExecutionPolicy Bypass -File .\tools\game-settings.ps1 -Profile vr` with the game
 and its launcher closed (2560x1440 instead of 4K; `-Profile flat` puts your own settings back) and record the same three
-lines again. **Set the Windows desktop to 2560x1440 first**: if your monitor does not list it, add it as a custom
-resolution in NVIDIA Control Panel (Display > Change resolution > Customize). The script refuses a size that is not the
-desktop's: a 2560x1440 game on a 4K desktop crashed at startup, fullscreen or borderless. To leave the desktop at 4K, add
-`-Desktop 2560x1440` to that command and start the game with `.\tools\run-ffx.ps1 -Desktop 2560x1440` instead: the desktop
-switches to 2560x1440 just before the game starts and back when it closes (say whether it did, and whether anything on your
-other displays moved). `.\tools\desktop-res.ps1` alone lists the sizes your display offers. Recommended with it: Virtual
+lines again. The desktop can stay at 4K: a 2560x1440 game on a 4K desktop used to crash at the title when the monitor
+does not list 2560x1440 (the game's own Esc menu), and this build patches that at launch (res-fix). Say whether it
+starts, and send the log's `res:` and `resolution:` lines. If it still crashes at the title, add 2560x1440 as a custom
+resolution in NVIDIA Control Panel (Display > Change resolution > Customize) and try again; with it, `-Desktop 2560x1440`
+on that command and `.\tools\run-ffx.ps1 -Desktop 2560x1440` switch the desktop for the run and back (say whether it did,
+and whether anything on your other displays moved). `.\tools\desktop-res.ps1` alone lists the sizes your display offers. Recommended with it: Virtual
 Desktop at 90 Hz and `-Fps 90` (FFX-60fps at 90), V-Sync off, the mod's anti-aliasing 4x.
 
 ## What to send back, and how

@@ -146,7 +146,7 @@ Without a headset, or with Virtual Desktop not connected, the game plays normall
 ### Virtual Desktop settings
 
 - **Refresh rate: 90 Hz with FFX-60fps at `fps=90`** (recommended; best performance on an RTX 3080 Ti, with the game
-  at 2560x1440, the desktop at 2560x1440 and the mod's anti-aliasing at 4x: section 6). Every refresh is then a new
+  at 2560x1440 and the mod's anti-aliasing at 4x: section 6). Every refresh is then a new
   game frame.
 - **Or 120 Hz with `fps=60`.** It works: the mod fills the refreshes between game frames itself, turned with the stick
   ("Extra-smooth stick turning (headset rate)" in F8 > Controls, on by default; the `sr:` lines in `ffxvr_diag.log`
@@ -214,8 +214,8 @@ Prefix each with `powershell -ExecutionPolicy Bypass -File`.
 
 | What | Command |
 |---|---|
-| **Lighter render resolution**: 2560x1440 instead of 4K, much easier on the GPU (the mod does its own anti-aliasing). **First set the Windows desktop to 2560x1440**: if your monitor does not list it, add it as a custom resolution in NVIDIA Control Panel (Display > Change resolution > Customize). A 2560x1440 game on a 4K desktop crashed at startup. | `.\tools\game-settings.ps1 -Profile vr -Fps 90` with the game closed (it refuses a size that is not the desktop's; `-Fps 90` sets FFX-60fps to 90 for Virtual Desktop at 90 Hz; `-Profile flat` puts yours back) |
-| **The same, with the desktop left at 4K**: the size still has to be listed (the custom resolution stays defined), but the desktop is switched only while the game runs. If a driver update removes the custom resolution, add it again (or use CRU, the Custom Resolution Utility, which a driver update does not remove). | `.\tools\desktop-res.ps1` lists the sizes your display offers; then `.\tools\game-settings.ps1 -Profile vr -Fps 90 -Desktop 2560x1440`, and start the game with `.\tools\run-ffx.ps1 -Desktop 2560x1440` (it puts the desktop back when the game closes) |
+| **Lighter render resolution**: 2560x1440 instead of 4K, much easier on the GPU (the mod does its own anti-aliasing). A 2560x1440 game on a 4K desktop used to crash at startup (the game's own Esc menu, when the display does not list the size); the mod now patches that at launch, so the desktop can stay at 4K and no custom resolution is needed (not yet confirmed in testing: if it crashes at the title, use the next row). | `.\tools\game-settings.ps1 -Profile vr -Fps 90` with the game closed (borderless; it says when the size is not one your display lists; `-Fps 90` sets FFX-60fps to 90 for Virtual Desktop at 90 Hz; `-Profile flat` puts yours back) |
+| **The fallback, if it still crashes at the title**: make the display list 2560x1440 with a custom resolution in NVIDIA Control Panel (Display > Change resolution > Customize). The desktop can stay at 4K, or be switched only while the game runs. If a driver update removes the custom resolution, add it again (or use CRU, the Custom Resolution Utility, which a driver update does not remove). | `.\tools\desktop-res.ps1` lists the sizes your display offers; to switch the desktop for each run, `.\tools\game-settings.ps1 -Profile vr -Fps 90 -Desktop 2560x1440`, and start the game with `.\tools\run-ffx.ps1 -Desktop 2560x1440` (it puts the desktop back when the game closes) |
 | **Your existing saves**: Fahrenheit keeps its own save slots | `.\tools\import-steam-saves.ps1` copies your normal saves in (it never replaces a VR save unless you pass `-Force`); `.\tools\export-save-to-steam.ps1` copies one back |
 
 ### The optional target art

@@ -59,14 +59,14 @@ The chords and gestures the mod adds are on a second picture, under [Controls](#
 
 Best performance on the developer's RTX 3080 Ti, and it looks really good:
 
-- **The game at 2560x1440, with the Windows desktop at 2560x1440 too.** If your monitor does not list 2560x1440,
-  add it as a custom resolution in NVIDIA Control Panel (Display > Change resolution > Customize) and set the desktop
-  to it **before** starting the game. A 2560x1440 game on a 4K desktop crashed at startup, in fullscreen and borderless
-  alike. Then, with the game closed: `powershell -ExecutionPolicy Bypass -File .\tools\game-settings.ps1 -Profile vr -Fps 90`
-  (it refuses a size that is not the desktop's; `-Profile flat` puts your settings back). To keep the desktop at 4K,
-  pass `-Desktop 2560x1440` to that command and start the game with `.\tools\run-ffx.ps1 -Desktop 2560x1440`: it
-  switches the desktop for the run and back (`tools\desktop-res.ps1`; docs/setup.md, "When the custom resolution does
-  not stay", for a custom resolution that disappears, and CRU).
+- **The game at 2560x1440.** With the game closed: `powershell -ExecutionPolicy Bypass -File .\tools\game-settings.ps1 -Profile vr -Fps 90`
+  (`-Profile flat` puts your settings back). A 2560x1440 game on a 4K desktop used to crash at startup: the game's own
+  Esc menu overran a buffer when the display does not list the size. The mod now patches that at launch (res-fix), so
+  the desktop can stay at 4K and no custom resolution is needed: **not yet confirmed in the owner's test**. If it still
+  crashes at the title, the fallback: add 2560x1440 as a custom resolution in NVIDIA Control Panel (Display > Change
+  resolution > Customize), with the desktop at it, or at 4K with `-Desktop 2560x1440` passed to that command and the game
+  started with `.\tools\run-ffx.ps1 -Desktop 2560x1440`, which switches the desktop for the run and back
+  (`tools\desktop-res.ps1`; docs/setup.md, "When the custom resolution does not stay", for one that disappears, and CRU).
 - **Virtual Desktop at 90 Hz**, SSW Disabled, and **FFX-60fps at `fps=90`**: every refresh is a new game frame.
 - **The game's V-Sync off**, and the mod's **anti-aliasing 4x** (F8 > View > Graphics & performance).
 

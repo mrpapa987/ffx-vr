@@ -8434,3 +8434,49 @@ windings to dodge the culling; that is gone (one winding each, no triangle drawn
 **The targets are left as they are:** they share the default state, so their `rect` parts (the progress pips, the countdown
 under the plates), the halo's disc and the flat (no-art) plate's near-black face and rim are counter-clockwise too and not
 drawn. Their look was tuned with the owner as he sees it, so that change waits for his word.
+
+## The 1440p crash: the Esc menu's resolution label (branch `res-fix`, 28 Nov 2026; ABI 77)
+
+**The cause** (crash-1440's root cause, from the owner's exe). The game at 2560x1440 on a 4K monitor that does not list
+2560x1440 ended about 5 s in, at the title, with 0xC0000409 and no exception and no dump, in SM_FULLSCREEN and in
+SM_BORDERLESS alike, with or without the headset. The title scene's init creates the Esc menu (`FFEscMenu_create` 0x68E400;
+its ctor 0x68DFD0 sets the "current resolution" index +0xD8 to -1). The list builder 0x6FEDF0 takes the display's DXGI modes,
+sorted and without repeats (28 bytes each, a `new[]` at +0xDC, the count at +0xD4), and sets +0xD8 only to the mode that equals
+g_Settings' Resolution (its +4 word, the halves sign-extended). The video page's setup 0x6FCCA0 then formats the current
+resolution's label, `sprintf([ebp-0x1C], "%dx%d", modes[+0xD8].w, modes[+0xD8].h)`, through MSVCR110's sprintf (IAT slot
+0xB0C3DC, the call at 0x6FCCFD), into 12 bytes under its /GS cookie at [ebp-0x10]. With a Resolution the display does not
+list, the index is -1 and the two ints are the 28 bytes before the list: whatever the heap left there. A label of 12
+characters or more overruns the cookie; the function returns into its failing check (0x6FED0A, `__report_gsfailure`,
+`int 0x29`). The custom resolution "fixed" it by putting the size into the list.
+
+**The label patch.** `ffxvr_res_patch` (managed, at init, right after the native DLL is bound: about 13 s before the title
+scene, as the od-bar-art patches) checks the 18 bytes at 0x6FCCF7 (push the rebased "%dx%d", push eax, `FF 15` + the rebased
+slot, `mov eax,[esi+0xD4]`) and writes `E8 <res_label_stub> 90` over the call's 6 bytes. The stub has sprintf's arguments
+(cdecl, the caller pops them) and writes at most 12 bytes: when (w, h) equal g_Settings' Resolution, which is all a valid index
+can name (the builder sets it only on that match, and the apply only after writing that mode into Resolution), the game's
+own text; otherwise (the -1 case) Resolution's size, the size the game runs at, and once a session the log line
+`resolution: the game's Resolution WxH is not in the display's mode list ...`.
+
+**The apply.** The spinner's value comes back from the menu's UI script: 0x6FED60 reads the page's 12 values through the UI
+library's imports, so the exe does not show what the spinner hands back after starting from a label that is not in its
+list (-1, -2, the first entry?). `FFEscMenu_applyVideoSettings` 0x6FF290 reads modes[choice] with no bound whenever the choice
+differs from +0xD8 (0x6FF2D7) and writes it into Resolution (setting 1). That could not be ruled out, so a second patch, at
+0x6FF2C3 (18 bytes, none of them rebased), pushes the page's values and the menu and calls `res_choice_stub` (stdcall), which
+makes a choice outside 0..count-1 (or with no list) equal to +0xD8 and returns +0xD8; the game's own `mov edi,[esi]`,
+`cmp edi,eax`, `setne cl`, `mov [ebp-0x16],cl` follow, and its je at 0x6FF2D5 reads that compare's flags as before. So such a
+choice changes nothing (logged once). A choice of another listed mode is the player's and is applied as before.
+
+**Left alone.** The spinner's own labels (0x6FCD76) go into 10-byte heap slots: only a mode 10000 pixels wide or more (an
+NVIDIA Surround desktop, say) would fill one. +0xD8 stays -1, which the apply treats as "unchanged". The ScreenMode, the
+window and the DPI play no part (FFX.exe's manifest declares it system-DPI-aware; module.cs's comment said DPI-unaware).
+
+**The tools.** `game-settings.ps1 -Profile vr` now writes a size up to the desktop's in SM_BORDERLESS (or SM_WINDOW) whether
+the display lists it or not, with a note when it does not (it relies on the patch; the game started without the mod still
+crashes); SM_FULLSCREEN still needs a listed size, `-Force` still writes one anyway. The custom resolution and desktop-res stay
+as the fallback until the owner's test confirms the patch.
+
+**Tests** (`resfix_chk`): the rules and the bytes (ffxvr_resfix.h) against the owner's exe's own bytes and relocations, loaded
+at its preferred base and at a moved one; and the glue cut verbatim from ffxvr_native.cpp, built as a freestanding 32-bit
+x86 program that maps those bytes, makes the patch with `ffxvr_res_patch`, and runs the patched machine code itself: the
+label call with a -1 index, a valid one and garbage, the apply with choices -2, -1, 0, the last mode, past the end and no
+list, registers and the stack as the game's code expects them after each.

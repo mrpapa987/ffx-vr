@@ -141,10 +141,11 @@ Bring-up order:
 
 For best performance on an RTX 3080 Ti (the owner's settings, which he says look really good):
 
-- the game at **2560x1440, with the Windows desktop at 2560x1440** (a custom resolution in NVIDIA Control Panel when the
-  monitor does not list it: Display > Change resolution > Customize; then set the desktop to it). Or keep the desktop at
-  4K and start the game with `run-ffx.ps1 -Desktop 2560x1440`, which switches the desktop for the run and back
-  (desktop-res, below); the size must still be listed, so the custom resolution stays defined either way;
+- the game at **2560x1440**, borderless, the desktop left at 4K: with res-fix (28 Nov 2026) the mod patches the game's
+  own crash with a size the display does not list, so no custom resolution is needed (**pending the owner's test**).
+  The fallback, if it still crashes at the title: the Windows desktop at 2560x1440 (a custom resolution in NVIDIA Control
+  Panel when the monitor does not list it: Display > Change resolution > Customize), or the custom resolution defined
+  and the desktop at 4K, switched for each run by `run-ffx.ps1 -Desktop 2560x1440` (desktop-res, below);
 - **Virtual Desktop at 90 Hz**, SSW Disabled; **FFX-60fps at `fps=90`**; the game's **V-Sync off**;
 - the mod's anti-aliasing **4x** (F8 > View > Graphics & performance, `msaa=4`).
 
@@ -188,13 +189,22 @@ kino0200/0300). The game still renders at **3840x2160 with 4x MSAA**
 pixels only buy supersampling. Nothing is changed by default; these are the
 settings to try, in this order, one at a time:
 
-1. **Game resolution 2560x1440.** First set the **Windows desktop** to 2560x1440 (if the monitor does not list it,
-   add it as a custom resolution in NVIDIA Control Panel: Display > Change resolution > Customize). Then, with the
-   game and its launcher closed:
+1. **Game resolution 2560x1440.** With the game and its launcher closed:
 
        powershell -ExecutionPolicy Bypass -File .\tools\game-settings.ps1 -Profile vr
 
-   **Or let the desktop stay 4K** (desktop-res, 28 Nov 2026) and have the launch script switch it for each run:
+   **res-fix (28 Nov 2026; pending the owner's test):** the desktop can stay at 4K and the size need not be one the
+   display lists. The crash with such a size was the game's own: its Esc menu (built at the title) formats the label of
+   the Resolution's entry in the display's mode list into 12 bytes, and an unlisted size has no entry, so the label was
+   made from whatever lies before the list and overran the buffer (0xC0000409, no dump). The mod patches that call at
+   launch (the log: `res: the Esc menu's resolution label call 0x6FCCFD ... now calls our stub`, and once a session
+   `resolution: the game's Resolution 2560x1440 is not in the display's mode list ...` when it steps in). game-settings
+   then writes a size up to the desktop's in SM_BORDERLESS (or SM_WINDOW), with a note that it is not listed; SM_FULLSCREEN
+   still needs a listed size (it changes the display mode to exactly that size; `-Force` writes it anyway).
+
+   **The fallback, if the game still ends at the title** (or runs without the mod): make the display list the size.
+   Add it as a custom resolution in NVIDIA Control Panel (Display > Change resolution > Customize) and set the desktop to
+   it, or keep the desktop at 4K and let the launch script switch it for each run (desktop-res, 28 Nov 2026):
 
        powershell -ExecutionPolicy Bypass -File .\tools\game-settings.ps1 -Profile vr -Desktop 2560x1440
        powershell -ExecutionPolicy Bypass -File .\tools\run-ffx.ps1 -Desktop 2560x1440
@@ -211,12 +221,11 @@ settings to try, in this order, one at a time:
    may end it early (the game then runs on a 4K desktop again: set the desktop by hand for that session).
 
    It edits `GameSetting.ini` in Documents (a backup is made the first time;
-   `-Profile flat` restores it, ScreenMode included). **It refuses a size that is
-   not the desktop's current size** (`-Force` writes it anyway): a 2560x1440 game on a
-   4K desktop crashed at startup (0xC0000409, about 5 s in, before any headset start,
-   22-23 Nov) in SM_FULLSCREEN **and in SM_BORDERLESS**, so the borderless advice of
-   crash-1440 was wrong; with the desktop at 2560x1440 it runs (and the start note says
-   `2560x1440 listed`). At the desktop's size it keeps your ScreenMode (SM_BORDERLESS if
+   `-Profile flat` restores it, ScreenMode included). Before res-fix it refused a size
+   that was not the desktop's current size: a 2560x1440 game on a 4K desktop crashed at
+   startup (0xC0000409, about 5 s in, before any headset start, 22-23 Nov) in
+   SM_FULLSCREEN **and in SM_BORDERLESS**; with the desktop at 2560x1440 it ran (the start
+   note says `2560x1440 listed`). At the desktop's size it keeps your ScreenMode (SM_BORDERLESS if
    the file has none); `-ScreenMode auto|fullscreen|borderless|window` picks another.
    `-Fps 90` also sets `fps=90` in FFX-60fps's fps60.ini (only that line; a backup the
    first time). A refusal writes nothing. If you miss the 4K sharpness, use
@@ -269,7 +278,7 @@ the busy-GPU gate"):
 
 For a settings comparison at 4K, change the mod's anti-aliasing (F8 > View > Graphics &
 performance > Anti-aliasing 4x, then 2x; `msaa`) and run the eye-2 test once at each. The game's
-render size is step 1 above (2560x1440 with the desktop at 2560x1440).
+render size is step 1 above (2560x1440; the desktop at 4K with res-fix, or at 2560x1440).
 
 ### When the custom resolution does not stay
 
