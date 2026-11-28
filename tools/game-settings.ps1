@@ -109,7 +109,7 @@ else {
     # -Fps: checked before anything is written (a refusal leaves both files alone)
     $fini = $null; $ftext = $null
     if ($Fps -ne 0) {
-        if ($Fps -lt 60 -or $Fps -gt 240 -or $Fps % 30 -ne 0) { Write-Warning "-Fps $Fps: FFX-60fps takes 60..240 in steps of 30. Nothing written."; exit 1 }
+        if ($Fps -lt 60 -or $Fps -gt 240 -or $Fps % 30 -ne 0) { Write-Warning "-Fps ${Fps}: FFX-60fps takes 60..240 in steps of 30. Nothing written."; exit 1 }
         $fini = Get-FfxvrFpsIni
         if (-not $fini -or -not (Test-Path -LiteralPath $fini)) { Write-Warning "-Fps: no fps60.ini next to FFX.exe$(if ($fini) { " ($fini)" }) (is FFX-60fps installed? tools\build-fps60.ps1). Nothing written."; exit 1 }
         $fb = [IO.File]::ReadAllBytes($fini)
