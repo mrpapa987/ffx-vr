@@ -32,9 +32,10 @@ building anything:
                                 files, adds the loadorder line, warns about diagnostics left on in a
                                 kept ini; -Uninstall [-Purge], -ResetLogging, -DeleteLogs
         paths.ps1               the same game finder the repo uses (env var, paths.local.ps1, Steam)
-        run-ffx.ps1, game-settings.ps1, import-steam-saves.ps1,
+        run-ffx.ps1, game-settings.ps1, desktop-res.ps1, import-steam-saves.ps1,
         export-save-to-steam.ps1, install-texture-pack.ps1,
-        set-logging.ps1                                      (they only need paths.ps1)
+        set-logging.ps1                                      (they only need paths.ps1;
+                                                              desktop-res.ps1 nothing)
         import-hands.ps1, hands/{import-hands,objio,handlib,preview-pack}.py   VR hands: a pack from a player's own model
 
 **What the mod reads from its folder at run time** (audited 17 Nov 2026 for 0.1.0-alpha.1; everything else is compiled

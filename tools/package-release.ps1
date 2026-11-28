@@ -13,7 +13,7 @@
 #                              an allowlist, tools\paths.ps1 $FfxvrHandPacks; a guard below fails on anything else there)
 #       tools\                 install-mod.ps1 (from packaging\), paths.ps1, run-ffx.ps1, import-hands.ps1 and
 #                              hands\{import-hands,objio,handlib,preview-pack}.py (VR hands: make a pack from your own model),
-#                              game-settings.ps1, import-steam-saves.ps1, export-save-to-steam.ps1,
+#                              game-settings.ps1, desktop-res.ps1, import-steam-saves.ps1, export-save-to-steam.ps1,
 #                              install-texture-pack.ps1, set-logging.ps1
 #   dist\ffx-vr-<label>.zip.sha256
 #   dist\ffxvr-target-art-<label>.zip (+ .sha256)   OPTIONAL, a separate download: the owner's AI-generated art, never in
@@ -182,7 +182,7 @@ foreach ($f in @(Get-ChildItem -LiteralPath $handsDst -Recurse -File -ErrorActio
     if ($f.Name -eq 'hand.json' -and ([IO.File]::ReadAllText($f.FullName) -match '"private"\s*:\s*true')) { Fail "hands\$rel says it is private" }
 }
 
-foreach ($f in 'paths.ps1', 'run-ffx.ps1', 'game-settings.ps1', 'import-steam-saves.ps1',
+foreach ($f in 'paths.ps1', 'run-ffx.ps1', 'game-settings.ps1', 'desktop-res.ps1', 'import-steam-saves.ps1',
                'export-save-to-steam.ps1', 'install-texture-pack.ps1', 'set-logging.ps1') {
     $p = Join-Path $PSScriptRoot $f
     if (-not (Test-Path $p)) { Fail "tools\$f is missing" }

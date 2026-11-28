@@ -142,7 +142,9 @@ Bring-up order:
 For best performance on an RTX 3080 Ti (the owner's settings, which he says look really good):
 
 - the game at **2560x1440, with the Windows desktop at 2560x1440** (a custom resolution in NVIDIA Control Panel when the
-  monitor does not list it: Display > Change resolution > Customize; then set the desktop to it);
+  monitor does not list it: Display > Change resolution > Customize; then set the desktop to it). Or keep the desktop at
+  4K and start the game with `run-ffx.ps1 -Desktop 2560x1440`, which switches the desktop for the run and back
+  (desktop-res, below); the size must still be listed, so the custom resolution stays defined either way;
 - **Virtual Desktop at 90 Hz**, SSW Disabled; **FFX-60fps at `fps=90`**; the game's **V-Sync off**;
 - the mod's anti-aliasing **4x** (F8 > View > Graphics & performance, `msaa=4`).
 
@@ -191,6 +193,22 @@ settings to try, in this order, one at a time:
    game and its launcher closed:
 
        powershell -ExecutionPolicy Bypass -File .\tools\game-settings.ps1 -Profile vr
+
+   **Or let the desktop stay 4K** (desktop-res, 28 Nov 2026) and have the launch script switch it for each run:
+
+       powershell -ExecutionPolicy Bypass -File .\tools\game-settings.ps1 -Profile vr -Desktop 2560x1440
+       powershell -ExecutionPolicy Bypass -File .\tools\run-ffx.ps1 -Desktop 2560x1440
+
+   `-Desktop` makes game-settings check 2560x1440 against the desktop size run-ffx will set (it must be a mode the display
+   lists); `run-ffx.ps1 -Desktop` sets the desktop to it just before the game starts and puts the saved mode back when
+   the game has closed. `tools\desktop-res.ps1` does the switch on its own: with no argument it lists the displays,
+   their current and saved modes, their scale and every size and refresh rate they offer; `desktop-res.ps1 2560x1440`
+   applies one until you press Enter; `-Persist` saves it (Windows Settings' way); `-Restore` puts the saved mode back.
+   The switch is temporary: nothing is saved. run-ffx puts the saved mode back itself; and Windows, as observed (it is
+   not documented), puts it back when the PowerShell process that made it ends, so a killed script should not leave the
+   desktop at 2560x1440 (`desktop-res.ps1 -Restore` if it does). While it is on, Windows uses
+   its own scale for 2560x1440 (the one you last chose at that size), and a lock screen, Ctrl+Alt+Del or a UAC prompt
+   may end it early (the game then runs on a 4K desktop again: set the desktop by hand for that session).
 
    It edits `GameSetting.ini` in Documents (a backup is made the first time;
    `-Profile flat` restores it, ScreenMode included). **It refuses a size that is
@@ -252,6 +270,27 @@ the busy-GPU gate"):
 For a settings comparison at 4K, change the mod's anti-aliasing (F8 > View > Graphics &
 performance > Anti-aliasing 4x, then 2x; `msaa`) and run the eye-2 test once at each. The game's
 render size is step 1 above (2560x1440 with the desktop at 2560x1440).
+
+### When the custom resolution does not stay
+
+A 2560x1440 mode that the monitor does not list itself exists only as a custom resolution, and the game (and
+`run-ffx.ps1 -Desktop`, and `game-settings.ps1`) can use it only while the display lists it. `desktop-res.ps1` with no
+argument shows whether it does; `desktop-res.ps1 2560x1440` says so, with the steps below, when it does not.
+
+**NVIDIA Control Panel** (Display > Change resolution > Customize > "Enable resolutions not exposed by the display" >
+Create Custom Resolution: 2560 x 1440 at your monitor's rate, Test, save it). The driver keeps it in the registry for that
+monitor, so it survives a restart, and the desktop can stay at 4K while it is defined. It can still disappear:
+- a driver update, above all a clean install ("Perform a clean installation", or DDU), starts with no custom resolutions;
+- another port, cable, adapter, dock or KVM can make the monitor a different one to the driver (its EDID or connection
+  changed), and the custom resolution belongs to the old one;
+- with DSR on (Manage 3D settings > DSR - Factors), custom resolutions may not be offered at all.
+Adding it back takes a minute. After a driver update, run `desktop-res.ps1` once before the game.
+
+**CRU (Custom Resolution Utility, ToastyX; free, monitortests.com)** is the other way, and it works with any GPU: it adds
+the size to the monitor's EDID override in the registry, which Windows reads before any driver, so a driver update or
+a clean install keeps it. Add 2560x1440 under the monitor's "Detailed resolutions" (or "Standard resolutions"), then run
+CRU's `restart64.exe` (or restart Windows) and check that `desktop-res.ps1` lists it. It is tied to that monitor and port as
+well, and CRU's `reset-all.exe` removes every override it made. Use one of the two, not both for the same size.
 
 ## Settings (ffxvr.ini)
 

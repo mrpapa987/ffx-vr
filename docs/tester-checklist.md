@@ -193,7 +193,10 @@ If it struggles, try `powershell -ExecutionPolicy Bypass -File .\tools\game-sett
 and its launcher closed (2560x1440 instead of 4K; `-Profile flat` puts your own settings back) and record the same three
 lines again. **Set the Windows desktop to 2560x1440 first**: if your monitor does not list it, add it as a custom
 resolution in NVIDIA Control Panel (Display > Change resolution > Customize). The script refuses a size that is not the
-desktop's: a 2560x1440 game on a 4K desktop crashed at startup, fullscreen or borderless. Recommended with it: Virtual
+desktop's: a 2560x1440 game on a 4K desktop crashed at startup, fullscreen or borderless. To leave the desktop at 4K, add
+`-Desktop 2560x1440` to that command and start the game with `.\tools\run-ffx.ps1 -Desktop 2560x1440` instead: the desktop
+switches to 2560x1440 just before the game starts and back when it closes (say whether it did, and whether anything on your
+other displays moved). `.\tools\desktop-res.ps1` alone lists the sizes your display offers. Recommended with it: Virtual
 Desktop at 90 Hz and `-Fps 90` (FFX-60fps at 90), V-Sync off, the mod's anti-aliasing 4x.
 
 ## What to send back, and how

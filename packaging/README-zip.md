@@ -17,7 +17,8 @@ Tested on one setup only: Windows 11, an RTX 3080 Ti, and a **Quest 3 over Virtu
 |---|---|
 | `mod\ffxvr\` | The mod itself (copied into the game folder by the installer) |
 | `tools\install-mod.ps1` | Installs, updates or uninstalls the mod, and checks what's missing |
-| `tools\run-ffx.ps1` | Starts the game through Fahrenheit and collects logs for bug reports |
+| `tools\run-ffx.ps1` | Starts the game through Fahrenheit and collects logs for bug reports (`-Desktop 2560x1440`: the desktop at that size while the game runs) |
+| `tools\desktop-res.ps1` | Lists your display's sizes, and switches the desktop to one and back (section 6) |
 | `tools\set-logging.ps1` | Turns the mod's verbose log on for a bug report (`-Profile Verbose`) and every diagnostic off again (`-Profile Release`) |
 | `tools\game-settings.ps1`, `import-steam-saves.ps1`, `export-save-to-steam.ps1`, `install-texture-pack.ps1` | Optional extras (section 6) |
 | `tools\import-hands.ps1`, `tools\hands\` | VR hands: make a hand pack from a model you own (section 6) |
@@ -214,6 +215,7 @@ Prefix each with `powershell -ExecutionPolicy Bypass -File`.
 | What | Command |
 |---|---|
 | **Lighter render resolution**: 2560x1440 instead of 4K, much easier on the GPU (the mod does its own anti-aliasing). **First set the Windows desktop to 2560x1440**: if your monitor does not list it, add it as a custom resolution in NVIDIA Control Panel (Display > Change resolution > Customize). A 2560x1440 game on a 4K desktop crashed at startup. | `.\tools\game-settings.ps1 -Profile vr -Fps 90` with the game closed (it refuses a size that is not the desktop's; `-Fps 90` sets FFX-60fps to 90 for Virtual Desktop at 90 Hz; `-Profile flat` puts yours back) |
+| **The same, with the desktop left at 4K**: the size still has to be listed (the custom resolution stays defined), but the desktop is switched only while the game runs. If a driver update removes the custom resolution, add it again (or use CRU, the Custom Resolution Utility, which a driver update does not remove). | `.\tools\desktop-res.ps1` lists the sizes your display offers; then `.\tools\game-settings.ps1 -Profile vr -Fps 90 -Desktop 2560x1440`, and start the game with `.\tools\run-ffx.ps1 -Desktop 2560x1440` (it puts the desktop back when the game closes) |
 | **Your existing saves**: Fahrenheit keeps its own save slots | `.\tools\import-steam-saves.ps1` copies your normal saves in (it never replaces a VR save unless you pass `-Force`); `.\tools\export-save-to-steam.ps1` copies one back |
 
 ### The optional target art

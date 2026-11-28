@@ -7,8 +7,18 @@
 # Steam must already be running. Do NOT run this elevated - Fahrenheit's docs
 # say running it as administrator breaks startup.
 #
+# -Desktop 2560x1440 (optional; default off): the primary display's desktop at that size while the game runs, for the
+# game at 2560x1440 on a 4K monitor (game-settings.ps1: the game crashed at startup when its size was not the desktop's).
+# The display must list the size (an NVIDIA custom resolution, say; tools\desktop-res.ps1 lists what it offers). The mode
+# is temporary (desktop-res.ps1): nothing is saved, it is put back when the game has closed, and Windows puts it back by
+# itself when this PowerShell process ends, so a window closed or a script killed mid-run leaves the desktop as it was.
+#
 # Run with:
-#   powershell -ExecutionPolicy Bypass -File .\tools\run-ffx.ps1
+#   powershell -ExecutionPolicy Bypass -File .\tools\run-ffx.ps1 [-Desktop 2560x1440]
+
+param(
+    [string]$Desktop = ''
+)
 
 $ErrorActionPreference = 'Continue'
 
@@ -28,6 +38,20 @@ if (-not (Test-Path -LiteralPath (Join-Path $bin 'fhstage0.exe'))) {
 
 if (-not (Get-Process -Name steam -ErrorAction SilentlyContinue)) {
     Write-Host 'WARNING: Steam does not look like it is running. The game may refuse to start.'
+    Write-Host ''
+}
+
+# -Desktop: set here, by this process, because a temporary mode lasts only as long as the process that set it; held while
+# the game runs (the pipe below waits for it) and put back in the finally block.
+$deskRes = Join-Path $PSScriptRoot 'desktop-res.ps1'
+$deskSet = $false
+if ($Desktop) {
+    & $deskRes -Size $Desktop -NoWait
+    if ($LASTEXITCODE -eq 0) { $deskSet = $true }
+    elseif ($LASTEXITCODE -ne 2) {   # 2: already at that size, nothing to put back
+        Write-Host "ERROR: the desktop could not be set to $Desktop (above). The game was not started."
+        exit 1
+    }
     Write-Host ''
 }
 
@@ -52,6 +76,7 @@ try {
 finally {
     if ($w) { $w.Dispose() }
     Pop-Location
+    if ($deskSet) { Write-Host ''; Write-Host 'The game has closed: the desktop goes back to its saved mode.'; & $deskRes -Restore }
 }
 
 # Gather the logs and captures this run wrote (UI atlas dumps are .dds, bone captures .bin). They

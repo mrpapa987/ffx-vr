@@ -13,6 +13,9 @@
 #                   byte for byte; a backup is made the first time. Without -Fps the file is not touched.
 #   -Width/-Height/-Msaa   override the vr numbers, e.g. -Width 3200 -Height 1800 -Msaa 4
 #   -ScreenMode auto|fullscreen|borderless|window   (vr only; default auto)
+#   -Desktop <W>x<H>   (vr only, optional) the desktop size the game will run on when it is not the size now: for
+#                   run-ffx.ps1 -Desktop 2560x1440, which sets the desktop to it for each run (desktop-res.ps1). The check
+#                   below then uses that size, once the display is seen to list it.
 #
 # ScreenMode (crash-1440): the game's SM_FULLSCREEN is a display mode change to exactly Width x Height. A size your
 # display does not list cannot be shown that way (the official launcher offers only listed sizes). SM_BORDERLESS never
@@ -25,7 +28,8 @@
 # about 5 s in, before any headset start), in SM_FULLSCREEN and in SM_BORDERLESS alike; with the DESKTOP set to
 # 2560x1440 (a custom resolution in NVIDIA Control Panel) it runs. So -Profile vr refuses a size that is not the
 # desktop's current size (-Force writes it anyway): add the size as a custom resolution (NVIDIA Control Panel > Display >
-# Change resolution > Customize, or your display's settings), set the desktop to it, then run this again.
+# Change resolution > Customize, or your display's settings), set the desktop to it, then run this again. Or let
+# run-ffx.ps1 -Desktop <size> set the desktop for each run, and pass the same -Desktop here (desktop-res, 28 Nov 2026).
 #
 # Close the game and its launcher first: they write GameSetting.ini themselves.
 #
@@ -37,7 +41,8 @@ param(
     [int]$Width = 2560, [int]$Height = 1440, [int]$Msaa = 4,
     [ValidateSet('auto', 'fullscreen', 'borderless', 'window')] [string]$ScreenMode = 'auto',
     [switch]$Force,
-    [int]$Fps = 0           # 0 = leave fps60.ini alone
+    [int]$Fps = 0,          # 0 = leave fps60.ini alone
+    [string]$Desktop = ''   # '' = the desktop's current size
 )
 
 . (Join-Path $PSScriptRoot 'paths.ps1')      # helpers only; the game folder isn't needed here
@@ -128,11 +133,21 @@ else {
         $l = @($disp.Modes | Where-Object { $_ -match '^(\d+)x(\d+)$' -and [int]$matches[1] * 9 -eq [int]$matches[2] * 16 })
         Write-Host "Display: desktop $($disp.Width)x$($disp.Height); 16:9 fullscreen sizes it lists: $($l -join ', ')"
     }
+    if ($Desktop) {   # desktop-res: the size run-ffx -Desktop gives the desktop for the run, checked in place of the current one
+        if ($Desktop -match '^\s*(\d{3,5})\s*[xX*]\s*(\d{3,5})\s*$') { $dsk = "$([int]$matches[1])x$([int]$matches[2])" }
+        else { Write-Warning "-Desktop '$Desktop' is not a size like 2560x1440. Nothing written."; exit 1 }
+        if ($null -eq $disp -or $disp.Modes -notcontains $dsk) {
+            Write-Warning "-Desktop ${dsk}: the display does not list it$(if ($null -eq $disp) { ' (its modes could not be read)' }), so run-ffx.ps1 -Desktop cannot set it. .\tools\desktop-res.ps1 $dsk says how to add it. Nothing written."
+            exit 1
+        }
+        Write-Host "Desktop: checked as $dsk, the size run-ffx.ps1 -Desktop $dsk sets while the game runs (it is $($disp.Width)x$($disp.Height) now)"
+        $disp.Width = [int]($dsk -split 'x')[0]; $disp.Height = [int]($dsk -split 'x')[1]
+    }
     $atDesktop = $null -ne $disp -and $Width -eq $disp.Width -and $Height -eq $disp.Height
     if (-not $atDesktop) {   # perf-docs: the crash at startup with a size that is not the desktop's (fullscreen or borderless)
         $dsz = if ($null -eq $disp) { 'could not be read' } else { "$($disp.Width)x$($disp.Height)" }
         if (-not $Force) {
-            Write-Warning "$size is not the desktop's current size ($dsz). The game at 2560x1440 on a 4K desktop crashed at startup (0xC0000409) in fullscreen and in borderless alike. First add $size as a custom resolution in NVIDIA Control Panel (Display > Change resolution > Customize) or your display's settings, set the desktop to it, then run this again (or -Force to write it anyway). Nothing written."
+            Write-Warning "$size is not the desktop's current size ($dsz). The game at 2560x1440 on a 4K desktop crashed at startup (0xC0000409) in fullscreen and in borderless alike. First add $size as a custom resolution in NVIDIA Control Panel (Display > Change resolution > Customize) or your display's settings, set the desktop to it, then run this again; or start the game with run-ffx.ps1 -Desktop $size, which sets the desktop for the run, and pass -Desktop $size here too (or -Force to write it anyway). Nothing written."
             exit 1
         }
         Write-Warning "-Force: writing $size, which is not the desktop's current size ($dsz)."

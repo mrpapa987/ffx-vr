@@ -63,7 +63,10 @@ Best performance on the developer's RTX 3080 Ti, and it looks really good:
   add it as a custom resolution in NVIDIA Control Panel (Display > Change resolution > Customize) and set the desktop
   to it **before** starting the game. A 2560x1440 game on a 4K desktop crashed at startup, in fullscreen and borderless
   alike. Then, with the game closed: `powershell -ExecutionPolicy Bypass -File .\tools\game-settings.ps1 -Profile vr -Fps 90`
-  (it refuses a size that is not the desktop's; `-Profile flat` puts your settings back).
+  (it refuses a size that is not the desktop's; `-Profile flat` puts your settings back). To keep the desktop at 4K,
+  pass `-Desktop 2560x1440` to that command and start the game with `.\tools\run-ffx.ps1 -Desktop 2560x1440`: it
+  switches the desktop for the run and back (`tools\desktop-res.ps1`; docs/setup.md, "When the custom resolution does
+  not stay", for a custom resolution that disappears, and CRU).
 - **Virtual Desktop at 90 Hz**, SSW Disabled, and **FFX-60fps at `fps=90`**: every refresh is a new game frame.
 - **The game's V-Sync off**, and the mod's **anti-aliasing 4x** (F8 > View > Graphics & performance).
 
