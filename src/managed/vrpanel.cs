@@ -125,6 +125,10 @@ public sealed unsafe partial class FFXVRModule {
         ImGui.PushStyleVar(ImGuiStyleVar.FramePadding, st.FramePadding * 1.5f);
         ImGui.PushStyleVar(ImGuiStyleVar.ItemSpacing, st.ItemSpacing * 1.25f);
         ImGui.PushStyleVar(ImGuiStyleVar.WindowBorderSize, 0f);   // (the border is a decoration, clipped to the display)
+        // menu-fit review S2: the tab's scrollbars wide enough for the laser pointer (Fahrenheit's style has 13 px, about 6 mm on
+        // the panel), and their grab at least an em long
+        ImGui.PushStyleVar(ImGuiStyleVar.ScrollbarSize, MathF.Round(0.7f * em));
+        ImGui.PushStyleVar(ImGuiStyleVar.GrabMinSize, MathF.Round(em));
         _vrp_drawing = true;
         try {
             // no title bar, background, border or scrollbar of ImGui's own: they would be clipped to the whole display and stay on the
@@ -139,7 +143,7 @@ public sealed unsafe partial class FFXVRModule {
                 _vrp_focused = ImGui.IsWindowFocused(ImGuiFocusedFlags.RootAndChildWindows);   // (popups it opened count: the popup hierarchy)
             }
         }
-        finally { ImGui.End(); _vrp_drawing = false; ImGui.PopStyleVar(3); }
+        finally { ImGui.End(); _vrp_drawing = false; ImGui.PopStyleVar(5); }
     }
 
     /// <summary>The current window's background, drawn first in its draw list and clipped to its own rectangle (so native routes it to

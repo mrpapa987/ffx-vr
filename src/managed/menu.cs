@@ -170,8 +170,18 @@ public sealed unsafe partial class FFXVRModule {
     private int _mf_hdr_wraps, _mf_hdr_over;   // the header, last frame
     private int _mf_logged;                    // tabs (bits) whose overflow was logged this session (developer mode)
 
-    /// <summary>A label's width as ImGui draws it (up to a "##").</summary>
+    /// <summary>A label's width as ImGui draws it (up to a "##"). Cached by label at the current font size (review N4: no substring
+    /// or marshalling per label per frame; the cache starts again when the font size changes, and past 2048 labels).</summary>
+    private static readonly Dictionary<string, float> s_w_label = new();
+    private static float s_w_label_px = -1f;
     private static float ui_w_label(string label) {
+        float px = ImGui.GetFontSize();
+        if (px != s_w_label_px || s_w_label.Count > 2048) { s_w_label.Clear(); s_w_label_px = px; }
+        if (!s_w_label.TryGetValue(label, out float w)) { w = ui_w_label_now(label); s_w_label[label] = w; }
+        return w;
+    }
+    /// <summary>The measurement itself.</summary>
+    private static float ui_w_label_now(string label) {
         int h = label.IndexOf("##", StringComparison.Ordinal);
         string v = h >= 0 ? label[..h] : label;
         return v.Length > 0 ? ImGui.CalcTextSize(v).X : 0f;

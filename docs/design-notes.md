@@ -8235,7 +8235,11 @@ player left it.
   child's own, drawn inside the window: on the panel, where the laser pointer drags it exactly as it drags a slider (the
   trigger is ImGui's left button, held through a drag begun on the panel). With that flag ImGui wraps text at the widest
   item's edge rather than the window's, so the tab pushes a wrap position at the window's visible edge
-  (`PushTextWrapPos`): wrapped text is as before.
+  (`PushTextWrapPos`): wrapped text is as before. That position wraps plain `ImGui.Text` too, so the actor table turns it
+  off (`PushTextWrapPos(-1)`, review S1) and its rows stay one line each, reached with the scrollbar. In the headset the
+  scrollbars are 0.7 em wide and their grab at least 1 em long (`draw_window_vr`, review S2; Fahrenheit's style has 13 px,
+  too thin for the laser pointer). The flag also makes `Separator`, `SeparatorText` and `CollapsingHeader` frames span the
+  widest item when something overflows (they use the work rectangle): cosmetic only.
 - **Width:** the headset's window is 34 x 34 em (was 30 x 34; `vrp_size`): fewer rows wrap, and 34 x 45 px (the largest
   text the headset's window allows) is 1530, still inside the 1536 capture. It is narrower only when the display or the
   capture leaves less room, never under the old 30 em. The panel is that much wider in the room (0.53 m at the owner's
@@ -8250,4 +8254,5 @@ player left it.
 - Checked by `mfit_chk` (scratchpad): the strip (this branch's lines out of every file is 620cafa byte for byte), the
   keys, labels and tooltips the same multiset as 620cafa's, every `ui_same()` followed by a widget helper, every
   `ui_same(w)` measuring the item that follows, no `ImGui.SameLine()` left in the F8 window but the Developer
-  checkbox's alignment, and the wrap rule itself against a model of ImGui's line layout (SameLine, NewLine, ItemSize).
+  checkbox's alignment, the header status's and the helpers' own bodies, and the wrap rule itself against a model of
+  ImGui's line layout (SameLine, NewLine, ItemSize).

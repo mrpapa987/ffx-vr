@@ -1852,8 +1852,8 @@ public sealed unsafe partial class FFXVRModule : FhModule {   // partial: the bu
                          "Off = the game cursor source (its hooks are installed at launch with cursor_source=game or diag_build7=1).")) _cursor_game_cfg = !legacy_src;
             if (!_c2_active) ImGui.SliderFloat("pointer clearance above the head", ref _marker_height, -20f, 60f);   // the legacy source's (the game source's lift: Battle > Target cursor)
             if (_cursor_look_game) {
-                ImGui.Checkbox("sample the atlas the other way up (only if the hand shows the wrong art)", ref _c3_vflip_inv); ui_same(ui_w_button("dump the battle atlas"));
-                if (_fn_cursor_atlas_dump != null && ImGui.SmallButton("dump the battle atlas")) _fn_cursor_atlas_dump();
+                ImGui.Checkbox("sample the atlas the other way up (only if the hand shows the wrong art)", ref _c3_vflip_inv);
+                if (_fn_cursor_atlas_dump != null) { ui_same(ui_w_button("dump the battle atlas")); if (ImGui.SmallButton("dump the battle atlas")) _fn_cursor_atlas_dump(); }   // (review N3: measured only when drawn)
                 ui_same_note("-> battle_atlas.dds next to the mod, details in ffxvr_diag.log");
             }
             ImGui.TextWrapped($"drawn this frame: {_markers_drawn}");
@@ -1903,7 +1903,8 @@ public sealed unsafe partial class FFXVRModule : FhModule {   // partial: the bu
                         int bar = h.IndexOf("|sig="); string text = bar >= 0 ? h[..bar] : h;
                         ImGui.TextWrapped(esc(text));
                         if (bar >= 0) {
-                            string[] f = h[(bar + 5)..].Split(','); ui_same(ui_w_button($"hide this##pk{hi}"));
+                            string[] f = h[(bar + 5)..].Split(',');
+                            if (f.Length == 4) ui_same(ui_w_button($"hide this##pk{hi}"));   // (review N3: measured only when drawn)
                             if (f.Length == 4 && ImGui.SmallButton($"hide this##pk{hi}")) {
                                 var ci = System.Globalization.CultureInfo.InvariantCulture;
                                 float tw = float.Parse(f[0], ci), th = float.Parse(f[1], ci), w = float.Parse(f[2], ci), hh = float.Parse(f[3], ci);
@@ -2239,6 +2240,10 @@ public sealed unsafe partial class FFXVRModule : FhModule {   // partial: the bu
         Actor* actors = Globals.actors;
         if (actors == null) { ImGui.TextWrapped("no actor table"); return; }
         bool log_it = ImGui.Button("log this table"); ui_same_note("drawn = a draw at the actor's position this frame; hide = byte +180; f194/f198 = flag words; cd = cull distance (+174), d = distance to the game camera (+178); a = alpha (+354); mv = model visible byte; att = attached to actor # (+19C; 'ext' outside the table): riding, its position is the drawn root (+200)");
+        // menu-fit review S1: the tab pushes a wrap position at its visible edge, and ImGui wraps every Text under it; the table's
+        // header and rows turn it off (-1), so they stay one line each and the tab's horizontal scrollbar reaches their ends
+        ImGui.PushTextWrapPos(-1f);
+        try {
         ImGui.Text("idx  id   name          position                 drawn hide  f194      f198     cd      d      a   mv  att");
         float* wp = stackalloc float[128 * 3];
         int nwp = _fn_world_positions != null ? _fn_world_positions(wp, 128) : 0;
@@ -2268,6 +2273,8 @@ public sealed unsafe partial class FFXVRModule : FhModule {   // partial: the bu
             ImGui.Text(esc(line));   // actor names read from the game (menu-fit: a table, not wrapped: the tab scrolls sideways)
             sb?.Append("\n  ").Append(line);
         }
+        }
+        finally { ImGui.PopTextWrapPos(); }
         if (sb != null) { optpos_log(actors, sb); _logger.Info(sb.ToString()); }
     }
 
