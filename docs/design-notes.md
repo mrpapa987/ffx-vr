@@ -8464,7 +8464,15 @@ differs from +0xD8 (0x6FF2D7) and writes it into Resolution (setting 1). That co
 0x6FF2C3 (18 bytes, none of them rebased), pushes the page's values and the menu and calls `res_choice_stub` (stdcall), which
 makes a choice outside 0..count-1 (or with no list) equal to +0xD8 and returns +0xD8; the game's own `mov edi,[esi]`,
 `cmp edi,eax`, `setne cl`, `mov [ebp-0x16],cl` follow, and its je at 0x6FF2D5 reads that compare's flags as before. So such a
-choice changes nothing (logged once). A choice of another listed mode is the player's and is applied as before.
+choice changes nothing (logged once). A choice of another listed mode is the player's and is applied as before, but only
+while Resolution is listed. With +0xD8 at -1 the stub makes every choice -1 (chain review R-1): the page starts from a label
+that is none of the spinner's entries, so what the spinner hands back is not known to be the player's pick, and an Apply for
+any other video setting (brightness, V-Sync) would write that entry into Resolution. Each such apply is logged
+(`resolution: video settings applied while the game's Resolution WxH is not in the display's mode list ...`, up to 8 a
+session). The cost: a listed size cannot be chosen from the Esc menu while the game runs at an unlisted one (game-settings.ps1
+sets it). Backing out of the page compares its values with a snapshot whose first value is -1 (0x6FCFAA copies +0xD8), so a
+spinner sitting on an entry may bring up the game's "changes" dialog; backing out never applies (0x6FF290 is reached only
+from the page's Apply).
 
 **Left alone.** The spinner's own labels (0x6FCD76) go into 10-byte heap slots: only a mode 10000 pixels wide or more (an
 NVIDIA Surround desktop, say) would fill one. +0xD8 stays -1, which the apply treats as "unchanged". The ScreenMode, the
@@ -8479,4 +8487,4 @@ as the fallback until the owner's test confirms the patch.
 at its preferred base and at a moved one; and the glue cut verbatim from ffxvr_native.cpp, built as a freestanding 32-bit
 x86 program that maps those bytes, makes the patch with `ffxvr_res_patch`, and runs the patched machine code itself: the
 label call with a -1 index, a valid one and garbage, the apply with choices -2, -1, 0, the last mode, past the end and no
-list, registers and the stack as the game's code expects them after each.
+list, at a -1 index and at a listed one, registers and the stack as the game's code expects them after each.

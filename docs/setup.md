@@ -200,7 +200,9 @@ settings to try, in this order, one at a time:
    launch (the log: `res: the Esc menu's resolution label call 0x6FCCFD ... now calls our stub`, and once a session
    `resolution: the game's Resolution 2560x1440 is not in the display's mode list ...` when it steps in). game-settings
    then writes a size up to the desktop's in SM_BORDERLESS (or SM_WINDOW), with a note that it is not listed; SM_FULLSCREEN
-   still needs a listed size (it changes the display mode to exactly that size; `-Force` writes it anyway).
+   still needs a listed size (it changes the display mode to exactly that size; `-Force` writes it anyway). While the size
+   is unlisted, the Esc menu's video page leaves the resolution as it is when you press Apply (the log:
+   `resolution: video settings applied while ...`): change it with game-settings.ps1, the game closed.
 
    **The fallback, if the game still ends at the title** (or runs without the mod): make the display list the size.
    Add it as a custom resolution in NVIDIA Control Panel (Display > Change resolution > Customize) and set the desktop to

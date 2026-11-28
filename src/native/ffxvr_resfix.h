@@ -17,7 +17,7 @@
 // them through the UI library's imports), so what the resolution spinner hands back after starting from a label that is not
 // in its list cannot be read from the exe. Whenever the choice differs from +0xD8 the apply reads modes[choice] with no bound
 // (0x6FF2D7) and writes it into Resolution. The second stub makes a choice outside 0..count-1 (or with no list) equal to +0xD8,
-// so the game's own compare skips the change.
+// so the game's own compare skips the change; with +0xD8 at -1 (Resolution unlisted) it does so for every choice (chain review R-1).
 #pragma once
 #include <cstddef>
 #include <cstdint>
@@ -70,9 +70,12 @@ inline bool label(char* buf, int w, int h, bool have, int sw, int sh, int* len) 
     return fix;
 }
 /// The apply's resolution choice (res_choice_stub): the page's choice ch against the menu's index cur and its list (count
-/// entries; modes: the list is there). The same as cur: no change (the game skips it). Another mode of the list: the player's
-/// choice. Anything else (-1 or -2 from a page that started on -1, past the end, no list): cur, so nothing is read or written.
+/// entries; modes: the list is there). cur < 0 (a Resolution the display does not list): cur for every choice, so the apply never
+/// changes Resolution (chain review R-1: the page's spinner started from a label that is none of its entries, so whatever it hands
+/// back is not known to be the player's pick). A listed cur: the same as cur is no change (the game skips it); another mode of the
+/// list is the player's choice; anything else (negative, past the end, no list) is cur, so nothing is read or written.
 inline int choice(int ch, int cur, uint32_t count, bool modes) {
+    if (cur < 0) return cur;
     if (ch == cur) return ch;
     if (modes && ch >= 0 && static_cast<uint32_t>(ch) < count) return ch;
     return cur;
