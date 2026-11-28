@@ -15232,10 +15232,13 @@ static void wpnh_line(const wpnh::Sum& m, int battle) {
         for (int v = carry::R_NO_IMAGE; v < carry::V_N; ++v) if (g_wpnh_verdicts[h][v] && v != carry::R_NO_IMAGE && v != carry::R_FAR && v != carry::R_KEY)
             j = odg::fmt_append(ref[h], sizeof(ref[h]), j, "%s%s %u", j ? ", " : "", carry::verdict_name(v), g_wpnh_verdicts[h][v]);
     }
+    char hid[96] = "";   // second review N11: the identification test's hidden draws (carry's V_HIDE), when there were any
+    if (g_wpnh_verdicts[0][carry::V_HIDE] || g_wpnh_verdicts[1][carry::V_HIDE])
+        snprintf(hid, sizeof(hid), " | identification test: draws hidden: weapon %u, armour %u", g_wpnh_verdicts[0][carry::V_HIDE], g_wpnh_verdicts[1][carry::V_HIDE]);
     diag("wpnh: battle %d: %u frames, the weapon in the hand %.1f s (%u frames), %u takes (%u overdrive windows), the armour model moved %u frames | hand-backs: %s | key sets built: weapon %u, armour %u | "
-         "draws moved: weapon %u, armour %u (%u images of the small 1792-byte layout); refused: weapon %s; armour %s%s",
+         "draws moved: weapon %u, armour %u (%u images of the small 1792-byte layout); refused: weapon %s; armour %s%s%s",
          battle, m.frames, m.held_s, m.frames_held, m.takes, m.od_windows, m.armour_frames, k ? backs : "none", m.rebuilds[0], m.rebuilds[1],
-         g_wpnh_verdicts[0][carry::V_MOVE], g_wpnh_verdicts[1][carry::V_MOVE], g_wpnh_small, ref[0][0] ? ref[0] : "none", ref[1][0] ? ref[1] : "none",
+         g_wpnh_verdicts[0][carry::V_MOVE], g_wpnh_verdicts[1][carry::V_MOVE], g_wpnh_small, ref[0][0] ? ref[0] : "none", ref[1][0] ? ref[1] : "none", hid,
          g_wpnh_lines == 200 ? " (no more wpnh: lines this session)" : "");
 }
 /// ABI 75 (managed, render thread, every frame from push_all): the followed character's state as managed read it, the keys of
@@ -15292,7 +15295,7 @@ extern "C" __declspec(dllexport) int ffxvr_wpnh_set(const wpnh::Push* p, const u
 /// F8 (Developer > Weapons): the state as 12 values (the weight of each hand, the reason, latched, the followed chr, the battle's
 /// frames held, takes, key sets built (weapon, armour), last frame's draws moved (weapon, armour), refused (weapon)) and a line.
 extern "C" __declspec(dllexport) const char* ffxvr_wpnh_status(float* out, int n) {
-    static char s[400];
+    static char s[520];
     const wpnh::Out& o = g_wpnh_out; const wpnh::Sum& m = g_wpnh.sum;
     const bool fresh = g_wpnh_frame != 0xFFFFFFFFu && g_frames - g_wpnh_frame <= 2u;
     const carry::Slot& t0 = g_carry.s[k_wpnh_slot[0]]; const carry::Slot& t1 = g_carry.s[k_wpnh_slot[1]];
@@ -15301,10 +15304,13 @@ extern "C" __declspec(dllexport) const char* ffxvr_wpnh_status(float* out, int n
                           static_cast<float>(m.takes), static_cast<float>(m.rebuilds[0]), static_cast<float>(m.rebuilds[1]),
                           static_cast<float>(t0.last.n[carry::V_MOVE]), static_cast<float>(t1.last.n[carry::V_MOVE]), static_cast<float>(refused) };
     for (int i = 0; out != nullptr && i < n && i < 12; ++i) out[i] = v[i];
-    snprintf(s, sizeof(s), "%s | weapon %.2f, armour %.2f%s | this battle: in the hand %.1f s, %u takes, key sets %u / %u | last frame: draws moved %u / %u, refused %u%s",
+    char idt[96] = "";   // second review N11: say so while the identification test is on
+    if (g_wpnh_flags & wpnh::F_IDTEST)
+        snprintf(idt, sizeof(idt), " | identification test ON: last frame %u / %u draws hidden", t0.last.n[carry::V_HIDE], t1.last.n[carry::V_HIDE]);
+    snprintf(s, sizeof(s), "%s | weapon %.2f, armour %.2f%s | this battle: in the hand %.1f s, %u takes, key sets %u / %u | last frame: draws moved %u / %u, refused %u%s%s",
              !fresh ? "no push from managed" : o.why == wpnh::W_NONE ? "HELD" : wpnh::why_name(o.why), o.w[0], o.w[1], o.latched ? " (an overdrive window's hold)" : "",
              m.held_s, m.takes, m.rebuilds[0], m.rebuilds[1], t0.last.n[carry::V_MOVE], t1.last.n[carry::V_MOVE], refused,
-             g_wpnh_real_blade ? " | the right procedural blade hidden" : "");
+             wpnh_blade_live() ? " | the right procedural blade hidden" : "", idt);
     return s;
 }
 

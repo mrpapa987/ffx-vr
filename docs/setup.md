@@ -486,7 +486,8 @@ character's grip (where the weapon sits in the controller) is a guess for now, t
 character you look through (`weapon_grip_<name>` and `armour_grip_<name>`, saved at once); "write this character's
 grips to the log" puts both lines in `ffxvr_diag.log`. The panel's "hide the matched weapon and armour draws instead"
 (this session only) is the identification test: whenever the weapon would be in your hand, its draws vanish at the
-game's hand instead, so a piece still drawn is one that was not matched. With `diag_battle` or `diag_weapon` on, `ffxvr_diag.log` gets one
+game's hand instead, so a piece still drawn is one that was not matched (the panel's state line says "identification test
+ON" while it is ticked, and the `wpnh:` line counts the hidden draws). With `diag_battle` or `diag_weapon` on, `ffxvr_diag.log` gets one
 `wpnh:` line per battle (the time in the hand, the hand-backs and why, the key sets built, the draws moved).
 
 **Developer mode is `diag_verbose`.** Ticking **Developer** shows the

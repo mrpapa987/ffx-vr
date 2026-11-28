@@ -151,6 +151,7 @@ public sealed unsafe partial class FFXVRModule {
         var p = new WhPush { bytes = sizeof(WhPush), battle = battle ? _wh_battle : 0, chr = -1 };
         p.h0.slot = -1; p.h1.slot = -1;
         if (_diag_battle || _diag_weapon) p.flags |= k_whf_log;
+        if (_wh_hide_test) p.flags |= k_whf_idtest;   // (with the gates shut too: F8's state line says the test is on; second review N11)
         bool gates = battle && _wh_on && _fp_mode == 1 && _xr_on && _fn_safe_read != null;
         _wh_chr_id = -1;
         if (!gates) {
@@ -159,7 +160,7 @@ public sealed unsafe partial class FFXVRModule {
             if (!_wh_sent && !battle) return;   // nothing to end
             _wh_bits = _fn_wpnh_set(&p, null, null); _wh_sent = battle; return;
         }
-        p.flags |= k_whf_on | (_wh_armour ? k_whf_armour : 0) | (_wh_od ? k_whf_od : 0) | (_wh_tip ? k_whf_tip : 0) | (_wh_hide_test ? k_whf_idtest : 0);
+        p.flags |= k_whf_on | (_wh_armour ? k_whf_armour : 0) | (_wh_od ? k_whf_od : 0) | (_wh_tip ? k_whf_tip : 0);
         Actor* actors = Globals.actors; Actor* snap = tbl_snap(actors);
         nint chrs = FhUtil.get_at<nint>(0xD334D4), wtab = FhUtil.get_at<nint>(0xD3446C);
         int id = _btl_follow_id >= 0 && _btl_follow_id < 7 ? _btl_follow_id : -1;

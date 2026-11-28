@@ -8352,7 +8352,8 @@ a transient failure is not a new character. Nothing is written to the game.
 **The identification test** (stage 1, Developer > Weapons, this session only): `F_IDTEST` makes the glue arm both slots with
 carry's `F_HIDE` added, so whenever the weapon would be in the hand its matched draws are skipped instead: every segment
 (both halves of Yuna's staff, its 1792-byte segment too) should vanish at the game's hand, and a piece still drawn is one
-the keys or the world test did not match. Nothing is moved then and the procedural blade is not hidden.
+the keys or the world test did not match. Nothing is moved then and the procedural blade is not hidden. F8's state line
+says "identification test ON" with the last frame's hidden draws, and the `wpnh:` line counts them per battle.
 
 **Logs:** one `wpnh:` line per battle with `diag_battle` or `diag_weapon` on: the frames, the time in the hand, the takes
 and overdrive windows, the hand-backs by reason, the key sets built, the draws moved and refused (by carry's verdicts) and
@@ -8364,5 +8365,7 @@ angle in the hand); whether the 1792-byte variant draws its world family from th
 person; whether non-overdrive skills start with 0x78 (now harmless: the latch needs the cue's overdrive command). Checked by
 `wpnh_chk` (scratchpad): the rule against the logs' timelines, the blend, the small layout, the slot rules, the odt
 geometry; the native glue extracted verbatim and run against stand-ins (`glue_test`: carry's draw side and the push: the
-slots, the blade's hide, the od keep, the identification test, the status and the `wpnh:` line); text pins and mutants,
-and every earlier suite on this tree.
+slots, the blade's hide, the od keep, the identification test, the status and the `wpnh:` line), each part in the scope it
+has in ffxvr_native.cpp (its anonymous namespace or file scope), so a name declared in one and defined in the other fails to
+build there as in the DLL; `nscheck.py`, a scope check on every native .cpp (no name both in a file's anonymous namespace and
+at its file scope); text pins and mutants, and every earlier suite on this tree.
