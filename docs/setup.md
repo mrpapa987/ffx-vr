@@ -552,9 +552,11 @@ the gauge is not spent (a save made then keeps a full gauge). The targets can be
 (`ffxvr-target-art-<version>.zip`, AI-generated; extract it into the folder the mod's zip was extracted to, so its `mod\ffxvr\art\` merges with the mod's, then run
 `tools\install-mod.ps1`) or a pack you make yourself
 (docs/design-notes.md, "Bushido target art (local pack)"). The same zip can carry the overdrive bar art: with it, and with
-the guides near your hands on, Tidus's Swordplay bar (with "Tidus: swing for Swordplay" ticked) is drawn ornate, and Lulu's
-Fury gets a countdown bar above her ring (the game's time left); "Hide the game's Swordplay bar", on by default and applied
-from the next launch, hides the game's own Swordplay bar while ours is up (the timer and Lulu's window stay). Make your own
+the guides near your hands on, Tidus's Swordplay bar (with "Tidus: swing for Swordplay" ticked) is drawn ornate, and so is
+Lulu's Fury countdown (the game's time left; without the zip, a plain one); Fury's hit count ("x5", the spells it
+will cast) sits at the countdown's right end either way. "Hide the game's Swordplay bar" and "Hide the game's Fury window",
+on by default and applied from the next launch, hide the game's own Swordplay bar and Fury window while ours are up (the
+timer stays). Make your own
 with `tools\target-art\bar_art.py` (docs/design-notes.md, "Overdrive bar art (local pack)").
 
 Keys (F8 > Controls): `move_remap_walk_only` (1; 0 = the stick is rotated in every first-person view, the old
@@ -952,15 +954,16 @@ offers smooth turning), `hide_list`, `markers_game_art`, `hands_cal`, `hands_px_
 | `od_gest_haptics` | 1 | "Buzz on hits and misses" |
 | `od_visuals` | 1 | "Guides near your hands" |
 | `od_visual_size` | 1 | "size" (0.5..2) |
-| `od_bar_art` | 1 | "Overdrive bar art (local pack)": Tidus's Swordplay bar from the art pack in `art\odbar` and a countdown bar above Lulu's ring; without the pack, or 0, the plain bar (and no countdown) |
+| `od_bar_art` | 1 | "Overdrive bar art (local pack)": Tidus's Swordplay bar from the art pack in `art\odbar` and a countdown bar above Lulu's ring; without the pack, or 0, the plain bars (Lulu's countdown plain too). Fury's hit count ("x5", the game's own counter: the spells Fury will cast) sits at the countdown's right end either way |
 | `od_bar_plate` | 0 | "ornate base plate" (with the bar art) |
 | `od_bar_hide2d` | 1 | "Hide the game's Swordplay bar": the game's bar in Tidus's states 1-10 (the intro to the result), and the limit window's plates from the end of the intro until our bar has faded, while our bar can show: a battle in the headset's 3D view, "Tidus: swing for Swordplay" and the guides on, and (above the hand) the right controller tracked. It is patched at launch, so turning it on waits for the next launch. |
-| `od_hide2d_scenes` | 1 | "and the window's frame scene": with the game's Swordplay bar (or Auron's Bushido row) hidden, its held frame scene is left out too, once its intro has played. Only that scene; the battle's own windows stay. |
+| `od_fury_hide2d` | 1 | "Hide the game's Fury window": the game's Fury window (its hit count, gauge and caption) in Lulu's states 1-10, and the limit window's plates from the end of the intro until our countdown has faded, while our countdown and hit count can show: a battle in the headset's 3D view, "Lulu: circles for Fury" and the guides on, and (above the hand) a controller tracked. It is patched at launch, so turning it on waits for the next launch. |
+| `od_hide2d_scenes` | 1 | "and the window's frame scene": with the game's Swordplay bar, Fury window (or Auron's Bushido row) hidden, its held frame scene is left out too, once its intro has played. Only that scene; the battle's own windows stay. |
 | `od_bar_place` | 0 | "Swordplay / Fury bar": "in front of you" (0) or "above your hand (as before)" (1). It moves Tidus's bar and Lulu's countdown; Lulu's ring stays at your hand. |
 | `od_bar_dist` | 0.6 | "distance (m)" of the bar in front of your eyes (0.35..1.2) |
 | `od_bar_height` | 0 | "height (m)" of the bar in front, up (+) or down (-) from eye level (-0.4..0.4) |
 | `od_bar_layer` | 1 | F8 > Developer > Inspect, "Overdrive bar in front on its own layer": the bar in front is drawn over the game's UI panel. 0 draws it into the 3D image, where the panel can cover it. |
-| `od_bar_force_hide` | 0 | F8 > Developer > Inspect, "Force-hide the game's Swordplay bar and Bushido row in states 3-4 (test)": skips the game's bar, plates, Bushido row and their frame scenes in those states, whatever the hide decides (needs `od_bar_hide2d` or `od_targets_hide2d` at launch) |
+| `od_bar_force_hide` | 0 | F8 > Developer > Inspect, "Force-hide the game's Swordplay bar, Bushido row and Fury window in states 3-4 (test)": skips the game's bar, plates, Bushido row, Fury window and their frame scenes in those states, whatever the hide decides (needs `od_bar_hide2d`, `od_targets_hide2d` or `od_fury_hide2d` at launch) |
 
 **Overdrives > Bushido targets**
 

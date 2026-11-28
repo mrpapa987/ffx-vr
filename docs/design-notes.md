@@ -8369,3 +8369,49 @@ slots, the blade's hide, the od keep, the identification test, the status and th
 has in ffxvr_native.cpp (its anonymous namespace or file scope), so a name declared in one and defined in the other fails to
 build there as in the DLL; `nscheck.py`, a scope check on every native .cpp (no name both in a file's anonymous namespace and
 at its file scope); text pins and mutants, and every earlier suite on this tree.
+
+## Fury's hit count, and the game's Fury window hidden (branch `fury-count`, 28 Nov 2026; ABI 76)
+
+The game's Fury window stayed on the UI panel because it carried Fury's hit count, the number of spells the overdrive will
+cast, which the mod did not show (od-bar-art, "Lulu's window is not hidden"). Now the mod shows it, and the window is hidden.
+
+**The count.** The game's own value: u8 0x133D71F (ffx-rust `btl.rs` `lulu::LEVEL`: set to 1 when the window opens at 0x898C48,
+raised by `lulu_press` as the circles reach the next entry of the game's table, at most 16, and handed to the effect by state
+6 at 0x892006; `TOBtlDrawLuluLimitWindow` 0x895660 prints it with "%02d" through `TOMkpBtlLimitLuluMidareCounter` 0x901280).
+It is inside the od block the mod already reads every Present (`odg::Extra::lulu_cnt`). ffxvr_odvis.h draws it as "x5" at the
+right end of Lulu's countdown, in the countdown's plane and sink (the bar's own layer in front, the art's sink, or the plain
+visuals'), on a dark plate: the digits from battle.dds (t.z 1, as the spin count's; the layer's and the art's draw now bind
+battle.dds in slot 3, where the targets' shader reads t.z 1), seven-segment bars when battle.dds is not held, the "x" as two
+strokes. 2.4 cm tall at the default size (k_hits_h of the countdown's width). The ring's spin count at the hand is unchanged.
+
+**The countdown without the art.** Without the pack (or with "Overdrive bar art" off) Lulu's countdown is now drawn plain, as
+the plain Tidus bar is: a dark backing 16 cm x size wide and 1.8 cm tall, the time left (the game's shared timer, as the art
+countdown's) in the ring's pink with a white line at its edge, in the same place (in front, or above the ring).
+`odv::In::fury_count` turns both on; its default (off) keeps every visual exactly as before (odbar_chk's trace).
+
+**The game's Fury window** (F8 "Hide the game's Fury window", next to the Swordplay one, ini `od_fury_hide2d`, on): the
+Swordplay bar's mechanism (od-bar-art round 6), for Lulu.
+- **The call site.** 0x89B41B, `E8 40 A2 FF FF` -> 0x895660, read in the owner's exe (the inference from ffx-rust's drawer order
+  was right). It is the only call of 0x895660, and no dword in the image points at it. 0x895660 writes no global (only its own
+  frame); the battle UI drops its eax; the next call, the timer's 0x8955E0, reads no register.
+- **The patch.** `ffxvr_odf_patch`, once at launch, after the Swordplay bar's: only before any battle, only if 0x89B41B reads E8
+  with a target of 0x895660 at the real base, the DLL pinned, the rel32 in one interlocked store.
+- **The stub** `odf_lulu_stub` skips the call while Lulu's hide is enabled and its own read of her state (i16 0x133D708) is
+  1-10, or in 3-4 with the Developer switch `od_bar_force_hide`. Enabled (`odf_gate_lulu`, published each Present): the setting,
+  a battle, the headset's 3D view, the session and the VR pad live, "Lulu: circles for Fury" on (our countdown and count are
+  drawn only while her gestures inject), the guides on, and our countdown placeable (in front, or a hand tracked).
+- **The plates and the held scenes.** The limit plates (0x8A1CE0) follow `odb::plates_hide` with Lulu's flag, word and
+  countdown; her scenes "blulu" (started in state 1, kept until 8) and "blulu2" (from the end of blulu's intro) are left out of
+  the scene draws from her state 3 on, as btidu / bauro are. Both through stubs chained behind the Swordplay ones
+  (`g_odb_bg_fn`, `g_odb_seq_fn`: their stub, then Lulu's, then the game's), so the Swordplay and Bushido stubs are unchanged;
+  `ffxvr_odf_patch` makes those two patches itself when the Swordplay bar's patch did not. "bgoodl" (a turn's "good") stays, as
+  Tidus's "bgood" does.
+- **The log.** At launch `odf: Fury window call-site patch: ...` and `odf: the limit plates (0x8A1CE0): ...; the held "blulu" /
+  "blulu2" scenes: ...`. Each Fury window: `odf: frame N: Fury window ...`, the `odb:` line's shape (the stub's calls and skips
+  by Lulu's state, the Presents' decisions, why the decision said show, the plates, the scenes, the battle UI's entry, our hit
+  count's Presents, the last count drawn and the game's) and a verdict (`odb::verdict`, fury). F8's bar art line ends with the
+  last Fury window's verdict.
+
+**Not confirmed in the game:** that hiding these drawers removes what the owner sees (the Swordplay bar's and the Bushido row's
+hides await the same test); that blulu / blulu2 are the window's frame; the count's look and size in the headset; battle.dds
+sampled by the art's sampler (trilinear) in the layer.

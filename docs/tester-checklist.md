@@ -142,9 +142,13 @@ In first person, with VR hands on (F8 > Hands > "Grab spheres with your hands (C
   you, one at a time; cut each along its arrow with either hand. Are they at a comfortable place and height?
 - For the real thing, "Auron's Bushido:" is on "strike the targets" for a fresh install; "Overdrives always ready"
   lets you use an overdrive in any battle (while it is ticked the gauge is not spent, so a save made then keeps a full gauge).
-- Lulu's Fury: draw circles with a controller ("Lulu: circles for Fury"). With the optional art zip installed, a
-  countdown bar sits in front of you (above the ring with "above your hand (as before)"): does it run down with the game's
-  timer, and can you read it?
+- Lulu's Fury: draw circles with a controller ("Lulu: circles for Fury"). A countdown bar sits in front of you (above the
+  ring with "above your hand (as before)"; the ornate one with the optional art zip, a plain one without): does it run down
+  with the game's timer, and can you read it?
+  - At its right end, Fury's hit count ("x5"): does it go up as the game counts your circles?
+  - The game's own Fury window (its count, gauge and caption) is hidden while ours shows ("Hide the game's Fury window", on
+    by default); after the intro its plates and frame scene go too. Send the log's `odf:` lines (one per Fury) and the
+    launch lines starting `odf:`.
 - Tidus's Swordplay: tick "Tidus: swing for Swordplay" first (it is off by default, and our bar exists only with it).
   - The bar is straight out in front of you, at eye level, and follows your head slowly. Nothing of the game's UI should draw
     over it, and it should look nearer than the UI. It also stays in view when you look down at your hands. F8 > Overdrives,

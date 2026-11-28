@@ -5571,7 +5571,7 @@ static void opaque_release(int slot);   // frees one preview copy (g_opaque), de
 
 // The export set's version. ffxvr.dll requires every export it binds and this exact number (module.cs k_abi):
 // bump it whenever an export is added, removed or changes its signature, in the same commit as the managed side.
-constexpr int FFXVR_ABI = 75;   // 2: + ffxvr_diag_keepalive, ffxvr_eye2_same_inputs; 3: + ffxvr_view_smooth_set, ffxvr_lowres_status, - ffxvr_anchor_set; 4: + ffxvr_xr_debug; 5: + ffxvr_draw_skip_ranges (ffxvr_draw_skip kept as a shim); 6: + ffxvr_diag7_set, ffxvr_diag_line, ffxvr_main_note, ffxvr_motion_cols; 7: + ffxvr_bb_resized; 8: ffxvr_bb_resized(w, h, phase); 9 (branch cursors, merged): + ffxvr_cursor_game, ffxvr_cursor_skip; 10 (C3, merged): + ffxvr_cursor_look, ffxvr_markers_kinds, ffxvr_cursor_atlas_dump (the branch numbered those 7 and 8); 11: + ffxvr_game_callers, ffxvr_va_stats (load diagnostics); 12: + ffxvr_haptics_set; 13: + ffxvr_va_watch, ffxvr_va_report; 14: + ffxvr_va_regions (HD cluster cache build); 15: + ffxvr_bt_set, ffxvr_bt_status (battle transition build); 16: ffxvr_bt_set's mode | 0x100 = a user view action; 17: + ffxvr_prof_set, ffxvr_prof_mark, ffxvr_prof_phase, ffxvr_prof_report, ffxvr_lock_release_set, ffxvr_lock_release_status (load lock build); 18: + ffxvr_dream_set, ffxvr_dream_status (dream overlay build); 19: + ffxvr_shadow_set, ffxvr_shadow_status (shadow camera build); 20: + ffxvr_uidepth_set, ffxvr_uidepth_status (adaptive UI panel build); 21: ffxvr_imgui_layer_set(on, force_show, min_draws, menu), + ffxvr_imgui_status (save UI build); 22: + ffxvr_haze_set, ffxvr_haze_status (heat haze build); 23: + ffxvr_load_info (loads build: the lock release on every load, the load: lines); 24: load_lock_release 0/1/2, ffxvr_load_info 60 values (holders per load kind), ffxvr_prof_mark bit 2 = the main thread's wait-all (loads review); 25: + ffxvr_sr_set, ffxvr_sr_gate, ffxvr_sr_status, ffxvr_turn_keys (stickrep: display-rate stick reprojection, the loading keepalive); 26: + ffxvr_log_config, ffxvr_build_info (release prep: the session log, diag_verbose, the version); 27: + ffxvr_pre_resolve, ffxvr_hands2_set, ffxvr_hands2_status, ffxvr_hands2_cal (VR hands v2, S1); 28: + ffxvr_hands2_pack, VrHandsCfg + rest_curl, scale (views used), ffxvr_hands2_status 17 values (VR hands v2, S2); 29: VrHandsPackDesc + stamp (88 B), ffxvr_hands2_status 21 values, + ffxvr_hands2_pack_error (VR hands v2, S3: user packs); 30: + ffxvr_hands2_tap_set, ffxvr_hands2_tap_status (VR hands: the tap gesture); 31: tap flags 8 / 16, ffxvr_hands2_tap_status 18 values (the grip-armed push); 32: + ffxvr_ride_set (chocobo riding: the rider / mount roots for the body hide); 33: + ffxvr_ride_stats, ffxvr_ride_set's cap is the fixed riding hide radius, the tap gate's game bit 32 = riding; 34: + ffxvr_shadow_guard_install, ffxvr_shadow_budget_set, ffxvr_shadow_pool_status (the ShadowManager pool guard and distance budget); 35: the budget in casters per pass, the pool status 7 values (review 2); 36: + ffxvr_slow_set, ffxvr_slow_status (the slow-GPU guard, od-guard); 37: + ffxvr_fp_self_set, ffxvr_fp_others_set (the body hide's nearest-root ownership on foot, the step margin capped and reset on a re-pick: NPCs vanishing in first-person cutscenes); 38: + ffxvr_cpu_report (cpu-lean: managed's per-frame Stopwatch sections and GC counts for the cpu: line), ffxvr_hands2_set returns whether the coming frame can draw the hands, ffxvr_fp_self_set whether it uses the other actors' roots, tap game bits 0x200 (nothing read) / 0x400 (only the battle bit); 39: ffxvr_fp_others_set(xyz, heads, n): the other actors' head sub-positions for the shared-anchor ties (npc-anchor: a draw tied with another actor's root is resolved by model identity); 40: + ffxvr_fp_ib_set (npc-anchor round 2: the exact owner of a matched draw by its index buffer and offset); 41: + ffxvr_fmv3d_set, ffxvr_fmv3d_text (fmv-relief S3: FMVs in 3D); 42: ffxvr_fmv3d_set(on, amount, flags, offset, range, pop, smooth) (the "3D movie" mapping); 43: + its edge band (the window rule: only pop-out is feathered); 44: + ffxvr_eye_jump_set, ffxvr_eye_event (eye jumps: the blink on a one-step eye move, the battle heading toward the enemies; 45: + ffxvr_move_gate_set, ffxvr_grip_set, ffxvr_imgui_pad_find, ffxvr_imgui_pad_set, ffxvr_imgui_xstate, ffxvr_imgui_xcaps, ffxvr_ctl_text (Quest-only controls: the walk gate, quick-squeeze grips, the ImGui feed, merged on top of 44); 46: + ffxvr_bt_tag_step, ffxvr_bt_tag_hold (battle tag: a swap hands the eyes on where the two cross); 47: + ffxvr_dmg_walk, ffxvr_dmg_queue, ffxvr_dmg_set, ffxvr_dmg_cfg, ffxvr_dmg_skip, ffxvr_dmg_status (3D damage numbers; 48: + ffxvr_odg_set, ffxvr_odg_text (overdrive gestures, roadmap 4.3, merged on top of 47); 49: + ffxvr_odv_set (overdrive visuals); 50: + ffxvr_dmg_anchor (the 0x794AB0 damage anchor port); 51: + ffxvr_fp_event (fix-eye: the first-person event hold) (merged on top of 50); 52: + ffxvr_odt_set, ffxvr_odt_practice, ffxvr_odg_set flag 32 (od_gest_auron = 2), ffxvr_odg_text 4 / 5 (strike the targets, Practice targets); 53: ffxvr_odt_set(pitch, dist, height, size, time_mult) (od_targets_time: the countdown's stretch); 54: ffxvr_odt_set(..., time_mult, spread) (od_targets_spread: the two spots); 55: ffxvr_odt_set(..., spread, art), ffxvr_odg_text 6 (od_targets_art: the local target art pack); 56: ffxvr_odt_set(..., art, badge), + ffxvr_odt_hide2d (arrows only with an optional letter badge; the game's Bushido row hidden during a targets window); 57: + ffxvr_odt_row_patch, ffxvr_odt_row_stat (the row's call-site patch and its diagnostics); 58: + ffxvr_panel_set, ffxvr_panel_state, ffxvr_panel_place (vr-menu S2: the F8 window's own panel fixed in the room, its grab and resize; XrHost copy_crop / clear_rect); 59: + ffxvr_panel_pointer (vr-menu S3: the laser pointer, ImGui's mouse from the controllers); 60: ffxvr_panel_pointer(mode, in, nin, out, n) (S3 review B1: ImGui's mouse handed back after pointing, vptr::Feed); 61: + ffxvr_menu_hold (vr-menu S4: the left menu button held opens / closes the F8 window); 62: ffxvr_menu_hold -> ffxvr_menu_chord(on) (S4 after the owner's test: Virtual Desktop takes the button's long press, so the left grip + the left menu button instead); 63: + ffxvr_sph_hands (the sphere-hands capture: the drawn hands' positions for the research log); 64: + ffxvr_sph_set, ffxvr_sph_status (sphere hands stages 1 + 2: the labels, the grab, the press sequence); 65: + ffxvr_wpn_probe, ffxvr_wpn_report, ffxvr_wpn_hands, ffxvr_wpn_phase (the weapon-hands capture: the weapon models' draws, the VR hands' frames and the battle motion classes for the research log); 66: + ffxvr_carry_set, ffxvr_carry_status (carry: a game model's own draws moved to a VR hand; the carried cloister sphere in the palm); 67: + ffxvr_sph_fast_set, ffxvr_sph_fast_exec (the fast sphere sequence: the game's exec-frames answer multiplied while a grab sequence of ours runs; the sphere in the palm through the sequence); 68: + ffxvr_fp_battle_due, ffxvr_fp_battle_set, ffxvr_bvis_frame, ffxvr_bvis_cmd, ffxvr_bvis_status (battle-vis: the battle research log, cmd: / vis: / fx: lines; the first-person battle body hide by the followed model's index-buffer keys; after the review, before 68 was ever delivered: ffxvr_fp_battle_set(q, n, gen, flags, roots, owners, n_roots, pick, who), the owners' table slots and "attached to the followed actor" flags; review round 2: flag 16 of that call, no shape change); 69: + ffxvr_bch_frame, ffxvr_bch_decide, ffxvr_fxf_frame, ffxvr_fxf_begin, ffxvr_fxf_end (battle-vis build 2: the battle camera's hide skipped while the mod draws a battle in VR, battle_cam_hide; the effect sprites aimed at the eyes, fx_face_eyes; after the review, before 69 was ever delivered: ffxvr_bch_decide(i, k, v, queue_bits, fx_cam), + ffxvr_fxf_camcopy, ffxvr_fxf_frame's hook | 16 and tenth value); 70: + ffxvr_late3d_set (late3d: a late 3D layer, Holy's target drawn alone after the post-processing, is not the UI pass; late_3d_layer); 71: ffxvr_odv_set(on, size, bar), + ffxvr_odb_patch, ffxvr_odg_text 7 (od-bar-art: the overdrive bar art from a local pack, the game's Swordplay bar's call-site patch); 72: ffxvr_odv_set(on, size, bar, dist, height), bar | 8 = od_bar_place 1 (od-bar-art round 4: the bar straight out in front, od_bar_dist, od_bar_height); 73: + ffxvr_perf_set, ffxvr_perf_text (perf-gpu: sr_skip_busy, the busy-GPU gate for the extra frames; the 5 s eye-2 test; XrHost::before_end); 74: ffxvr_gesture_set(enabled, tilt_gain, pan_gain, pan_accel) (grab-pan: gest_pan_gain, gest_pan_accel); 75: + ffxvr_wpnh_set, ffxvr_wpnh_status (weapon-hands: the weapon in the right controller, the armour model in the left, in first-person battles; carry::F_GRIP)
+constexpr int FFXVR_ABI = 76;   // 2: + ffxvr_diag_keepalive, ffxvr_eye2_same_inputs; 3: + ffxvr_view_smooth_set, ffxvr_lowres_status, - ffxvr_anchor_set; 4: + ffxvr_xr_debug; 5: + ffxvr_draw_skip_ranges (ffxvr_draw_skip kept as a shim); 6: + ffxvr_diag7_set, ffxvr_diag_line, ffxvr_main_note, ffxvr_motion_cols; 7: + ffxvr_bb_resized; 8: ffxvr_bb_resized(w, h, phase); 9 (branch cursors, merged): + ffxvr_cursor_game, ffxvr_cursor_skip; 10 (C3, merged): + ffxvr_cursor_look, ffxvr_markers_kinds, ffxvr_cursor_atlas_dump (the branch numbered those 7 and 8); 11: + ffxvr_game_callers, ffxvr_va_stats (load diagnostics); 12: + ffxvr_haptics_set; 13: + ffxvr_va_watch, ffxvr_va_report; 14: + ffxvr_va_regions (HD cluster cache build); 15: + ffxvr_bt_set, ffxvr_bt_status (battle transition build); 16: ffxvr_bt_set's mode | 0x100 = a user view action; 17: + ffxvr_prof_set, ffxvr_prof_mark, ffxvr_prof_phase, ffxvr_prof_report, ffxvr_lock_release_set, ffxvr_lock_release_status (load lock build); 18: + ffxvr_dream_set, ffxvr_dream_status (dream overlay build); 19: + ffxvr_shadow_set, ffxvr_shadow_status (shadow camera build); 20: + ffxvr_uidepth_set, ffxvr_uidepth_status (adaptive UI panel build); 21: ffxvr_imgui_layer_set(on, force_show, min_draws, menu), + ffxvr_imgui_status (save UI build); 22: + ffxvr_haze_set, ffxvr_haze_status (heat haze build); 23: + ffxvr_load_info (loads build: the lock release on every load, the load: lines); 24: load_lock_release 0/1/2, ffxvr_load_info 60 values (holders per load kind), ffxvr_prof_mark bit 2 = the main thread's wait-all (loads review); 25: + ffxvr_sr_set, ffxvr_sr_gate, ffxvr_sr_status, ffxvr_turn_keys (stickrep: display-rate stick reprojection, the loading keepalive); 26: + ffxvr_log_config, ffxvr_build_info (release prep: the session log, diag_verbose, the version); 27: + ffxvr_pre_resolve, ffxvr_hands2_set, ffxvr_hands2_status, ffxvr_hands2_cal (VR hands v2, S1); 28: + ffxvr_hands2_pack, VrHandsCfg + rest_curl, scale (views used), ffxvr_hands2_status 17 values (VR hands v2, S2); 29: VrHandsPackDesc + stamp (88 B), ffxvr_hands2_status 21 values, + ffxvr_hands2_pack_error (VR hands v2, S3: user packs); 30: + ffxvr_hands2_tap_set, ffxvr_hands2_tap_status (VR hands: the tap gesture); 31: tap flags 8 / 16, ffxvr_hands2_tap_status 18 values (the grip-armed push); 32: + ffxvr_ride_set (chocobo riding: the rider / mount roots for the body hide); 33: + ffxvr_ride_stats, ffxvr_ride_set's cap is the fixed riding hide radius, the tap gate's game bit 32 = riding; 34: + ffxvr_shadow_guard_install, ffxvr_shadow_budget_set, ffxvr_shadow_pool_status (the ShadowManager pool guard and distance budget); 35: the budget in casters per pass, the pool status 7 values (review 2); 36: + ffxvr_slow_set, ffxvr_slow_status (the slow-GPU guard, od-guard); 37: + ffxvr_fp_self_set, ffxvr_fp_others_set (the body hide's nearest-root ownership on foot, the step margin capped and reset on a re-pick: NPCs vanishing in first-person cutscenes); 38: + ffxvr_cpu_report (cpu-lean: managed's per-frame Stopwatch sections and GC counts for the cpu: line), ffxvr_hands2_set returns whether the coming frame can draw the hands, ffxvr_fp_self_set whether it uses the other actors' roots, tap game bits 0x200 (nothing read) / 0x400 (only the battle bit); 39: ffxvr_fp_others_set(xyz, heads, n): the other actors' head sub-positions for the shared-anchor ties (npc-anchor: a draw tied with another actor's root is resolved by model identity); 40: + ffxvr_fp_ib_set (npc-anchor round 2: the exact owner of a matched draw by its index buffer and offset); 41: + ffxvr_fmv3d_set, ffxvr_fmv3d_text (fmv-relief S3: FMVs in 3D); 42: ffxvr_fmv3d_set(on, amount, flags, offset, range, pop, smooth) (the "3D movie" mapping); 43: + its edge band (the window rule: only pop-out is feathered); 44: + ffxvr_eye_jump_set, ffxvr_eye_event (eye jumps: the blink on a one-step eye move, the battle heading toward the enemies; 45: + ffxvr_move_gate_set, ffxvr_grip_set, ffxvr_imgui_pad_find, ffxvr_imgui_pad_set, ffxvr_imgui_xstate, ffxvr_imgui_xcaps, ffxvr_ctl_text (Quest-only controls: the walk gate, quick-squeeze grips, the ImGui feed, merged on top of 44); 46: + ffxvr_bt_tag_step, ffxvr_bt_tag_hold (battle tag: a swap hands the eyes on where the two cross); 47: + ffxvr_dmg_walk, ffxvr_dmg_queue, ffxvr_dmg_set, ffxvr_dmg_cfg, ffxvr_dmg_skip, ffxvr_dmg_status (3D damage numbers; 48: + ffxvr_odg_set, ffxvr_odg_text (overdrive gestures, roadmap 4.3, merged on top of 47); 49: + ffxvr_odv_set (overdrive visuals); 50: + ffxvr_dmg_anchor (the 0x794AB0 damage anchor port); 51: + ffxvr_fp_event (fix-eye: the first-person event hold) (merged on top of 50); 52: + ffxvr_odt_set, ffxvr_odt_practice, ffxvr_odg_set flag 32 (od_gest_auron = 2), ffxvr_odg_text 4 / 5 (strike the targets, Practice targets); 53: ffxvr_odt_set(pitch, dist, height, size, time_mult) (od_targets_time: the countdown's stretch); 54: ffxvr_odt_set(..., time_mult, spread) (od_targets_spread: the two spots); 55: ffxvr_odt_set(..., spread, art), ffxvr_odg_text 6 (od_targets_art: the local target art pack); 56: ffxvr_odt_set(..., art, badge), + ffxvr_odt_hide2d (arrows only with an optional letter badge; the game's Bushido row hidden during a targets window); 57: + ffxvr_odt_row_patch, ffxvr_odt_row_stat (the row's call-site patch and its diagnostics); 58: + ffxvr_panel_set, ffxvr_panel_state, ffxvr_panel_place (vr-menu S2: the F8 window's own panel fixed in the room, its grab and resize; XrHost copy_crop / clear_rect); 59: + ffxvr_panel_pointer (vr-menu S3: the laser pointer, ImGui's mouse from the controllers); 60: ffxvr_panel_pointer(mode, in, nin, out, n) (S3 review B1: ImGui's mouse handed back after pointing, vptr::Feed); 61: + ffxvr_menu_hold (vr-menu S4: the left menu button held opens / closes the F8 window); 62: ffxvr_menu_hold -> ffxvr_menu_chord(on) (S4 after the owner's test: Virtual Desktop takes the button's long press, so the left grip + the left menu button instead); 63: + ffxvr_sph_hands (the sphere-hands capture: the drawn hands' positions for the research log); 64: + ffxvr_sph_set, ffxvr_sph_status (sphere hands stages 1 + 2: the labels, the grab, the press sequence); 65: + ffxvr_wpn_probe, ffxvr_wpn_report, ffxvr_wpn_hands, ffxvr_wpn_phase (the weapon-hands capture: the weapon models' draws, the VR hands' frames and the battle motion classes for the research log); 66: + ffxvr_carry_set, ffxvr_carry_status (carry: a game model's own draws moved to a VR hand; the carried cloister sphere in the palm); 67: + ffxvr_sph_fast_set, ffxvr_sph_fast_exec (the fast sphere sequence: the game's exec-frames answer multiplied while a grab sequence of ours runs; the sphere in the palm through the sequence); 68: + ffxvr_fp_battle_due, ffxvr_fp_battle_set, ffxvr_bvis_frame, ffxvr_bvis_cmd, ffxvr_bvis_status (battle-vis: the battle research log, cmd: / vis: / fx: lines; the first-person battle body hide by the followed model's index-buffer keys; after the review, before 68 was ever delivered: ffxvr_fp_battle_set(q, n, gen, flags, roots, owners, n_roots, pick, who), the owners' table slots and "attached to the followed actor" flags; review round 2: flag 16 of that call, no shape change); 69: + ffxvr_bch_frame, ffxvr_bch_decide, ffxvr_fxf_frame, ffxvr_fxf_begin, ffxvr_fxf_end (battle-vis build 2: the battle camera's hide skipped while the mod draws a battle in VR, battle_cam_hide; the effect sprites aimed at the eyes, fx_face_eyes; after the review, before 69 was ever delivered: ffxvr_bch_decide(i, k, v, queue_bits, fx_cam), + ffxvr_fxf_camcopy, ffxvr_fxf_frame's hook | 16 and tenth value); 70: + ffxvr_late3d_set (late3d: a late 3D layer, Holy's target drawn alone after the post-processing, is not the UI pass; late_3d_layer); 71: ffxvr_odv_set(on, size, bar), + ffxvr_odb_patch, ffxvr_odg_text 7 (od-bar-art: the overdrive bar art from a local pack, the game's Swordplay bar's call-site patch); 72: ffxvr_odv_set(on, size, bar, dist, height), bar | 8 = od_bar_place 1 (od-bar-art round 4: the bar straight out in front, od_bar_dist, od_bar_height); 73: + ffxvr_perf_set, ffxvr_perf_text (perf-gpu: sr_skip_busy, the busy-GPU gate for the extra frames; the 5 s eye-2 test; XrHost::before_end); 74: ffxvr_gesture_set(enabled, tilt_gain, pan_gain, pan_accel) (grab-pan: gest_pan_gain, gest_pan_accel); 75: + ffxvr_wpnh_set, ffxvr_wpnh_status (weapon-hands: the weapon in the right controller, the armour model in the left, in first-person battles; carry::F_GRIP); 76: + ffxvr_odf_patch, ffxvr_odv_set's bar | 128 = od_fury_hide2d, ffxvr_odg_text 7 + the Fury window (fury-count: Fury's hit count by the countdown, the game's Fury window's call-site patch)
 extern "C" __declspec(dllexport) int ffxvr_abi() { return FFXVR_ABI; }
 
 /// Load diagnostics: the return addresses on the calling thread's stack that lie inside FFX.exe, outermost last, as Ghidra
@@ -6943,6 +6943,116 @@ static const char* odb_patch_name(int st) {
     switch (st) { case 1: return "patched"; case 2: return "off"; case -1: return "FAILED (FFX.exe)"; case -2: return "not patched (the call site's bytes differ)";
                   case -3: return "FAILED (VirtualProtect)"; case -4: return "not patched (a battle was on at launch)"; case -5: return "not patched (the DLL could not be pinned)"; default: return "not asked"; }
 }
+// -- fury-count: the game's Fury window (28 Nov 2026; ABI 76) ---------------------------------------------------------------------
+// TOBtlDrawLuluLimitWindow 0x895660 draws Lulu's Fury window while her state (i16 0x133D708) is 3 or 4: the hit counter (u8
+// 0x133D71F, "%02d"), a black box with the gauge over it, the gauge frame, the caption. The battle UI calls it right after Tidus's
+// drawer, at 0x89B41B (checked in the owner's FFX.exe: E8 40 A2 FF FF, the only call of 0x895660 and no pointer to it; it writes no
+// global, and the battle UI drops its eax: the timer's 0x8955E0 follows and reads no register). The mod now draws Fury's hit count
+// by its countdown (ffxvr_odvis.h), so the window is hidden the Swordplay bar's way (od-bar-art round 6): ffxvr_odf_patch points that
+// call at odf_lulu_stub once at launch (od_fury_hide2d), and the stub skips it while Lulu's hide is enabled (odb::Gate from settled
+// facts, odf_gate_lulu, published each Present) and its own read of her state is 1-10, or in 3-4 with od_bar_force_hide. The limit
+// plates (0x8A1CE0) and her held scenes "blulu" / "blulu2" (ffx-rust btl.rs ctrl_lulu_limit_window: blulu from state 1 until 8,
+// blulu2 from the end of its intro) follow Lulu's rule too, through stubs chained behind the Swordplay ones (g_odb_bg_fn,
+// g_odb_seq_fn: their stub -> ours -> the game's), so the existing stubs are unchanged and either rule hides. "bgoodl" (a turn's
+// "good") stays, as Tidus's "bgood" does. The window's odf: line (the odb: line's shape, the same 60 a session) says what ran.
+static volatile LONG g_odf_enable = 0, g_odf_barup = 0;             // Lulu's hide enabled (odb::Gate); our countdown drawn in the last k_built_presents Presents
+static volatile LONG g_odf_patch_calls = 0, g_odf_patch_hidden = 0;
+static volatile LONG g_odf_sc[2][2] = {};                           // the stub's calls by Lulu's word it reads: [3 or 4, other][called through, skipped]
+static volatile LONG g_odf_bg_hidden = 0, g_odf_seq_hid = 0;        // plate draws skipped by Lulu's rule; scene draws with blulu / blulu2 left out
+static int g_odf_patch_state = 0;                                   // 0 not asked, 1 patched, 2 off (ini), -1 FFX.exe, -2 the bytes differ, -3 VirtualProtect, -4 a battle is on, -5 the DLL could not be pinned
+static int g_odf_bg_chain = 0, g_odf_seq_chain = 0;                 // Lulu's stubs behind the plates' / the scene draws' stubs: 1 in, -1 their patch is not in, 0 not asked
+static uintptr_t g_odf_fn = 0, g_odf_site = 0, g_odf_bg_next = 0, g_odf_seq_next = 0;   // 0x895660, 0x89B41B (rebased); what our chained stubs call
+static const volatile int16_t* g_odf_word = nullptr;                // 0x133D708 (rebased: Lulu's state), set with the patch
+static odb::Win g_odf_win;                                          // render thread: this Fury window as the hide saw it
+static char g_odf_verdict[200] = "no Fury window yet";
+static uint32_t g_odf_any_frame = 0x80000000u;                      // render thread: the Present that last drew our countdown (odv_build)
+static uint32_t g_odf_hits_frames = 0;                              // render thread: Presents that drew the hit count (since launch; a window takes its growth)
+static int g_odf_hits_shown = -1, g_odf_hits_game = -1;             // render thread: the last count drawn; the game's (u8 0x133D71F) at the last fresh read in a Fury window
+/// The patched call site's target (the game's main thread, from 0x89B41B; cdecl, no arguments, as 0x895660, whose eax the battle UI
+/// drops).
+static void __cdecl odf_lulu_stub() {
+    InterlockedIncrement(&g_odf_patch_calls);
+    const int16_t w = g_odf_word != nullptr ? *g_odf_word : 0;   // (FFX.exe's own data: always mapped)
+    const int b = w == 3 || w == 4 ? 0 : 1;
+    if (odb::stub_hides(InterlockedCompareExchange(&g_odf_enable, 0, 0) != 0, w) || (b == 0 && InterlockedCompareExchange(&g_odb_force, 0, 0) != 0)) { InterlockedIncrement(&g_odf_patch_hidden); InterlockedIncrement(&g_odf_sc[b][1]); return; }
+    InterlockedIncrement(&g_odf_sc[b][0]);
+    reinterpret_cast<void(__cdecl*)()>(g_odf_fn)();
+}
+/// The limit plates under Lulu's rule (the game's main thread): odb_bg_stub calls this as its g_odb_bg_fn once ffxvr_odf_patch has
+/// chained it (odb::plates_hide with Lulu's flag, word and countdown: shown in her intro, hidden in 3-4, in 5-10 while our countdown
+/// fades); otherwise the game's 0x8A1CE0.
+static uint32_t __cdecl odf_bg_stub() {
+    const int16_t w = g_odf_word != nullptr ? *g_odf_word : 0;
+    if (odb::plates_hide(InterlockedCompareExchange(&g_odf_enable, 0, 0) != 0, w, InterlockedCompareExchange(&g_odf_barup, 0, 0) != 0) || ((w == 3 || w == 4) && InterlockedCompareExchange(&g_odb_force, 0, 0) != 0)) { InterlockedIncrement(&g_odf_bg_hidden); return 0; }
+    return reinterpret_cast<uint32_t(__cdecl*)()>(g_odf_bg_next)();
+}
+/// The scene draws under Lulu's rule (the game's main thread): odb_seq_stub calls this as its g_odb_seq_fn once chained. From Lulu's
+/// state 3 on (her state 2 waits for blulu's intro to end, and a draw steps a scene's clock), while her hide is enabled (or forced in
+/// 3-4) and od_hide2d_scenes is on, the set-2 slots named exactly "blulu" or "blulu2" that would be drawn (state 2 or 3) read
+/// odb::k_seq_mark for this one call and get their state back right after it, as odb_seq_stub does for btidu / bauro.
+static uint32_t __cdecl odf_seq_stub(int i, uint32_t a, uint32_t b) {
+    volatile uint16_t* st[2] = {}; uint16_t old[2] = {}; int n = 0;
+    if (i == 2 && g_odb_slots != 0 && InterlockedCompareExchange(&g_odb_scene_on, 0, 0) != 0) {
+        const int lw = g_odf_word != nullptr ? *g_odf_word : 0;
+        const bool force = InterlockedCompareExchange(&g_odb_force, 0, 0) != 0;
+        if (odb::scene_hides(InterlockedCompareExchange(&g_odf_enable, 0, 0) != 0 || (force && (lw == 3 || lw == 4)), lw)) {
+            for (int j = 0; j < 8 && n < 2; ++j) {
+                const uintptr_t sl = g_odb_slots + 0x200u + static_cast<uintptr_t>(j) * 0x20u;   // scene set 2, slot j (0x20 bytes: +0 state, +8 name)
+                volatile uint16_t* ps = reinterpret_cast<volatile uint16_t*>(sl);
+                const uint16_t v = *ps;
+                if (v != 2 && v != 3) continue;
+                const volatile char* nm = reinterpret_cast<const volatile char*>(sl + 8u);
+                if (!odb::name_is(nm, "blulu") && !odb::name_is(nm, "blulu2")) continue;
+                st[n] = ps; old[n] = v; *ps = odb::k_seq_mark; ++n;
+            }
+        }
+    }
+    const uint32_t r = reinterpret_cast<uint32_t(__cdecl*)(int, uint32_t, uint32_t)>(g_odf_seq_next)(i, a, b);
+    for (int k = 0; k < n; ++k) *st[k] = old[k];   // put back at once
+    if (n > 0) InterlockedIncrement(&g_odf_seq_hid);
+    return r;
+}
+/// The facts that enable the Fury window's hide (odb::Gate), each Present (od_gest_tick): the setting (od_fury_hide2d), a battle, the
+/// headset's 3D view, the session and the VR pad live, Lulu's circles on (our countdown and count are drawn only while her gestures
+/// inject), the visuals on, and our countdown placeable (in front; above the hand, a hand tracked now).
+static odb::Gate odf_gate_lulu(const odg::FrameIn& in) {
+    odb::Gate g; g.on = (g_odb_flags & 128) != 0; g.battle = in.battle; g.view = odt_view(); g.live = in.headset && in.vrpad;
+    g.cfg = g_odg.cfg.on && g_odg.cfg.lulu; g.vis = g_odv_on; g.anchor = in.valid[0] || in.valid[1] || (g_odb_flags & 8) == 0;
+    return g;
+}
+/// The Fury window's counters at its open (render thread).
+static void odf_win_snap() {
+    g_odf_win.snap[0] = static_cast<uint32_t>(InterlockedCompareExchange(&g_odf_sc[0][0], 0, 0)); g_odf_win.snap[1] = static_cast<uint32_t>(InterlockedCompareExchange(&g_odf_sc[0][1], 0, 0));
+    g_odf_win.snap[2] = static_cast<uint32_t>(InterlockedCompareExchange(&g_odf_sc[1][0], 0, 0)); g_odf_win.snap[3] = static_cast<uint32_t>(InterlockedCompareExchange(&g_odf_sc[1][1], 0, 0));
+    g_odf_win.snap[4] = static_cast<uint32_t>(InterlockedCompareExchange(&g_odb_bg_calls, 0, 0)); g_odf_win.snap[5] = static_cast<uint32_t>(InterlockedCompareExchange(&g_odf_bg_hidden, 0, 0));
+    g_odf_win.snap[6] = static_cast<uint32_t>(InterlockedCompareExchange(&g_odb_seq_calls, 0, 0)); g_odf_win.snap[7] = static_cast<uint32_t>(InterlockedCompareExchange(&g_odf_seq_hid, 0, 0));
+    g_odf_win.snap[8] = g_odf_hits_frames;
+}
+/// The window's odf: line at its close (render thread; the odb: / odt: lines' 60 a session): the call site, the stub's calls by Lulu's
+/// word, the Presents' decisions by state, why the decision said show, the plates, the scenes, our hit count, the verdict (also F8's).
+static void odf_win_line(double t) {
+    const odb::Win& w = g_odf_win;
+    const uint32_t c34 = odb_since(&g_odf_sc[0][0], w.snap[0]), k34 = odb_since(&g_odf_sc[0][1], w.snap[1]), co = odb_since(&g_odf_sc[1][0], w.snap[2]), ko = odb_since(&g_odf_sc[1][1], w.snap[3]);
+    const int site = odb_site_now(g_odf_site, reinterpret_cast<uintptr_t>(&odf_lulu_stub));
+    const uint32_t hid34 = w.pres[1][1] + w.pres[2][1], read34 = w.pres[1][0] + w.pres[1][1] + w.pres[2][0] + w.pres[2][1];
+    const bool forced = InterlockedCompareExchange(&g_odb_force, 0, 0) != 0;
+    odb::verdict(g_odf_verdict, sizeof(g_odf_verdict), site, c34 + k34, k34, hid34, read34, forced, false, true);
+    if (g_odb_win_lines >= 60) return;
+    char why[400] = ""; int k = 0;
+    for (int i = 0; i < odb::k_why_n; ++i) if (w.why_n[i]) k = odg::fmt_append(why, sizeof(why), k, "%s%s %u", k ? ", " : "", odb::why_name(i, true), w.why_n[i]);
+    if (k == 0) snprintf(why, sizeof(why), "none");
+    const uint32_t hf = g_odf_hits_frames - w.snap[8];
+    diag("odf: frame %u: Fury window %.1f s (Lulu's states 1-10)%s: call site 0x89B41B %s | stub calls in states 3/4 %u (skipped %u), in other states %u (skipped %u) | "
+         "Presents shown/hidden: states 1-2 %u/%u, 3 %u/%u, 4 %u/%u, 5-10 %u/%u, stale %u | shown in 3/4 because: %s | limit plates: %s, calls %u (skipped by Lulu's rule %u) | "
+         "the blulu scenes left out of %u of %u scene draws (%s) | battle UI entry %s | our hit count drawn in %u Presents (the last x%d; the game's count %d) | "
+         "the bar's own layer in %u Presents | a UI pass captured in %u of %u Presents -> %s%s",
+         g_frames, t - w.t0, forced ? " FORCED HIDE (Developer)" : "", site > 0 ? "calls our stub" : site == 0 ? "REWRITTEN (no longer our stub)" : "not patched",
+         c34 + k34, k34, co + ko, ko, w.pres[0][0], w.pres[0][1], w.pres[1][0], w.pres[1][1], w.pres[2][0], w.pres[2][1], w.pres[3][0], w.pres[3][1], w.unread, why,
+         g_odf_bg_chain == 1 ? "Lulu's rule chained" : "not patched", odb_since(&g_odb_bg_calls, w.snap[4]), odb_since(&g_odf_bg_hidden, w.snap[5]),
+         odb_since(&g_odf_seq_hid, w.snap[7]), odb_since(&g_odb_seq_calls, w.snap[6]), g_odf_seq_chain != 1 ? "not patched" : InterlockedCompareExchange(&g_odb_scene_on, 0, 0) ? "on" : "off",
+         odb_entry_name(odb_entry_now()), hf, g_odf_hits_shown, g_odf_hits_game, w.lay, w.ui_pass, w.presents, g_odf_verdict,
+         ++g_odb_win_lines == 60 ? " (60 window lines this session: no more)" : "");
+}
 static uint32_t g_odg_lines = 0;
 static char g_odg_last_line[700] = "";   // the last summary (F8)
 static uint16_t g_odg_seq[odg::k_seq_max]; static int g_odg_seq_n = 0; static uint32_t g_odg_seq_ptr = 0; static int32_t g_odg_seq_len = -1;
@@ -7145,6 +7255,18 @@ static void od_gest_tick() {
         const bool hd = odb::hide_now(g, fr, in.r.tidus, other);
         if (fr) g_odb_win.note(in.r.tidus, hd, odb::why_shown(g, fr, in.r.tidus, other), g_ui_last_frame_had_pass, g_frames - g_odb_lay_frame <= odb::k_built_presents);
         if (ev == 2) odb_win_line(in.t);
+    }
+    {   // fury-count: the game's Fury window, the plates in it and the blulu scenes (their stubs): the same state-based rule, enabled from settled facts (odf_gate_lulu), then Lulu's state 1-10 (the stub's own read)
+        const odb::Gate g = odf_gate_lulu(in);
+        const bool fr = in.fresh && in.r.ok, other = in.r.auron != 0 || in.r.tidus != 0 || in.r.wakka != 0;
+        const LONG en = odb::enabled(g) ? 1 : 0; if (g_odf_enable != en) InterlockedExchange(&g_odf_enable, en);
+        const LONG bu = g_frames - g_odf_any_frame <= odb::k_built_presents ? 1 : 0; if (g_odf_barup != bu) InterlockedExchange(&g_odf_barup, bu);   // (the plates in our countdown's fade)
+        const int ev = g_odf_win.step(in.battle, fr, in.r.lulu, in.t);
+        if (ev == 1) { odf_win_snap(); g_odf_hits_shown = -1; }
+        if (fr && in.r.lulu != 0) g_odf_hits_game = in.x.lulu_cnt;   // the game's count, read fresh in her window (the visuals fall back on it for a stale Present)
+        const bool hd = odb::hide_now(g, fr, in.r.lulu, other);
+        if (fr) g_odf_win.note(in.r.lulu, hd, odb::why_shown(g, fr, in.r.lulu, other), g_ui_last_frame_had_pass, g_frames - g_odb_lay_frame <= odb::k_built_presents);
+        if (ev == 2) odf_win_line(in.t);
     }
     for (int i = 0; i < o.nh; ++i) xr_haptic(o.hap[i].hand, o.hap[i].amp, o.hap[i].sec);
     for (int i = 0; i < to.nh; ++i) xr_haptic(to.hap[i].hand, to.hap[i].amp, to.hap[i].sec);
@@ -7356,11 +7478,12 @@ extern "C" __declspec(dllexport) int ffxvr_odt_practice(int which) {
 /// 1 (above the hand, as before; 0 in front of the eyes), dist od_bar_dist (0.35-1.2 m), height od_bar_height (-0.4-0.4 m). Round 5
 /// (no shape change): bar 16 = od_bar_layer 0 (the bar in front drawn into the eye images, not its own layer), 32 = od_bar_force_hide
 /// (Developer: the stubs skip in Tidus's states 3-4 whatever the decision). Round 6: 64 = od_hide2d_scenes 0 (the held window
-/// scenes stay); force-hide covers Auron's row too.
-/// Returns 1 while battle.dds is held (Lulu's spin count as digits; dots otherwise).
+/// scenes stay); force-hide covers Auron's row too. fury-count (ABI 76, no shape change): 128 = od_fury_hide2d (the game's Fury
+/// window hidden while our countdown and hit count can show; its patch is made at launch, ffxvr_odf_patch); force-hide covers it too.
+/// Returns 1 while battle.dds is held (Lulu's spin count and Fury's hit count as digits; dots / seven-segment bars otherwise).
 extern "C" __declspec(dllexport) int ffxvr_odv_set(int on, float size, int bar, float dist, float height) {
     g_odv_on = on != 0; g_odv_size = std::isfinite(size) ? odg::clampf(size, 0.5f, 2.f) : 1.f;
-    const LONG b = static_cast<LONG>(bar & 127); if (g_odb_flags != b) InterlockedExchange(&g_odb_flags, b);
+    const LONG b = static_cast<LONG>(bar & 255); if (g_odb_flags != b) InterlockedExchange(&g_odb_flags, b);   // (fury-count: 128 is od_fury_hide2d)
     const LONG f = (bar & 32) != 0 ? 1 : 0; if (g_odb_force != f) InterlockedExchange(&g_odb_force, f);
     const LONG sc = (bar & 64) != 0 ? 0 : 1; if (g_odb_scene_on != sc) InterlockedExchange(&g_odb_scene_on, sc);   // (round 6: od_hide2d_scenes 0)
     g_odb_dist = odb::front_dist(dist); g_odb_height = odb::front_height(height);
@@ -7441,8 +7564,59 @@ extern "C" __declspec(dllexport) int ffxvr_odb_patch(int on) {
     g_odb_patch_state = 1; g_odb_site = site;
     g_odb_word = reinterpret_cast<const volatile int16_t*>(base + (0x133D734u - 0x400000u));   // (round 4: the stub's own read of Tidus's state)
     diag("odb: Swordplay bar call-site patch: 0x89B416 (at 0x%08X, FFX.exe at 0x%08X) now calls our stub, which skips 0x897240 in Tidus's states 1-10 while our bar is enabled", static_cast<unsigned>(site), static_cast<unsigned>(base));
-    g_odb_bg_state = odb_patch_bg(base);   // round 4: the limit plates, under the same flag
+    if (g_odb_bg_state == 0) g_odb_bg_state = odb_patch_bg(base);   // round 4: the limit plates, under the same flag (fury-count: once, whichever patch gets here first)
     odb_patch_seq(base);   // round 6: the held scenes (btidu), once for both hides
+    return 1;
+}
+/// fury-count (ABI 76; managed, at init, with od_fury_hide2d, after ffxvr_odb_patch): on = 1 points the battle UI's call of 0x895660
+/// (Lulu's Fury window, at 0x89B41B, right after the Swordplay bar's call) at odf_lulu_stub after checking its bytes, exactly as
+/// ffxvr_odb_patch does Tidus's (no battle UI alive, E8 and a target of 0x895660 at the real base, the DLL pinned, the rel32 in one
+/// interlocked store). Then Lulu's plates and scenes stubs are chained behind the limit plates' and the scene draws' stubs (their
+/// patches made here when the Swordplay bar's patch did not make them; the battle UI is not alive, so nothing runs those calls while
+/// the pointers change). 0 records "off". Returns the patch state (1 patched; < 0 why not). Once a session.
+extern "C" __declspec(dllexport) int ffxvr_odf_patch(int on) {
+    if (g_odf_patch_state != 0) return g_odf_patch_state;
+    if (!on) { g_odf_patch_state = 2; return 2; }
+    const uintptr_t base = reinterpret_cast<uintptr_t>(GetModuleHandleW(nullptr));
+    if (base == 0) { g_odf_patch_state = -1; return -1; }
+    odb_entry_log();   // (case C: the battle UI's entry, logged once whatever this patch then finds)
+    const uintptr_t site = base + (0x89B41Bu - 0x400000u), fn = base + (0x895660u - 0x400000u);
+    uint32_t alive = 0;   // (as the other patches, R10-N2: only while the battle UI 0x89B360 returns at once, [0x133C948] == 0)
+    if (!ffxvr_safe_read(reinterpret_cast<const void*>(base + (0x133C948u - 0x400000u)), &alive, 4) || alive != 0) {
+        g_odf_patch_state = -4; diag("odf: Fury window call-site patch: the battle UI is alive ([0x133C948] = %u, or unreadable): not patched (only before a battle)", alive); return -4;
+    }
+    uint8_t b[5] = {};
+    if (!ffxvr_safe_read(reinterpret_cast<const void*>(site), b, 5)) { g_odf_patch_state = -2; diag("odf: Fury window call-site patch: 0x89B41B unreadable: not patched"); return -2; }
+    LONG rel = 0; memcpy(&rel, b + 1, 4);
+    if (b[0] != 0xE8 || site + 5 + static_cast<uintptr_t>(static_cast<intptr_t>(rel)) != fn) {
+        g_odf_patch_state = -2;
+        diag("odf: Fury window call-site patch: 0x89B41B reads %02X %02X %02X %02X %02X, not a call of 0x895660: not patched (another mod or another exe): the game's Fury window stays", b[0], b[1], b[2], b[3], b[4]);
+        return -2;
+    }
+    HMODULE pin = nullptr;   // (R10-N1: the stub outlives every call through the site)
+    if (!GetModuleHandleExW(GET_MODULE_HANDLE_EX_FLAG_PIN | GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS, reinterpret_cast<LPCWSTR>(reinterpret_cast<uintptr_t>(&odf_lulu_stub)), &pin)) {
+        g_odf_patch_state = -5; diag("odf: Fury window call-site patch: the DLL could not be pinned (%lu): not patched", GetLastError()); return -5;
+    }
+    DWORD old = 0;
+    if (!VirtualProtect(reinterpret_cast<void*>(site), 5, PAGE_EXECUTE_READWRITE, &old)) { g_odf_patch_state = -3; diag("odf: Fury window call-site patch: VirtualProtect failed (%lu): not patched", GetLastError()); return -3; }
+    g_odf_fn = fn;
+    if (((site + 1) & 63u) > 60u) diag("odf: Fury window call-site patch: its rel32 at 0x%08X crosses a cache line (harmless: no thread runs the battle UI at launch, and the store is one locked exchange)", static_cast<unsigned>(site + 1));
+    const LONG nrel = static_cast<LONG>(reinterpret_cast<uintptr_t>(&odf_lulu_stub) - (site + 5));
+    InterlockedExchange(reinterpret_cast<volatile LONG*>(site + 1), nrel);   // the E8 stays; the rel32 in one store
+    DWORD tmp = 0; VirtualProtect(reinterpret_cast<void*>(site), 5, old, &tmp);
+    FlushInstructionCache(GetCurrentProcess(), reinterpret_cast<void*>(site), 5);
+    g_odf_patch_state = 1; g_odf_site = site;
+    g_odf_word = reinterpret_cast<const volatile int16_t*>(base + (0x133D708u - 0x400000u));   // (the stubs' own read of Lulu's state)
+    diag("odf: Fury window call-site patch: 0x89B41B (at 0x%08X, FFX.exe at 0x%08X) now calls our stub, which skips 0x895660 in Lulu's states 1-10 while our countdown and hit count are enabled", static_cast<unsigned>(site), static_cast<unsigned>(base));
+    // the plates and the held scenes: Lulu's stubs behind theirs (the patches are made here when the Swordplay bar's did not make them)
+    if (g_odb_bg_state == 0) g_odb_bg_state = odb_patch_bg(base);
+    if (g_odb_bg_state == 1 && g_odb_bg_fn != 0) { g_odf_bg_next = g_odb_bg_fn; g_odb_bg_fn = reinterpret_cast<uintptr_t>(&odf_bg_stub); g_odf_bg_chain = 1; }
+    else g_odf_bg_chain = -1;
+    odb_patch_seq(base);
+    if (g_odb_seq_state == 1 && g_odb_seq_fn != 0) { g_odf_seq_next = g_odb_seq_fn; g_odb_seq_fn = reinterpret_cast<uintptr_t>(&odf_seq_stub); g_odf_seq_chain = 1; }
+    else g_odf_seq_chain = -1;
+    diag("odf: the limit plates (0x8A1CE0): %s; the held \"blulu\" / \"blulu2\" scenes: %s", g_odf_bg_chain == 1 ? "Lulu's rule chained behind their stub" : "not patched (see the odb: plates line): they stay",
+         g_odf_seq_chain == 1 ? "Lulu's rule chained behind the scene draws' stub" : "not patched (see the odb: scene draw line): they stay");
     return 1;
 }
 /// Overdrive gestures (ABI 47): F8's text (render thread). which 0: the live line; 1: the last window's summary; 2: Auron's
@@ -7482,6 +7656,9 @@ extern "C" __declspec(dllexport) int ffxvr_odg_text(int which, char* out, int n)
                      g_odb_bg_state == 1 ? "patched" : g_odb_bg_state == 0 ? "not asked" : "not patched (see the log)",
                      static_cast<long>(InterlockedCompareExchange(&g_odb_bg_hidden, 0, 0)), static_cast<long>(InterlockedCompareExchange(&g_odb_bg_calls, 0, 0)),
                      g_odb_seq_state == 1 ? (InterlockedCompareExchange(&g_odb_scene_on, 0, 0) ? "patched, on" : "patched, off") : g_odb_seq_state == 0 ? "not asked" : "not patched (see the log)", g_odb_verdict, g_odt_verdict);
+        if (k > 0 && k < n)   // fury-count: the game's Fury window's patch and the last Fury window
+            k += snprintf(out + k, static_cast<size_t>(n - k), "; the game's Fury window: %s, hidden %ld of %ld calls; the last Fury window: %s", odb_patch_name(g_odf_patch_state),
+                          static_cast<long>(InterlockedCompareExchange(&g_odf_patch_hidden, 0, 0)), static_cast<long>(InterlockedCompareExchange(&g_odf_patch_calls, 0, 0)), g_odf_verdict);
     }
     else if (which == 5) {
         out[0] = 0;
@@ -12676,6 +12853,8 @@ static void odv_build() {
         in.c = c.c; in.n = c.n_acc; in.radius = c.r_len; in.hist_n = x.lulu_hist_n;
         in.spins = d.sess.sub0 >= 0 ? ((static_cast<int>(d.sub) - d.sess.sub0) & 0xFF) : 0;
         in.atlas = g_c3_srv != nullptr; in.flip = (g_c3_vflip != 0) != ((g_c3_flags & 1) != 0);
+        in.hits = fresh ? static_cast<int>(x.lulu_cnt) : g_odf_hits_game;   // fury-count: Fury's hit count, the game's u8 0x133D71F (a stale Present: the last fresh read)
+        in.fury_count = true;   // fury-count: Lulu's countdown without the art too (plain), with the hit count beside it
     }
     else if (in.win == odg::OD_TIDUS) { in.cursor = g_od.cursor; in.zone_lo = g_od.zone_lo; in.zone_hi = g_od.zone_hi; in.start = x.tidus_start; in.blen = x.tidus_len; }
     else if (in.win == odg::OD_AURON) { in.seq_n = g_odg_seq_n; memcpy(in.seq, g_odg_seq, sizeof(in.seq)); in.prog = x.auron_prog; in.map = d.map; }
@@ -12699,6 +12878,8 @@ static void odv_build() {
         else if (r < 0) { g_odb_lay_broken = true; diag("odb: the overdrive bar's own layer could not be drawn: it goes into the eye images until the next headset session"); }
     }
     if (oa.n > 0 || lay_now) g_odb_any_frame = g_frames;   // (review N-G2: our bar drawn, for the plates in its fade)
+    if (g_odv.cd_on) g_odf_any_frame = g_frames;          // fury-count: our countdown drawn (any sink), for the plates in its fade
+    if (g_odv.hits_drawn >= 0) { g_odf_hits_frames++; g_odf_hits_shown = g_odv.hits_drawn; }
     if (o.n == 0) return;
     odv_to_render(g_odv_raw, g_odv_mk, o.n);
     g_odv_nv = o.n; g_odv_frames++; if (static_cast<uint32_t>(o.n) > g_odv_verts_max) g_odv_verts_max = static_cast<uint32_t>(o.n);
@@ -13092,7 +13273,7 @@ static int odb_layer_draw(const odv::Out& ol) {
         UINT stride = sizeof(MkVertex), off = 0; g_ctx->IASetVertexBuffers(0, 1, &g_mk_vb, &stride, &off);
         g_ctx->IASetInputLayout(g_mk_il); g_ctx->IASetPrimitiveTopology(D3D11_PRIMITIVE_TOPOLOGY_TRIANGLELIST);
         g_ctx->OMSetBlendState(g_mk_blend_pm, nullptr, 0xFFFFFFFF); g_ctx->OMSetDepthStencilState(nullptr, 0); g_ctx->RSSetState(g_odb_lay_rs);
-        ID3D11ShaderResourceView* sv[4] = { nullptr, g_odb_art.srv, nullptr, nullptr };   // (the art in slot 1; null without the pack: the plain bar has no textured vertices)
+        ID3D11ShaderResourceView* sv[4] = { nullptr, g_odb_art.srv, nullptr, g_c3_srv };   // (the art in slot 1; null without the pack: the plain bar has no art vertices; fury-count: battle.dds in slot 3, pst's t.z 1, for Fury's hit count)
         g_ctx->PSSetShaderResources(0, 4, sv);
         ID3D11SamplerState* sm[2] = { g_mk_smp, g_mk_smp_art }; g_ctx->PSSetSamplers(0, 2, sm);
         g_ctx->Draw(static_cast<UINT>(ol.n), 0);
@@ -13201,7 +13382,7 @@ static void draw_markers_eye(ID3D11RenderTargetView* dst, UINT w, UINT h, const 
     }
     else {   // od-bar-art: the markers, digits and visuals as before; the bar art with pst and its atlas in slot 1; then the targets
         if (nv_odb0 > 0) g_ctx->Draw(static_cast<UINT>(nv_odb0), 0);
-        ID3D11ShaderResourceView* sb[3] = { g_odb_art.srv, nullptr, nullptr };   // (the bar art's vertices use t.z 2 / 6: slot 1 only)
+        ID3D11ShaderResourceView* sb[3] = { g_odb_art.srv, nullptr, g_c3_srv };   // (the bar art's vertices use t.z 2 / 6: slot 1; fury-count: Fury's hit count's digits t.z 1, battle.dds in slot 3)
         g_ctx->PSSetShaderResources(1, 3, sb); g_ctx->PSSetSamplers(1, 1, &g_mk_smp_art);
         g_ctx->PSSetShader(g_mk_pst, nullptr, 0); g_ctx->OMSetBlendState(g_mk_blend_pm, nullptr, 0xFFFFFFFF);
         g_ctx->Draw(static_cast<UINT>(nv_pre - nv_odb0), static_cast<UINT>(nv_odb0));

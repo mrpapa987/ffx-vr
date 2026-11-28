@@ -39,6 +39,9 @@ namespace FFXVR;
 // od-bar-art (ABI 71; native ffxvr_odbar.h): od_bar_art (1: Tidus's bar and a countdown for Lulu from the local bar art pack,
 // <mod>\art\odbar, when present; without it, or 0, the visuals above as they were), od_bar_plate (0: the ornate plate behind),
 // od_bar_hide2d (1: the game's Swordplay bar hidden while ours is up; its call-site patch is made at launch, as the Bushido row's).
+// fury-count (ABI 76; native ffxvr_odvis.h, ffxvr_odf_patch): Lulu's countdown also without the art pack (plain), with Fury's hit
+// count ("x5", the game's own counter) at its right end; od_fury_hide2d (1: the game's Fury window hidden the Swordplay bar's way,
+// its call-site patch at 0x89B41B made at launch).
 public sealed unsafe partial class FFXVRModule {
     private bool  _od_gestures = true, _od_gest_lulu = true, _od_gest_tidus = false, _od_gest_haptics = true;
     private int   _od_gest_auron = 2;   // 0 off, 1 slashes and punches, 2 strike the targets (ABI 52); default 2 since release 0.1.0-alpha.1 (was 0)
@@ -78,6 +81,9 @@ public sealed unsafe partial class FFXVRModule {
     private bool  _od_bar_layer = true, _od_bar_force_hide = false;                    // ini od_bar_layer (the bar in front on its own layer over the UI panel), od_bar_force_hide (Developer test) (round 5)
     private int   _odb_patch_state;      // the Swordplay bar's call-site patch (ffxvr_odb_patch at launch: 1 patched, 2 off, < 0 not patched)
     private delegate* unmanaged[Cdecl]<int, int> _fn_odb_patch;                       // ABI 71: the call-site patch at 0x89B416 (native, at init)
+    private bool  _od_fury_hide2d = true;                                              // ini od_fury_hide2d: the game's Fury window hidden while our countdown and hit count show (fury-count)
+    private int   _odf_patch_state;      // the Fury window's call-site patch (ffxvr_odf_patch at launch: 1 patched, 2 off, < 0 not patched)
+    private delegate* unmanaged[Cdecl]<int, int> _fn_odf_patch;                       // ABI 76: the call-site patch at 0x89B41B (native, at init)
     private delegate* unmanaged[Cdecl]<int, byte*, int, int> _fn_odg_text;
     private static readonly string[] k_odg_stick = { "right stick", "left stick", "both sticks" };
 
@@ -86,13 +92,14 @@ public sealed unsafe partial class FFXVRModule {
         _fn_odg_text = (delegate* unmanaged[Cdecl]<int, byte*, int, int>)req("ffxvr_odg_text");
         _fn_odv_set = (delegate* unmanaged[Cdecl]<int, float, int, float, float, int>)req("ffxvr_odv_set");   // ABI 72 (+ bar, + dist, + height)
         _fn_odb_patch = (delegate* unmanaged[Cdecl]<int, int>)req("ffxvr_odb_patch");   // ABI 71
+        _fn_odf_patch = (delegate* unmanaged[Cdecl]<int, int>)req("ffxvr_odf_patch");   // ABI 76
         _fn_odt_set = (delegate* unmanaged[Cdecl]<float, float, float, float, float, float, int, int, void>)req("ffxvr_odt_set");   // ABI 56 (+ time, + spread, + art, + badge)
         _fn_odt_hide2d = (delegate* unmanaged[Cdecl]<int>)req("ffxvr_odt_hide2d");   // ABI 56
         _fn_odt_row_patch = (delegate* unmanaged[Cdecl]<int, int>)req("ffxvr_odt_row_patch");   // ABI 57
         _fn_odt_row_stat = (delegate* unmanaged[Cdecl]<int, int, int, int, int>)req("ffxvr_odt_row_stat");   // ABI 57
         _fn_odt_practice = (delegate* unmanaged[Cdecl]<int, int>)req("ffxvr_odt_practice");
     }
-    private void odg_clear() { _fn_odg_set = null; _fn_odg_text = null; _fn_odv_set = null; _fn_odt_set = null; _fn_odt_practice = null; _fn_odt_hide2d = null; _fn_odt_row_patch = null; _fn_odt_row_stat = null; _fn_odb_patch = null; }
+    private void odg_clear() { _fn_odg_set = null; _fn_odg_text = null; _fn_odv_set = null; _fn_odt_set = null; _fn_odt_practice = null; _fn_odt_hide2d = null; _fn_odt_row_patch = null; _fn_odt_row_stat = null; _fn_odb_patch = null; _fn_odf_patch = null; }
 
     /// <summary>At module init, after dmg3d_init (Fahrenheit's commit stops at the first failing insertion: a refusal here takes
     /// nothing else with it): with od_targets_hide2d=1 the hook on the game's Bushido input row.</summary>
@@ -100,6 +107,8 @@ public sealed unsafe partial class FFXVRModule {
         _od_tgt_hide_at_launch = _od_tgt_hide2d;
         // od-bar-art: the game's Swordplay bar's call-site patch (native, the row's kind; no detour), with od_bar_hide2d at launch
         if (_native_ok && _fn_odb_patch != null) { _odb_patch_state = _fn_odb_patch(_od_bar_hide2d ? 1 : 0); _logger.Info("odb: the game's Swordplay bar's call-site patch (0x89B416): " + odt_patch_name(_odb_patch_state)); }
+        // fury-count: the game's Fury window's (0x89B41B), after the Swordplay bar's (its plates and scenes stubs chain behind those)
+        if (_native_ok && _fn_odf_patch != null) { _odf_patch_state = _fn_odf_patch(_od_fury_hide2d ? 1 : 0); _logger.Info("odf: the game's Fury window's call-site patch (0x89B41B): " + odt_patch_name(_odf_patch_state)); }
         // section 15: native's own call-site patch first (it does not depend on Fahrenheit's hook commit); the detour as well
         if (_native_ok && _fn_odt_row_patch != null) _odt_patch_state = _fn_odt_row_patch(_od_tgt_hide2d ? 1 : 0);
         if (!_od_tgt_hide2d) return;
@@ -207,6 +216,7 @@ public sealed unsafe partial class FFXVRModule {
             case "od_bar_art":      pb(k, v, ref _od_bar_art); return true;
             case "od_bar_plate":    pb(k, v, ref _od_bar_plate); return true;
             case "od_bar_hide2d":   pb(k, v, ref _od_bar_hide2d); return true;
+            case "od_fury_hide2d":  pb(k, v, ref _od_fury_hide2d); return true;
             case "od_bar_place":    pe(k, v, ref _od_bar_place, 0, 1); return true;
             case "od_bar_dist":     pf(k, v, ref _od_bar_dist, 0.35f, 1.2f); return true;
             case "od_bar_height":   pf(k, v, ref _od_bar_height, -0.4f, 0.4f); return true;
@@ -241,6 +251,7 @@ public sealed unsafe partial class FFXVRModule {
             $"od_bar_art={(_od_bar_art ? 1 : 0)}\n" +
             $"od_bar_plate={(_od_bar_plate ? 1 : 0)}\n" +
             $"od_bar_hide2d={(_od_bar_hide2d ? 1 : 0)}\n" +
+            $"od_fury_hide2d={(_od_fury_hide2d ? 1 : 0)}\n" +
             $"od_bar_place={_od_bar_place.ToString(ci)}\n" +
             $"od_bar_dist={_od_bar_dist.ToString("0.0#", ci)}\n" +
             $"od_bar_height={_od_bar_height.ToString("0.0#", ci)}\n" +
@@ -252,15 +263,15 @@ public sealed unsafe partial class FFXVRModule {
     private void odb_dev_ui() {
         ui_check("od_bar_layer", "Overdrive bar in front on its own layer##odbd", ref _od_bar_layer, UiTag.Dev,
                  "On: with the bar in front of you, Tidus's bar and Lulu's countdown are their own layer in the headset, over the game's UI panel (which would otherwise draw over them). Off: drawn into the 3D image as in the round-4 build.");
-        ui_check("od_bar_force_hide", "Force-hide the game's Swordplay bar and Bushido row in states 3-4 (test)##odbd", ref _od_bar_force_hide, UiTag.Dev,
-                 "A test: the game's Swordplay bar, its plates and Auron's Bushido row (and their window scenes) are skipped whenever that character's state is 3 or 4, whatever the hide decides (needs \"Hide the game's Swordplay bar\" / od_targets_hide2d on at launch: the patches). If the game's UI still shows with this on, these drawers are not what draws it. The window's odb: / odt: line says FORCED HIDE.");
+        ui_check("od_bar_force_hide", "Force-hide the game's Swordplay bar, Bushido row and Fury window in states 3-4 (test)##odbd", ref _od_bar_force_hide, UiTag.Dev,
+                 "A test: the game's Swordplay bar, its plates, Auron's Bushido row and Lulu's Fury window (and their window scenes) are skipped whenever that character's state is 3 or 4, whatever the hide decides (needs \"Hide the game's Swordplay bar\" / od_targets_hide2d / \"Hide the game's Fury window\" on at launch: the patches). If the game's UI still shows with this on, these drawers are not what draws it. The window's odb: / odt: / odf: line says FORCED HIDE.");
     }
     /// <summary>Every frame from push_all: the settings; "overdrives always ready".</summary>
     private void odg_push() {
         if (_fn_odg_set != null)
             _fn_odg_set((_od_gestures ? 1 : 0) | (_od_gest_lulu ? 2 : 0) | (_od_gest_auron != 0 ? 4 : 0) | (_od_gest_tidus ? 8 : 0) | (_od_gest_haptics ? 16 : 0) | (_od_gest_auron == 2 ? 32 : 0),
                         _od_circle_cm, _od_slash_speed, _od_lulu_stick);
-        if (_fn_odv_set != null) _fn_odv_set(_od_visuals ? 1 : 0, _od_visual_size, (_od_bar_art ? 1 : 0) | (_od_bar_plate ? 2 : 0) | (_od_bar_hide2d ? 4 : 0) | (_od_bar_place == 1 ? 8 : 0) | (_od_bar_layer ? 0 : 16) | (_od_bar_force_hide ? 32 : 0) | (_od_hide2d_scenes ? 0 : 64), _od_bar_dist, _od_bar_height);
+        if (_fn_odv_set != null) _fn_odv_set(_od_visuals ? 1 : 0, _od_visual_size, (_od_bar_art ? 1 : 0) | (_od_bar_plate ? 2 : 0) | (_od_bar_hide2d ? 4 : 0) | (_od_bar_place == 1 ? 8 : 0) | (_od_bar_layer ? 0 : 16) | (_od_bar_force_hide ? 32 : 0) | (_od_hide2d_scenes ? 0 : 64) | (_od_fury_hide2d ? 128 : 0), _od_bar_dist, _od_bar_height);
         if (_fn_odt_set != null) _fn_odt_set(_od_tgt_pitch, _od_tgt_dist, _od_tgt_height, _od_tgt_size, _od_tgt_time, _od_tgt_spread, _od_tgt_art ? 1 : 0, _od_tgt_badge ? 1 : 0);
         if (_fn_odt_row_stat != null) _odt_patch_state = _fn_odt_row_stat(_odt_row_install, _odt_row_calls, _odt_row_hidden, _odt_row_faults);   // section 15: the window line's row part
         odg_always_tick();
@@ -318,16 +329,18 @@ public sealed unsafe partial class FFXVRModule {
         ui_radio("od_gest_auron", "strike the targets##odga", ref _od_gest_auron, 2, UiTag.Common, k_auron_tip); ui_same();
         ui_radio("od_gest_auron", "slashes and punches##odga", ref _od_gest_auron, 1, UiTag.Common | UiTag.Experimental, k_auron_tip);
         ui_check("od_gest_haptics", "Buzz on hits and misses##odg", ref _od_gest_haptics, UiTag.None, "Also on a wrong Bushido input or a Swordplay miss from a button.");
-        ui_check("od_visuals", "Guides near your hands##odv", ref _od_visuals, UiTag.None, "In the headset: Fury a ring and the spins; Swordplay a light blade and the bar; Bushido the inputs ahead.");
+        ui_check("od_visuals", "Guides near your hands##odv", ref _od_visuals, UiTag.None, "In the headset: Fury a ring and the spins, a countdown and the hit count (x5: the spells Fury will cast); Swordplay a light blade and the bar; Bushido the inputs ahead.");
         if (_od_visuals) { ui_same(); ui_slider("od_visual_size", "size##odv", ref _od_visual_size, 0.5f, 2f, "%.1f", UiTag.None, null, 140f); }
         if (!_od_visuals) ImGui.BeginDisabled(true);
         ui_check("od_bar_art", "Overdrive bar art (local pack)##odb", ref _od_bar_art, UiTag.None,
-                 "Tidus's Swordplay bar drawn from the art pack in the mod folder's art\\odbar (the optional download ffxvr-target-art, AI-generated, or a pack of your own: docs/design-notes.md in the repository; not in the mod's zip), and a countdown bar for Lulu's Fury. Without the pack, or off, the plain bar (where \"Swordplay / Fury bar\" below puts it) and no countdown.");
+                 "Tidus's Swordplay bar drawn from the art pack in the mod folder's art\\odbar (the optional download ffxvr-target-art, AI-generated, or a pack of your own: docs/design-notes.md in the repository; not in the mod's zip), and a countdown bar for Lulu's Fury. Without the pack, or off, the plain bars (where \"Swordplay / Fury bar\" below puts them). Fury's hit count (x5) sits at the countdown's right end either way.");
         ui_same(); ui_check("od_bar_plate", "ornate base plate##odb", ref _od_bar_plate, UiTag.None, "With the bar art: the pack's ornate plate behind the bar.");
         ui_same(); ui_check("od_bar_hide2d", "Hide the game's Swordplay bar##odb", ref _od_bar_hide2d, UiTag.NextLaunch,
-                 "In the headset's 3D view, with Tidus's swing on and our bar placeable (in front, or above a tracked right hand), the game's own Swordplay bar is left out of the UI panel for the whole Swordplay window, and the limit window's background plates from the end of the intro until our bar has faded; the timer stays. Lulu's window stays (it shows Fury's hit count). Turning it on takes effect at the next launch (the patch is made at launch; while patched it follows this box at once).");
+                 "In the headset's 3D view, with Tidus's swing on and our bar placeable (in front, or above a tracked right hand), the game's own Swordplay bar is left out of the UI panel for the whole Swordplay window, and the limit window's background plates from the end of the intro until our bar has faded; the timer stays. Turning it on takes effect at the next launch (the patch is made at launch; while patched it follows this box at once).");
+        ui_same(); ui_check("od_fury_hide2d", "Hide the game's Fury window##odb", ref _od_fury_hide2d, UiTag.NextLaunch,
+                 "In the headset's 3D view, with Lulu's circles on and our countdown placeable (in front, or above a tracked hand), the game's own Fury window (its hit count, gauge and caption) is left out of the UI panel for the whole Fury window, and the limit window's background plates from the end of the intro until our countdown has faded; the timer stays. Our countdown shows Fury's hit count (x5) instead. Turning it on takes effect at the next launch (the patch is made at launch; while patched it follows this box at once).");
         ui_same(); ui_check("od_hide2d_scenes", "and the window's frame scene##odb", ref _od_hide2d_scenes, UiTag.None,
-                 "With the game's Swordplay bar (or Auron's Bushido row, with \"strike the targets\") hidden: the window's held frame scene (the game's \"btidu\", \"bauro\" / \"bauro2\") is left out too, from the moment its intro has played. Only those scenes; the battle's own windows stay.");
+                 "With the game's Swordplay bar, Fury window (or Auron's Bushido row, with \"strike the targets\") hidden: the window's held frame scene (the game's \"btidu\", \"blulu\" / \"blulu2\", \"bauro\" / \"bauro2\") is left out too, from the moment its intro has played. Only those scenes; the battle's own windows stay.");
         ImGui.TextWrapped("Swordplay / Fury bar:"); ui_same();
         ui_radio("od_bar_place", "in front of you##odbp", ref _od_bar_place, 0, UiTag.None, "Tidus's bar (and Lulu's countdown) straight out in front of your eyes, following your head slowly, drawn over the game's UI panel. Lulu's ring stays at your hand."); ui_same();
         ui_radio("od_bar_place", "above your hand (as before)##odbp", ref _od_bar_place, 1, UiTag.None, "16 cm above the right hand (Lulu's countdown above her ring), as before.");

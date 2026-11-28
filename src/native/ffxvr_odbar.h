@@ -192,6 +192,8 @@ inline float readable_scale(float hi, float d) {
 /// Presents, a 0.25 s grace and the gestures injecting now, and any of those failing showed the game's bar. Now only settings and
 /// standing facts count; the one fact about our bar being placeable is a robust, current one (the right grip tracked, when the
 /// bar sits above the hand).
+/// fury-count (28 Nov 2026): Lulu's Fury window (0x895660 at 0x89B41B; the plates and her held scenes "blulu", "blulu2") by the same
+/// rule, with her own Gate and state word (0x133D708), now that the mod draws Fury's hit count by its countdown (ffxvr_odvis.h).
 struct Gate {
     bool on = false;      // the setting (od_bar_hide2d; the row: od_targets_hide2d, its patch made at launch)
     bool battle = false;  // a battle is running
@@ -207,6 +209,15 @@ constexpr int k_why_n = 9;
 constexpr const char* k_why_name[k_why_n] = { "hide off", "no battle", "not the 3D view", "headset session or VR pad not live",
     "our replacement off (Tidus's swing / Auron's targets mode)", "Tidus: the visuals off / Auron: a Practice round or his sequence unread",
     "right grip untracked (bar above the hand)", "the state not read fresh", "another overdrive" };
+/// fury-count (28 Nov 2026): the reasons' names for Lulu's Fury window, whose Gate reads: cfg Lulu's circles (gestures on), vis the
+/// overdrive visuals on (our countdown and hit count are among them), anchor our countdown placeable (in front, or a tracked hand).
+inline const char* why_name(int i, bool fury) {
+    if (i < 0 || i >= k_why_n) return "";
+    if (fury && i == 4) return "our replacement off (Lulu's circles)";
+    if (fury && i == 5) return "the visuals off";
+    if (fury && i == 6) return "no hand tracked (countdown above the hand)";
+    return k_why_name[i];
+}
 inline uint32_t gate_miss(const Gate& g) {
     uint32_t w = 0u;
     if (!g.on) w |= W_OFF;
@@ -277,13 +288,14 @@ struct Win {
 /// The window's verdict (the questions of the owner's test, in order), into out (n bytes). site: 1 the call still points at our
 /// stub, 0 rewritten by something else, -1 never patched. Round 5 (review S-T1): proportions, not "any". forced: the Developer
 /// switch made the stub skip every call in 3 / 4 whatever the decision. row: Auron's Bushido row (0x892740 at 0x89B411) instead
-/// of Tidus's bar (0x897240 at 0x89B416). Returns out.
+/// of Tidus's bar (0x897240 at 0x89B416). fury (fury-count): Lulu's Fury window (0x895660 at 0x89B41B) instead. Returns out.
 constexpr uint32_t k_most_num = 8, k_most_den = 10;   // "most": at least 80 %
 inline bool most(uint32_t part, uint32_t whole) { return whole > 0 && static_cast<uint64_t>(part) * k_most_den >= static_cast<uint64_t>(whole) * k_most_num; }
-inline const char* verdict(char* out, size_t n, int site, uint32_t calls34, uint32_t skipped34, uint32_t hidden34, uint32_t read34, bool forced = false, bool row = false) {
+inline const char* verdict(char* out, size_t n, int site, uint32_t calls34, uint32_t skipped34, uint32_t hidden34, uint32_t read34, bool forced = false, bool row = false, bool fury = false) {
     if (out == nullptr || n == 0) return "";
     const unsigned c = calls34, k = skipped34, h = hidden34, r = read34;
     const char* who = row ? "Auron's" : "Tidus's"; const char* what = row ? "row" : "bar"; const char* at = row ? "0x89B411" : "0x89B416"; const char* fn = row ? "0x892740" : "0x897240";
+    if (fury) { who = "Lulu's"; what = "Fury window"; at = "0x89B41B"; fn = "0x895660"; }
     if (site < 0) snprintf(out, n, "the call site was never patched: the game's %s stays (see the patch line at launch)", what);
     else if (site == 0) snprintf(out, n, "the call site NO LONGER calls our stub (something rewrote it after launch): nothing of ours runs there");
     else if (c == 0) snprintf(out, n, "the stub was NEVER called in %s states 3 and 4: the battle UI did not reach %s while the game's %s was up (it is drawn some other way)", who, at, what);
