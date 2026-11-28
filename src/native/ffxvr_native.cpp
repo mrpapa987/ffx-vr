@@ -889,8 +889,12 @@ wpn::Probe g_wpn;
 carry::Slots g_carry; carry::SphereGate g_carry_gate;
 uint32_t g_carry_hands_frame = 0xFFFFFFFFu; bool g_carry_hands_ok = false;   // carry_palm_now: this frame's "the hands will be drawn"
 bool g_carry_log_move = false;                                             // the next move writes its carry: line (one per pick-up)
-extern bool g_wpnh_real_blade; extern float g_wpnh_reach;                  // weapon-hands (stage 2b; set by ffxvr_wpnh_set, read by the overdrive visuals and targets)
-extern uint32_t g_wpnh_frame;                                              // ... its push's frame
+// weapon-hands (stage 2b; set by ffxvr_wpnh_set, read by the overdrive visuals and targets through the two readers below). Defined
+// here, in the globals' anonymous namespace, and nowhere else (second review B1: an extern here and a definition at file scope
+// are two variables, and every use after both is ambiguous)
+bool     g_wpnh_real_blade = false;   // the right hand holds the real weapon in an overdrive window (drawn there within 2 frames)
+float    g_wpnh_reach = 0.f;          // ... and with weapon_hands_od_tip the right blade's length (m), else 0
+uint32_t g_wpnh_frame = 0xFFFFFFFFu;  // the last push's frame
 /// weapon-hands (review S2): the right hand's real weapon in an overdrive window, as the last push saw it (moved in the hand within
 /// the last 2 frames); false once managed has not pushed for a frame (a stale flag never hides a blade).
 static bool wpnh_blade_live() { return g_wpnh_real_blade && g_wpnh_frame != 0xFFFFFFFFu && g_frames - g_wpnh_frame <= 1u; }
@@ -15205,15 +15209,12 @@ extern "C" __declspec(dllexport) const char* ffxvr_carry_status(int slot, float*
 constexpr int k_wpnh_slot[2] = { 0, 1 };   // carry's "a weapon" and "an off-hand item"
 wpnh::Rule g_wpnh;
 wpnh::Out  g_wpnh_out;
-uint32_t   g_wpnh_frame = 0xFFFFFFFFu;     // the last push
 int        g_wpnh_flags = 0, g_wpnh_chr = -1, g_wpnh_bytes_bad = 0;
 uint32_t   g_wpnh_verdicts[2][carry::V_N] = {};   // this battle's draws per carry verdict (per hand)
 uint32_t   g_wpnh_small = 0;                       // this battle's moved images of the small layout (Yuna's 1792-byte segment)
 uint32_t   g_wpnh_lines = 0;
 uint32_t   g_wpnh_moved_frame = 0xFFFFFFFFu;       // the last frame the weapon's draws were moved (review S2: the blade's hide)
 wpnh::OdKeep g_wpnh_od; int g_wpnh_od_chr = -1;    // review N4: the od word through a failed read or three
-bool       g_wpnh_real_blade = false;              // stage 2b: the right hand holds the real weapon in an overdrive window (odt / odv)
-float      g_wpnh_reach = 0.f;                     // ... and with weapon_hands_od_tip the right blade's length (m), else 0
 static double wpnh_now() { LARGE_INTEGER q; QueryPerformanceCounter(&q); return g_qpf.QuadPart ? static_cast<double>(q.QuadPart) / static_cast<double>(g_qpf.QuadPart) : 0.0; }
 /// Both slots off (the game's own draws).
 static void wpnh_slots_off() {
