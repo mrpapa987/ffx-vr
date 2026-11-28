@@ -149,12 +149,17 @@ In first person, with VR hands on (F8 > Hands > "Grab spheres with your hands (C
   - The game's own Fury window (its count, gauge and caption) is hidden while ours shows ("Hide the game's Fury window", on
     by default); after the intro its plates and frame scene go too. Send the log's `odf:` lines (one per Fury) and the
     launch lines starting `odf:`.
+  - (The culling fix) The plain countdown, its dark plate and the count are solid, not see-through, and Lulu's ring shows
+    whichever way you circle.
 - Tidus's Swordplay: tick "Tidus: swing for Swordplay" first (it is off by default, and our bar exists only with it).
   - The bar is straight out in front of you, at eye level, and follows your head slowly. Nothing of the game's UI should draw
     over it, and it should look nearer than the UI. It also stays in view when you look down at your hands. F8 > Overdrives,
     "Swordplay / Fury bar:", has "in front of you" and "above your hand (as before)", with the distance and the height.
   - With the art zip, it is the ornate bar (golden zone, two pointers pinching the cursor). It should look solid: nothing
     shows through it.
+  - (The culling fix) Without the art zip, the plain bar is there at all now (a dark bar, the green zone, the white cursor,
+    green or red marks where your swings landed), and so is the light blade from the right controller (when the real sword is
+    not in your hand). Neither was drawn in the headset before this build.
   - The game's own Swordplay bar is hidden from the intro to the result ("Hide the game's Swordplay bar", on by default).
     Once the intro has played, its background plates and frame scene go too ("and the window's frame scene").
     Only the game's timer and the intro and result animations stay.

@@ -31,6 +31,12 @@
 // sink and plane: the digits from battle.dds (t.z 1, as the spin count's; the glue binds battle.dds where the art's shader reads
 // t.z 1, slot 3), seven-segment bars without it, the "x" drawn, on a dark plate. In::fury_count's default (off) keeps every visual
 // above exactly as it was; the glue turns it on.
+// Windings (fury-count, the culling fix): the primitives here do not share one winding. Seen from the eye, rect, glow_line, disc
+// and glyph's arrow heads are counter-clockwise; quad_uv, tex_rect and arc (in the plane (R, U)) clockwise. The eye images'
+// marker pass culled with D3D11's default state (counter-clockwise on screen is a back face), so the plain Tidus bar, the art
+// bar's backing and swing marks, the light blade, the trails, Lulu's spin dots and most of Auron's glyphs (all but the arrows' stems) were never drawn there.
+// The glue now draws this sink and the bar art's without culling (g_mk_rs_vis), as the bar's own layer always was: one winding
+// each, any.
 #pragma once
 #include <cmath>
 #include <cstdint>
@@ -45,7 +51,7 @@ using odg::V3; using odg::v3; using odg::dot; using odg::cross; using odg::len;
 
 struct Vtx { float p[3]; float c[4]; float t[3]; };   // the marker pass's vertex (MkVertex): t.z 1 = textured
 constexpr int k_max_verts = 3072;
-constexpr int k_bar_verts = 384;   // the bar art's own sink (a Swordplay bar is at most 102 vertices, Lulu's countdown 54; fury-count: + Fury's count, both windings, at most 204)
+constexpr int k_bar_verts = 256;   // the bar art's own sink (a Swordplay bar is at most 102 vertices, Lulu's countdown 54)
 struct Col { float r = 1.f, g = 1.f, b = 1.f, a = 1.f; };
 inline Col col(float r, float g, float b, float a) { Col c; c.r = r; c.g = g; c.b = b; c.a = a; return c; }
 inline Col fade(Col c, float k) { c.a *= k; return c; }
@@ -109,13 +115,6 @@ inline void disc(Out& o, V3 c, V3 e1, V3 e2, float r, Col ki, Col ke, int seg) {
 /// A quad in the plane (R, U) from local (x0, y0) to (x1, y1) around c.
 inline void rect(Out& o, V3 c, V3 R, V3 U, float x0, float y0, float x1, float y1, Col k) {
     o.quad(c + R * x0 + U * y0, k, c + R * x1 + U * y0, k, c + R * x1 + U * y1, k, c + R * x0 + U * y1, k);
-}
-/// fury-count: rect's quad, and with two its reverse as well. The eye images' marker pass draws with the default rasterizer state,
-/// which culls the triangles that look counter-clockwise (rect's, seen from the eye; tex_rect's and quad_uv's look clockwise), so
-/// geometry drawn there gets both windings and shows whichever is kept; the bar's own layer draws without culling (one is enough).
-inline void rect2(Out& o, V3 c, V3 R, V3 U, float x0, float y0, float x1, float y1, Col k, bool two) {
-    rect(o, c, R, U, x0, y0, x1, y1, k);
-    if (two) { const V3 a = c + R * x0 + U * y0, b = c + R * x1 + U * y0, d = c + R * x1 + U * y1, e = c + R * x0 + U * y1; o.quad(a, k, e, k, d, k, b, k); }
 }
 /// A billboard frame at p: R, U facing the eye, world up kept (yaw-only: falls back to the view's up when looking straight down).
 inline void face_axes(V3 p, V3 eye, V3 view_up, V3* R, V3* U) {
@@ -287,7 +286,6 @@ struct Vis {
     bool lay_on = false; V3 lay_c, lay_R, lay_U;
     // fury-count: Lulu's countdown drawn this build (art or plain; the glue's plates rule in the fade), and the hit count drawn (-1 none)
     bool cd_on = false; int hits_drawn = -1;
-    bool cd_two = false;   // fury-count: this build's countdown goes into the eye images (both windings: rect2), not the bar's own layer
     V3 row_f; bool row_have = false; double row_t = 0.0;   // Auron's row: its yaw direction, following the head's slowly (0.3 s; review N5)
     double t_now = 0.0;
     /// Events (the render tick).
@@ -503,34 +501,32 @@ struct Vis {
         }
         if (!bar_have) return;
         cd_on = true; if (s.fury_count && s.hits >= 0) hits_drawn = s.hits;   // (fury-count: for the glue's plates rule and its window line)
-        cd_two = lay == nullptr;
         V3 R, U; face_axes(bar_anchor, s.eye, view_up, &R, &U);
         if (lay != nullptr) { lay_on = true; lay_c = bar_anchor; lay_R = R; lay_U = U; draw_bar_art(*lay, v3(0.f, 0.f, 0.f), v3(1.f, 0.f, 0.f), v3(0.f, 1.f, 0.f), W, s, k, false, plain); return; }   // (round 5: its own layer)
         draw_bar_art(a, bar_anchor, R, U, W, s, k, false, plain);
     }
     /// fury-count: Lulu's countdown without the art, as the plain Tidus bar is drawn: a dark backing W wide (k_plain_cd_h of it tall)
     /// and the time left (the game's shared timer, odb::countdown) in the ring's pink from its left end, a white line at its leading
-    /// edge; the hit count at its right end. Both windings into the eye images (cd_two, rect2).
+    /// edge; the hit count at its right end.
     void draw_plain_cd(Out& a, V3 c, V3 R, V3 U, float W, const In& s, float k) const {
         if (!(W > 0.f) || !std::isfinite(W)) return;
         const float H = k_plain_cd_h * W, f = odb::countdown(s.od_left, s.od_total), xe = -0.5f * W + W * f, e = 0.0015f * W / 0.16f;
-        rect2(a, c, R, U, -0.5f * W, -0.5f * H, 0.5f * W, 0.5f * H, col(0.1f, 0.1f, 0.15f, 0.6f * k), cd_two);
+        rect(a, c, R, U, -0.5f * W, -0.5f * H, 0.5f * W, 0.5f * H, col(0.1f, 0.1f, 0.15f, 0.6f * k));
         if (f > 0.f) {
-            rect2(a, c, R, U, -0.5f * W, -0.5f * H, xe, 0.5f * H, col(1.f, 0.55f, 0.95f, 0.85f * k), cd_two);
-            rect2(a, c, R, U, xe - e, -0.7f * H, xe + e, 0.7f * H, col(1.f, 1.f, 1.f, k), cd_two);
+            rect(a, c, R, U, -0.5f * W, -0.5f * H, xe, 0.5f * H, col(1.f, 0.55f, 0.95f, 0.85f * k));
+            rect(a, c, R, U, xe - e, -0.7f * H, xe + e, 0.7f * H, col(1.f, 1.f, 1.f, k));
         }
         if (s.fury_count) draw_hits(a, c, R, U, 0.5f * W, W, s, k);
     }
     /// fury-count: Fury's hit count as "xN" on a dark plate, starting k_hits_gap x its height right of x_end (local x of the bar's right
     /// end) on the bar's centre line, in the bar's plane (c, R, U) and sink: the "x" two crossed strokes, the digits battle.dds's
     /// (t.z 1; In::atlas) or seven-segment bars without it. Its height k_hits_h x W (the countdown's opening width). Nothing for hits < 0.
-    /// Both windings into the eye images (cd_two).
     void draw_hits(Out& a, V3 c, V3 R, V3 U, float x_end, float W, const In& s, float k) const {
         if (s.hits < 0 || !(W > 0.f) || !std::isfinite(W) || !std::isfinite(x_end)) return;
         int d[2] = { 0, 0 }; const int nd = hit_digits(s.hits, d);
         const float h = k_hits_h * W, dw = k_hits_dw * h, xw = k_hits_xw * h, x0 = x_end + k_hits_gap * h, p = k_hits_pad * h;
         auto P = [&](float x, float y) { return c + R * x + U * y; };
-        rect2(a, c, R, U, x0 - p, -0.5f * h - p, x0 + xw + nd * dw + p, 0.5f * h + p, col(0.01f, 0.015f, 0.03f, 0.85f * k), cd_two);   // the plate
+        rect(a, c, R, U, x0 - p, -0.5f * h - p, x0 + xw + nd * dw + p, 0.5f * h + p, col(0.01f, 0.015f, 0.03f, 0.85f * k));   // the plate
         {   // the "x": two strokes across a square of 0.5 h, a little below the middle (as a small letter sits)
             const float cx = x0 + 0.5f * xw, cy = -0.12f * h, r = 0.25f * h, t = 0.07f * h;
             const Col xc = col(1.f, 0.65f, 0.95f, k);
@@ -540,7 +536,6 @@ struct Vis {
                 const float x1 = cx - sx * r, y1 = cy - r, x2 = cx + sx * r, y2 = cy + r;
                 const V3 q0 = P(x1 + ax, y1 + ay), q1 = P(x2 + ax, y2 + ay), q2 = P(x2 - ax, y2 - ay), q3 = P(x1 - ax, y1 - ay);
                 a.quad(q0, xc, q1, xc, q2, xc, q3, xc);   // (wound as rect's quads)
-                if (cd_two) a.quad(q0, xc, q3, xc, q2, xc, q1, xc);
             }
         }
         const Col dc = col(1.f, 1.f, 1.f, k);
@@ -550,18 +545,17 @@ struct Vis {
                 float uv[4]; dmg::uv(d[i], s.flip, uv);
                 const V3 tl = P(xi, 0.5f * h), tr = P(xi + dw, 0.5f * h), br = P(xi + dw, -0.5f * h), bl = P(xi, -0.5f * h);
                 a.quad_uv(tl, tr, br, bl, dc, uv);
-                if (cd_two) { const float um[4] = { uv[2], uv[1], uv[0], uv[3] }; a.quad_uv(tr, tl, bl, br, dc, um); }   // (the same texels, wound the other way)
                 continue;
             }
             const uint32_t m = seg7(d[i]);   // without battle.dds: seven bars in the cell (0.6 of it wide, centred), 0.13 h thick
             const float g0 = xi + 0.2f * dw, g1 = xi + 0.8f * dw, t = 0.13f * h, y0 = -0.5f * h, y1 = 0.5f * h;
-            if (m & 1u)  rect2(a, c, R, U, g0, y1 - t, g1, y1, dc, cd_two);
-            if (m & 2u)  rect2(a, c, R, U, g1 - t, 0.f, g1, y1, dc, cd_two);
-            if (m & 4u)  rect2(a, c, R, U, g1 - t, y0, g1, 0.f, dc, cd_two);
-            if (m & 8u)  rect2(a, c, R, U, g0, y0, g1, y0 + t, dc, cd_two);
-            if (m & 16u) rect2(a, c, R, U, g0, y0, g0 + t, 0.f, dc, cd_two);
-            if (m & 32u) rect2(a, c, R, U, g0, 0.f, g0 + t, y1, dc, cd_two);
-            if (m & 64u) rect2(a, c, R, U, g0, -0.5f * t, g1, 0.5f * t, dc, cd_two);
+            if (m & 1u)  rect(a, c, R, U, g0, y1 - t, g1, y1, dc);
+            if (m & 2u)  rect(a, c, R, U, g1 - t, 0.f, g1, y1, dc);
+            if (m & 4u)  rect(a, c, R, U, g1 - t, y0, g1, 0.f, dc);
+            if (m & 8u)  rect(a, c, R, U, g0, y0, g1, y0 + t, dc);
+            if (m & 16u) rect(a, c, R, U, g0, y0, g0 + t, 0.f, dc);
+            if (m & 32u) rect(a, c, R, U, g0, 0.f, g0 + t, y1, dc);
+            if (m & 64u) rect(a, c, R, U, g0, -0.5f * t, g1, 0.5f * t, dc);
         }
     }
     void draw_auron(const In& s, Out& o, float S, float k) {

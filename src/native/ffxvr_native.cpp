@@ -12360,6 +12360,9 @@ ID3D11Buffer* g_mk_vb = nullptr; ID3D11Buffer* g_mk_cb = nullptr; ID3D11BlendSta
 // the targets' own draw (ABI 55): its pixel shader (premultiplied, additive layers), blend (ONE, INV_SRC_ALPHA) and the art's sampler
 // (trilinear, clamp, mips 0-6); any of them missing: the targets draw with ps as before, without the art
 ID3D11PixelShader* g_mk_pst = nullptr; ID3D11BlendState* g_mk_blend_pm = nullptr; ID3D11SamplerState* g_mk_smp_art = nullptr;
+// fury-count (the culling fix): no culling, for the overdrive visuals' and the bar art's draws in the eye images (their primitives
+// mix windings: ffxvr_odvis.h's header); null when it could not be made (those draws cull then, as before)
+ID3D11RasterizerState* g_mk_rs_vis = nullptr;
 bool g_mk_tried = false;
 struct MkVertex { float p[3]; float c[4]; float t[3]; };
 static const int k_mk_max_verts = 32 * 48 + odv::k_max_verts + odv::k_bar_verts + odt::k_max_verts;   // the markers and the damage numbers (1536), the overdrive visuals (3072), the bar art (256, od-bar-art), the targets (4608)
@@ -12413,6 +12416,10 @@ static bool marker_pass_init() {
     g_device->CreateSamplerState(&sm, &g_mk_smp);
     sm.MaxLOD = 6.f;   // the art's atlases: their 1024 / 512 cells are 16 / 8 texels at mip 6 (no bleeding worth a look below)
     g_device->CreateSamplerState(&sm, &g_mk_smp_art);
+    {   // fury-count (the culling fix): the visuals' state, as the bar's own layer's (g_odb_lay_rs)
+        D3D11_RASTERIZER_DESC rd = {}; rd.FillMode = D3D11_FILL_SOLID; rd.CullMode = D3D11_CULL_NONE; rd.DepthClipEnable = TRUE;
+        if (FAILED(g_device->CreateRasterizerState(&rd, &g_mk_rs_vis))) { g_mk_rs_vis = nullptr; diag("marker pass: the visuals' rasterizer state failed: the overdrive visuals are drawn with culling, as before"); }
+    }
     const bool ok = g_mk_vs && g_mk_ps && g_mk_il && g_mk_vb && g_mk_cb && g_mk_smp;
     diag("marker pass: %s", ok ? "ready" : "FAILED");
     return ok;
@@ -13330,6 +13337,7 @@ static void draw_markers_eye(ID3D11RenderTargetView* dst, UINT w, UINT h, const 
         c3_emit(verts, nv, g_markers[i], bb);
     }
     if (mk) nv += dmg_emit(verts + nv, k_mk_max_verts - nv);   // 3D damage numbers, after the markers (32 x 12 + 64 x 12 fit the 1536)
+    const int nv_vis0 = nv;   // fury-count (the culling fix): the markers and digits end here (both windings each: drawn with culling)
     if (!only_odt) nv += odv_emit(verts + nv, k_mk_max_verts - nv);   // the overdrive visuals (their own 3072)
     const int nv_odb0 = nv;
     const bool odb_ok = !only_odt && g_odb_nv > 0 && g_odb_art.srv != nullptr && g_mk_pst && g_mk_blend_pm && g_mk_smp_art;
@@ -13372,20 +13380,33 @@ static void draw_markers_eye(ID3D11RenderTargetView* dst, UINT w, UINT h, const 
     g_ctx->IASetInputLayout(g_mk_il); g_ctx->IASetPrimitiveTopology(D3D11_PRIMITIVE_TOPOLOGY_TRIANGLELIST);
     g_ctx->OMSetBlendState(g_mk_blend, nullptr, 0xFFFFFFFF); g_ctx->OMSetDepthStencilState(nullptr, 0); g_ctx->RSSetState(nullptr);
     { ID3D11ShaderResourceView* sv = g_c3_srv; g_ctx->PSSetShaderResources(0, 1, &sv); g_ctx->PSSetSamplers(0, 1, &g_mk_smp); }   // C3: battle.dds (null when not held: no textured vertices then)
-    if (!own && !bar_on) { if (nv_odt > 0) g_ctx->Draw(static_cast<UINT>(nv_odt), 0); }
-    else if (!bar_on) {   // the markers, digits and visuals exactly as before; then the targets with pst, the premultiplied blend and the art
-        if (nv_pre > 0) g_ctx->Draw(static_cast<UINT>(nv_pre), 0);
+    // fury-count (the culling fix): the markers and the damage digits (each emitted in both windings) keep the default state, which
+    // culls; the overdrive visuals [nv_vis0, nv_odb0) and the bar art [nv_odb0, nv_pre) are drawn without culling (g_mk_rs_vis), so
+    // their counter-clockwise primitives show (they did not: ffxvr_odvis.h's header); the targets and the labels as before.
+    auto draw_vis = [&](int a, int b) {
+        if (b <= a) return;
+        g_ctx->RSSetState(g_mk_rs_vis); g_ctx->Draw(static_cast<UINT>(b - a), static_cast<UINT>(a)); g_ctx->RSSetState(nullptr);
+    };
+    if (!own && !bar_on) {
+        if (nv_vis0 > 0) g_ctx->Draw(static_cast<UINT>(nv_vis0), 0);
+        draw_vis(nv_vis0, nv_pre);
+        if (nv_odt > nv_pre) g_ctx->Draw(static_cast<UINT>(nv_odt - nv_pre), static_cast<UINT>(nv_pre));
+    }
+    else if (!bar_on) {   // the markers, digits and visuals as before (the visuals uncull); then the targets with pst, the premultiplied blend and the art
+        if (nv_vis0 > 0) g_ctx->Draw(static_cast<UINT>(nv_vis0), 0);
+        draw_vis(nv_vis0, nv_pre);
         ID3D11ShaderResourceView* sv[3] = { g_odt_art.srv[0], g_odt_art.srv[1], g_odt_art.srv[2] };   // (null without the pack or arrow.png: no such vertices then)
         g_ctx->PSSetShaderResources(1, 3, sv); g_ctx->PSSetSamplers(1, 1, &g_mk_smp_art);
         g_ctx->PSSetShader(g_mk_pst, nullptr, 0); g_ctx->OMSetBlendState(g_mk_blend_pm, nullptr, 0xFFFFFFFF);
         g_ctx->Draw(static_cast<UINT>(nv_odt - nv_pre), static_cast<UINT>(nv_pre));
     }
-    else {   // od-bar-art: the markers, digits and visuals as before; the bar art with pst and its atlas in slot 1; then the targets
-        if (nv_odb0 > 0) g_ctx->Draw(static_cast<UINT>(nv_odb0), 0);
+    else {   // od-bar-art: the markers, digits and visuals as before (the visuals uncull); the bar art with pst and its atlas in slot 1 (uncull); then the targets
+        if (nv_vis0 > 0) g_ctx->Draw(static_cast<UINT>(nv_vis0), 0);
+        draw_vis(nv_vis0, nv_odb0);
         ID3D11ShaderResourceView* sb[3] = { g_odb_art.srv, nullptr, g_c3_srv };   // (the bar art's vertices use t.z 2 / 6: slot 1; fury-count: Fury's hit count's digits t.z 1, battle.dds in slot 3)
         g_ctx->PSSetShaderResources(1, 3, sb); g_ctx->PSSetSamplers(1, 1, &g_mk_smp_art);
         g_ctx->PSSetShader(g_mk_pst, nullptr, 0); g_ctx->OMSetBlendState(g_mk_blend_pm, nullptr, 0xFFFFFFFF);
-        g_ctx->Draw(static_cast<UINT>(nv_pre - nv_odb0), static_cast<UINT>(nv_odb0));
+        draw_vis(nv_odb0, nv_pre);
         if (nv_odt > nv_pre) {   // the targets after it, as in the branch above (own: pst and their art; else ps, as without the art)
             if (own) { ID3D11ShaderResourceView* sv[3] = { g_odt_art.srv[0], g_odt_art.srv[1], g_odt_art.srv[2] }; g_ctx->PSSetShaderResources(1, 3, sv); }
             else { g_ctx->PSSetShader(g_mk_ps, nullptr, 0); g_ctx->OMSetBlendState(g_mk_blend, nullptr, 0xFFFFFFFF); }

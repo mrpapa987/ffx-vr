@@ -8415,3 +8415,22 @@ Swordplay bar's mechanism (od-bar-art round 6), for Lulu.
 **Not confirmed in the game:** that hiding these drawers removes what the owner sees (the Swordplay bar's and the Bushido row's
 hides await the same test); that blulu / blulu2 are the window's frame; the count's look and size in the headset; battle.dds
 sampled by the art's sampler (trilinear) in the layer.
+
+**The eye images' visuals were culled (fixed in the same branch).** The eye images' marker pass (`draw_markers_eye`) drew
+everything with D3D11's default rasterizer state, which culls back faces: a triangle counter-clockwise on the render target.
+The visuals' XR space reaches the eye's view by rotations and a positive scale only (`odv_to_render`'s Rb^T, then the view's
+Rn = Mq^T Rb), with no mirror, so what decides is the winding as seen from the eye, and ffxvr_odvis.h's primitives do not share
+one: `rect`, `glow_line`, `disc` and glyph's arrow heads are counter-clockwise from the eye; `quad_uv`, `tex_rect` and `arc` (in
+the plane (R, U)) clockwise, as the sphere labels are (`sphl_quad`), which the owner sees. So the plain Tidus bar (backing,
+zone, cursor, swing marks), the art bar's backing and swing marks, the light blade, the trails, Lulu's spin dots (without
+battle.dds) and most of the first scheme's Bushido glyphs were never drawn in the headset; the ring shows from one side only
+(its normal follows the direction you circle). The markers and the damage digits had been emitted in both windings for this
+reason (`c3_emit`: "no culling surprises"), and the bar's own layer draws without culling (`g_odb_lay_rs`). Now the overdrive
+visuals' and the bar art's ranges of the eye pass are drawn with their own no-culling state (`g_mk_rs_vis`, made with the
+pass; a failure leaves them culled, as before), and the markers and digits (both windings each: no culling would draw them
+twice), the targets and the labels keep the default state. fury-count's first draft had drawn its own new geometry in both
+windings to dodge the culling; that is gone (one winding each, no triangle drawn twice), and the bar art's sink stays 256.
+`fury_test`'s census reproduces the pass's test: `draw_markers_eye`'s projection, the viewport's y-down, D3D's clockwise front.
+**The targets are left as they are:** they share the default state, so their `rect` parts (the progress pips, the countdown
+under the plates), the halo's disc and the flat (no-art) plate's near-black face and rim are counter-clockwise too and not
+drawn. Their look was tuned with the owner as he sees it, so that change waits for his word.
