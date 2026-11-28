@@ -29,6 +29,7 @@ public sealed unsafe partial class FFXVRModule {
     /// <summary>The keys only the Developer tab draws, for the header's "not at their defaults" note while developer mode is off
     /// (design 2.4: hidden is not reset). diag_verbose is the toggle itself. vrmenu_chk/check.py keeps this list in step.</summary>
     private static readonly string[] k_dev_keys = {
+        "armour_grip_auron", "armour_grip_kimahri", "armour_grip_lulu", "armour_grip_rikku", "armour_grip_tidus", "armour_grip_wakka", "armour_grip_yuna",
         "cursor_source", "diag_actors", "diag_battle", "diag_build7", "diag_cluster_bytes", "diag_load", "diag_load_lines", "diag_load_prof", "diag_sphere", "diag_transition", "diag_weapon",
         "diag_va_log", "eye2_preview", "fast_reads", "fh_dpi_fix", "fmv_depth_edge_band", "fmv_depth_edge_fill", "fmv_depth_median",
         "fmv_depth_tight_fov", "fp_actor", "fp_head_fwd", "fp_head_parts", "fp_head_reach", "fp_head_smooth", "fp_head_up", "hands",
@@ -36,7 +37,8 @@ public sealed unsafe partial class FFXVRModule {
         "hands_stretch", "hands_swap", "hands_yaw", "hd_cluster_cache", "hide_cursor", "hide_pointers", "keepalive", "limiter_probe",
         "load_lock_release", "noimg_mode", "shadow_budget", "shadow_near", "slow_guard", "slow_guard_restart", "smooth_anchor", "sphere_carry_offset",
         "sr_skip_busy", "stick_overscan", "stick_reproject_margin_ms", "stick_reproject_predict", "timer_fix", "ui_adaptive_margin", "ui_adaptive_min",
-        "ui_hide", "vr_hands_debug",
+        "ui_hide", "vr_hands_debug", "weapon_grip_auron", "weapon_grip_kimahri", "weapon_grip_lulu", "weapon_grip_rikku", "weapon_grip_tidus",
+        "weapon_grip_wakka", "weapon_grip_yuna", "weapon_hands_od_tip",
     };
 
     private LaunchKeys _nl_at;                  // the launch-only keys as the hooks saw them (init, before the hooks are queued)
@@ -592,6 +594,7 @@ public sealed unsafe partial class FFXVRModule {
         ej_face_ui();   // face the enemies (eye_jump.cs)
 
         bv2_ui();   // characters the battle camera hides, effect sprites aimed at the eyes (battle_vis2.cs)
+        wh_ui();    // weapon hands: the weapon and the armour model in the controllers (weapon_hands.cs)
 
         ImGui.SeparatorText("Battle start");
         bt_ui();   // the battle start effect (battle_transition.cs)

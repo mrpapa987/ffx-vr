@@ -469,11 +469,21 @@ inline int odv_window(int win, bool targets) { return win == odg::OD_AURON && ta
 // -- the runner -----------------------------------------------------------------------------------------------------------------
 enum End { E_NONE = 0, E_SUCCESS, E_TIMEOUT, E_CLOSED, E_ABORTED, E_N };
 static const char* const k_end_name[E_N] = { "-", "success", "timed out", "closed (the window ended another way)", "interrupted (an overdrive window opened)" };
-struct HandIn { bool ok = false; V3 p; float q[4] = { 0.f, 0.f, 0.f, 1.f }; };
+struct HandIn { bool ok = false; V3 p; float q[4] = { 0.f, 0.f, 0.f, 1.f };
+                float reach = 0.f; };   // weapon-hands (stage 2b, weapon_hands_od_tip): > 0.05 m, the real weapon's blade length for this hand's
+                                        // hit test and blade (its tip instead of the 45 cm reach); 0: the settings' blade
+/// weapon-hands: a hand's geometry: the round's, with the blade's length from the hand's real weapon when it has one (same curve per metre).
+inline Geo hand_geo(const Geo& g, const HandIn& hi) {
+    if (g.fist || !(hi.reach > 0.05f) || !std::isfinite(hi.reach)) return g;
+    Geo r = g; const float reach = clampf(hi.reach, 0.05f, 2.f);
+    r.s1 = r.s0 + reach; r.curve = 0.025f * reach / 0.45f;
+    return r;
+}
 struct In {
     double t = 0.0; bool sample_new = true;                     // the poses' clock (s); new poses since the last tick
     HandIn hand[2]; V3 eye = v3(0.f, 1.6f, 0.f); float head_q[4] = { 0.f, 0.f, 0.f, 1.f }; uint32_t space_epoch = 0;
     bool targets_mode = false;                                  // od_gest_auron = 2 with the gestures on
+    bool real_blade[2] = { false, false };                      // weapon-hands (stage 2b): the hand holds the character's real weapon: no blade body drawn (the trail stays)
     int win = odg::OD_NONE, inject = odg::OD_NONE;              // the gesture driver's window and gate (odg::FrameOut)
     bool fresh = false; int16_t prog = 0; int auron = 0; int timer = 0; float left = 0.f;   // the od block this frame
     bool game_press_ok = false; uint16_t game_press = 0;        // the new-press word 0x25D09D4 this frame
@@ -779,7 +789,7 @@ struct Runner {
     }
     void hand_sample(int h, const HandIn& hi, double t, TickOut& o, int* nh) {
         HandTrack& k = ht[h];
-        const Geo& g = r.g;
+        const Geo gh = hand_geo(r.g, hi); const Geo& g = gh;   // (weapon-hands: the real weapon's tip, when the hand has one)
         if (!hi.ok || !finite3(hi.p)) { k.have = false; k.pend_n = 0; k.in_contact = k.fast_wrong = 0; return; }
         const Blade b = blade_of(hi.p, hi.q, g.pitch);
         if (!k.have) { k.have = true; k.b = b; k.t = t; k.have_step = false; k.pend_n = 0; k.trail(blade_pt(b, g, g.s0), blade_pt(b, g, g.s1), t, false); return; }
@@ -1354,7 +1364,7 @@ struct Runner {
     /// steel-cyan (right); brighter above the speed threshold; a ribbon trail of the last 6 samples.
     void draw_blade(int h, const In& in, float A, Out& o) const {
         const HandIn& hi = in.hand[h]; if (!hi.ok || !finite3(hi.p) || r.g.fist) return;
-        const Geo& g = r.g; const Blade b = blade_of(hi.p, hi.q, g.pitch);
+        const Geo gh = hand_geo(r.g, hi); const Geo& g = gh; const Blade b = blade_of(hi.p, hi.q, g.pitch);
         const HandTrack& k = ht[h]; const bool fast = k.tip_speed > g.speed;
         const Col tint = h == 0 ? col(1.f, 0.78f, 0.36f, 1.f) : col(0.64f, 0.88f, 0.96f, 1.f);
         // the trail (oldest first, under the blade)
@@ -1367,6 +1377,7 @@ struct Runner {
             o.quad(k.tr_root[a], t0, k.tr_root[c], t0, mc, t0, ma, t0);
             o.quad(ma, t1, mc, t1, k.tr_tip[c], t1, k.tr_tip[a], t1);
         }
+        if (in.real_blade[h]) return;   // weapon-hands (stage 2b): the character's real weapon is drawn in this hand; its trail stays
         const V3 side = norm(cross(b.d, b.u));
         const float gl = fast ? 0.9f : 0.5f;
         const int NS = 6;

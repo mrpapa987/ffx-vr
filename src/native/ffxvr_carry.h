@@ -38,6 +38,9 @@ enum : uint32_t {
     F_NEAR = 8,     // the model is shared (every Djose sphere is one mesh): a draw is the carried one only when its world
                     // translation is within tol of root and nearer root than every avoid point
     F_SPHERE = 16,  // the hand and the on / off follow the sphere-hands state (SphereGate)
+    F_GRIP = 32,    // weapon-hands (ABI 75): m is a frame in the controller's GRIP pose (metres), as this frame's latched controller
+                    // pose places it, whether or not the VR hands are drawn (a battle has none); the slot's blend weight (Slot::blend,
+                    // set by the glue: ffxvr_wpnh.h) takes the model from the game's place (0) to that target (1)
 };
 
 // What managed sends (carry.cs CarryDesc; x86, 4-byte fields; native checks bytes at every push).
@@ -55,11 +58,11 @@ static_assert(sizeof(Desc) == 88, "the layout shared with carry.cs");
 struct Key { uint32_t ib, off, count; };
 
 // One draw's verdict. V_* act; R_* leave the draw as the game issued it.
-enum Verdict : int { V_NONE = 0, V_MOVE, V_HIDE, R_NO_IMAGE, R_FAR, R_OTHER, R_KEY, R_COUNT, R_FULL, R_NO_HAND, R_LAYOUT, V_N };
+enum Verdict : int { V_NONE = 0, V_MOVE, V_HIDE, R_NO_IMAGE, R_FAR, R_OTHER, R_KEY, R_COUNT, R_FULL, R_NO_HAND, R_LAYOUT, R_NO_GRIP, V_N };
 inline const char* verdict_name(int v) {
     static const char* const k[V_N] = { "none", "moved", "hidden", "no constant-buffer image with a world matrix", "no draw near the carried root",
                                         "nearer another actor of the model", "not the model's index buffer", "the index count differs", "more buffers than 4 passes of the model's segments",
-                                        "the hand is not drawn", "the buffer's layout or matrix was refused" };
+                                        "the hand is not drawn", "the buffer's layout or matrix was refused", "the controller's grip pose is not tracked" };
     return v >= 0 && v < V_N ? k[v] : "?";
 }
 struct Stat { uint32_t n[V_N]; uint32_t translated; float d_min; };   // per frame: draws per verdict; images moved by a translation only; the nearest candidate's distance from root
@@ -70,6 +73,7 @@ struct Slot {
     Key k[k_keys] = {}; int nk = 0;
     float avoid[k_avoid][3] = {}; int na = 0;
     bool act = false; int act_hand = -1;   // the decision for the coming frame (the glue: F_ON, and the gate with F_SPHERE)
+    float blend = 1.f;                     // F_GRIP: 0 the game's place .. 1 the target (weapon-hands' blend; the glue sets it after set())
     int images = 0;                        // constant-buffer images claimed this frame (at most k_passes * nk)
     Stat st = {}, last = {};
 };
@@ -83,12 +87,13 @@ struct Slots {
     bool set(const Desc& d, const uint32_t* keys, const float* avoid, uint32_t frame) {
         if (d.bytes != static_cast<int32_t>(sizeof(Desc)) || d.slot < 0 || d.slot >= k_slots) return false;
         Slot& t = s[d.slot];
-        t.have = true; t.frame = frame; t.flags = d.flags; t.hand = d.hand; t.nk = 0; t.na = 0; t.act = false; t.act_hand = -1;
+        t.have = true; t.frame = frame; t.flags = d.flags; t.hand = d.hand; t.nk = 0; t.na = 0; t.act = false; t.act_hand = -1; t.blend = 1.f;
         memcpy(t.m, d.m, sizeof(t.m)); memcpy(t.root, d.root, sizeof(t.root)); t.tol = d.tol;
         bool ok = true;
         for (int i = 0; i < 12; ++i) if (!std::isfinite(t.m[i])) ok = false;
         if ((t.flags & F_NEAR) != 0 && (!finite3(t.root) || !(t.tol > 0.f) || t.tol > k_tol_max)) ok = false;
         if ((t.flags & F_HAND) != 0 && (t.flags & F_SPHERE) == 0 && t.hand != 0 && t.hand != 1) ok = false;
+        if ((t.flags & F_GRIP) != 0 && ((t.flags & (F_HAND | F_SPHERE)) != 0 || (t.hand != 0 && t.hand != 1))) ok = false;   // one target kind, a hand
         for (int i = 0; ok && keys != nullptr && i < d.nkeys && t.nk < k_keys; ++i) {
             const uint32_t* e = keys + 3 * i;
             if (e[0] == 0 || e[2] == 0) continue;
@@ -232,6 +237,11 @@ inline int palette_count(uint32_t size, uint32_t pal_off, int found) {
 // Which blocks move_image rewrote.
 enum : unsigned { B_W = 1, B_VW = 2, B_WI = 4, B_PVW = 8, B_IVW = 16 };
 constexpr uint32_t k_world_off = 576, k_min_size = 1872;
+// weapon-hands: Yuna's staff (w015) draws its 822-index segment from a 1792-byte buffer (the 28 Nov first-person log). Its world
+// matrix is at the skinned layout's +576 from the view block: the probe's read there equalled the 1872-byte segment's W of the
+// same actor in all 79 frames, rotation and translation, standing or running; write_camera tries that placement for every size
+// whose +576 + 320 fits. Such an image counts only when its blocks prove it (small_world_ok); no palette fits it.
+constexpr uint32_t k_min_size_small = 1792;
 /// One eye's image of a skinned-layout constant buffer (the layout at the top), moved by D (affine, rotation times one scale).
 /// pal_off / pal_n: the palette's place and its affine slots (ffxvr_native.cpp palette_start / palette_slots through
 /// palette_count; 0 slots: none).
@@ -239,7 +249,8 @@ constexpr uint32_t k_world_off = 576, k_min_size = 1872;
 /// W is not affine, D cannot be inverted, or the palette does not fit.
 inline unsigned move_image(uint8_t* img, uint32_t size, uint32_t base, uint32_t pal_off, int pal_n, const float* D) {
     const uint32_t wb = base + k_world_off;
-    if (img == nullptr || size < k_min_size || base < 16 || wb + 320 > size) return 0;
+    if (img == nullptr || size < k_min_size_small || base < 16 || wb + 320 > size) return 0;
+    if (size < k_min_size && pal_n != 0) return 0;   // a small buffer holds no palette
     if (pal_n < 0 || (pal_n > 0 && (pal_off < wb + 320 || static_cast<uint64_t>(pal_off) + static_cast<uint64_t>(pal_n) * 64u > size))) return 0;
     float Dinv[16];
     if (!m4_inverse(D, Dinv)) return 0;
@@ -267,6 +278,74 @@ inline unsigned move_image(uint8_t* img, uint32_t size, uint32_t base, uint32_t 
         m4_mul(D, M, t); memcpy(img + pal_off + s * 64, t, 64);
     }
     return got;
+}
+
+/// weapon-hands: a buffer of k_min_size_small..k_min_size-1 bytes (no world position from the upload's rule, which is for 1872 and
+/// up) has its world matrix at base + k_world_off when its blocks say so: W affine with a uniform scale, and at least one of V W,
+/// P V W (the near-variant projection, as move_image builds it) or W^-1 is that product in this image. Returns true with W's
+/// translation in wpos. Any other size, or nothing proven: false.
+inline bool small_world_ok(const uint8_t* img, uint32_t size, uint32_t base, float* wpos) {
+    const uint32_t wb = base + k_world_off;
+    if (img == nullptr || size < k_min_size_small || size >= k_min_size || base < 16 || wb + 320 > size) return false;
+    float V[16], Pj[16], W[16], VW[16], Wi[16], PVW[16], t[16], PV[16];
+    memcpy(V, img + base, 64); memcpy(Pj, img + base + 64, 64);
+    memcpy(W, img + wb, 64); memcpy(VW, img + wb + 64, 64); memcpy(Wi, img + wb + 128, 64); memcpy(PVW, img + wb + 192, 64);
+    bool rigid = false; m4_scale(W, &rigid);
+    if (!rigid) return false;
+    m4_mul(V, W, t); const bool has_vw = m4_same(VW, t);
+    m4_mul(Pj, V, PV); m4_mul(PV, W, t); const bool has_pvw = m4_same(PVW, t);
+    float id[16], eye[16]; m4_identity(eye); m4_mul(Wi, W, id); const bool has_wi = m4_affine(Wi) && m4_same(id, eye);
+    if (!(has_vw || has_pvw || has_wi)) return false;
+    wpos[0] = W[3]; wpos[1] = W[7]; wpos[2] = W[11];
+    return true;
+}
+
+// -- the blend (F_GRIP) -----------------------------------------------------------------------------------------------------------
+/// A rotation (row-major 3 x 3, column vectors) as a unit quaternion (x y z w) and back.
+inline void q_of(const float* R, float* q) {
+    const float tr = R[0] + R[4] + R[8];
+    if (tr > 0.f) { const float s = std::sqrt(tr + 1.f) * 2.f; q[3] = 0.25f * s; q[0] = (R[7] - R[5]) / s; q[1] = (R[2] - R[6]) / s; q[2] = (R[3] - R[1]) / s; }
+    else if (R[0] > R[4] && R[0] > R[8]) { const float s = std::sqrt(1.f + R[0] - R[4] - R[8]) * 2.f; q[3] = (R[7] - R[5]) / s; q[0] = 0.25f * s; q[1] = (R[1] + R[3]) / s; q[2] = (R[2] + R[6]) / s; }
+    else if (R[4] > R[8]) { const float s = std::sqrt(1.f + R[4] - R[0] - R[8]) * 2.f; q[3] = (R[2] - R[6]) / s; q[0] = (R[1] + R[3]) / s; q[1] = 0.25f * s; q[2] = (R[5] + R[7]) / s; }
+    else { const float s = std::sqrt(1.f + R[8] - R[0] - R[4]) * 2.f; q[3] = (R[3] - R[1]) / s; q[0] = (R[2] + R[6]) / s; q[1] = (R[5] + R[7]) / s; q[2] = 0.25f * s; }
+    const float n = std::sqrt(q[0] * q[0] + q[1] * q[1] + q[2] * q[2] + q[3] * q[3]);
+    for (int i = 0; i < 4; ++i) q[i] = n > 1e-12f ? q[i] / n : (i == 3 ? 1.f : 0.f);
+}
+inline void r_of(const float* q, float* R) {
+    const float x = q[0], y = q[1], z = q[2], w = q[3];
+    R[0] = 1.f - 2.f * (y * y + z * z); R[1] = 2.f * (x * y - z * w);       R[2] = 2.f * (x * z + y * w);
+    R[3] = 2.f * (x * y + z * w);       R[4] = 1.f - 2.f * (x * x + z * z); R[5] = 2.f * (y * z - x * w);
+    R[6] = 2.f * (x * z - y * w);       R[7] = 2.f * (y * z + x * w);       R[8] = 1.f - 2.f * (x * x + y * y);
+}
+/// The shortest-arc interpolation of two rotations (u 0: a, 1: b).
+inline void slerp_r(const float* a, const float* b, float u, float* out) {
+    float qa[4], qb[4]; q_of(a, qa); q_of(b, qb);
+    float d = qa[0] * qb[0] + qa[1] * qb[1] + qa[2] * qb[2] + qa[3] * qb[3];
+    if (d < 0.f) { for (float& v : qb) v = -v; d = -d; }
+    float wa, wb;
+    if (d > 0.9995f) { wa = 1.f - u; wb = u; }
+    else { const float th = std::acos(d), s = std::sin(th); wa = std::sin((1.f - u) * th) / s; wb = std::sin(u * th) / s; }
+    float q[4]; for (int i = 0; i < 4; ++i) q[i] = wa * qa[i] + wb * qb[i];
+    const float n = std::sqrt(q[0] * q[0] + q[1] * q[1] + q[2] * q[2] + q[3] * q[3]);
+    for (int i = 0; i < 4; ++i) q[i] = n > 1e-12f ? q[i] / n : (i == 3 ? 1.f : 0.f);
+    r_of(q, out);
+}
+/// The blended target of a model whose game frame is W (affine, row-major 4 x 4): its root's rotation and origin go from W's own
+/// (u 0) to the target R, o (u 1) along the shortest arc and a straight line, so the move D = anchor(result) is the identity at
+/// u 0 and the full move at u 1. u is clamped to 0..1. A W that is not a rotation times one scale blends the origin only.
+/// False when an input is not finite.
+inline bool blend_target(const float* W, const float* R, const float* o, float u, float* out_R, float* out_o) {
+    for (int i = 0; i < 9; ++i) if (!std::isfinite(R[i])) return false;
+    if (!finite3(o) || !m4_affine(W) || !std::isfinite(u)) return false;
+    u = u < 0.f ? 0.f : u > 1.f ? 1.f : u;
+    const float wo[3] = { W[3], W[7], W[11] };
+    for (int i = 0; i < 3; ++i) out_o[i] = wo[i] + (o[i] - wo[i]) * u;
+    bool rigid = false; const float s = m4_scale(W, &rigid);
+    if (!rigid || u >= 1.f) { memcpy(out_R, R, sizeof(float) * 9); return true; }
+    float Q[9]; for (int r = 0; r < 3; ++r) for (int c = 0; c < 3; ++c) Q[r * 3 + c] = W[r * 4 + c] / s;
+    if (u <= 0.f) { memcpy(out_R, Q, sizeof(Q)); return true; }
+    slerp_r(Q, R, u, out_R);
+    return true;
 }
 
 // -- the carried sphere's rule (F_SPHERE) ---------------------------------------------------------------------------------

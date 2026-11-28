@@ -8256,3 +8256,85 @@ player left it.
   `ui_same(w)` measuring the item that follows, no `ImGui.SameLine()` left in the F8 window but the Developer
   checkbox's alignment, the header status's and the helpers' own bodies, and the wrap rule itself against a model of
   ImGui's line layout (SameLine, NewLine, ItemSize).
+
+## Weapon hands, stages 1, 2 and 2b: the weapon in the right controller (branch `weapon-hands`, 28 Nov 2026; ABI 75)
+
+**The owner's choices (28 Nov):** the right controller for the weapon (it matches the characters' weapon hand), the game's
+animation during attacks, the armour model in the left controller, true scale, first person only; no VR hands in battle
+(there are no hand models for every character), so the weapon floats where the hand would be. During Tidus's Swordplay
+swing window and Auron's Bushido strike-the-targets window the real sword stays in the hand. Defaults chosen for the rest:
+Defend, magic, items and hits keep it in the hand; a weapon not held is shown at the game's hand (as before); one grip per
+character, tuned in a Developer panel. The evidence is the owner's two logs of 28 Nov (third person: one battle, Wakka,
+Tidus, Yuna, Kimahri followed; first person: three battles on `mi/mihn0800`, Tidus, Yuna, Auron followed, every
+character's Attack, two weapon changes, Spiral Cut, Dragon Fang, Defend, swaps).
+
+**What the logs show** (the `wpn:` capture, weapon_log.cs):
+- Every party member has two attached `w` models: record hand 0 is the weapon, hand 1 the armour's model on the other arm
+  (`MsGetSaveChrArmorModel`). Each rides its owner's actor (+0x19C) at one bone (+0x1A0) with offset 0 (the weapon) or a
+  fixed offset (the armour) and scale 1; the weapon's root equals its joint (0.00 units from it in 268 of 276 reads).
+- In first person the body hide never hid a weapon draw ("his weapon's ... 0" in every `body hide: BATTLE` line): it
+  floated at the invisible hand (Tidus's 0.84 m below and behind the right palm, Yuna's 19 cm, Auron's 52 cm). The game
+  drew every weapon segment in all 208 probed frames but the weapon change's two alpha-0 frames: no culling.
+- The weapon stays on its joint through melee attacks (the body runs to the enemy and back: 0x51, 0x58, 0x59 (0x5A, 0x5B),
+  0x9A / 0x99, 0x51, 0x9C / 0x9B, 0x10) and both overdrives. Wakka's ball (0x59 to 0x5D) and Lulu's doll (0x59, 2.9 s) leave
+  it: +0x4B6 = 1, no parent. 0x82 is both the arrival pose after a swap (9.5 units from home) and an in-place flinch
+  (under 2.2 units). Dragon Fang's 0xB0 starts 1.5 s before the Bushido window and lasts through it; the root stays home.
+- A weapon change (Defend's motions 0x28 to 0x2A, the weapon's alpha 0.88, 0, 0.12, 1) keeps the actor and gives a new
+  model id and a new +0x830 (0 for one block), with new index-buffer keys. Keys are new at every load (battle start, swap).
+- Yuna's `w015` draws its 822-index segment from a **1792-byte** constant buffer, the other from 1872 bytes. The probe's
+  read at +640 (the skinned layout's world matrix) equalled the 1872-byte segment's W of the same actor in all 79 frames,
+  rotation and translation, standing or running; `write_camera` already tries that placement for every size whose
+  +576 + 320 fits.
+
+**The rule** (`ffxvr_wpnh.h`, pure; `wpnh::Rule::step` once a Present from `ffxvr_wpnh_set`): held only when all hold, else
+the game's own draw.
+1. the setting on, a battle, first person, a party member followed (chr 0..6), not during a battle tag's hold;
+2. his hand-0 weapon actor rides him and the hand (+0x19C, Chr+0x4B5), is not thrown (Chr+0x4B6), has a model, and keys
+   built from that model in this battle;
+3. it is shown: +0x180 0 and alpha above 0 (a fade is drawn in the hand with the game's alpha);
+4. the battle motion (Chr+0x3F0) is idle, weak, guard, magic, item or hurt;
+5. his drawn root is within 4 units of his home spot (his root at his last idle frame, reset on a new followed character
+   or battle); not dead, not stone.
+Four frames in a row of "held" put the target in the hand; any frame without it puts it back. The weight follows in
+0.15 s; a hard reason (1 to 3, keys, dead, a new followed character) drops it at once. The armour model follows the
+weapon's weight when it is usable itself.
+
+**The overdrive windows (stage 2b):** with Tidus's swing gesture (`od_gest_tidus_swing`) or Auron's strike the targets on
+and `weapon_hands_od` on, a latch starts on an edge: his motion 0x78 beginning, or his od state word going from 0 to 1 or
+more. While it holds the weapon is held whatever the motion (rule 5 not used). It ends when the window closes (the word
+back to 0 after it was 1 or more), on an attack or a move, or after 4 s with no window (a skill that is not an
+overdrive). Auron's hand-back at his window's end blends over 0.35 s. Meanwhile the right hand's procedural blade body is
+not drawn (odt's blade, odv's Tidus blade; the trails stay). Detection still uses the controller's pose (the weapon is
+rigid in it); `weapon_hands_od_tip` (Developer, default 0) makes the right blade's hit test reach the held weapon's tip:
+`odt::hand_geo`, the grip table's blade length (Tidus 100 cm, Auron 120 cm, guesses), the same direction (the controller's
+-Z, tilted by `od_targets_blade_pitch`), so the grip must be tuned to lie along the controller first.
+
+**The draws** (carry, `ffxvr_carry.h`): slots 0 (the weapon, the right controller) and 1 (the armour model, the left), new
+target `F_GRIP`: the controller's grip pose as this frame's latch places it (`carry_grip_now`: `g_hs`, the first-person
+base, no hide rule: the VR hands are hidden in battle), times the grip table's frame, blended from the game's frame by the
+slot's weight (`blend_target`: the root's rotation along the shortest arc, its origin on a line), then `anchor` (the
+model's own scale kept). `F_NEAR` with an 8-unit tolerance and the other shown actors of the same model as before. A small
+buffer (1792..1871 bytes) gets carry's world position only when its own blocks prove the world family at +576
+(`small_world_ok`: W a rotation times one scale and one of V W, P V W, W^-1 its product) and only while a carry slot is
+live; `has_world` stays false for it, so the body hide and the bones never see it, and `move_image` takes no palette there.
+
+**The grips:** the weapon's root frame in the controller's grip frame, R = M Ry(a) Rx(b) Rz(c), t = (x, y, z) cm. M is the
+game hand bone's frame in the grip frame, one guess for every skeleton (the five dumped share their finger layout):
+x_h to +X, y_h to +Z, z_h to -Y. The angles are about the hand bone's own axes, so the seeds are the game's own joint angles
+(`wpnh_chk/seeds.py` from the logs' idle bone dumps: Tidus, Yuna, Auron, Kimahri). Wakka's ball (his joint holds it 12 cm
+off the hand) is moved to the palm side; Lulu and Rikku have no dump: guesses. The armour: one guess, 13 cm behind the
+controller and 7.5 cm down. Tuned per character in F8 > Developer > Weapons (`weapon_grip_<name>`, `armour_grip_<name>`).
+
+**Managed** (`weapon_hands.cs`): each frame of a first-person battle one guarded read of the followed character's Chr record
+(3.5 KB) and his two weapon records, the frame's actor-table snapshot; the chain walk (IbChain) when a model's identity
+(slot, +0x830, model id, battle) changes or every 2 s (`wpnh::keys_due`, mirrored). Nothing is written to the game.
+
+**Logs:** one `wpnh:` line per battle with `diag_battle` or `diag_weapon` on: the frames, the time in the hand, the takes
+and overdrive windows, the hand-backs by reason, the key sets built, the draws moved and refused (by carry's verdicts) and
+the moved images of the small layout. F8 > Developer > Weapons shows the state.
+
+**Not verified in the game:** the grips (M is a guess from the bone layout; the seeds put each weapon at the game's own
+angle in the hand); whether the 1792-byte variant draws its world family from the blocks moved; effects bound to a weapon
+(glows) and its shadow stay at the game's hand; Lulu's, Wakka's, Rikku's and Kimahri's weapons were not probed in first
+person. Checked by `wpnh_chk` (scratchpad): the rule against the logs' timelines, the blend, the small layout, the slot
+rules, the odt geometry, text pins and mutants, and every earlier suite on this tree.

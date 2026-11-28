@@ -189,6 +189,8 @@ struct In {
     int bar_place = 1; float bar_dist = 0.6f, bar_height = 0.f;
     // Auron
     uint16_t seq[odg::k_seq_max] = {}; int seq_n = 0; int prog = 0; odg::AuronMap map = odg::k_auron_map;
+    // weapon-hands (stage 2b): the right hand holds the character's real weapon (Tidus's sword): no light blade
+    bool real_blade = false;
 };
 inline float clamp01(float x) { return x < 0.f ? 0.f : x > 1.f ? 1.f : x; }
 inline float smoothstep(float e0, float e1, float x) { const float t = clamp01((x - e0) / (e1 - e0)); return t * t * (3.f - 2.f * t); }
@@ -349,7 +351,7 @@ struct Vis {
     }
     void draw_tidus(const In& s, Out& o, float S, float k, V3 view_up, bool live, Out* art = nullptr, Out* lay = nullptr) {
         const HandIn& hd = s.hand[1];
-        if (hd.ok) {   // the blade: from the aim pose when there is one (the pointing ray), else the grip's -Z
+        if (hd.ok && !s.real_blade) {   // the blade: from the aim pose when there is one (the pointing ray), else the grip's -Z (weapon-hands: not with the real sword)
             const V3 p = hd.aim_ok ? hd.aim_p : hd.p; const V3 f = norm(qrot(hd.aim_ok ? hd.aim_q : hd.q, v3(0.f, 0.f, -1.f)));
             double since = 1e9; for (const Mark& m : mk) if (s.t - m.t0 < since) since = s.t - m.t0;
             const float hot = since >= 0.0 && since < 0.2 ? static_cast<float>(1.0 - since / 0.2) : 0.f;   // a swing: the blade whitens

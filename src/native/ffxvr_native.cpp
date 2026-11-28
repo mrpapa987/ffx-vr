@@ -49,6 +49,7 @@
 #include "ffxvr_menuchord.h" // vr-menu S4: the left grip + the left menu button opens / closes the F8 window (pure logic)
 #include "ffxvr_weapon.h"  // weapon hands: the capture's draw probe, the battle motion classes, the grip maths (pure logic)
 #include "ffxvr_carry.h"   // carry: a game model's own draws at a VR hand: the slots, the identification, the move, the sphere's rule (pure logic)
+#include "ffxvr_wpnh.h"    // weapon hands: the held rule, the blend, the key triggers, the grips (pure logic; ABI 75)
 #include "ffxvr_sphere.h"   // sphere hands: the cloister spheres taken and placed by a grip, the labels, the press sequence (pure logic)
 #include "ffxvr_battlevis.h" // battle-vis: the battle research log (cmd: / vis: / fx:), the first-person battle body hide by identity (pure logic)
 #include "ffxvr_fxface.h"   // battle-vis build 2: fx_face_eyes, the effect code's matrices around one part run (pure logic)
@@ -440,7 +441,7 @@ struct InEye2 {                        // scoped: sets the guard, restores the p
 // Recent camera-carrying uploads, with both eyes' images, keyed by buffer.
 // The game uploads the next object's buffer before drawing the current one,
 // so the image for a draw is usually not the most recent upload.
-struct EyeImage { ID3D11Buffer* cb; UINT size; std::vector<uint8_t> eye1, eye2, eye1b, eye2b; uint32_t frame; int kind; bool has_world; float world_pos[3]; bool pal_hands, split; UINT base; int carry_slot, carry_v; };   // pal_hands: this part carries hand bones; split: drawn twice per eye (eye1/eye2 = left hand, eye1b/eye2b = right hand)
+struct EyeImage { ID3D11Buffer* cb; UINT size; std::vector<uint8_t> eye1, eye2, eye1b, eye2b; uint32_t frame; int kind; bool has_world; float world_pos[3]; bool pal_hands, split; UINT base; int carry_slot, carry_v; bool world_small; };   // pal_hands: this part carries hand bones; split: drawn twice per eye (eye1/eye2 = left hand, eye1b/eye2b = right hand)
 EyeImage g_eye_ring[32];
 int      g_eye_ring_next = 0;
 /// The next ring slot, with every field from its previous use reset (R14): a slot that last held a split hand
@@ -450,6 +451,7 @@ static EyeImage& ring_take(ID3D11Buffer* buf, UINT size, int kind) {
     e.cb = buf; e.size = size; e.frame = g_frames; e.kind = kind;
     e.has_world = false; e.pal_hands = false; e.split = false;
     e.base = 0; e.carry_slot = 0; e.carry_v = 0;   // carry: the view block's offset (kind 1), the slot that decided on this image (+ 1) and its verdict
+    e.world_small = false;                          // weapon-hands: a 1792..1871-byte image whose world matrix its blocks prove (carry only)
     e.eye1b.clear(); e.eye2b.clear();               // clear() keeps the capacity: no reallocation
     return e;
 }
@@ -887,6 +889,7 @@ wpn::Probe g_wpn;
 carry::Slots g_carry; carry::SphereGate g_carry_gate;
 uint32_t g_carry_hands_frame = 0xFFFFFFFFu; bool g_carry_hands_ok = false;   // carry_palm_now: this frame's "the hands will be drawn"
 bool g_carry_log_move = false;                                             // the next move writes its carry: line (one per pick-up)
+extern bool g_wpnh_real_blade; extern float g_wpnh_reach;                  // weapon-hands (stage 2b; set by ffxvr_wpnh_set, read by the overdrive visuals and targets)
 static inline bool fp_others_live() { return g_fp_others_n > 0 && g_frames - g_fp_others_frame <= 1u; }
 static inline bool fp_others_sent() { return g_frames - g_fp_others_frame <= 1u; }   // managed walked the table (n may be 0)
 static void ride_d2(const float* w, float* dr, float* dm) {
@@ -4979,6 +4982,11 @@ static const void* maybe_override(const void* src, UINT size, ID3D11Buffer* buf)
             // wiggle) this order changes nothing.
             if (has_world && g_fp_have_pos) e.pal_hands = bones_record(p, size, wpos, g_scratch.data(), &e) > 0;
             e.eye1.assign(g_scratch.data(), g_scratch.data() + size);
+            // weapon-hands: a small buffer (Yuna's staff's 1792-byte segment) gets carry's world position when its own blocks prove
+            // the skinned layout's world family (carry::small_world_ok); has_world stays false: the body hide and the bones never see it
+            if (!has_world && size >= carry::k_min_size_small && size < carry::k_min_size && g_carry.any_live(g_frames)) {
+                float wp[3]; if (carry::small_world_ok(e.eye2.data(), size, base, wp)) { e.world_small = true; memcpy(e.world_pos, wp, sizeof(wp)); }
+            }
         }
     }
     else {
@@ -5554,7 +5562,7 @@ static void opaque_release(int slot);   // frees one preview copy (g_opaque), de
 
 // The export set's version. ffxvr.dll requires every export it binds and this exact number (module.cs k_abi):
 // bump it whenever an export is added, removed or changes its signature, in the same commit as the managed side.
-constexpr int FFXVR_ABI = 74;   // 2: + ffxvr_diag_keepalive, ffxvr_eye2_same_inputs; 3: + ffxvr_view_smooth_set, ffxvr_lowres_status, - ffxvr_anchor_set; 4: + ffxvr_xr_debug; 5: + ffxvr_draw_skip_ranges (ffxvr_draw_skip kept as a shim); 6: + ffxvr_diag7_set, ffxvr_diag_line, ffxvr_main_note, ffxvr_motion_cols; 7: + ffxvr_bb_resized; 8: ffxvr_bb_resized(w, h, phase); 9 (branch cursors, merged): + ffxvr_cursor_game, ffxvr_cursor_skip; 10 (C3, merged): + ffxvr_cursor_look, ffxvr_markers_kinds, ffxvr_cursor_atlas_dump (the branch numbered those 7 and 8); 11: + ffxvr_game_callers, ffxvr_va_stats (load diagnostics); 12: + ffxvr_haptics_set; 13: + ffxvr_va_watch, ffxvr_va_report; 14: + ffxvr_va_regions (HD cluster cache build); 15: + ffxvr_bt_set, ffxvr_bt_status (battle transition build); 16: ffxvr_bt_set's mode | 0x100 = a user view action; 17: + ffxvr_prof_set, ffxvr_prof_mark, ffxvr_prof_phase, ffxvr_prof_report, ffxvr_lock_release_set, ffxvr_lock_release_status (load lock build); 18: + ffxvr_dream_set, ffxvr_dream_status (dream overlay build); 19: + ffxvr_shadow_set, ffxvr_shadow_status (shadow camera build); 20: + ffxvr_uidepth_set, ffxvr_uidepth_status (adaptive UI panel build); 21: ffxvr_imgui_layer_set(on, force_show, min_draws, menu), + ffxvr_imgui_status (save UI build); 22: + ffxvr_haze_set, ffxvr_haze_status (heat haze build); 23: + ffxvr_load_info (loads build: the lock release on every load, the load: lines); 24: load_lock_release 0/1/2, ffxvr_load_info 60 values (holders per load kind), ffxvr_prof_mark bit 2 = the main thread's wait-all (loads review); 25: + ffxvr_sr_set, ffxvr_sr_gate, ffxvr_sr_status, ffxvr_turn_keys (stickrep: display-rate stick reprojection, the loading keepalive); 26: + ffxvr_log_config, ffxvr_build_info (release prep: the session log, diag_verbose, the version); 27: + ffxvr_pre_resolve, ffxvr_hands2_set, ffxvr_hands2_status, ffxvr_hands2_cal (VR hands v2, S1); 28: + ffxvr_hands2_pack, VrHandsCfg + rest_curl, scale (views used), ffxvr_hands2_status 17 values (VR hands v2, S2); 29: VrHandsPackDesc + stamp (88 B), ffxvr_hands2_status 21 values, + ffxvr_hands2_pack_error (VR hands v2, S3: user packs); 30: + ffxvr_hands2_tap_set, ffxvr_hands2_tap_status (VR hands: the tap gesture); 31: tap flags 8 / 16, ffxvr_hands2_tap_status 18 values (the grip-armed push); 32: + ffxvr_ride_set (chocobo riding: the rider / mount roots for the body hide); 33: + ffxvr_ride_stats, ffxvr_ride_set's cap is the fixed riding hide radius, the tap gate's game bit 32 = riding; 34: + ffxvr_shadow_guard_install, ffxvr_shadow_budget_set, ffxvr_shadow_pool_status (the ShadowManager pool guard and distance budget); 35: the budget in casters per pass, the pool status 7 values (review 2); 36: + ffxvr_slow_set, ffxvr_slow_status (the slow-GPU guard, od-guard); 37: + ffxvr_fp_self_set, ffxvr_fp_others_set (the body hide's nearest-root ownership on foot, the step margin capped and reset on a re-pick: NPCs vanishing in first-person cutscenes); 38: + ffxvr_cpu_report (cpu-lean: managed's per-frame Stopwatch sections and GC counts for the cpu: line), ffxvr_hands2_set returns whether the coming frame can draw the hands, ffxvr_fp_self_set whether it uses the other actors' roots, tap game bits 0x200 (nothing read) / 0x400 (only the battle bit); 39: ffxvr_fp_others_set(xyz, heads, n): the other actors' head sub-positions for the shared-anchor ties (npc-anchor: a draw tied with another actor's root is resolved by model identity); 40: + ffxvr_fp_ib_set (npc-anchor round 2: the exact owner of a matched draw by its index buffer and offset); 41: + ffxvr_fmv3d_set, ffxvr_fmv3d_text (fmv-relief S3: FMVs in 3D); 42: ffxvr_fmv3d_set(on, amount, flags, offset, range, pop, smooth) (the "3D movie" mapping); 43: + its edge band (the window rule: only pop-out is feathered); 44: + ffxvr_eye_jump_set, ffxvr_eye_event (eye jumps: the blink on a one-step eye move, the battle heading toward the enemies; 45: + ffxvr_move_gate_set, ffxvr_grip_set, ffxvr_imgui_pad_find, ffxvr_imgui_pad_set, ffxvr_imgui_xstate, ffxvr_imgui_xcaps, ffxvr_ctl_text (Quest-only controls: the walk gate, quick-squeeze grips, the ImGui feed, merged on top of 44); 46: + ffxvr_bt_tag_step, ffxvr_bt_tag_hold (battle tag: a swap hands the eyes on where the two cross); 47: + ffxvr_dmg_walk, ffxvr_dmg_queue, ffxvr_dmg_set, ffxvr_dmg_cfg, ffxvr_dmg_skip, ffxvr_dmg_status (3D damage numbers; 48: + ffxvr_odg_set, ffxvr_odg_text (overdrive gestures, roadmap 4.3, merged on top of 47); 49: + ffxvr_odv_set (overdrive visuals); 50: + ffxvr_dmg_anchor (the 0x794AB0 damage anchor port); 51: + ffxvr_fp_event (fix-eye: the first-person event hold) (merged on top of 50); 52: + ffxvr_odt_set, ffxvr_odt_practice, ffxvr_odg_set flag 32 (od_gest_auron = 2), ffxvr_odg_text 4 / 5 (strike the targets, Practice targets); 53: ffxvr_odt_set(pitch, dist, height, size, time_mult) (od_targets_time: the countdown's stretch); 54: ffxvr_odt_set(..., time_mult, spread) (od_targets_spread: the two spots); 55: ffxvr_odt_set(..., spread, art), ffxvr_odg_text 6 (od_targets_art: the local target art pack); 56: ffxvr_odt_set(..., art, badge), + ffxvr_odt_hide2d (arrows only with an optional letter badge; the game's Bushido row hidden during a targets window); 57: + ffxvr_odt_row_patch, ffxvr_odt_row_stat (the row's call-site patch and its diagnostics); 58: + ffxvr_panel_set, ffxvr_panel_state, ffxvr_panel_place (vr-menu S2: the F8 window's own panel fixed in the room, its grab and resize; XrHost copy_crop / clear_rect); 59: + ffxvr_panel_pointer (vr-menu S3: the laser pointer, ImGui's mouse from the controllers); 60: ffxvr_panel_pointer(mode, in, nin, out, n) (S3 review B1: ImGui's mouse handed back after pointing, vptr::Feed); 61: + ffxvr_menu_hold (vr-menu S4: the left menu button held opens / closes the F8 window); 62: ffxvr_menu_hold -> ffxvr_menu_chord(on) (S4 after the owner's test: Virtual Desktop takes the button's long press, so the left grip + the left menu button instead); 63: + ffxvr_sph_hands (the sphere-hands capture: the drawn hands' positions for the research log); 64: + ffxvr_sph_set, ffxvr_sph_status (sphere hands stages 1 + 2: the labels, the grab, the press sequence); 65: + ffxvr_wpn_probe, ffxvr_wpn_report, ffxvr_wpn_hands, ffxvr_wpn_phase (the weapon-hands capture: the weapon models' draws, the VR hands' frames and the battle motion classes for the research log); 66: + ffxvr_carry_set, ffxvr_carry_status (carry: a game model's own draws moved to a VR hand; the carried cloister sphere in the palm); 67: + ffxvr_sph_fast_set, ffxvr_sph_fast_exec (the fast sphere sequence: the game's exec-frames answer multiplied while a grab sequence of ours runs; the sphere in the palm through the sequence); 68: + ffxvr_fp_battle_due, ffxvr_fp_battle_set, ffxvr_bvis_frame, ffxvr_bvis_cmd, ffxvr_bvis_status (battle-vis: the battle research log, cmd: / vis: / fx: lines; the first-person battle body hide by the followed model's index-buffer keys; after the review, before 68 was ever delivered: ffxvr_fp_battle_set(q, n, gen, flags, roots, owners, n_roots, pick, who), the owners' table slots and "attached to the followed actor" flags; review round 2: flag 16 of that call, no shape change); 69: + ffxvr_bch_frame, ffxvr_bch_decide, ffxvr_fxf_frame, ffxvr_fxf_begin, ffxvr_fxf_end (battle-vis build 2: the battle camera's hide skipped while the mod draws a battle in VR, battle_cam_hide; the effect sprites aimed at the eyes, fx_face_eyes; after the review, before 69 was ever delivered: ffxvr_bch_decide(i, k, v, queue_bits, fx_cam), + ffxvr_fxf_camcopy, ffxvr_fxf_frame's hook | 16 and tenth value); 70: + ffxvr_late3d_set (late3d: a late 3D layer, Holy's target drawn alone after the post-processing, is not the UI pass; late_3d_layer); 71: ffxvr_odv_set(on, size, bar), + ffxvr_odb_patch, ffxvr_odg_text 7 (od-bar-art: the overdrive bar art from a local pack, the game's Swordplay bar's call-site patch); 72: ffxvr_odv_set(on, size, bar, dist, height), bar | 8 = od_bar_place 1 (od-bar-art round 4: the bar straight out in front, od_bar_dist, od_bar_height); 73: + ffxvr_perf_set, ffxvr_perf_text (perf-gpu: sr_skip_busy, the busy-GPU gate for the extra frames; the 5 s eye-2 test; XrHost::before_end); 74: ffxvr_gesture_set(enabled, tilt_gain, pan_gain, pan_accel) (grab-pan: gest_pan_gain, gest_pan_accel)
+constexpr int FFXVR_ABI = 75;   // 2: + ffxvr_diag_keepalive, ffxvr_eye2_same_inputs; 3: + ffxvr_view_smooth_set, ffxvr_lowres_status, - ffxvr_anchor_set; 4: + ffxvr_xr_debug; 5: + ffxvr_draw_skip_ranges (ffxvr_draw_skip kept as a shim); 6: + ffxvr_diag7_set, ffxvr_diag_line, ffxvr_main_note, ffxvr_motion_cols; 7: + ffxvr_bb_resized; 8: ffxvr_bb_resized(w, h, phase); 9 (branch cursors, merged): + ffxvr_cursor_game, ffxvr_cursor_skip; 10 (C3, merged): + ffxvr_cursor_look, ffxvr_markers_kinds, ffxvr_cursor_atlas_dump (the branch numbered those 7 and 8); 11: + ffxvr_game_callers, ffxvr_va_stats (load diagnostics); 12: + ffxvr_haptics_set; 13: + ffxvr_va_watch, ffxvr_va_report; 14: + ffxvr_va_regions (HD cluster cache build); 15: + ffxvr_bt_set, ffxvr_bt_status (battle transition build); 16: ffxvr_bt_set's mode | 0x100 = a user view action; 17: + ffxvr_prof_set, ffxvr_prof_mark, ffxvr_prof_phase, ffxvr_prof_report, ffxvr_lock_release_set, ffxvr_lock_release_status (load lock build); 18: + ffxvr_dream_set, ffxvr_dream_status (dream overlay build); 19: + ffxvr_shadow_set, ffxvr_shadow_status (shadow camera build); 20: + ffxvr_uidepth_set, ffxvr_uidepth_status (adaptive UI panel build); 21: ffxvr_imgui_layer_set(on, force_show, min_draws, menu), + ffxvr_imgui_status (save UI build); 22: + ffxvr_haze_set, ffxvr_haze_status (heat haze build); 23: + ffxvr_load_info (loads build: the lock release on every load, the load: lines); 24: load_lock_release 0/1/2, ffxvr_load_info 60 values (holders per load kind), ffxvr_prof_mark bit 2 = the main thread's wait-all (loads review); 25: + ffxvr_sr_set, ffxvr_sr_gate, ffxvr_sr_status, ffxvr_turn_keys (stickrep: display-rate stick reprojection, the loading keepalive); 26: + ffxvr_log_config, ffxvr_build_info (release prep: the session log, diag_verbose, the version); 27: + ffxvr_pre_resolve, ffxvr_hands2_set, ffxvr_hands2_status, ffxvr_hands2_cal (VR hands v2, S1); 28: + ffxvr_hands2_pack, VrHandsCfg + rest_curl, scale (views used), ffxvr_hands2_status 17 values (VR hands v2, S2); 29: VrHandsPackDesc + stamp (88 B), ffxvr_hands2_status 21 values, + ffxvr_hands2_pack_error (VR hands v2, S3: user packs); 30: + ffxvr_hands2_tap_set, ffxvr_hands2_tap_status (VR hands: the tap gesture); 31: tap flags 8 / 16, ffxvr_hands2_tap_status 18 values (the grip-armed push); 32: + ffxvr_ride_set (chocobo riding: the rider / mount roots for the body hide); 33: + ffxvr_ride_stats, ffxvr_ride_set's cap is the fixed riding hide radius, the tap gate's game bit 32 = riding; 34: + ffxvr_shadow_guard_install, ffxvr_shadow_budget_set, ffxvr_shadow_pool_status (the ShadowManager pool guard and distance budget); 35: the budget in casters per pass, the pool status 7 values (review 2); 36: + ffxvr_slow_set, ffxvr_slow_status (the slow-GPU guard, od-guard); 37: + ffxvr_fp_self_set, ffxvr_fp_others_set (the body hide's nearest-root ownership on foot, the step margin capped and reset on a re-pick: NPCs vanishing in first-person cutscenes); 38: + ffxvr_cpu_report (cpu-lean: managed's per-frame Stopwatch sections and GC counts for the cpu: line), ffxvr_hands2_set returns whether the coming frame can draw the hands, ffxvr_fp_self_set whether it uses the other actors' roots, tap game bits 0x200 (nothing read) / 0x400 (only the battle bit); 39: ffxvr_fp_others_set(xyz, heads, n): the other actors' head sub-positions for the shared-anchor ties (npc-anchor: a draw tied with another actor's root is resolved by model identity); 40: + ffxvr_fp_ib_set (npc-anchor round 2: the exact owner of a matched draw by its index buffer and offset); 41: + ffxvr_fmv3d_set, ffxvr_fmv3d_text (fmv-relief S3: FMVs in 3D); 42: ffxvr_fmv3d_set(on, amount, flags, offset, range, pop, smooth) (the "3D movie" mapping); 43: + its edge band (the window rule: only pop-out is feathered); 44: + ffxvr_eye_jump_set, ffxvr_eye_event (eye jumps: the blink on a one-step eye move, the battle heading toward the enemies; 45: + ffxvr_move_gate_set, ffxvr_grip_set, ffxvr_imgui_pad_find, ffxvr_imgui_pad_set, ffxvr_imgui_xstate, ffxvr_imgui_xcaps, ffxvr_ctl_text (Quest-only controls: the walk gate, quick-squeeze grips, the ImGui feed, merged on top of 44); 46: + ffxvr_bt_tag_step, ffxvr_bt_tag_hold (battle tag: a swap hands the eyes on where the two cross); 47: + ffxvr_dmg_walk, ffxvr_dmg_queue, ffxvr_dmg_set, ffxvr_dmg_cfg, ffxvr_dmg_skip, ffxvr_dmg_status (3D damage numbers; 48: + ffxvr_odg_set, ffxvr_odg_text (overdrive gestures, roadmap 4.3, merged on top of 47); 49: + ffxvr_odv_set (overdrive visuals); 50: + ffxvr_dmg_anchor (the 0x794AB0 damage anchor port); 51: + ffxvr_fp_event (fix-eye: the first-person event hold) (merged on top of 50); 52: + ffxvr_odt_set, ffxvr_odt_practice, ffxvr_odg_set flag 32 (od_gest_auron = 2), ffxvr_odg_text 4 / 5 (strike the targets, Practice targets); 53: ffxvr_odt_set(pitch, dist, height, size, time_mult) (od_targets_time: the countdown's stretch); 54: ffxvr_odt_set(..., time_mult, spread) (od_targets_spread: the two spots); 55: ffxvr_odt_set(..., spread, art), ffxvr_odg_text 6 (od_targets_art: the local target art pack); 56: ffxvr_odt_set(..., art, badge), + ffxvr_odt_hide2d (arrows only with an optional letter badge; the game's Bushido row hidden during a targets window); 57: + ffxvr_odt_row_patch, ffxvr_odt_row_stat (the row's call-site patch and its diagnostics); 58: + ffxvr_panel_set, ffxvr_panel_state, ffxvr_panel_place (vr-menu S2: the F8 window's own panel fixed in the room, its grab and resize; XrHost copy_crop / clear_rect); 59: + ffxvr_panel_pointer (vr-menu S3: the laser pointer, ImGui's mouse from the controllers); 60: ffxvr_panel_pointer(mode, in, nin, out, n) (S3 review B1: ImGui's mouse handed back after pointing, vptr::Feed); 61: + ffxvr_menu_hold (vr-menu S4: the left menu button held opens / closes the F8 window); 62: ffxvr_menu_hold -> ffxvr_menu_chord(on) (S4 after the owner's test: Virtual Desktop takes the button's long press, so the left grip + the left menu button instead); 63: + ffxvr_sph_hands (the sphere-hands capture: the drawn hands' positions for the research log); 64: + ffxvr_sph_set, ffxvr_sph_status (sphere hands stages 1 + 2: the labels, the grab, the press sequence); 65: + ffxvr_wpn_probe, ffxvr_wpn_report, ffxvr_wpn_hands, ffxvr_wpn_phase (the weapon-hands capture: the weapon models' draws, the VR hands' frames and the battle motion classes for the research log); 66: + ffxvr_carry_set, ffxvr_carry_status (carry: a game model's own draws moved to a VR hand; the carried cloister sphere in the palm); 67: + ffxvr_sph_fast_set, ffxvr_sph_fast_exec (the fast sphere sequence: the game's exec-frames answer multiplied while a grab sequence of ours runs; the sphere in the palm through the sequence); 68: + ffxvr_fp_battle_due, ffxvr_fp_battle_set, ffxvr_bvis_frame, ffxvr_bvis_cmd, ffxvr_bvis_status (battle-vis: the battle research log, cmd: / vis: / fx: lines; the first-person battle body hide by the followed model's index-buffer keys; after the review, before 68 was ever delivered: ffxvr_fp_battle_set(q, n, gen, flags, roots, owners, n_roots, pick, who), the owners' table slots and "attached to the followed actor" flags; review round 2: flag 16 of that call, no shape change); 69: + ffxvr_bch_frame, ffxvr_bch_decide, ffxvr_fxf_frame, ffxvr_fxf_begin, ffxvr_fxf_end (battle-vis build 2: the battle camera's hide skipped while the mod draws a battle in VR, battle_cam_hide; the effect sprites aimed at the eyes, fx_face_eyes; after the review, before 69 was ever delivered: ffxvr_bch_decide(i, k, v, queue_bits, fx_cam), + ffxvr_fxf_camcopy, ffxvr_fxf_frame's hook | 16 and tenth value); 70: + ffxvr_late3d_set (late3d: a late 3D layer, Holy's target drawn alone after the post-processing, is not the UI pass; late_3d_layer); 71: ffxvr_odv_set(on, size, bar), + ffxvr_odb_patch, ffxvr_odg_text 7 (od-bar-art: the overdrive bar art from a local pack, the game's Swordplay bar's call-site patch); 72: ffxvr_odv_set(on, size, bar, dist, height), bar | 8 = od_bar_place 1 (od-bar-art round 4: the bar straight out in front, od_bar_dist, od_bar_height); 73: + ffxvr_perf_set, ffxvr_perf_text (perf-gpu: sr_skip_busy, the busy-GPU gate for the extra frames; the 5 s eye-2 test; XrHost::before_end); 74: ffxvr_gesture_set(enabled, tilt_gain, pan_gain, pan_accel) (grab-pan: gest_pan_gain, gest_pan_accel); 75: + ffxvr_wpnh_set, ffxvr_wpnh_status (weapon-hands: the weapon in the right controller, the armour model in the left, in first-person battles; carry::F_GRIP)
 extern "C" __declspec(dllexport) int ffxvr_abi() { return FFXVR_ABI; }
 
 /// Load diagnostics: the return addresses on the calling thread's stack that lie inside FFX.exe, outermost last, as Ghidra
@@ -7035,6 +7043,7 @@ static bool odt_count_write(float v, uint32_t expect) {
 static void odt_tick(const odg::FrameIn& gi, const odg::FrameOut& go, odt::TickOut& to) {
     odt::In ti; ti.t = gi.t; ti.sample_new = gi.sample_new;
     for (int h = 0; h < 2; ++h) { ti.hand[h].ok = gi.valid[h]; ti.hand[h].p = gi.p[h]; memcpy(ti.hand[h].q, g_vrpad.hand[h].grip_q, sizeof(ti.hand[h].q)); }   // tracked poses only (review S1)
+    ti.hand[1].reach = g_wpnh_reach;   // weapon-hands (stage 2b, weapon_hands_od_tip): the real weapon's blade length in the right hand, 0 none
     ti.eye = odg::v3(0.5f * (g_xr_raw_p[0] + g_xr_raw_p1[0]), 0.5f * (g_xr_raw_p[1] + g_xr_raw_p1[1]), 0.5f * (g_xr_raw_p[2] + g_xr_raw_p1[2]));
     if (!odv::finite3(ti.eye)) ti.eye = odg::v3(g_xr_raw_p[0], g_xr_raw_p[1], g_xr_raw_p[2]);
     memcpy(ti.head_q, g_xr_raw_q, sizeof(ti.head_q)); ti.space_epoch = g_xr_space_epoch;
@@ -9224,6 +9233,8 @@ static void wpn_probe_draw(int idx, const LightCb* lc) {
 }
 // -- Carry: the draw's side (ffxvr_carry.h; the push, the sphere's rule and the log lines are after the sphere hands) ----------
 static bool carry_palm_now(int h, float* R9, float* o3, float* s);   // the hand's palm frame as this frame's hands draw will place it (defined after the VR hands)
+static bool carry_grip_now(int h, float* R9, float* o3, float* s);   // weapon-hands: the controller's grip pose as this frame latched it, hands drawn or not (the same place)
+extern uint32_t g_wpnh_small;                                         // weapon-hands: moved images of the small layout this battle (the wpnh: line)
 /// A newly identified image of slot t's model: the move into both eyes' images, and eye 1's again to the GPU (the draw that
 /// follows uses it; eye 2's replay uploads its own and restores eye 1's, both moved). Returns V_MOVE, or the refusal: then
 /// nothing was written or uploaded.
@@ -9238,6 +9249,13 @@ static int carry_apply(carry::Slot& t, EyeImage* e) {
         if (!carry_palm_now(t.act_hand, R, o, &sc)) return carry::R_NO_HAND;
         if (!carry::hand_target(R, o, sc, t.m, TR, To) || !carry::anchor(TR, To, W, D, &translated)) return carry::R_LAYOUT;
     }
+    else if (t.flags & carry::F_GRIP) {   // weapon-hands: the controller's grip, blended from the game's place by the slot's weight
+        float R[9], o[3], sc = 0.f, TR[9], BR[9];
+        if (!carry_grip_now(t.act_hand, R, o, &sc)) return carry::R_NO_GRIP;
+        float Bo[3];
+        if (!carry::hand_target(R, o, sc, t.m, TR, To) || !carry::blend_target(W, TR, To, t.blend, BR, Bo) || !carry::anchor(BR, Bo, W, D, &translated)) return carry::R_LAYOUT;
+        memcpy(To, Bo, sizeof(Bo));
+    }
     else { memcpy(D, t.m, sizeof(float) * 12); D[12] = D[13] = D[14] = 0.f; D[15] = 1.f; }
     const UINT po = palette_start(e->eye2.data(), e->size); const int pf = palette_slots(e->eye2.data(), e->size, po);
     const int pn = carry::palette_count(e->size, po, pf);   // a palette only in a buffer that can hold one (a rigid variant's other matrices are not multiplied)
@@ -9249,6 +9267,7 @@ static int carry_apply(carry::Slot& t, EyeImage* e) {
     if (got1 == 0) { memcpy(e->eye2.data(), keep.data(), e->size); return carry::R_LAYOUT; }
     { InEye2 guard; g_ctx->UpdateSubresource(e->cb, 0, nullptr, e->eye1.data(), 0, 0); }   // our detour passes it through
     if (translated) t.st.translated++;
+    if (e->world_small) g_wpnh_small++;
     if (g_carry_log_move) {
         g_carry_log_move = false;
         bool rigid = false; const float ws = carry::m4_scale(W, &rigid);
@@ -9268,8 +9287,8 @@ static int carry_draw(const LightCb* lc) {
     if (g_ctx == nullptr || g_draw_kind != 1 || g_draw_start != 0) return 0;
     if (g_render_tid != 0 && GetCurrentThreadId() != g_render_tid) return 0;
     EyeImage* e = g_eye2_cur;
-    const bool image = e != nullptr && lc == nullptr && e->kind == 1 && e->has_world && e->base != 0 && e->size >= carry::k_min_size
-                    && e->eye1.size() == e->size && e->eye2.size() == e->size;
+    const bool image = e != nullptr && lc == nullptr && e->kind == 1 && (e->has_world || e->world_small) && e->base != 0 && e->size >= carry::k_min_size_small
+                    && e->eye1.size() == e->size && e->eye2.size() == e->size;   // (weapon-hands: a small image only with its world proven)
     uint32_t ibk = 0; UINT ibo = 0; bool ib_read = false;
     for (int i = 0; i < carry::k_slots; ++i) {
         if (!g_carry.live(i, g_frames)) continue;
@@ -12628,6 +12647,7 @@ static void odv_build() {
     odv::In in; in.t = odv_now(); in.on = g_odv_on && g_xr_active; in.size = g_odv_size;
     const odg::Driver& d = g_odg;
     in.win = d.open ? odt::odv_window(d.sess.od, d.sess.targets) : odg::OD_NONE; in.inject = d.open && d.inject_now != odg::OD_NONE && d.inject_now == in.win;   // (the targets scheme: not Auron's row)
+    in.real_blade = g_wpnh_real_blade;   // weapon-hands (stage 2b): Tidus's real sword in the right hand: no light blade
     for (int h = 0; h < 2; ++h) {
         const XrHand& hd = g_vrpad.hand[h]; odv::HandIn& o = in.hand[h];
         o.ok = g_vrpad.ready && hd.grip_valid && hd.grip_tracked; o.p = odg::v3(hd.grip_p[0], hd.grip_p[1], hd.grip_p[2]); memcpy(o.q, hd.grip_q, sizeof(o.q));
@@ -12985,6 +13005,7 @@ static void odt_build() {
     odt_art_frame(true);   // the art pack: loaded at the first targets drawn (render thread), g_odt.art set
     odt::In in; in.t = odv_now();
     for (int h = 0; h < 2; ++h) { const XrHand& hd = g_vrpad.hand[h]; in.hand[h].ok = g_vrpad.ready && hd.grip_valid; in.hand[h].p = odg::v3(hd.grip_p[0], hd.grip_p[1], hd.grip_p[2]); memcpy(in.hand[h].q, hd.grip_q, sizeof(in.hand[h].q)); }
+    in.hand[1].reach = g_wpnh_reach; in.real_blade[1] = g_wpnh_real_blade;   // weapon-hands (stage 2b): the real weapon in the right hand: no procedural blade body there
     in.eye = odg::v3(0.5f * (g_xr_raw_p[0] + g_xr_raw_p1[0]), 0.5f * (g_xr_raw_p[1] + g_xr_raw_p1[1]), 0.5f * (g_xr_raw_p[2] + g_xr_raw_p1[2]));
     if (!odv::finite3(in.eye)) in.eye = odg::v3(g_xr_raw_p[0], g_xr_raw_p[1], g_xr_raw_p[2]);
     memcpy(in.head_q, g_xr_raw_q, sizeof(in.head_q));
@@ -15027,6 +15048,21 @@ static bool carry_palm_now(int h, float* R9, float* o3, float* s) {
     memcpy(R9, b.R, sizeof(b.R)); memcpy(o3, b.o, sizeof(b.o)); *s = b.s;
     return true;
 }
+/// weapon-hands (F_GRIP): the controller's grip pose in render space (R 3 x 3, the axes as columns; the origin; world units per
+/// metre) from the tick's latch and the first-person base, as ffxvr_wpn_hands and the hands draw place it, with no hide rule: the
+/// VR hands are not drawn in battle. False when the latch is older than a frame, the base is not first person, or the controller
+/// is not tracked.
+static bool carry_grip_now(int h, float* R9, float* o3, float* s) {
+    if (h < 0 || h > 1) return false;
+    if (!(g_hs.valid && g_frames - g_hs.frame <= 1u && g_hb_valid && g_hb_mode == 1 && std::isfinite(g_hb_sc) && g_hb_sc > 1e-3f)) return false;
+    const XrHand& hd = g_hs.hand[h];
+    if (!hd.grip_valid) return false;
+    HvXform grip; hands_grip_ref(hd, g_hs.ref_q, g_hs.ref_p, &grip);
+    if (!g_xr_translate) for (int i = 0; i < 3; ++i) grip.t[i] -= g_hs.head_p[i];
+    HvBone b; hands_to_world(grip, g_hb_P, g_hb_Rb, g_hb_sc, g_hb_mv, g_hb_dy, &b);
+    memcpy(R9, b.R, sizeof(b.R)); memcpy(o3, b.o, sizeof(b.o)); *s = b.s;
+    return true;
+}
 static void carry_line(const char* text) {
     if (g_carry_lines >= 60) return;
     g_carry_lines++;
@@ -15146,6 +15182,114 @@ extern "C" __declspec(dllexport) const char* ffxvr_carry_status(int slot, float*
              t.act_hand == 0 ? "left" : t.act_hand == 1 ? "right" : "-", t.last.n[carry::V_MOVE], t.last.n[carry::V_HIDE], refused,
              g_carry_fail[slot] != 0 ? "; NOT MOVED: " : "", g_carry_fail[slot] != 0 ? carry::verdict_name(g_carry_fail[slot]) : "", g_carry_last,
              g_carry_pickups, g_carry_frames_on, g_carry_frames_moved, g_carry_frames_failed);
+    return s;
+}
+
+// -- Weapon hands (ABI 75, ffxvr_wpnh_set / ffxvr_wpnh_status; ffxvr_wpnh.h, unit-tested; managed weapon_hands.cs) ---------------
+// In a first-person battle the followed character's weapon (his weapon record of hand 0) is drawn in the right controller and his
+// armour model (hand 1) in the left, at true scale, while he stands in place (ffxvr_wpnh.h's rule, run here at managed's push,
+// once a Present on the render thread). The draws are carry's (slots 0 and 1, F_GRIP | F_NEAR: the controller's grip pose as the
+// tick latched it, whatever the VR hands do; a battle has none), blended from the game's place by the rule's weight. The
+// overdrive windows (stage 2b): Tidus's swing (od_gest_tidus_swing) and Auron's strike the targets hold it through the window;
+// the right procedural blade is hidden then (odt's blade body, odv's Tidus blade; the trails stay) and, with weapon_hands_od_tip,
+// the right blade's hit test reaches the weapon's tip (its blade length from the grip table) instead of 45 cm.
+// Logs: one "wpnh:" line per battle with managed's log flag (diag_battle or diag_weapon): the time held, the takes, the
+// hand-backs by reason, the key sets built, the draws moved and refused by carry's verdicts. Nothing per frame.
+constexpr int k_wpnh_slot[2] = { 0, 1 };   // carry's "a weapon" and "an off-hand item"
+wpnh::Rule g_wpnh;
+wpnh::Out  g_wpnh_out;
+uint32_t   g_wpnh_frame = 0xFFFFFFFFu;     // the last push
+int        g_wpnh_flags = 0, g_wpnh_chr = -1, g_wpnh_bytes_bad = 0;
+uint32_t   g_wpnh_verdicts[2][carry::V_N] = {};   // this battle's draws per carry verdict (per hand)
+uint32_t   g_wpnh_small = 0;                       // this battle's moved images of the small layout (Yuna's 1792-byte segment)
+uint32_t   g_wpnh_lines = 0;
+bool       g_wpnh_real_blade = false;              // stage 2b: the right hand holds the real weapon in an overdrive window (odt / odv)
+float      g_wpnh_reach = 0.f;                     // ... and with weapon_hands_od_tip the right blade's length (m), else 0
+static double wpnh_now() { LARGE_INTEGER q; QueryPerformanceCounter(&q); return g_qpf.QuadPart ? static_cast<double>(q.QuadPart) / static_cast<double>(g_qpf.QuadPart) : 0.0; }
+/// Both slots off (the game's own draws).
+static void wpnh_slots_off() {
+    for (int h = 0; h < 2; ++h) { carry::Slot& t = g_carry.s[k_wpnh_slot[h]]; t.act = false; t.flags = 0; t.nk = 0; t.blend = 0.f; }
+    g_wpnh_real_blade = false; g_wpnh_reach = 0.f;
+}
+static void wpnh_line(const wpnh::Sum& m, int battle) {
+    if ((g_wpnh_flags & wpnh::F_LOG) == 0 || m.frames == 0 || g_wpnh_lines >= 200) return;
+    g_wpnh_lines++;
+    char backs[640]; int k = 0; backs[0] = 0;
+    for (int w = 1; w < wpnh::W_N; ++w) if (m.back[w]) k = odg::fmt_append(backs, sizeof(backs), k, "%s%s %u", k ? ", " : "", wpnh::why_name(w), m.back[w]);
+    char ref[2][320];
+    for (int h = 0; h < 2; ++h) {
+        int j = 0; ref[h][0] = 0;
+        for (int v = carry::R_NO_IMAGE; v < carry::V_N; ++v) if (g_wpnh_verdicts[h][v] && v != carry::R_NO_IMAGE && v != carry::R_FAR && v != carry::R_KEY)
+            j = odg::fmt_append(ref[h], sizeof(ref[h]), j, "%s%s %u", j ? ", " : "", carry::verdict_name(v), g_wpnh_verdicts[h][v]);
+    }
+    diag("wpnh: battle %d: %u frames, the weapon in the hand %.1f s (%u frames), %u takes (%u overdrive windows), the armour model moved %u frames | hand-backs: %s | key sets built: weapon %u, armour %u | "
+         "draws moved: weapon %u, armour %u (%u images of the small 1792-byte layout); refused: weapon %s; armour %s%s",
+         battle, m.frames, m.held_s, m.frames_held, m.takes, m.od_windows, m.armour_frames, k ? backs : "none", m.rebuilds[0], m.rebuilds[1],
+         g_wpnh_verdicts[0][carry::V_MOVE], g_wpnh_verdicts[1][carry::V_MOVE], g_wpnh_small, ref[0][0] ? ref[0] : "none", ref[1][0] ? ref[1] : "none",
+         g_wpnh_lines == 200 ? " (no more wpnh: lines this session)" : "");
+}
+/// ABI 75 (managed, render thread, every frame from push_all): the followed character's state as managed read it, the keys of
+/// both models (k_keys x 3 uint32 per hand: index buffer, byte offset, index count) and the other shown actors of each model
+/// (k_avoid x 3 floats per hand, render space). Runs the rule and sets carry's slots 0 and 1 for the coming frame. Returns bits:
+/// 1 the weapon moved at all (weight > 0), 2 fully in the hand, 4 an overdrive window's hold, 8 the armour model moved; -1 for a
+/// push this DLL refuses (the two DLLs do not match: the slots off).
+extern "C" __declspec(dllexport) int ffxvr_wpnh_set(const wpnh::Push* p, const uint32_t* keys, const float* avoid) {
+    if (p == nullptr || p->bytes != static_cast<int32_t>(sizeof(wpnh::Push))) {
+        if (p != nullptr && g_wpnh_bytes_bad++ == 0) diag("wpnh: managed's push is %d bytes, this DLL expects %d: the two DLLs do not match; no weapon is moved", p->bytes, static_cast<int>(sizeof(wpnh::Push)));
+        wpnh_slots_off(); return -1;
+    }
+    g_wpnh_flags = p->flags; g_wpnh_chr = p->chr;
+    // the frame that just ended: carry's verdicts for both slots, then the counts roll over
+    for (int h = 0; h < 2; ++h) {
+        carry::Slot& t = g_carry.s[k_wpnh_slot[h]];
+        if (t.have && g_frames - g_wpnh_frame <= 1u) for (int v = 0; v < carry::V_N; ++v) g_wpnh_verdicts[h][v] += t.st.n[v];
+        g_carry.roll(k_wpnh_slot[h]);
+    }
+    g_wpnh_frame = g_frames;
+    int od_word = 0; bool od_gest = false;
+    if (g_od.ok) od_word = p->chr == 0 ? g_od.tidus : p->chr == 2 ? g_od.auron : 0;
+    if (p->chr == 0) od_gest = g_odg.cfg.on && g_odg.cfg.tidus;
+    else if (p->chr == 2) od_gest = g_odg.cfg.on && g_odg.targets_now();
+    const wpnh::Out o = g_wpnh.step(*p, wpnh_now(), od_word, od_gest);
+    if (o.ended) { wpnh_line(o.last, o.last_battle); memset(g_wpnh_verdicts, 0, sizeof(g_wpnh_verdicts)); g_wpnh_small = 0; }
+    g_wpnh_out = o;
+    int bits = 0;
+    for (int h = 0; h < 2; ++h) {
+        const int i = k_wpnh_slot[h];
+        carry::Slot& t = g_carry.s[i];
+        const wpnh::Hand& hd = p->h[h];
+        if (!(o.w[h] > 0.f) || keys == nullptr) { t.act = false; t.flags = 0; t.nk = 0; t.blend = 0.f; t.have = false; continue; }
+        carry::Desc d = {}; d.bytes = static_cast<int32_t>(sizeof(carry::Desc)); d.slot = i;
+        d.flags = carry::F_ON | carry::F_GRIP | carry::F_NEAR; d.hand = h == 0 ? 1 : 0;   // the weapon in the right controller, the armour in the left
+        float g[7]; memcpy(g, hd.grip, sizeof(g)); wpnh::grip_matrix(g, d.m);
+        memcpy(d.root, hd.root, sizeof(d.root)); d.tol = wpnh::k_tol;
+        d.nkeys = hd.nkeys < 0 ? 0 : hd.nkeys > wpnh::k_keys ? wpnh::k_keys : hd.nkeys;
+        d.navoid = hd.navoid < 0 ? 0 : hd.navoid > wpnh::k_avoid ? wpnh::k_avoid : hd.navoid;
+        const bool ok = g_carry.set(d, keys + h * wpnh::k_keys * 3, avoid != nullptr ? avoid + h * wpnh::k_avoid * 3 : nullptr, g_frames);
+        t.act = ok && t.nk > 0; t.act_hand = t.hand; t.blend = o.w[h];
+        if (t.act) bits |= h == 0 ? (o.w[0] >= 1.f ? 3 : 1) : 8;
+    }
+    if (o.latched) bits |= 4;
+    g_wpnh_real_blade = o.latched && o.w[0] >= 0.5f && g_carry.s[k_wpnh_slot[0]].act;
+    g_wpnh_reach = g_wpnh_real_blade && (p->flags & wpnh::F_TIP) != 0 && p->h[0].grip[6] >= 5.f ? p->h[0].grip[6] * 0.01f : 0.f;
+    return bits;
+}
+/// F8 (Developer > Weapons): the state as 12 values (the weight of each hand, the reason, latched, the followed chr, the battle's
+/// frames held, takes, key sets built (weapon, armour), last frame's draws moved (weapon, armour), refused (weapon)) and a line.
+extern "C" __declspec(dllexport) const char* ffxvr_wpnh_status(float* out, int n) {
+    static char s[400];
+    const wpnh::Out& o = g_wpnh_out; const wpnh::Sum& m = g_wpnh.sum;
+    const bool fresh = g_wpnh_frame != 0xFFFFFFFFu && g_frames - g_wpnh_frame <= 2u;
+    const carry::Slot& t0 = g_carry.s[k_wpnh_slot[0]]; const carry::Slot& t1 = g_carry.s[k_wpnh_slot[1]];
+    uint32_t refused = 0; for (int v : { carry::R_OTHER, carry::R_COUNT, carry::R_FULL, carry::R_LAYOUT, carry::R_NO_GRIP }) refused += t0.last.n[v];
+    const float v[12] = { o.w[0], o.w[1], static_cast<float>(o.why), o.latched ? 1.f : 0.f, static_cast<float>(g_wpnh_chr), static_cast<float>(m.frames_held),
+                          static_cast<float>(m.takes), static_cast<float>(m.rebuilds[0]), static_cast<float>(m.rebuilds[1]),
+                          static_cast<float>(t0.last.n[carry::V_MOVE]), static_cast<float>(t1.last.n[carry::V_MOVE]), static_cast<float>(refused) };
+    for (int i = 0; out != nullptr && i < n && i < 12; ++i) out[i] = v[i];
+    snprintf(s, sizeof(s), "%s | weapon %.2f, armour %.2f%s | this battle: in the hand %.1f s, %u takes, key sets %u / %u | last frame: draws moved %u / %u, refused %u%s",
+             !fresh ? "no push from managed" : o.why == wpnh::W_NONE ? "HELD" : wpnh::why_name(o.why), o.w[0], o.w[1], o.latched ? " (an overdrive window's hold)" : "",
+             m.held_s, m.takes, m.rebuilds[0], m.rebuilds[1], t0.last.n[carry::V_MOVE], t1.last.n[carry::V_MOVE], refused,
+             g_wpnh_real_blade ? " | the right procedural blade hidden" : "");
     return s;
 }
 

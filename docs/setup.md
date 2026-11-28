@@ -472,6 +472,19 @@ this box and the battle research log are on, and then stays until the game close
 not carry it). With the battle research log on, the first effect that has scene draws without an eye image also writes
 one frame census to `ffxvr_frame_auto.log` (Holy did, before `late_3d_layer`: those draws were the battle menus).
 
+**Weapon in your hand** (Battle > Weapons, `weapon_hands`, default 1; weapon-hands, 28 Nov 2026): in a battle in first
+person the character you look through holds his own weapon in your right controller, at its true size, while he stands
+in place (idle, guarding, casting, using an item, taking a hit), and his armour's model (the piece on his other arm) in
+your left controller (`weapon_hands_armour`, default 1). For his attacks, moves, skills and overdrives, Wakka's throw and
+Lulu's doll the game's animation takes them back, blended over 0.15 s, and they return when he is back on his spot.
+`weapon_hands_od` (default 1): with Tidus's swing for Swordplay or Auron's strike the targets on, his sword stays in your
+right hand through that overdrive's input window and the right hand's glowing blade is not drawn (its trail stays); the
+game takes it back when the window closes (Auron's over 0.35 s). The VR hands are not needed (battles show none). Each
+character's grip (where the weapon sits in the controller) is a guess for now, tuned in F8 > Developer > Weapons for the
+character you look through (`weapon_grip_<name>` and `armour_grip_<name>`, saved at once); "write this character's
+grips to the log" puts both lines in `ffxvr_diag.log`. With `diag_battle` or `diag_weapon` on, `ffxvr_diag.log` gets one
+`wpnh:` line per battle (the time in the hand, the hand-backs and why, the key sets built, the draws moved).
+
 **Developer mode is `diag_verbose`.** Ticking **Developer** shows the
 Developer tab at once and turns on the verbose log: the periodic lines in
 `ffxvr_diag.log` (up to 64 MB a session instead of 4), the camera trace and
@@ -877,6 +890,17 @@ offers smooth turning), `hide_list`, `markers_game_art`, `hands_cal`, `hands_px_
 | `battle_cam_hide` | 0 | 0 "keep them shown", 1 "hide them, as the game does" |
 | `late_3d_layer` | 1 | 1 "in 3D", 0 "on the menu panel, as before" |
 | `fx_face_eyes` | 0 | "Aim spell effects at your eyes" |
+
+**Battle > Weapons**
+
+| Key | Default | In F8 |
+|---|---|---|
+| `weapon_hands` | 1 | "Weapon in your hand (first person)" |
+| `weapon_hands_armour` | 1 | "armour model in the left hand" |
+| `weapon_hands_od` | 1 | "also in Swordplay and Bushido" |
+| `weapon_hands_od_tip` | 0 | F8 > Developer > Weapons: Auron's strikes (and Practice targets) reach the held weapon's tip (its blade length) instead of the 45 cm blade |
+| `weapon_grip_<name>` | per character | F8 > Developer > Weapons: x, y, z (cm), a, b, c (degrees), blade (cm); `<name>` is tidus, yuna, auron, kimahri, wakka, lulu or rikku |
+| `armour_grip_<name>` | 0, -7.5, 13, 0, 0, 0 | F8 > Developer > Weapons: x, y, z (cm), a, b, c (degrees) |
 
 **Battle > Battle start**
 
