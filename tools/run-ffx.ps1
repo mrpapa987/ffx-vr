@@ -10,8 +10,10 @@
 # -Desktop 2560x1440 (optional; default off): the primary display's desktop at that size while the game runs, for the
 # game at 2560x1440 on a 4K monitor (game-settings.ps1: the game crashed at startup when its size was not the desktop's).
 # The display must list the size (an NVIDIA custom resolution, say; tools\desktop-res.ps1 lists what it offers). The mode
-# is temporary (desktop-res.ps1): nothing is saved, it is put back when the game has closed, and Windows puts it back by
-# itself when this PowerShell process ends, so a window closed or a script killed mid-run leaves the desktop as it was.
+# is temporary (desktop-res.ps1): nothing is saved, it is put back when the game has closed (or on Ctrl+C, from the switch
+# on), and Windows puts it back by itself when this PowerShell process ends, so a window closed or a script killed mid-run
+# leaves the desktop as it was. "Back" is the display's saved mode (desktop-res.ps1 -Restore), not a temporary one that was
+# already on before the run.
 #
 # Run with:
 #   powershell -ExecutionPolicy Bypass -File .\tools\run-ffx.ps1 [-Desktop 2560x1440]
@@ -42,41 +44,46 @@ if (-not (Get-Process -Name steam -ErrorAction SilentlyContinue)) {
 }
 
 # -Desktop: set here, by this process, because a temporary mode lasts only as long as the process that set it; held while
-# the game runs (the pipe below waits for it) and put back in the finally block.
+# the game runs (the pipe below waits for it) and put back in the finally block. The switch is inside the try, and $deskSet
+# is true before it starts, so a Ctrl+C at any moment after it (desktop-res's own settling wait included) still puts the
+# desktop back; only its answers 1 (refused) and 2 (already at that size) clear it, as nothing was changed then.
 $deskRes = Join-Path $PSScriptRoot 'desktop-res.ps1'
 $deskSet = $false
-if ($Desktop) {
-    & $deskRes -Size $Desktop -NoWait
-    if ($LASTEXITCODE -eq 0) { $deskSet = $true }
-    elseif ($LASTEXITCODE -ne 2) {   # 2: already at that size, nothing to put back
-        Write-Host "ERROR: the desktop could not be set to $Desktop (above). The game was not started."
-        exit 1
-    }
-    Write-Host ''
-}
-
-# Anything written after this moment is from this run
-$startTime = Get-Date
-
-Write-Host 'Launching FFX through Fahrenheit...'
-Write-Host 'Close the game normally when you have seen enough.'
-Write-Host ''
-
-# The console log is UTF-8 (Tee-Object would write UTF-16 in Windows PowerShell 5.1). One writer
-# for the whole run: Fahrenheit echoes every log line to the console (tens of thousands with a
-# texture pack), and opening the file per line would slow the pipe the game writes into.
 $w = $null
-try { $w = New-Object IO.StreamWriter($log, $true, $FfxvrUtf8) -ErrorAction Stop; $w.AutoFlush = $true }
-catch { Write-Host "WARNING: can't write $log; the console output is shown but not saved." }
-Push-Location -LiteralPath $bin
+$pushed = $false
 try {
+    if ($Desktop) {
+        $deskSet = $true
+        & $deskRes -Size $Desktop -NoWait
+        if ($LASTEXITCODE -eq 1 -or $LASTEXITCODE -eq 2) { $deskSet = $false }   # 2: already at that size, nothing to put back
+        if ($LASTEXITCODE -ne 0 -and $LASTEXITCODE -ne 2) {
+            Write-Host "ERROR: the desktop could not be set to $Desktop (above). The game was not started."
+            exit 1
+        }
+        Write-Host ''
+    }
+
+    # Anything written after this moment is from this run
+    $startTime = Get-Date
+
+    Write-Host 'Launching FFX through Fahrenheit...'
+    Write-Host 'Close the game normally when you have seen enough.'
+    Write-Host ''
+
+    # The console log is UTF-8 (Tee-Object would write UTF-16 in Windows PowerShell 5.1). One writer
+    # for the whole run: Fahrenheit echoes every log line to the console (tens of thousands with a
+    # texture pack), and opening the file per line would slow the pipe the game writes into.
+    try { $w = New-Object IO.StreamWriter($log, $true, $FfxvrUtf8) -ErrorAction Stop; $w.AutoFlush = $true }
+    catch { Write-Host "WARNING: can't write $log; the console output is shown but not saved." }
+    Push-Location -LiteralPath $bin
+    $pushed = $true
     & .\fhstage0.exe ..\..\FFX.exe *>&1 | ForEach-Object { $s = "$_"; Write-Host $s; if ($w) { $w.WriteLine($s) } }
     $s = "fhstage0 exit code: $LASTEXITCODE"; Write-Host $s; if ($w) { $w.WriteLine($s) }
 }
 finally {
     if ($w) { $w.Dispose() }
-    Pop-Location
-    if ($deskSet) { Write-Host ''; Write-Host 'The game has closed: the desktop goes back to its saved mode.'; & $deskRes -Restore }
+    if ($pushed) { Pop-Location }
+    if ($deskSet) { Write-Host ''; Write-Host 'The desktop goes back to its saved mode.'; & $deskRes -Restore }
 }
 
 # Gather the logs and captures this run wrote (UI atlas dumps are .dds, bone captures .bin). They
