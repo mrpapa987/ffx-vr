@@ -691,6 +691,7 @@ public sealed unsafe partial class FFXVRModule {
             }
             ui_grey("walk gate: " + esc(qc_text(0)));
             ui_grey("grips: " + esc(qc_text(1)));
+            ui_grey("game pad slot 0: " + esc(qc_text(3)));   // xipad (ABI 78): the pad object the Quest controllers reach the game through
             ui_grey(esc(imgui_pad_status()));
             ImGui.TreePop();
         }

@@ -61,6 +61,10 @@ it finds and reports that crash when the last run's log shows it.
 
 ### In the game (since 0.1.0-alpha.1)
 
+- **The Quest controllers work at startup without a PC controller** (fixed): sometimes they did nothing after the game
+  started until a PC controller had been switched on once. With no controller attached, the mod now gives the game a pad
+  of its own for the Quest controllers as soon as they are live (`xipad:` lines in `ffxvr_diag.log`; F8 > Developer >
+  Logging & status > Headset and controllers, "game pad slot 0").
 - **The F8 menu fits the headset panel**: its rows wrap instead of running off the right edge, a wide table scrolls
   sideways, the scrollbars are wide enough for the laser pointer, and the panel is a little wider.
 - **Weapons in your hands in first-person battles** (F8 > Battle > Weapons, on by default): the character you look

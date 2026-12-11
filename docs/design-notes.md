@@ -8489,7 +8489,7 @@ x86 program that maps those bytes, makes the patch with `ffxvr_res_patch`, and r
 label call with a -1 index, a valid one and garbage, the apply with choices -2, -1, 0, the last mode, past the end and no
 list, at a -1 index and at a listed one, registers and the stack as the game's code expects them after each.
 
-## Release 0.1.0-alpha.2: SteamVR controller profiles, the setup check, double-click launchers (branch `alpha2`, Dec 2026; ABI 77 kept)
+## Release 0.1.0-alpha.2: SteamVR controller profiles, the setup check, double-click launchers (branch `alpha2`, Dec 2026; ABI 77 kept, 78 with the next section)
 
 From the testers' issues against 0.1.0-alpha.1: #1 (a Steam Frame on SteamVR: the left stick and left buttons never
 arrived; and a startup crash in FFX-60fps), #2 (a non-technical tester could not install: a double-clicked `.ps1` opened
@@ -8579,3 +8579,71 @@ the whole zip first.
 The files are not code-signed and a downloaded zip carries the Mark of the Web, so SmartScreen ("Windows protected your
 PC") can stop the first double-click: the README says to unblock the zip before extracting it (Properties > Unblock), or
 More info > Run anyway.
+
+## Quest controllers at startup: the game's slot-0 pad object (branch `alpha2`, 11 Dec 2026; ABI 78)
+
+The owner's report: "Sometimes I can't get the Quest controllers to respond when first booting up the game. I often need to
+turn on a normal PC controller first before I can use the Quest controllers."
+
+### Why (from the exe)
+
+The mod gives the game the Quest controllers inside its XInputGetState import (`xi_get_state_hook`: pad 0, the VR pad merged
+in, ERROR_SUCCESS). The game calls XInputGetState from one place only, the poll of its XInput pad object (0x62DBA0, slot 5 of
+the vtable 0xB3FF9C, `PInputDevicePadXInput`; the call at 0x62DBCB with the object's slot from +0x3B0). Those objects are
+made only by 0x6240E0, the joystick / gamepad / first-person branch of both DirectInput `EnumDevices` callbacks, and only
+when the WMI "IsXInputDevice" test of the instance's guidProduct (0x6244F0, called at 0x624167) says yes; the slot is the
+XInput count 0xCCA30C, which only grows (an object is made below 4). The game enumerates at its input init (0x624350:
+`DirectInput8Create`, then `EnumDevices(DI8DEVCLASS_ALL, 0x623330, 0, DIEDFL_ATTACHEDONLY)`; from the engine init at 0x62AA66)
+and again whenever its window proc (0x625130) sees WM_DEVICECHANGE with DBT_DEVICEARRIVAL (it calls
+RegisterDeviceNotificationA): the flag 0xCC9CD0, read by the input update 0x625770 (Fahrenheit's
+`Phyre_PFramework_PInput_Update` hook), which enumerates on the same DirectInput object with the callback 0x624D40. Nothing is
+taken out of the device list (sentinel 0xC30FA8) before the shutdown (0x625680); 0x6240E0 first skips a device whose
+guidInstance one of the list's type-2 objects (pads: slot 1 of both pad vtables is 0x628220, `mov eax,2`) already has. All of
+this runs on the game's main thread (the loop at 0x62F2A0 pumps the window's messages and calls the input update at 0x62F350).
+
+So with no XInput pad attached when the game enumerates there is no pad object, XInputGetState is never called, the hook never
+runs and the Quest controllers do nothing. Switching a real pad on makes the game enumerate again and leaves a slot-0 object
+for good; with the pad off again its poll fails (the object logs "disconnected" and zeroes its state), and the hook's forced
+success with the VR pad merged keeps working. That is the owner's workaround. (The mod's own `PostMessage(WM_DEVICECHANGE,
+DBT_DEVNODES_CHANGED)` for ImGui's pad does not make the game enumerate: it acts on DBT_DEVICEARRIVAL only.)
+
+### The fix (`ffxvr_xipad.h`, the xipad block in `ffxvr_native.cpp`, `ffxvr_xipad_patch`)
+
+At init, before the game's entry point runs (managed's `init`, right after res-fix), two byte-checked call-site patches,
+both or neither: the main loop's call of the input update (0x62F350, `E8 -> 0x62E340`; the 20 bytes from 0x62F34A checked,
+its two absolute operands rebased) to `xip_input_stub`, and 0x6240E0's call of the IsXInputDevice test (0x624167,
+`E8 -> 0x6244F0`; the 30 bytes from 0x624160, the count's operand rebased) to `xip_isxi_stub`. The E8s stay; each rel32 is one
+interlocked store; the DLL is pinned; a mismatch, a failed pin or VirtualProtect patches nothing and logs the bytes read.
+
+- `xip_input_stub` (cdecl, no arguments, the update's eax returned: the loop posts WM_CLOSE on a failure) runs the update,
+  then, until it is done, `xip_tick`: with the game's XInput count at 0, its DirectInput object made, the import hook in and
+  the VR pad live (`vrpad_live`: the VR pad on, a headset session, controller input), it passes 0x6240E0 our
+  DIDEVICEINSTANCEA (`xip::make_instance`: dwSize 0x244, the gamepad type 0x10215, guidInstance "FFXVR pad inst",
+  guidProduct "FFXVR pad prod", the name "FFX VR controllers") exactly as the callbacks do. The game's own code then logs
+  "Creating new XInput Device", allocates, constructs and links the object, sets slot 0, copies the instance and counts it;
+  its next poll calls XInputGetState(0). `xip_tick` finds the object in the list (by its vtable and our guidInstance, read
+  safely) and logs `xipad: virtual pad "FFX VR controllers" added ...`. One try a session.
+- `xip_isxi_stub` (cdecl, the caller pops): yes for our guidProduct, which never reaches WMI; any other device gets the
+  game's own test's answer (its al as 0 / 1).
+- A pad already counted (a real XInput pad, a Steam Input virtual pad) owns slot 0 and the hook already merges into it:
+  nothing is added, for good (`xipad: no virtual pad added: the game already has an XInput pad object ...`). A real pad
+  switched on after ours gets slot 1, whose poll asks XInput pad 1, but the pad itself is XInput's pad 0, which our slot-0
+  object polls: the hook merges it with the VR pad as with the workaround. A DirectInput-only pad does not count, so ours is
+  added beside it (whether the game reads a second pad object in the list was not traced).
+- Waiting states are logged when they change, at most 8 lines (`xipad: no slot-0 pad object yet: ...`). F8 > Developer >
+  Logging & status > Headset and controllers shows "game pad slot 0: ..." (`ffxvr_ctl_text` 3).
+- Nothing is added before the Quest controllers are live, so a flat session without the headset never has the object; once
+  added it stays (nothing is ever removed from the game's list), as a real pad's does.
+- An absent pad is slow to ask (0.5-4 ms a call, the old right-stick probe's measure) and the game polls its pad objects every
+  frame, so while the slot-0 object is ours the hook asks XInput about pad 0 only when the last answer was a pad, or every
+  2 s while it is absent (`xip::probe_due`; `g_xip_p0`); the polls in between are answered "not connected" with a zeroed
+  state, and the VR pad is merged as before. A real pad's own object (no virtual pad) is polled as before.
+
+Tests (scratch `xipad_chk`, `run_all.sh <repo>`): the rules and the bytes against the owner's exe's own bytes and
+relocations at four bases, every byte of both checked windows; objdump reads both patched windows back (only the two rel32s
+differ); the glue cut verbatim and built freestanding 32-bit runs the patched machine code in a mapped image: the whole
+0x6240E0 of the exe (with planted fakes for its log, allocator, ctor, the WMI test and CreateDevice, and %fs for its SEH frame)
+makes the object from our instance, a real pad after ours gets slot 1, our instance again is the game's duplicate, a
+DirectInput pad reaches the game's own test; the registers and the stack through both stubs; every decision state; the
+refusals. Not tested: the game itself (no Windows here), and whether the game's button prompts change with a pad object
+present (the owner's workaround leaves the same object, without reports of that).
