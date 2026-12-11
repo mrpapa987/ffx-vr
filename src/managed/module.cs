@@ -2260,12 +2260,12 @@ public sealed unsafe partial class FFXVRModule : FhModule {   // partial: the bu
         bool log_it = ImGui.Button("log this table"); ui_same_note("drawn = a draw at the actor's position this frame; hide = byte +180; f194/f198 = flag words; cd = cull distance (+174), d = distance to the game camera (+178); a = alpha (+354); mv = model visible byte; att = attached to actor # (+19C; 'ext' outside the table): riding, its position is the drawn root (+200)");
         // menu-fit review S1: the tab pushes a wrap position at its visible edge, and ImGui wraps every Text under it; the table's
         // header and rows turn it off (-1), so they stay one line each and the tab's horizontal scrollbar reaches their ends
+        var sb = log_it ? new System.Text.StringBuilder("actor table:") : null;   // before the try: the log after the finally reads it
         ImGui.PushTextWrapPos(-1f);
         try {
         ImGui.Text("idx  id   name          position                 drawn hide  f194      f198     cd      d      a   mv  att");
         float* wp = stackalloc float[128 * 3];
         int nwp = _fn_world_positions != null ? _fn_world_positions(wp, 128) : 0;
-        var sb = log_it ? new System.Text.StringBuilder("actor table:") : null;
         for (int i = 0; i < 48; i++) {
             if (!read(actors + i, out Actor a)) break;
             if (!live(a)) continue;
