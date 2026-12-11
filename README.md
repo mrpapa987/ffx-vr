@@ -4,7 +4,7 @@
 unofficial fan mod, built on the [Fahrenheit](https://github.com/fahrenheit-crew/fahrenheit) mod
 framework.
 
-> **Status: alpha (0.1.0-alpha.1).** Playable on the developer's setup (Quest 3, Virtual Desktop,
+> **Status: alpha (0.1.0-alpha.2).** Playable on the developer's setup (Quest 3, Virtual Desktop,
 > RTX 3080 Ti). Tested on that one setup only: expect rough edges, and please report what you find.
 
 <!-- SCREENSHOTS / CLIP (to do before the release): a short clip, or 3-4 screenshots (first person in
@@ -38,8 +38,9 @@ The chords and gestures the mod adds are on a second picture, under [Controls](#
 
 - **FINAL FANTASY X/X-2 HD Remaster** on Steam, the current version (after the 1 October 2026 patch).
 - **Meta Quest 3** with **[Virtual Desktop](https://www.vrdesktop.net/)** and its **VDXR** OpenXR runtime
-  (chosen in the Virtual Desktop Streamer on the PC). That is the only tested headset and runtime;
-  SteamVR is not supported in this alpha. Other Quest headsets may work but are untested.
+  (chosen in the Virtual Desktop Streamer on the PC). That is the only tested headset and runtime.
+  **SteamVR** is experimental from 0.1.0-alpha.2: Steam Frame and Valve Index controller bindings, tested only by
+  testers. Other Quest headsets may work but are untested.
 - **Virtual Desktop settings:** **SSW (Synchronous Spacewarp): Disabled**. Refresh rate: see "Recommended settings"
   below (**90 Hz with FFX-60fps at `fps=90`** on an RTX 3080 Ti; 120 Hz with `fps=60` also works).
 - **In the game's settings: V-Sync off** (the headset paces the frames).
@@ -48,7 +49,10 @@ The chords and gestures the mod adds are on a second picture, under [Controls](#
 - **.NET 10 runtime, x86 (32-bit)**: `winget install Microsoft.DotNet.Runtime.10 --architecture x86`.
 - A GPU that renders the game twice per frame comfortably (tested on an RTX 3080 Ti).
 - Optional, recommended: **[FFX-60fps](https://github.com/peternguyenst/FFX-60fps)** at 90 (or 60) fps
-  (smoother motion; without it the game runs at 30).
+  (smoother motion; without it the game runs at 30). FFX VR was tested with the developer's build of 18 October 2026;
+  newer FFX-60fps releases are untested with it, and two testers' game closed at a white window at startup with one at
+  `fps=90`. If that happens, try without FFX-60fps first (move `fps60_ffx.dll` and `dbghelp.dll` out of the game
+  folder); the setup check (`Check setup.cmd`) reports which build you have.
 - Optional, and **not recommended without hardware stronger than an RTX 3080 Ti**: the
   **[Re-Remastered](https://www.nexusmods.com/finalfantasyxx2hdremaster/mods/244)** HD texture pack. It caused
   performance problems in VR on the developer's PC (RTX 3080 Ti), and it needs a lot of disk space: the Medium (2.5x)
@@ -82,18 +86,23 @@ fixed it.
 ## Install
 
 Download the latest `ffx-vr-<version>.zip` from the
-[Releases page](https://github.com/mrpapa987/ffx-vr/releases), extract it **outside** the game folder,
-and follow the `README.md` inside. In short:
+[Releases page](https://github.com/mrpapa987/ffx-vr/releases), extract it (right-click > *Extract All*) **outside**
+the game folder, and follow the `README.md` inside. In short:
 
-1. Install Fahrenheit v1.0.0-alpha12 into `<game folder>\fahrenheit\` (its `bin` folder becomes
-   `fahrenheit\bin`).
+1. Install Fahrenheit v1.0.0-alpha12 into `<game folder>\fahrenheit\`, so its `bin` folder becomes
+   `fahrenheit\bin` (`<game folder>\fahrenheit\bin\fhstage0.exe`; the `mods` folder doesn't exist until the
+   installer makes it).
 2. Optionally install FFX-60fps per its own README, with `fps=90` for Virtual Desktop at 90 Hz (the recommended
    setup below) or `fps=60` for 120 Hz.
-3. From the extracted folder, in PowerShell (not as administrator):
-   `powershell -ExecutionPolicy Bypass -File .\tools\install-mod.ps1`
-   It checks Fahrenheit, .NET x86, the 32-bit OpenXR runtime and FFX-60fps, copies the mod into
-   `<game folder>\fahrenheit\mods\ffxvr\` and adds `ffxvr` to Fahrenheit's load order.
-4. Start the game through Fahrenheit: `powershell -ExecutionPolicy Bypass -File .\tools\run-ffx.ps1`.
+3. In the extracted folder, **double-click `Install.cmd`** (not as administrator) and read what it says. It checks
+   Fahrenheit, .NET x86, the 32-bit OpenXR runtime and FFX-60fps (it installs nothing while Fahrenheit or .NET x86 is
+   missing), copies the mod into `<game folder>\fahrenheit\mods\ffxvr\`, adds `ffxvr` to Fahrenheit's load order and
+   ends with a PASS / WARN / FAIL list of your setup.
+4. Start the game through Fahrenheit: **double-click `Play.cmd`**.
+
+Don't double-click the `.ps1` files: they open in Notepad. In a terminal in that folder, the same steps are
+`powershell -ExecutionPolicy Bypass -File .\tools\install-mod.ps1` and `... .\tools\run-ffx.ps1`.
+**Something's wrong? Double-click `Check setup.cmd` and send its output** with your bug report.
 
 Uninstall with `install-mod.ps1 -Uninstall` (add `-Purge` to delete the settings and logs too).
 Building from source (testers and developers): see [INSTALL-ALPHA.md](INSTALL-ALPHA.md).

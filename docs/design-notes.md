@@ -8488,3 +8488,71 @@ at its preferred base and at a moved one; and the glue cut verbatim from ffxvr_n
 x86 program that maps those bytes, makes the patch with `ffxvr_res_patch`, and runs the patched machine code itself: the
 label call with a -1 index, a valid one and garbage, the apply with choices -2, -1, 0, the last mode, past the end and no
 list, at a -1 index and at a listed one, registers and the stack as the game's code expects them after each.
+
+## Release 0.1.0-alpha.2: SteamVR controller profiles, the setup check, double-click launchers (branch `alpha2`, Dec 2026; ABI 77 kept)
+
+From the testers' issues against 0.1.0-alpha.1: #1 (a Steam Frame on SteamVR: the left stick and left buttons never
+arrived; and a startup crash in FFX-60fps), #2 (a non-technical tester could not install: a double-clicked `.ps1` opened
+in Notepad) and #3 (the same FFX-60fps crash; the install went on with the .NET 10 x86 runtime missing).
+
+### Controller profiles (`ffxvr_xrbind.h`, `ffxvr_xr.cpp`)
+
+SteamVR picks a binding in this order: one for the controller in hand, then `khr/generic_controller`, then a Touch
+binding remapped to the controller. The mod suggested only `oculus/touch_controller` and `khr/simple_controller`, and the
+remapped Touch binding lost the Frame's left half. It now also suggests, each in its own `xrSuggestInteractionProfileBindings`
+call after the two old ones (which are byte for byte unchanged), so one path a runtime refuses fails only that profile:
+
+| Action | Touch (unchanged) | Steam Frame (`valve/frame_controller_valve`) | Valve Index (`valve/index_controller`) | `khr/generic_controller` |
+| --- | --- | --- | --- | --- |
+| stick, stick click | L/R thumbstick | L/R thumbstick | L/R thumbstick | L/R thumbstick |
+| primary (A / X) | R `a`, L `x` | R `a`, L `dpad_down` | L/R `a` | L/R `primary` |
+| secondary (B / Y) | R `b`, L `y` | R `b`, L `dpad_up` | L/R `b` | L/R `secondary` |
+| trigger, squeeze | L/R `.../value` | L/R `.../value` | L/R `.../value` | L/R `.../value` |
+| menu (Start; the F8 chord) | L `menu` | L `view` | L `trackpad/force` (a firm press) | none (the profile has no menu) |
+| grip / aim pose, haptic | L/R | L/R | L/R | L/R |
+| touch sensors (first try) | trigger, thumbstick, thumbrest, x/y/a/b | trigger, thumbstick, dpad_down/up, a/b (no thumbrest) | trigger, thumbstick, trackpad (as the thumb rest), a/b | none |
+
+Never bound: `system/click`; the Frame's right `menu` (Touch's right menu is the system button, so the mod never had a right
+menu action), its right `x` / `y`, left `dpad_left` / `dpad_right` and the bumpers (no action of the mod's fits them); the
+Index's trackpad x / y and `squeeze/force`. The Frame's paths are from Valve's Steamworks documentation (Steam Frame > Input);
+the Index's and the generic controller's from the OpenXR 1.1 specification (6.4 and 12.16). The Frame's profile needs
+`XR_VALVE_frame_controller_interaction` and the generic one `XR_KHR_generic_controller`: each extension is enabled at
+`xrCreateInstance` only when `xrEnumerateInstanceExtensionProperties` lists it, and its profile is suggested only then
+(the log's `xr: controller profile extensions:` line; after an instance retry with D3D11 alone, neither). The Index profile
+is core OpenXR 1.0. On Quest + VDXR nothing changes: VDXR lists neither extension (so neither is suggested) and keeps
+choosing the Touch binding.
+
+`XR_TYPE_EVENT_DATA_INTERACTION_PROFILE_CHANGED`, and a change the 2 s refresh finds, log `xr: interaction profile now:
+left ..., right ... (touch sensors bound|not bound)`, so a tester's log says which binding SteamVR chose. VR hands' touch
+flag (`XrInput::touch`, `g_hs.touch`) now follows the profile the runtime reports (`xrb::touch_for`): Touch's result as
+before (also while no profile is reported yet), the Frame's or the Index's own, and false for khr/simple and generic, which
+used to claim the Touch profile's sensors although none of them could fire. No export changed.
+
+Tests (scratch `xrbind_chk`, `run_all.sh <repo>`): `input_create`, the extension pick and `input_profiles` cut verbatim
+from `ffxvr_xr.cpp` and run against a fake runtime in six scenarios, for e6453b2 and for this tree; the Touch and
+khr/simple suggestions compared byte for byte; every new binding checked against the spec's / Valve's component list for its
+hand and against its action's type; each new profile maps every action Touch maps per hand (the generic one all but the
+menu); 14 mutants caught.
+
+### The setup check (`tools/check-setup.ps1`, `Check setup.cmd`)
+
+Read-only, in the zip: a PASS / WARN / FAIL / INFO list with a one-line fix under each problem and a summary, saved to
+`logs\setup-check-<date>.txt` beside run-ffx's run logs. It reuses the shared code rather than copying it: `paths.ps1`
+(the game finder, `Get-FfxvrFhInfo`, `Get-FfxvrDiagOn`, the new `Get-FfxvrDotnet86` that install-mod uses too), and
+game-settings.ps1's `Get-FfxvrDisplayModes`, taken from that file with PowerShell's parser so the two cannot drift. The
+Windows-only calls (admin, registry, Program Files (x86), Documents, processes, the display) are small functions that
+degrade to INFO; `-DefineOnly` lets the scratch test (`setup_chk`) replace them and run 26 cases on fake folder trees, and
+the real script end to end on Linux. FFX-60fps: the installed `fps60_ffx.dll`'s SHA-256 against the owner's build of 18
+Oct 2026 (`eb0c4a85...`); `dbghelp.dll` is FFX-60fps's loader when it names `fps60_ffx.dll` in UTF-16 (build-fps60.ps1's
+test). The newest `run-YYYYMMDD-HHMMSS.txt`: Fahrenheit's stage 0 prints `Process exited with code 0x%X.` (else run-ffx's
+`fhstage0 exit code: <n>`); 0xC0000005 with `fps60_ffx!` frames is a FAIL (an INFO once `fps60_ffx.dll` is gone).
+
+install-mod.ps1 now installs nothing without the .NET 10 x86 runtime (as it already did without Fahrenheit; `-Force`
+overrides), and ends with the checker's list on the installed mod (`-FromInstaller`; its exit code is the FAIL count).
+
+### Double-click launchers
+
+`Install.cmd`, `Check setup.cmd`, `Play.cmd` (packaging/, copied to the zip's root as ASCII with CRLF): `powershell.exe
+-NoProfile -ExecutionPolicy Bypass -File "%~dp0tools\<script>.ps1" %*`, then `pause`. The quoted `%~dp0` path survives
+spaces, `&` and parentheses; run from inside the zip (Explorer's copy in Temp has no `tools\`) a launcher says to extract
+the whole zip first.

@@ -12,6 +12,11 @@ A GitHub release (tag `vX.Y.Z`) with one zip attached, made by
 building anything:
 
     ffx-vr-<label>/
+      Install.cmd, Check setup.cmd, Play.cmd
+                                from packaging/ (0.1.0-alpha.2, GitHub #2; written as ASCII with CRLF line ends):
+                                double-click launchers for tools/install-mod.ps1, check-setup.ps1 and run-ffx.ps1
+                                (powershell -NoProfile -ExecutionPolicy Bypass -File "%~dp0tools\..."; pause at
+                                the end; a double-clicked .ps1 opens in Notepad)
       README.md                 packaging/README-zip.md, version/commit/date filled in (its image links
                                 ../docs/img/ rewritten to docs/img/)
       TESTING.md                docs/tester-checklist.md (its image links img/ rewritten to docs/img/): what a
@@ -27,10 +32,14 @@ building anything:
                                 draws generic-glove: VR hands are on by default since 0.1.0-alpha.1
       tools/
         install-mod.ps1         from packaging/: checks Fahrenheit, .NET x86, the 32-bit
-                                OpenXR runtime and FFX-60fps; copies mod/ffxvr into
+                                OpenXR runtime and FFX-60fps (installs nothing without Fahrenheit or
+                                .NET x86 unless -Force); copies mod/ffxvr into
                                 <game>\fahrenheit\mods\ffxvr (keeps the ini), unblocks the
                                 files, adds the loadorder line, warns about diagnostics left on in a
-                                kept ini; -Uninstall [-Purge], -ResetLogging, -DeleteLogs
+                                kept ini, ends with check-setup.ps1's list; -Uninstall [-Purge],
+                                -ResetLogging, -DeleteLogs
+        check-setup.ps1         the read-only setup check (Check setup.cmd): PASS / WARN / FAIL with a fix
+                                per problem, saved to logs/setup-check-<date>.txt
         paths.ps1               the same game finder the repo uses (env var, paths.local.ps1, Steam)
         run-ffx.ps1, game-settings.ps1, desktop-res.ps1, import-steam-saves.ps1,
         export-save-to-steam.ps1, install-texture-pack.ps1,
@@ -103,7 +112,7 @@ bulk dumps).
 | FFX-60fps (peternguyenst) | Apache-2.0; its MinHook is BSD-2-Clause | **No** - `tools/build-fps60.ps1` clones and builds it on the user's machine | credit + link. If we ever bundle its binaries: its LICENSE, NOTICE and MinHook's licence go in the zip. Audit: no code of theirs has been copied into `src/` (checked 22 Oct; only addresses learned from reading it, which is fine). |
 | Farplane (topher-au) | **none**: no LICENSE / COPYING / NOTICE file anywhere in the repo, no licence in its README; only `AssemblyInfo.cs`'s "Copyright © 2016" (checked 2 Nov 2026, last commit 943b2c7 of Apr 2018). So all rights reserved | No | reference only (memory offsets, data layouts, which we re-verified in the exe ourselves; facts, not code); no code, data or resources copied, and none may be; credit + link (README "Standing on", THIRD-PARTY-NOTICES) |
 | Re-Remastered texture pack (HitokageWorshipper, Nexus 244) | Nexus mod, author's permissions | **No** | `tools/install-texture-pack.ps1` works on the user's own download; link to the Nexus page; do not mirror |
-| Virtual Desktop / VDXR, SteamVR | proprietary runtimes | No | nothing to ship; name them in the requirements |
+| Virtual Desktop / VDXR, SteamVR | proprietary runtimes | No | nothing to ship; name them in the requirements (SteamVR: experimental from 0.1.0-alpha.2) |
 | Our own code | to decide (see 3) | Yes | LICENSE file at the root and in the zip |
 
 ## 3. Our licence
@@ -144,7 +153,7 @@ game version (Steam build id).
 - [x] LICENSE (ours) + THIRD-PARTY-NOTICES (OpenXR Apache-2.0; credits for the rest) at the repo root
 - [x] both copied into the release zip by the packaging script
 - [x] `tools/package-release.ps1`: builds, assembles the zip from a clean folder (never from the live mod folder - it has the ini, logs and captures), writes a SHA-256 next to it
-- [x] version: one place (`ffxvr.csproj` `<Version>`, now `0.1.0-alpha.1`) flowing into the assembly's informational version,
+- [x] version: one place (`ffxvr.csproj` `<Version>`, now `0.1.0-alpha.2`) flowing into the assembly's informational version,
   the manifest, and (through `src/native/ffxvr_version.h`, written by build-mod) the native DLL's `ffxvr_build_info`; both
   shown in the F8 overlay's header (the version, the native one in its tooltip), in the Developer tab, and at the top of
   `ffxvr_diag.log`; package-release names the zip from it.
@@ -214,21 +223,26 @@ build runs on the developer's setup without breaking it, but the player-side tes
 logging profiles, a fresh install from the zip, no headset, uninstall) have not been run on Windows yet. Before the first
 public tag, have a second person run them on a separate install.
 
-1. **Version.** Set `<Version>` in `src/managed/ffxvr.csproj` (e.g. `0.1.0-alpha.1`); move the CHANGELOG entry from
+**For 0.1.0-alpha.2 (December 2026)** the same delivery (a pre-release), for the testers of GitHub #1-#3: the zip adds
+`Install.cmd`, `Check setup.cmd` and `Play.cmd` at its root and `tools\check-setup.ps1`; the steps below are unchanged,
+with `0.1.0-alpha.2` for the version.
+
+1. **Version.** Set `<Version>` in `src/managed/ffxvr.csproj` (e.g. `0.1.0-alpha.2`); move the CHANGELOG entry from
    "unreleased" to the date. Commit. Nothing else holds the version.
 2. **Checks.** Section 5's printf greps print nothing but the known hits; `git status` is clean; `git ls-files` has nothing
    new that should not be public (no art, no game data, no personal paths); the docs' relative links and image paths
    resolve; every F8 label the docs quote is in the code.
 3. **Build and try it** on the game PC (`tools\build-mod.ps1`).
 4. **Package**, from the clean, committed checkout (no tag is needed yet: the zip is named by `-Version`):
-   `powershell -ExecutionPolicy Bypass -File .\tools\package-release.ps1 -Version 0.1.0-alpha.1`
-   (it warns if `-Version` is not the csproj's, or if the tree is dirty). Out: `dist\ffx-vr-0.1.0-alpha.1.zip` and its
+   `powershell -ExecutionPolicy Bypass -File .\tools\package-release.ps1 -Version 0.1.0-alpha.2`
+   (it warns if `-Version` is not the csproj's, or if the tree is dirty). Out: `dist\ffx-vr-0.1.0-alpha.2.zip` and its
    `.sha256`, and, when a target art pack is in the game's mod folder (`art\targets\`, or `-ArtDir`; the bar art
-   `art\odbar\`, or `-BarArtDir`), `dist\ffxvr-target-art-0.1.0-alpha.1.zip` and its `.sha256` (its listing shows which
-   packs went in). Read the listing it prints: `README.md`, `TESTING.md`,
+   `art\odbar\`, or `-BarArtDir`), `dist\ffxvr-target-art-0.1.0-alpha.2.zip` and its `.sha256` (its listing shows which
+   packs went in). Read the listing it prints: `Install.cmd`, `Check setup.cmd`, `Play.cmd`, `README.md`, `TESTING.md`,
    `LICENSE`, `THIRD-PARTY-NOTICES`, `docs\img\` (two PNGs), `mod\ffxvr\` (six files and the two hand packs),
-   `tools\`; no `art\` in the mod zip.
-5. **Smoke test the zip** on the game PC (the fail-safe tests in the release-prep notes): a fresh install into a game folder
+   `tools\` (with `check-setup.ps1`); no `art\` in the mod zip.
+5. **Smoke test the zip** on the game PC (the fail-safe tests in the release-prep notes; from 0.1.0-alpha.2 by
+   double-clicking `Install.cmd`, `Check setup.cmd` and `Play.cmd` in the extracted folder): a fresh install into a game folder
    with no `ffxvr.ini` (the FFX VR window is open at the start; its header shows the version and no amber "log: N on", and there is no Developer tab; `ffxvr_diag.log` stays small;
    in first person the generic glove hands show: VR hands are on by default), a start without the
    headset, `install-mod.ps1 -Uninstall -Purge`. Move your own `fahrenheit\mods\ffxvr` folder aside first and put it
@@ -236,10 +250,10 @@ public tag, have a second person run them on a separate install.
    `paths.local.ps1`: if the game is found through that file, set `FFXVR_GAME_DIR` for the test.
    If anything needs a fix: fix, commit, package again. Nothing has been published yet.
 6. **Tag and push**, only after the smoke test passed, on the commit that was packaged:
-   `git tag -a v0.1.0-alpha.1 -m "FFX VR 0.1.0-alpha.1"`, `git push origin master`, `git push origin v0.1.0-alpha.1`.
+   `git tag -a v0.1.0-alpha.2 -m "FFX VR 0.1.0-alpha.2"`, `git push origin master`, `git push origin v0.1.0-alpha.2`.
 7. **GitHub**: make the repository public and check that Issues are enabled (section 5's GitHub item; the whole history
    and every commit's author e-mail become public with it).
-8. **GitHub release** from the tag: title `FFX VR 0.1.0-alpha.1`, tick "Set as a pre-release", body from
+8. **GitHub release** from the tag: title `FFX VR 0.1.0-alpha.2`, tick "Set as a pre-release", body from
    `.github/release-template.md` + the CHANGELOG entry + both SHA-256 values; attach the mod zip, its `.sha256`, the art
    zip and its `.sha256`. The art zip is AI-generated art: the release notes say so (the template has the sentence).
 9. **Your own setup afterwards.** The release defaults are for players; for development keep (or restore) the diagnostics

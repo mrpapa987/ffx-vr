@@ -11,12 +11,35 @@ Tested on one setup only: Windows 11, an RTX 3080 Ti, and a **Quest 3 over Virtu
 
 ---
 
+## Quick start (double-click)
+
+1. **Extract** this zip (right-click it > *Extract All*) **anywhere outside the game folder**, e.g. into `Documents`.
+   Not as administrator, and not into a folder whose name has `[` or `]` in it.
+2. Install **Fahrenheit** (section 2) and the **.NET 10 x86 runtime** (section 1) first. FFX-60fps is optional
+   (section 3).
+3. Open the extracted `ffx-vr-{VERSION}` folder and **double-click `Install.cmd`**. **Read what it says**: it does not
+   install while Fahrenheit or the .NET 10 x86 runtime is missing, and it ends with a list of checks (PASS / WARN / FAIL)
+   with a one-line fix under each problem.
+4. Start the Virtual Desktop Streamer and connect the headset, then **double-click `Play.cmd`** to start the game.
+   Leave its window open while you play.
+
+**Something's wrong? Double-click `Check setup.cmd` and send its output** (it is also saved in this folder's `logs\`).
+
+**Don't double-click the `.ps1` files** in `tools\`: Windows opens them in Notepad. The `.cmd` files run them for you.
+The PowerShell commands in the sections below do the same, if you prefer a terminal.
+
+---
+
 ## What's in this zip
 
 | | |
 |---|---|
+| `Install.cmd` | Double-click: installs or updates the mod (runs `tools\install-mod.ps1`) |
+| `Play.cmd` | Double-click: starts the game through Fahrenheit (runs `tools\run-ffx.ps1`) |
+| `Check setup.cmd` | Double-click: checks your setup and says what to fix; changes nothing (runs `tools\check-setup.ps1`) |
 | `mod\ffxvr\` | The mod itself (copied into the game folder by the installer) |
 | `tools\install-mod.ps1` | Installs, updates or uninstalls the mod, and checks what's missing |
+| `tools\check-setup.ps1` | The setup check: a PASS / WARN / FAIL list with a fix for each problem, saved to `logs\setup-check-*.txt` |
 | `tools\run-ffx.ps1` | Starts the game through Fahrenheit and collects logs for bug reports (`-Desktop 2560x1440`: the desktop at that size while the game runs) |
 | `tools\desktop-res.ps1` | Lists your display's sizes, and switches the desktop to one and back (section 6) |
 | `tools\set-logging.ps1` | Turns the mod's verbose log on for a bug report (`-Profile Verbose`) and every diagnostic off again (`-Profile Release`) |
@@ -27,12 +50,11 @@ Tested on one setup only: Windows 11, an RTX 3080 Ti, and a **Quest 3 over Virtu
 | `LICENSE`, `THIRD-PARTY-NOTICES` | Licences (MIT for FFX VR; Apache-2.0 for the bundled OpenXR loader) |
 
 Extract it **anywhere outside the game folder**, e.g. `Documents`. Inside you'll find a folder
-`ffx-vr-{VERSION}` with this README and `tools\` in it. **Run every command below from that
-folder** (open it in Explorer, then right-click an empty spot > *Open in Terminal*; on Windows 10,
-Shift+right-click > *Open PowerShell window here*, or type `powershell` in Explorer's address bar
-and press Enter), in PowerShell,
-**not as administrator**: Fahrenheit refuses to start when elevated. Pick a folder whose name has
-no `[` or `]` in it: Windows PowerShell may not run scripts from there.
+`ffx-vr-{VERSION}` with this README, the three `.cmd` files and `tools\` in it. The `.cmd` files are all most players
+need. **If you use the commands below instead, run them from that folder**: open it in Explorer, then right-click an
+empty spot > *Open in Terminal* (on Windows 10, Shift+right-click > *Open PowerShell window here*), then type or paste
+the command shown and press Enter. **Not as administrator**: Fahrenheit refuses to start when elevated. Pick a folder
+whose name has no `[` or `]` in it: Windows PowerShell may not run scripts from there.
 
 ---
 
@@ -42,8 +64,8 @@ no `[` or `]` in it: Windows PowerShell may not run scripts from there.
 |---|---|
 | **FINAL FANTASY X/X-2 HD Remaster** (Steam) | The current version, after the 1 October 2026 patch. Run it normally once first. |
 | **A Quest headset and [Virtual Desktop](https://www.vrdesktop.net/)** | Virtual Desktop on the headset, and the **Virtual Desktop Streamer** on the PC. |
-| **VDXR as the OpenXR runtime** | In the Streamer app on the PC, choose **VDXR** as the OpenXR runtime. SteamVR isn't supported in this alpha. |
-| **.NET 10 runtime, x86 (32-bit)** | `winget install Microsoft.DotNet.Runtime.10 --architecture x86`. The game is 32-bit, so the x86 one is the one that matters, even on 64-bit Windows. |
+| **VDXR as the OpenXR runtime** | In the Streamer app on the PC, choose **VDXR** as the OpenXR runtime. That (a Quest + Virtual Desktop) is the tested setup. **SteamVR** is experimental from 0.1.0-alpha.2: the mod has Steam Frame and Valve Index controller bindings, tested only by testers. |
+| **.NET 10 runtime, x86 (32-bit)** | `winget install Microsoft.DotNet.Runtime.10 --architecture x86` (in a terminal), or from Microsoft's [.NET 10 download page](https://dotnet.microsoft.com/download/dotnet/10.0): ".NET Runtime", Windows **x86**. The game is 32-bit, so the x86 one is the one that matters, even on 64-bit Windows. |
 | **Fahrenheit** {FAHRENHEIT_RELEASE}, the mod loader | See section 2. |
 | **FFX-60fps** (recommended) | See section 3. |
 | **A GPU that renders the game twice per frame** | Tested on an RTX 3080 Ti only. `tools\game-settings.ps1 -Profile vr` (section 6) makes it much lighter. |
@@ -67,10 +89,24 @@ Older releases (alpha11 and earlier) do not work with the current game.
 3. Extract the zip so that its `bin` folder becomes `<game folder>\fahrenheit\bin`. Watch out:
    Explorer's *Extract All* suggests a new folder named after the zip
    (`...\fahrenheit\fahrenheit_release_{FAHRENHEIT_RELEASE}\bin`), so remove that last part of the
-   path and extract to `<game folder>\fahrenheit\`.
+   path and extract to `<game folder>\fahrenheit\` (make the `fahrenheit` folder first if there is none).
 
-`tools\install-mod.ps1` checks that `fahrenheit\bin\fhstage0.exe` is there and shows the
-Fahrenheit version it found.
+Right is:
+
+```
+<game folder>\                  the folder with FFX.exe in it
+    FFX.exe
+    fahrenheit\
+        bin\
+            fhstage0.exe
+            fhstage1.dll
+            (and the rest of Fahrenheit's files)
+        mods\                    made by Install.cmd: it does not exist until the installer makes it
+```
+
+Wrong: `fahrenheit\fahrenheit_release_...\bin\`, a `bin` folder straight in the game folder, or Fahrenheit's files in
+`fahrenheit\` without the `bin` folder. The installer and `Check setup.cmd` check that `fahrenheit\bin\fhstage0.exe` is
+there, show the Fahrenheit version they found, and name these mistakes.
 
 Developers can build Fahrenheit from source: see `INSTALL-ALPHA.md` in the
 [FFX VR repository](https://github.com/mrpapa987/ffx-vr).
@@ -81,26 +117,39 @@ Developers can build Fahrenheit from source: see `INSTALL-ALPHA.md` in the
 
 The game runs at 30 fps. [FFX-60fps](https://github.com/peternguyenst/FFX-60fps) draws 60 or 90 by
 smoothing between frames, which makes a big difference in VR. Install it per its own README
-(its files go next to `FFX.exe`), with **`fps=90`** in its `fps60.ini` for Virtual Desktop at 90 Hz (recommended,
-section 5), or `fps=60` for 120 Hz. `tools\game-settings.ps1 -Profile vr -Fps 90` sets that line for you.
+(its files go next to `FFX.exe`: `dbghelp.dll`, its loader, `fps60_ffx.dll` and `fps60.ini`), with **`fps=90`** in its
+`fps60.ini` for Virtual Desktop at 90 Hz (recommended, section 5), or `fps=60` for 120 Hz.
+`tools\game-settings.ps1 -Profile vr -Fps 90` sets that line for you.
+
+**Which build:** FFX VR was tested with the developer's own build of FFX-60fps from 18 October 2026. Newer FFX-60fps
+releases turn on many more of its features; they are **untested with FFX VR**, and two testers' game closed at a white
+window right after starting with one at `fps=90`. **If the game closes at a white window at startup, try without
+FFX-60fps first:** with the game closed, move `fps60_ffx.dll` and `dbghelp.dll` out of the game folder (into a folder of
+their own, so you can put them back), and start again. `Check setup.cmd` says whether your `fps60_ffx.dll` is the build
+FFX VR was tested with, and spots that crash in the last run's log.
 
 ---
 
 ## 4. Install FFX VR
+
+**Double-click `Install.cmd`** in the extracted folder (or, in a terminal in that folder:)
 
 ```
 powershell -ExecutionPolicy Bypass -File .\tools\install-mod.ps1
 ```
 
 It finds the game through Steam, checks the list in section 1, copies the mod into
-`<game folder>\fahrenheit\mods\ffxvr\` and adds `ffxvr` to Fahrenheit's load order.
+`<game folder>\fahrenheit\mods\ffxvr\` (making `mods\` if needed) and adds `ffxvr` to Fahrenheit's load order.
+Without Fahrenheit or the .NET 10 x86 runtime it installs nothing and prints the fix (the mod could not load without
+them). It ends with the same list `Check setup.cmd` prints: fix the **FAIL** lines; the **WARN** lines matter if
+something doesn't work.
 
 - **Game not found?** Tell it where the game is, either for this window only:
   `$env:FFXVR_GAME_DIR = 'D:\SteamLibrary\steamapps\common\FINAL FANTASY FFX&FFX-2 HD Remaster'`
   or permanently, by creating `tools\paths.local.ps1` containing the line
   `$FfxvrGameOverride = 'D:\SteamLibrary\steamapps\common\FINAL FANTASY FFX&FFX-2 HD Remaster'`.
   The folder must contain `FFX.exe`.
-- **Updating:** extract the new zip and run its `install-mod.ps1`. Your settings
+- **Updating:** extract the new zip and double-click its `Install.cmd`. Your settings
   (`ffxvr.ini`) are kept. To reset them, delete `ffxvr.ini` with the game closed.
   Because your settings are kept, a new default does not reach you by itself. VR hands were off by default before
   0.1.0-alpha.1: the installer says so when your kept `ffxvr.ini` still has them off; tick F8 > Hands > "VR hands: your
@@ -126,7 +175,7 @@ Without it the load list is empty and you would have to start a new game.
 
 1. On the PC, start the **Virtual Desktop Streamer**. Put the headset on and connect to the PC
    in Virtual Desktop.
-2. Start the game **through Fahrenheit**, not from Steam:
+2. Start the game **through Fahrenheit**, not from Steam: **double-click `Play.cmd`**, or in a terminal:
    ```
    powershell -ExecutionPolicy Bypass -File .\tools\run-ffx.ps1
    ```
@@ -289,11 +338,16 @@ powershell -ExecutionPolicy Bypass -File .\tools\install-texture-pack.ps1 -Archi
 
 ## 7. When something goes wrong
 
+**First, double-click `Check setup.cmd`.** It checks everything below that can be checked from the PC, says what to
+fix, and saves its output in `logs\setup-check-*.txt` for a bug report. It changes nothing.
+
 | Symptom | Try |
 |---|---|
-| The game starts flat, nothing in the headset | Was Virtual Desktop connected *before* launch? Is **Headset** ticked in the F8 overlay? Does `install-mod.ps1` show VDXR as the 32-bit OpenXR runtime? |
-| Fahrenheit doesn't start at all | Not as administrator. Is Fahrenheit release {FAHRENHEIT_RELEASE} installed (section 2; `install-mod.ps1` shows the version it found)? Check `logs\run-*.txt`. |
-| No F8 overlay | The mod didn't load: re-run `install-mod.ps1` and check the .NET x86 runtime. |
+| Double-clicking a `.ps1` file opens Notepad | That is Windows' default. Double-click the `.cmd` files instead (`Install.cmd`, `Play.cmd`, `Check setup.cmd`). |
+| The game closes at a white window right after starting | Most likely FFX-60fps (section 3): move `fps60_ffx.dll` and `dbghelp.dll` out of the game folder and try again. `Check setup.cmd` reads the last run's log and says so when the crash was in FFX-60fps. |
+| The game starts flat, nothing in the headset | Was Virtual Desktop connected *before* launch? Is **Headset** ticked in the F8 overlay? Does `Check setup.cmd` show VDXR as the 32-bit OpenXR runtime? |
+| Fahrenheit doesn't start at all | Not as administrator. Is Fahrenheit release {FAHRENHEIT_RELEASE} installed in the right place (section 2; `Check setup.cmd` shows the version and the place it found)? Check `logs\run-*.txt`. |
+| No F8 overlay | The mod didn't load: run `Check setup.cmd` (the .NET x86 runtime, the load order), then `Install.cmd` again. |
 | Black for a few seconds at some scene changes | The headset should now keep showing the last picture (head-tracked) while the game loads. If it still goes black, send the logs: the `sr:` lines in `ffxvr_diag.log` say why. |
 | Ghosting when turning with the stick | At 120 Hz with `fps=60`, characters near you can ghost during stick turns while you move: the refreshes between game frames are turned, not moved. **90 Hz with `fps=90`** (section 5) has none. Otherwise: is "Extra-smooth stick turning (headset rate)" ticked in F8 > Controls > Turning, and SSW Disabled? If the game drops below its rate, see "Lighter render resolution" (section 6) and Virtual Desktop's performance overlay (section 5). |
 | Blurry, or a lower resolution than usual | The F8 overlay says "Game renders at ..., below the headset's per-eye ..." when this is the cause. Two ways to get there: (1) the monitor was off or asleep when the game started: in fullscreen the game then only got Virtual Desktop's virtual display, often 1920x1080. Keep the monitor on when you start the game, raise the virtual display's resolution in the Virtual Desktop Streamer if your version offers it, or use a 4K HDMI/DisplayPort dummy plug. (2) The game's own resolution is set lower than the headset's per-eye size (for example 2560x1440 from `game-settings.ps1 -Profile vr` with a high Virtual Desktop quality preset): raise it with `game-settings.ps1 -Width 3200 -Height 1800` (with the desktop at that size first), or lower the quality preset. |
@@ -302,9 +356,9 @@ powershell -ExecutionPolicy Bypass -File .\tools\install-texture-pack.ps1 -Archi
 **Testing this alpha?** `TESTING.md` in this folder says what to try and what to send back.
 
 **Bug reports:** open an issue at the [FFX VR repository](https://github.com/mrpapa987/ffx-vr/issues)
-(never on Fahrenheit's or FFX-60fps's pages), with the newest `logs\run-*.txt` and the `logs\run-*-gamelogs`
-folder next to it (zipped), a description of what you saw and the FFX VR version ({VERSION}; also at the
-top of the F8 overlay).
+(never on Fahrenheit's or FFX-60fps's pages), with the output of `Check setup.cmd` (`logs\setup-check-*.txt`), the newest
+`logs\run-*.txt` and the `logs\run-*-gamelogs` folder next to it (zipped), a description of what you saw and the FFX VR
+version ({VERSION}; also at the top of the F8 overlay).
 
 The mod logs little by default: `ffxvr_diag.log` in `<game folder>\fahrenheit\mods\ffxvr\` (events and
 errors, started fresh each session, at most 4 MB; the session before is `ffxvr_diag.prev.log`). If you are

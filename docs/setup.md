@@ -38,7 +38,7 @@ alpha13: `docs/design-notes.md`, the Fahrenheit port section.
 | .NET runtime, **x86** | 10.0.13 | separate install; the mod is a 32-bit managed plugin |
 | Git | 2.43 | |
 | PowerShell 7 | 7.6.7 | |
-| Virtual Desktop Streamer | | **the** runtime: its VDXR provides the active 32-bit OpenXR runtime (the only one in use since SteamVR problems; SteamVR untested) |
+| Virtual Desktop Streamer | | **the** runtime: its VDXR provides the active 32-bit OpenXR runtime (the only one in use since SteamVR problems). SteamVR: experimental from 0.1.0-alpha.2 (Steam Frame and Valve Index controller bindings, `src/native/ffxvr_xrbind.h`; tested only by testers) |
 
 VS Build Tools 2019 and 2022 may remain installed; the build script picks the
 highest version with the C++ workload.
@@ -85,6 +85,7 @@ re-maps the addresses again.
 | Script | Purpose |
 | --- | --- |
 | `tools/check-prereqs.ps1` | Reports toolchain, OpenXR runtime registration, Steam paths |
+| `tools/check-setup.ps1` | The player's setup check (in the release zip; `Check setup.cmd`): read-only, a PASS / WARN / FAIL list with a fix per problem, saved to `logs\setup-check-*.txt`; install-mod.ps1 runs it at the end |
 | `tools/build-fahrenheit-full.ps1` | Optional source build: clones if needed, checks out the tested release (`-Commit` for another, `-Latest` for main), full msbuild build, reports native artifacts |
 | `tools/install-fahrenheit.ps1` | `-Zip <zip>`: installs the official release zip; without it, copies the source build. Into `<game>\fahrenheit\bin` (cleared first; config/mods/saves untouched), adds dbghelp.dll if missing, prints the version, commit and signature it installed |
 | `tools/package-release.ps1` | Builds (`build-mod.ps1 -NoDeploy`) and packs the player zip into `dist\` with its README and installer; see `docs/release.md` §1 |
@@ -125,6 +126,15 @@ dbghelp.dll, so it loads at start), `fps60_ffx.dll`, `fps60.ini`. Fahrenheit
 launches the game through fhstage0.exe and does not use a dbghelp proxy, so the
 two coexist. `fps60.log` (game folder, collected by run-ffx.ps1) says what the
 mod found and enabled.
+
+**The tested build** (0.1.0-alpha.2, GitHub #1 and #3): FFX VR is tested with the owner's build of 18 October 2026
+(`fps60_ffx.dll`, SHA-256 `eb0c4a859095fc087ee87ece678d6f8edc86ff0319fd5812071f80eff7f3a437`; its `fps60.log` says
+"37 on"). Two testers with FFX-60fps 0.13 at `fps=90` (its `fps60.log`: "rows: 71 registered, 54 on") had the same
+startup crash: a white window, then back to PowerShell, right after FFX-60fps logged "fps60 ready", with
+"Process exited with code 0xC0000005" and `fps60_ffx!` frames in Fahrenheit's stack; one tester's stopped when he moved
+the FFX-60fps DLLs aside. Not reproduced here (that build was not tried). `tools\check-setup.ps1` compares the
+installed `fps60_ffx.dll` with the tested hash (WARN when it differs) and reads the newest run log for that crash
+(FAIL, with the advice to move `fps60_ffx.dll` and `dbghelp.dll` out of the game folder).
 
 Bring-up order:
 1. Flat screen, headset off, `fps=60`: the game must play normally and

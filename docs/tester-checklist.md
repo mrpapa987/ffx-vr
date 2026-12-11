@@ -5,9 +5,10 @@ an RTX 3080 Ti), so what happens on yours is exactly what we need to know. This 
 and takes about an hour; if you only have 15 minutes, do the first section. You do not have to finish it: a report on
 the part you did is worth more than no report.
 
-Quoted names such as "Steady view during scripted moves" are the exact labels in the F8 menu. Every command is run from
-the extracted `ffx-vr-<version>` folder (the one with `README.md` and `tools\` in it), in PowerShell, not as
-administrator.
+Quoted names such as "Steady view during scripted moves" are the exact labels in the F8 menu. The three `.cmd` files in
+the extracted `ffx-vr-<version>` folder (`Install.cmd`, `Play.cmd`, `Check setup.cmd`) are double-clicked; don't
+double-click the `.ps1` files (they open in Notepad). Every other command is run from that folder (the one with
+`README.md` and `tools\` in it), in PowerShell, not as administrator.
 
 **Please test without the Re-Remastered HD texture pack first.** It caused performance problems on the developer's
 RTX 3080 Ti and needs a lot of disk space (about 18 GB for the Medium pack); with it installed we cannot tell its cost
@@ -19,23 +20,26 @@ from the mod's.
 - Headset, Virtual Desktop version, and its settings: **refresh rate** (90 Hz with FFX-60fps at `fps=90` recommended;
   120 Hz with `fps=60` works),
   **SSW** (should be Disabled), quality preset, codec and bitrate if you changed them.
-- OpenXR runtime (VDXR is the tested one; `tools\install-mod.ps1` prints what it finds).
+- OpenXR runtime (VDXR is the tested one; SteamVR is experimental from 0.1.0-alpha.2; `Check setup.cmd` prints what it
+  finds).
 - The game's resolution and V-Sync (should be off), whether FFX-60fps is installed and at what `fps=`, and whether a
   texture pack is installed.
 
 ## If you only have 15 minutes
 
-1. **Install** on a game folder that has never had FFX VR (README sections 1 to 5):
-   `powershell -ExecutionPolicy Bypass -File .\tools\install-mod.ps1`
+1. **Install** on a game folder that has never had FFX VR (README sections 1 to 5): double-click **`Install.cmd`**
+   (or `powershell -ExecutionPolicy Bypass -File .\tools\install-mod.ps1`).
    Copy everything it prints into your report. Right looks like: every `[checks]` line found (Fahrenheit
    `1.0.0-alpha12 (7e85839, official release)`, a .NET 10 x86 runtime, `OpenXR (32-bit)    : VDXR`), six files listed
    under `[install]` plus `hands\generic-glove\` and `hands\generic\`, `added 'ffxvr' to mods\loadorder`,
-   `no ffxvr.ini yet`, then `Installed. Start the game with: ...`. A line saying the optional target art was not
-   found is fine: it is a separate download.
+   `no ffxvr.ini yet`, then the `[setup check]` list with no `FAIL` line, then `Installed. Start the game: ...`. A line
+   saying the optional target art was not found is fine: it is a separate download. If it says "Not installed", do
+   what it says and double-click `Install.cmd` again.
 2. **Copy your saves in** (game closed). Fahrenheit keeps its own save set, so without this the load screen is empty:
    `powershell -ExecutionPolicy Bypass -File .\tools\import-steam-saves.ps1`
-3. **Start** with Virtual Desktop connected first:
-   `powershell -ExecutionPolicy Bypass -File .\tools\run-ffx.ps1`
+3. **Start** with Virtual Desktop connected first: double-click **`Play.cmd`**
+   (or `powershell -ExecutionPolicy Bypass -File .\tools\run-ffx.ps1`). If the game closes at a white window right
+   after starting, double-click `Check setup.cmd`: it says when the crash was in FFX-60fps (README section 3).
 4. Load a save in the field. The FFX VR window is already open (**F8** hides and shows it): tick **Headset** (top
    left). The picture should appear in the headset, in 3D, and follow your head.
 5. Press **right grip + right stick click** until you are in first person (the first view after ticking Headset is the
@@ -55,13 +59,15 @@ As above. Also worth noting:
 
 - Anything Windows asked on the way (SmartScreen, antivirus: the DLLs are not code-signed).
 - Whether `install-mod.ps1` found the game by itself.
-- Run `install-mod.ps1` a second time: it should say `'ffxvr' already in mods\loadorder` and change nothing else.
+- Run `Install.cmd` a second time: it should say `'ffxvr' already in mods\loadorder` and change nothing else.
+- Double-click `Check setup.cmd`: copy its output (also in `logs\setup-check-*.txt`) into your report, and say whether
+  any line looks wrong for your PC.
 
 ### 2. First run: what you should see (5 minutes)
 
 - Without the headset ticked, the game plays on the monitor as usual.
 - The FFX VR window is open when the game starts for the first time; **F8** hides it and shows it again. It has a header with **Headset**, **Recentre**, a status line, a frame / GPU / VRAM line
-  and the version (`FFX VR 0.1.0-alpha.1+<commit>`), then the tabs **View, Controls, Battle, Overdrives, Movies,
+  and the version (`FFX VR 0.1.0-alpha.2+<commit>`), then the tabs **View, Controls, Battle, Overdrives, Movies,
   Hands**. There should be **no** amber "log: N on" in the header and **no** Developer tab.
 - Tick **Headset**: the 3D picture appears in the headset at the next 3D scene. It starts in the **seat** view.
 - In the headset the F8 menu is a panel in the room, about 1 m ahead. Hold the **left grip**, then press the **left
@@ -92,6 +98,12 @@ Try each, and note any that does nothing or does the wrong thing:
 - **First person**: your own body is hidden, your shadow stays. Walking goes where you look.
 - A menu (the game's main menu, a shop, dialogue): on a panel in front of you, readable.
 - A save sphere: Fahrenheit's save / load screen works with the left stick, A / B, and the grips page the list.
+- **SteamVR (experimental, from 0.1.0-alpha.2)**: with a Steam Frame or Valve Index controllers, check that both sticks,
+  both triggers and grips, and the face buttons work. The Quest layout carries over: on the Steam Frame the left
+  d-pad's down / up are X / Y and the View button is the left menu button; on the Index the A / B buttons of each hand are
+  A / B (right) and X / Y (left), and a firm press of the left trackpad is the left menu button. Send the
+  `xr: bindings for ...` and `xr: interaction profile now: ...` lines from `ffxvr_diag.log` (they say which binding
+  SteamVR chose).
 
 ### 4. Your hands (5 minutes)
 
@@ -201,13 +213,14 @@ Desktop at 90 Hz and `-Fps 90` (FFX-60fps at 90), V-Sync off, the mod's anti-ali
 
 ## What to send back, and how
 
-1. **The logs.** Start the game with `tools\run-ffx.ps1` every time. When the game closes it copies that run's logs
+1. **The logs.** Start the game with `Play.cmd` (`tools\run-ffx.ps1`) every time. When the game closes it copies that run's logs
    into the `logs\` folder next to `tools\`: `logs\run-<date>-<time>.txt` (the console) and
    `logs\run-<date>-<time>-gamelogs\` (the mod's `ffxvr_diag.log` and `ffxvr_native.log`, Fahrenheit's logs,
    `fps60.log`, and a copy of your settings, `ffxvr.ini`). Zip the whole `logs\` folder.
 2. **If you did not use `run-ffx.ps1`**: `ffxvr.ini` from `<game folder>\fahrenheit\mods\ffxvr\` as well (it holds the
    mod's settings only).
-3. **What `install-mod.ps1` printed**, and your notes from "Write these down first" and "Performance".
+3. **What `install-mod.ps1` printed, and the output of `Check setup.cmd`** (`logs\setup-check-*.txt`, in the zipped
+   `logs\` folder), and your notes from "Write these down first" and "Performance".
 4. **What went wrong, one item each**: where in the game, which view, what you did, what you saw, what you expected. A
    screenshot or a short clip from Virtual Desktop helps a lot for anything visual.
 

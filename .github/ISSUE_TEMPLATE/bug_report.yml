@@ -8,28 +8,28 @@ body:
         Thanks for testing FFX VR. Please report FFX VR problems **here only**, not to the Fahrenheit or
         FFX-60fps projects. Search the [existing issues](https://github.com/mrpapa987/ffx-vr/issues?q=is%3Aissue) first.
 
-        The quickest reports to fix come with logs: start the game with `tools\run-ffx.ps1`, reproduce the
-        problem, quit through the game's menu, then attach the newest `logs\run-*.txt` and the
-        `logs\run-*-gamelogs` folder (zipped).
+        The quickest reports to fix come with logs: start the game with `Play.cmd` (`tools\run-ffx.ps1`), reproduce
+        the problem, quit through the game's menu, then double-click `Check setup.cmd` and attach its output
+        (`logs\setup-check-*.txt`), the newest `logs\run-*.txt` and the `logs\run-*-gamelogs` folder (zipped).
   - type: input
     id: mod_version
     attributes:
       label: FFX VR version
-      description: Shown in the header at the top of the F8 overlay (e.g. "FFX VR 0.1.0-alpha.1+e6e10f9"), or the zip's name.
+      description: Shown in the header at the top of the F8 overlay (e.g. "FFX VR 0.1.0-alpha.2+e6e10f9"), or the zip's name.
     validations:
       required: true
   - type: input
     id: fahrenheit
     attributes:
       label: Fahrenheit version
-      description: '`tools\install-mod.ps1` prints it, e.g. "1.0.0-alpha12 (7e85839, official release)".'
+      description: '`Check setup.cmd` (and `tools\install-mod.ps1`) prints it, e.g. "1.0.0-alpha12 (7e85839, official release)".'
     validations:
       required: true
   - type: dropdown
     id: fps60
     attributes:
       label: FFX-60fps
-      options: ['Installed, fps=60', 'Installed, other fps', 'Not installed', "Don't know"]
+      options: ['Installed, fps=90', 'Installed, fps=60', 'Installed, other fps', 'Not installed', "Don't know"]
     validations:
       required: true
   - type: dropdown
