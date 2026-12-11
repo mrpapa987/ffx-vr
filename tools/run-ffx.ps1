@@ -49,9 +49,9 @@ if (-not (Get-Process -Name steam -ErrorAction SilentlyContinue)) {
 # desktop back; only its answers 1 (refused) and 2 (already at that size) clear it, as nothing was changed then.
 $deskRes = Join-Path $PSScriptRoot 'desktop-res.ps1'
 $deskSet = $false
+$runCode = 0
 $w = $null
 $pushed = $false
-$runCode = 0
 try {
     if ($Desktop) {
         $deskSet = $true

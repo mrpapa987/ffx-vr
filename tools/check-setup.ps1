@@ -83,11 +83,13 @@ function Add-CsResult([string]$Level, [string]$What, [string]$Text, [string]$Fix
     if ($Fix) { Write-CsLine ('        fix: ' + $Fix) }
 }
 
-# A file's first $Max bytes as Latin-1 text (one char per byte: an ASCII or UTF-16 needle can be searched for in it).
-function Read-CsLatin1([string]$Path, [int]$Max = 4194304) {
+# A file's first (or, with -Tail, last) $Max bytes as Latin-1 text (one char per byte: an ASCII or UTF-16 needle can be
+# searched for in it).
+function Read-CsLatin1([string]$Path, [int]$Max = 4194304, [switch]$Tail) {
     $fs = [IO.File]::OpenRead($Path)
     try {
         $n = [int][Math]::Min([int64]$Max, $fs.Length); $b = New-Object byte[] $n; $r = 0
+        if ($Tail) { [void]$fs.Seek(-[int64]$n, [IO.SeekOrigin]::End) }
         while ($r -lt $n) { $k = $fs.Read($b, $r, $n - $r); if ($k -le 0) { break }; $r += $k }
         return [Text.Encoding]::GetEncoding(28591).GetString($b, 0, $r)
     } finally { $fs.Dispose() }
@@ -366,7 +368,7 @@ function Invoke-FfxvrSetupCheck {
               Sort-Object LastWriteTime -Descending | Select-Object -First 1)
     if ($last.Count -eq 0) { Add-CsResult INFO 'Run log' "none in $logDir yet" }
     else {
-        $t = ''; try { $t = Read-CsLatin1 $last[0].FullName 33554432 } catch { }
+        $t = ''; try { $t = Read-CsLatin1 $last[0].FullName 8388608 -Tail } catch { }   # the end: the exit code and the crash's stack (a texture pack makes the start long)
         $code = ''
         $mm = [regex]::Matches($t, 'Process exited with code (0x[0-9A-Fa-f]+)')
         if ($mm.Count -gt 0) { $code = $mm[$mm.Count - 1].Groups[1].Value.ToUpperInvariant() -replace '^0X', '0x' }
