@@ -29,7 +29,7 @@ typedef XrResult (XRAPI_PTR *PFN_xrGetDisplayRefreshRateFB)(XrSession session, f
 #include <vector>
 #include "ffxvr_xr.h"
 #include "ffxvr_panel.h"   // vr-menu S2: the panel swapchain's side (pure)
-#include "ffxvr_xrbind.h"  // 0.1.0-alpha.2: the Steam Frame, Index and generic controller bindings (pure)
+#include "ffxvr_xrbind.h"  // 0.1.0-alpha.2: the Steam Frame and Valve Index bindings (pure)
 
 namespace {
 
@@ -174,7 +174,7 @@ XrAction g_a_trig_touch = XR_NULL_HANDLE, g_a_thumb_stick = XR_NULL_HANDLE, g_a_
 bool     g_touch_bound = false;                             // the Touch bindings were accepted with the touch inputs
 // 0.1.0-alpha.2 (ffxvr_xrbind.h): the controller-profile extensions enabled at xrCreateInstance, which of xrb::k_profiles took
 // their touch sensors, and the touch flag for the profile the runtime reports now (xrb::touch_for; g_input.touch)
-bool     g_ext_frame = false, g_ext_generic = false;
+bool     g_ext_frame = false;
 bool     g_prof_sensors[xrb::k_nprofiles] = {};
 bool     g_touch_cur = false;
 XrPath   g_hand_path[2] = {};
@@ -271,9 +271,10 @@ bool input_create() {
     }
     any |= suggest("/interaction_profiles/khr/simple_controller", simple, sizeof(simple) / sizeof(simple[0]));
     // 0.1.0-alpha.2 (GitHub #1): SteamVR uses a binding for the controller in hand first, then khr/generic_controller, then a
-    // Touch binding remapped (which lost the Steam Frame's left stick and buttons). So the Frame, the Index and the generic
-    // controller get their own (ffxvr_xrbind.h), each in its own call after the two above, so a path one runtime refuses
-    // fails only that profile; an extension's profile only when the instance has the extension.
+    // Touch binding remapped (which lost the Steam Frame's left stick and buttons). So the Frame and the Index get their own
+    // (ffxvr_xrbind.h), each in its own call after the two above, so a path one runtime refuses fails only that profile; an
+    // extension's profile only when the instance has the extension. No generic binding: it has no menu button, and SteamVR
+    // would prefer it to the Touch remap (review M1).
     auto act = [&](xrb::Act a) -> XrAction {
         switch (a) {
             case xrb::STICK: return g_a_stick;          case xrb::STICK_CLICK: return g_a_stick_click;
@@ -289,7 +290,7 @@ bool input_create() {
     for (size_t k = 0; k < xrb::k_nprofiles; ++k) {
         const xrb::Profile& pr = xrb::k_profiles[k];
         g_prof_sensors[k] = false;
-        const bool ext_on = pr.ext == nullptr || (strcmp(pr.ext, xrb::k_frame_ext) == 0 && g_ext_frame) || (strcmp(pr.ext, xrb::k_generic_ext) == 0 && g_ext_generic);
+        const bool ext_on = pr.ext == nullptr || (strcmp(pr.ext, xrb::k_frame_ext) == 0 && g_ext_frame);
         if (!ext_on) {
             g_h.diag("xr: bindings for %s: not suggested (the runtime does not offer %s)", pr.path, pr.ext);
             continue;
@@ -304,6 +305,7 @@ bool input_create() {
         if (!ok) ok = suggest(pr.path, core.data(), core.size());
         any |= ok;
     }
+    g_h.diag("xr: bindings for /interaction_profiles/khr/generic_controller: not suggested (no menu button: SteamVR keeps the Touch remap for other controllers)");
     g_touch_cur = g_touch_bound;   // until the runtime reports a profile (xrb::touch_for)
     return any;
 }
@@ -316,7 +318,8 @@ void input_profiles(bool log) {
     for (int h = 0; h < 2; ++h) {
         XrInteractionProfileState ips = { XR_TYPE_INTERACTION_PROFILE_STATE };
         if (XR_SUCCEEDED(p_xrGetCurrentInteractionProfile(g_session, g_hand_path[h], &ips)) && ips.interactionProfile != XR_NULL_PATH) {
-            uint32_t n = 0; p_xrPathToString(g_instance, ips.interactionProfile, sizeof(g_input.profile[h]), &n, g_input.profile[h]);
+            uint32_t n = 0;   // (review: a failed conversion must not leave the old profile, which the touch flag follows)
+            if (XR_FAILED(p_xrPathToString(g_instance, ips.interactionProfile, sizeof(g_input.profile[h]), &n, g_input.profile[h]))) strncpy_s(g_input.profile[h], "(unknown)", _TRUNCATE);
         }
         else strncpy_s(g_input.profile[h], "(none)", _TRUNCATE);
     }
@@ -354,7 +357,7 @@ void input_destroy() {
     g_aset = XR_NULL_HANDLE;
     g_a_stick = g_a_stick_click = g_a_primary = g_a_secondary = g_a_trigger = g_a_squeeze = g_a_menu = g_a_grip = g_a_aim = g_a_haptic = XR_NULL_HANDLE;
     g_a_trig_touch = g_a_thumb_stick = g_a_thumb_rest = g_a_thumb_face = XR_NULL_HANDLE; g_touch_bound = false;
-    g_touch_cur = false; for (bool& b : g_prof_sensors) b = false;   // (g_ext_frame / g_ext_generic belong to the instance: xr_stop)
+    g_touch_cur = false; for (bool& b : g_prof_sensors) b = false;   // (g_ext_frame belongs to the instance: xr_stop)
     g_input_ok = g_input_attached = false; g_input = {};
 }
 
@@ -549,7 +552,7 @@ void xr_stop() {
     g_frame_open = false; g_last_sent = LastSent{}; g_waited_unbegun = false; g_last_begun_T = 0;   // stickrep
     g_period = 0; g_period_logged = -1; g_period_min = 0; g_refresh_hz = 0.f; g_half_rate = false;
     p_xrGetDisplayRefreshRateFB = nullptr; p_xrConvertWin32PerformanceCounterToTimeKHR = nullptr;   // instance functions: gone with the instance
-    g_ext_frame = g_ext_generic = false;   // alpha.2: the instance's extensions, gone with it
+    g_ext_frame = false;   // alpha.2: the instance's extension, gone with it
     set_status("off");
     stage("stopped");
     if (g_watchdog) {
@@ -584,8 +587,8 @@ bool xr_start(const XrHost& host) {
     // stickrep: two optional extensions, each only if the runtime lists it: the display refresh rate (the period line's
     // "runtime refresh", VD's SSW half rate) and QPC <-> XrTime (the photon latency on the sr: line). Without them the
     // diagnostics infer or leave out those numbers; nothing else depends on them.
-    // 0.1.0-alpha.2: and the two controller-profile extensions (the Steam Frame's, the generic controller's; ffxvr_xrbind.h),
-    // each only if the runtime lists it: without one, its profile is not suggested.
+    // 0.1.0-alpha.2: and the Steam Frame's controller-profile extension (ffxvr_xrbind.h), only if the runtime lists it: without
+    // it, its profile is not suggested. (XR_KHR_generic_controller is never enabled: review M1.)
     const char* exts[5] = { XR_KHR_D3D11_ENABLE_EXTENSION_NAME, nullptr, nullptr, nullptr, nullptr }; uint32_t next_ext = 1;
     g_h.diag("xr: start: step 2, the runtime's extension list (the loader reads the active runtime and the implicit API layers)");   // crash-1440
     {
@@ -628,8 +631,8 @@ bool xr_start(const XrHost& host) {
     }
     g_h.diag("xr: optional extensions: display refresh rate %s, QPC time conversion %s", p_xrGetDisplayRefreshRateFB ? "on" : "not available",
              p_xrConvertWin32PerformanceCounterToTimeKHR ? "on" : "not available");
-    g_ext_frame = xrb::ext_enabled(exts, next_ext, xrb::k_frame_ext); g_ext_generic = xrb::ext_enabled(exts, next_ext, xrb::k_generic_ext);   // (after a retry: D3D11 alone)
-    g_h.diag("xr: controller profile extensions: Steam Frame %s, generic controller %s", g_ext_frame ? "on" : "not available", g_ext_generic ? "on" : "not available");
+    g_ext_frame = xrb::ext_enabled(exts, next_ext, xrb::k_frame_ext);   // (after a retry: D3D11 alone)
+    g_h.diag("xr: controller profile extensions: Steam Frame %s", g_ext_frame ? "on" : "not available");
 
 #define L(n) if (!load(p_##n, #n, g_instance)) { xr_stop(); return false; }
     L(xrDestroyInstance) L(xrGetInstanceProperties) L(xrGetSystem) L(xrGetSystemProperties) L(xrCreateSession) L(xrDestroySession)

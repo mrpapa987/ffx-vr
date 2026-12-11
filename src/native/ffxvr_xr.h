@@ -92,8 +92,8 @@ struct XrUiPanel {
 };
 
 /// Controller input through the OpenXR action system (Touch controllers;
-/// khr/simple as the fallback; from 0.1.0-alpha.2 also the Steam Frame, the
-/// Valve Index and khr/generic: ffxvr_xrbind.h). Values are the last xrSyncActions result.
+/// khr/simple as the fallback; from 0.1.0-alpha.2 also the Steam Frame and the
+/// Valve Index: ffxvr_xrbind.h). Values are the last xrSyncActions result.
 struct XrHand {
     bool  active;                                           // the runtime reports a controller bound for this hand
     float stick[2];                                         // thumbstick x (right +), y (up +), -1..1

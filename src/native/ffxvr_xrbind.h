@@ -3,34 +3,39 @@
 // GitHub #1: the Steam Frame on SteamVR). Pure data and string tests: no OpenXR header, so the unit test reads it as it is.
 //
 // SteamVR picks a binding in this order: one for the controller in hand, then khr/generic_controller, then a Touch binding
-// remapped to the controller. The remapped Touch binding lost the Frame's left stick and left buttons, so the Frame, the
-// Valve Index controller and the generic controller each get their own, made so the Quest layout carries over:
+// remapped to the controller. The remapped Touch binding lost the Frame's left stick and left buttons, so the Frame and the
+// Valve Index controller each get their own, made so the Quest layout carries over:
 //
-//   action (ffxvr_xr.cpp)   Touch (unchanged)        Steam Frame                     Index                   generic
-//   thumbstick              L/R thumbstick           L/R thumbstick                  L/R thumbstick          L/R thumbstick
-//   thumbstick_click        L/R thumbstick/click     L/R thumbstick/click            L/R thumbstick/click    L/R thumbstick/click
-//   primary   (A / X)       R a, L x                 R a, L dpad_down                L/R a                   L/R primary
-//   secondary (B / Y)       R b, L y                 R b, L dpad_up                  L/R b                   L/R secondary
-//   trigger, squeeze        L/R .../value            L/R .../value                   L/R .../value           L/R .../value
-//   menu (Start, the F8     L menu                   L view                          L trackpad/force        (none: the profile
-//     chord)                                                                         (a firm press)          has no menu button)
-//   grip_pose, aim_pose,    L/R                      L/R                             L/R                     L/R
+//   action (ffxvr_xr.cpp)   Touch (unchanged)        Steam Frame                               Index
+//   thumbstick              L/R thumbstick           L/R thumbstick                            L/R thumbstick
+//   thumbstick_click        L/R thumbstick/click     L/R thumbstick/click                      L/R thumbstick/click
+//   primary   (A / X)       R a, L x                 R a, L dpad_down                          L/R a
+//   secondary (B / Y)       R b, L y                 R b x y, L dpad_up dpad_left dpad_right   L/R b
+//   trigger, squeeze        L/R .../value            L/R .../value                             L/R .../value
+//   menu (Start, the F8     L menu                   L view                                    L trackpad/force
+//     chord)                                                                                   (a firm press)
+//   grip_pose, aim_pose,    L/R                      L/R                                       L/R
 //     haptic
 //   touch sensors (VR hands, tried first, dropped if refused):
-//   trigger_touch           L/R trigger/touch        L/R trigger/touch               L/R trigger/touch       -
-//   thumb_stick             L/R thumbstick/touch     L/R thumbstick/touch            L/R thumbstick/touch    -
-//   thumb_rest              L/R thumbrest/touch      - (no thumbrest)                L/R trackpad/touch      -
-//   thumb_face              R a/b, L x/y touch       R a/b, L dpad_down/up touch     L/R a/b touch           -
+//   trigger_touch           L/R trigger/touch        L/R trigger/touch                         L/R trigger/touch
+//   thumb_stick             L/R thumbstick/touch     L/R thumbstick/touch                      L/R thumbstick/touch
+//   thumb_rest              L/R thumbrest/touch      - (no thumbrest)                          L/R trackpad/touch
+//   thumb_face              R a/b, L x/y touch       R a b x y, L dpad_* touch                 L/R a/b touch
 //
+// The Frame's secondary on all three top buttons of each hand is Valve's own Touch-to-Frame remap (Touch B / Y -> right
+// X / Y / B, left d-pad left / up / right); several bindings on one boolean action are ORed.
 // Never bound: system/click (the runtime's), the Frame's right menu (Touch's right menu is the system button, so the mod
-// never had a right menu action), the Frame's right x / y, left dpad_left / dpad_right and bumpers (no action of the mod's
-// fits them), the Index's trackpad x / y and squeeze/force.
+// never had a right menu action) and bumpers (no action of the mod's fits them), the Index's trackpad x / y and
+// squeeze/force.
+// No khr/generic_controller binding (review M1): that profile has no menu button, and SteamVR prefers it to the Touch
+// remap, so a controller without its own binding here would lose Start (the game's main menu) and the F8 chord. Without
+// it, SteamVR keeps remapping the Touch binding for those controllers, menu included, as in 0.1.0-alpha.1.
 //
 // Paths: the Steam Frame's from Valve's Steamworks documentation (Steam Frame > Input, XR_VALVE_frame_controller_interaction);
-// the Index's (core OpenXR 1.0, 6.4) and the generic controller's (XR_KHR_generic_controller, 12.16) from the OpenXR 1.1
-// specification. A profile that belongs to an extension is suggested only when the runtime lists that extension (and the
-// mod enabled it at xrCreateInstance); one path a runtime refuses fails that whole suggestion, so each profile is its own
-// call, and the touch sensors go in a first try that falls back to the set without them.
+// the Index's (core OpenXR 1.0, 6.4) from the OpenXR 1.1 specification. A profile that belongs to an extension is suggested
+// only when the runtime lists that extension (and the mod enabled it at xrCreateInstance); one path a runtime refuses fails
+// that whole suggestion, so each profile is its own call, and the touch sensors go in a first try that falls back to the set
+// without them.
 #pragma once
 #include <cstddef>
 #include <cstring>
@@ -49,7 +54,6 @@ struct Profile {
 };
 
 constexpr const char* k_frame_ext   = "XR_VALVE_frame_controller_interaction";
-constexpr const char* k_generic_ext = "XR_KHR_generic_controller";
 constexpr const char* k_touch_path  = "/interaction_profiles/oculus/touch_controller";   // ffxvr_xr.cpp's own tables
 
 static const Bind k_frame_core[] = {
@@ -57,6 +61,8 @@ static const Bind k_frame_core[] = {
     { STICK_CLICK, "/user/hand/left/input/thumbstick/click" },    { STICK_CLICK, "/user/hand/right/input/thumbstick/click" },
     { PRIMARY, "/user/hand/left/input/dpad_down/click" },         { PRIMARY, "/user/hand/right/input/a/click" },
     { SECONDARY, "/user/hand/left/input/dpad_up/click" },         { SECONDARY, "/user/hand/right/input/b/click" },
+    { SECONDARY, "/user/hand/left/input/dpad_left/click" },       { SECONDARY, "/user/hand/right/input/x/click" },   // (Valve's remap: B / Y on all
+    { SECONDARY, "/user/hand/left/input/dpad_right/click" },      { SECONDARY, "/user/hand/right/input/y/click" },   //  three top buttons)
     { TRIGGER, "/user/hand/left/input/trigger/value" },           { TRIGGER, "/user/hand/right/input/trigger/value" },
     { SQUEEZE, "/user/hand/left/input/squeeze/value" },           { SQUEEZE, "/user/hand/right/input/squeeze/value" },
     { MENU, "/user/hand/left/input/view/click" },
@@ -68,7 +74,9 @@ static const Bind k_frame_sensors[] = {
     { TRIG_TOUCH, "/user/hand/left/input/trigger/touch" },        { TRIG_TOUCH, "/user/hand/right/input/trigger/touch" },
     { THUMB_STICK, "/user/hand/left/input/thumbstick/touch" },    { THUMB_STICK, "/user/hand/right/input/thumbstick/touch" },
     { THUMB_FACE, "/user/hand/left/input/dpad_down/touch" },      { THUMB_FACE, "/user/hand/left/input/dpad_up/touch" },
+    { THUMB_FACE, "/user/hand/left/input/dpad_left/touch" },      { THUMB_FACE, "/user/hand/left/input/dpad_right/touch" },
     { THUMB_FACE, "/user/hand/right/input/a/touch" },             { THUMB_FACE, "/user/hand/right/input/b/touch" },
+    { THUMB_FACE, "/user/hand/right/input/x/touch" },             { THUMB_FACE, "/user/hand/right/input/y/touch" },
 };
 static const Bind k_index_core[] = {
     { STICK, "/user/hand/left/input/thumbstick" },                { STICK, "/user/hand/right/input/thumbstick" },
@@ -89,18 +97,6 @@ static const Bind k_index_sensors[] = {
     { THUMB_FACE, "/user/hand/left/input/a/touch" },              { THUMB_FACE, "/user/hand/left/input/b/touch" },
     { THUMB_FACE, "/user/hand/right/input/a/touch" },             { THUMB_FACE, "/user/hand/right/input/b/touch" },
 };
-static const Bind k_generic_core[] = {
-    { STICK, "/user/hand/left/input/thumbstick" },                { STICK, "/user/hand/right/input/thumbstick" },
-    { STICK_CLICK, "/user/hand/left/input/thumbstick/click" },    { STICK_CLICK, "/user/hand/right/input/thumbstick/click" },
-    { PRIMARY, "/user/hand/left/input/primary/click" },           { PRIMARY, "/user/hand/right/input/primary/click" },
-    { SECONDARY, "/user/hand/left/input/secondary/click" },       { SECONDARY, "/user/hand/right/input/secondary/click" },
-    { TRIGGER, "/user/hand/left/input/trigger/value" },           { TRIGGER, "/user/hand/right/input/trigger/value" },
-    { SQUEEZE, "/user/hand/left/input/squeeze/value" },           { SQUEEZE, "/user/hand/right/input/squeeze/value" },
-    { GRIP, "/user/hand/left/input/grip/pose" },                  { GRIP, "/user/hand/right/input/grip/pose" },
-    { AIM, "/user/hand/left/input/aim/pose" },                    { AIM, "/user/hand/right/input/aim/pose" },
-    { HAPTIC, "/user/hand/left/output/haptic" },                  { HAPTIC, "/user/hand/right/output/haptic" },
-};
-
 #define XRB_N(a) (sizeof(a) / sizeof((a)[0]))
 /// The profiles ffxvr_xr.cpp suggests after the Touch and khr/simple ones, in this order.
 static const Profile k_profiles[] = {
@@ -108,8 +104,6 @@ static const Profile k_profiles[] = {
       k_frame_core, XRB_N(k_frame_core), k_frame_sensors, XRB_N(k_frame_sensors) },
     { "/interaction_profiles/valve/index_controller", nullptr, "Valve Index",
       k_index_core, XRB_N(k_index_core), k_index_sensors, XRB_N(k_index_sensors) },
-    { "/interaction_profiles/khr/generic_controller", k_generic_ext, "generic controller",
-      k_generic_core, XRB_N(k_generic_core), nullptr, 0 },
 };
 constexpr size_t k_nprofiles = XRB_N(k_profiles);
 #undef XRB_N
