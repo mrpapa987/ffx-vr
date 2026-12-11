@@ -38,7 +38,7 @@ alpha13: `docs/design-notes.md`, the Fahrenheit port section.
 | .NET runtime, **x86** | 10.0.13 | separate install; the mod is a 32-bit managed plugin |
 | Git | 2.43 | |
 | PowerShell 7 | 7.6.7 | |
-| Virtual Desktop Streamer | | **the** runtime: its VDXR provides the active 32-bit OpenXR runtime (the only one in use since SteamVR problems). SteamVR: experimental from 0.1.0-alpha.2 (Steam Frame and Valve Index controller bindings, `src/native/ffxvr_xrbind.h`; tested only by testers) |
+| Virtual Desktop Streamer | | **the** runtime: its VDXR provides the active 32-bit OpenXR runtime (the only one in use since SteamVR problems). SteamVR: experimental from 0.1.0-alpha.2 (Steam Frame and Valve Index controller bindings, `src/native/ffxvr_xrbind.h`; new and untested, testers welcome) |
 
 VS Build Tools 2019 and 2022 may remain installed; the build script picks the
 highest version with the C++ workload.
@@ -132,9 +132,10 @@ mod found and enabled.
 "37 on"). Two testers with FFX-60fps 0.13 at `fps=90` (its `fps60.log`: "rows: 71 registered, 54 on") had the same
 startup crash: a white window, then back to PowerShell, right after FFX-60fps logged "fps60 ready", with
 "Process exited with code 0xC0000005" and `fps60_ffx!` frames in Fahrenheit's stack; one tester's stopped when he moved
-the FFX-60fps DLLs aside. Not reproduced here (that build was not tried). `tools\check-setup.ps1` compares the
-installed `fps60_ffx.dll` with the tested hash (WARN when it differs) and reads the newest run log for that crash
-(FAIL, with the advice to move `fps60_ffx.dll` and `dbghelp.dll` out of the game folder).
+the FFX-60fps DLLs aside. Not reproduced here (that build was not tried). No public release is known to be tested: a
+rebuild of the same commit differs byte for byte, so a hash says nothing useful to a tester. `tools\check-setup.ps1`
+lists the `fps60_ffx.dll` it finds as INFO (date, size, with the note above) and raises it only on evidence: the newest
+run log with that crash is a FAIL, with the advice to move `fps60_ffx.dll` and `dbghelp.dll` out of the game folder.
 
 Bring-up order:
 1. Flat screen, headset off, `fps=60`: the game must play normally and

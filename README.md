@@ -39,8 +39,8 @@ The chords and gestures the mod adds are on a second picture, under [Controls](#
 - **FINAL FANTASY X/X-2 HD Remaster** on Steam, the current version (after the 1 October 2026 patch).
 - **Meta Quest 3** with **[Virtual Desktop](https://www.vrdesktop.net/)** and its **VDXR** OpenXR runtime
   (chosen in the Virtual Desktop Streamer on the PC). That is the only tested headset and runtime.
-  **SteamVR** is experimental from 0.1.0-alpha.2: Steam Frame and Valve Index controller bindings, tested only by
-  testers. Other Quest headsets may work but are untested.
+  **SteamVR** is experimental from 0.1.0-alpha.2: Steam Frame and Valve Index controller bindings, new and untested;
+  testers welcome. Other Quest headsets may work but are untested.
 - **Virtual Desktop settings:** **SSW (Synchronous Spacewarp): Disabled**. Refresh rate: see "Recommended settings"
   below (**90 Hz with FFX-60fps at `fps=90`** on an RTX 3080 Ti; 120 Hz with `fps=60` also works).
 - **In the game's settings: V-Sync off** (the headset paces the frames).
@@ -51,8 +51,9 @@ The chords and gestures the mod adds are on a second picture, under [Controls](#
 - Optional, recommended: **[FFX-60fps](https://github.com/peternguyenst/FFX-60fps)** at 90 (or 60) fps
   (smoother motion; without it the game runs at 30). FFX VR was tested with the developer's build of 18 October 2026;
   newer FFX-60fps releases are untested with it, and two testers' game closed at a white window at startup with one at
-  `fps=90`. If that happens, try without FFX-60fps first (move `fps60_ffx.dll` and `dbghelp.dll` out of the game
-  folder); the setup check (`Check setup.cmd`) reports which build you have.
+  `fps=90`. No public FFX-60fps release has been tested with FFX VR. If that happens, try without FFX-60fps first (move
+  `fps60_ffx.dll` and `dbghelp.dll` out of the game folder); the setup check (`Check setup.cmd`) reports that crash when
+  the last run's log shows it.
 - Optional, and **not recommended without hardware stronger than an RTX 3080 Ti**: the
   **[Re-Remastered](https://www.nexusmods.com/finalfantasyxx2hdremaster/mods/244)** HD texture pack. It caused
   performance problems in VR on the developer's PC (RTX 3080 Ti), and it needs a lot of disk space: the Medium (2.5x)
@@ -86,8 +87,9 @@ fixed it.
 ## Install
 
 Download the latest `ffx-vr-<version>.zip` from the
-[Releases page](https://github.com/mrpapa987/ffx-vr/releases), extract it (right-click > *Extract All*) **outside**
-the game folder, and follow the `README.md` inside. In short:
+[Releases page](https://github.com/mrpapa987/ffx-vr/releases). Before extracting it, right-click it > *Properties* and
+tick **Unblock** (then Windows does not warn about every file). Extract it (right-click > *Extract All*) **outside** the
+game folder, and follow the `README.md` inside. In short:
 
 1. Install Fahrenheit v1.0.0-alpha12 into `<game folder>\fahrenheit\`, so its `bin` folder becomes
    `fahrenheit\bin` (`<game folder>\fahrenheit\bin\fhstage0.exe`; the `mods` folder doesn't exist until the
@@ -107,7 +109,9 @@ Don't double-click the `.ps1` files: they open in Notepad. In a terminal in that
 Uninstall with `install-mod.ps1 -Uninstall` (add `-Purge` to delete the settings and logs too).
 Building from source (testers and developers): see [INSTALL-ALPHA.md](INSTALL-ALPHA.md).
 
-The DLLs are not code-signed; Windows SmartScreen or an antivirus may ask about them.
+The files are not code-signed: Windows SmartScreen may show "Windows protected your PC" when you double-click a `.cmd`
+file (click **More info**, then **Run anyway**; unblocking the zip first avoids it), and an antivirus may ask about the
+DLLs.
 
 ## First run
 
@@ -154,6 +158,17 @@ adds. Both are in the release zip, and as `.svg` in [docs/img](docs/img).
 
 Leave these alone, they belong to Virtual Desktop: **both stick clicks together** (its overlay) and a **long press or
 double tap of the left menu button** (its menu). The full reference is in [docs/setup.md](docs/setup.md), "Controls".
+
+**SteamVR controllers (experimental: new and untested; testers welcome).** On a Steam Frame or Valve Index controllers the
+Quest buttons above are here:
+
+| Quest button | Steam Frame | Valve Index |
+|---|---|---|
+| Left menu button (Start; with the left grip: the F8 menu) | **View** button | A **firm press of the left trackpad** |
+| X / Y (left) | Left d-pad **down** / **up** (Y also on the d-pad's left and right) | Left **A** / **B** |
+| A / B (right) | **A** / **B** (B also on the right X and Y) | Right **A** / **B** |
+
+Other controllers on SteamVR get SteamVR's own remapping of the Quest layout.
 
 ## Known issues
 

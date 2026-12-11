@@ -13,8 +13,10 @@ Tested on one setup only: Windows 11, an RTX 3080 Ti, and a **Quest 3 over Virtu
 
 ## Quick start (double-click)
 
-1. **Extract** this zip (right-click it > *Extract All*) **anywhere outside the game folder**, e.g. into `Documents`.
-   Not as administrator, and not into a folder whose name has `[` or `]` in it.
+1. **Before extracting**, right-click the downloaded zip > *Properties*, tick **Unblock** at the bottom (if it is there) and
+   press OK: then Windows does not warn about each file you extracted. Then **extract** it (right-click > *Extract All*)
+   **anywhere outside the game folder**, e.g. into `Documents`. Not as administrator, and not into a folder whose name
+   has `[` or `]` in it.
 2. Install **Fahrenheit** (section 2) and the **.NET 10 x86 runtime** (section 1) first. FFX-60fps is optional
    (section 3).
 3. Open the extracted `ffx-vr-{VERSION}` folder and **double-click `Install.cmd`**. **Read what it says**: it does not
@@ -27,6 +29,11 @@ Tested on one setup only: Windows 11, an RTX 3080 Ti, and a **Quest 3 over Virtu
 
 **Don't double-click the `.ps1` files** in `tools\`: Windows opens them in Notepad. The `.cmd` files run them for you.
 The PowerShell commands in the sections below do the same, if you prefer a terminal.
+
+**"Windows protected your PC"?** That blue SmartScreen screen (or an "Open File - Security Warning" asking whether to run
+the file) appears for files downloaded from the internet that are not code-signed, and FFX VR's files are not
+code-signed. Click **More info**, then **Run anyway** (or **Run**). Unblocking the zip before extracting it (step 1)
+avoids it.
 
 ---
 
@@ -64,7 +71,7 @@ whose name has no `[` or `]` in it: Windows PowerShell may not run scripts from 
 |---|---|
 | **FINAL FANTASY X/X-2 HD Remaster** (Steam) | The current version, after the 1 October 2026 patch. Run it normally once first. |
 | **A Quest headset and [Virtual Desktop](https://www.vrdesktop.net/)** | Virtual Desktop on the headset, and the **Virtual Desktop Streamer** on the PC. |
-| **VDXR as the OpenXR runtime** | In the Streamer app on the PC, choose **VDXR** as the OpenXR runtime. That (a Quest + Virtual Desktop) is the tested setup. **SteamVR** is experimental from 0.1.0-alpha.2: the mod has Steam Frame and Valve Index controller bindings, tested only by testers. |
+| **VDXR as the OpenXR runtime** | In the Streamer app on the PC, choose **VDXR** as the OpenXR runtime. That (a Quest + Virtual Desktop) is the tested setup. **SteamVR** is experimental from 0.1.0-alpha.2: the mod has Steam Frame and Valve Index controller bindings, new and untested; testers welcome (section 5, Controls). |
 | **.NET 10 runtime, x86 (32-bit)** | `winget install Microsoft.DotNet.Runtime.10 --architecture x86` (in a terminal), or from Microsoft's [.NET 10 download page](https://dotnet.microsoft.com/download/dotnet/10.0): ".NET Runtime", Windows **x86**. The game is 32-bit, so the x86 one is the one that matters, even on 64-bit Windows. |
 | **Fahrenheit** {FAHRENHEIT_RELEASE}, the mod loader | See section 2. |
 | **FFX-60fps** (recommended) | See section 3. |
@@ -121,12 +128,12 @@ smoothing between frames, which makes a big difference in VR. Install it per its
 `fps60.ini` for Virtual Desktop at 90 Hz (recommended, section 5), or `fps=60` for 120 Hz.
 `tools\game-settings.ps1 -Profile vr -Fps 90` sets that line for you.
 
-**Which build:** FFX VR was tested with the developer's own build of FFX-60fps from 18 October 2026. Newer FFX-60fps
-releases turn on many more of its features; they are **untested with FFX VR**, and two testers' game closed at a white
-window right after starting with one at `fps=90`. **If the game closes at a white window at startup, try without
+**Which build:** FFX VR was tested with an FFX-60fps build from 18 October 2026 (the developer's own). No public FFX-60fps
+release has been tested with FFX VR: newer releases turn on many more of its features, and two testers' game closed at a
+white window right after starting with one at `fps=90`. **If the game closes at a white window at startup, try without
 FFX-60fps first:** with the game closed, move `fps60_ffx.dll` and `dbghelp.dll` out of the game folder (into a folder of
-their own, so you can put them back), and start again. `Check setup.cmd` says whether your `fps60_ffx.dll` is the build
-FFX VR was tested with, and spots that crash in the last run's log.
+their own, so you can put them back), and start again. `Check setup.cmd` lists the FFX-60fps it finds (as INFO: it
+cannot tell a good build from a bad one) and reports that crash when the last run's log shows it.
 
 ---
 
@@ -237,6 +244,17 @@ gamepad" in F8 > Controls). A normal gamepad works too. Two pictures show everyt
 Leave these alone, they belong to Virtual Desktop: **both stick clicks together** (its overlay) and a **long press or
 double tap of the left menu button** (its menu).
 
+**SteamVR controllers (experimental: new and untested; testers welcome).** On a Steam Frame or Valve Index controllers the
+Quest buttons above are here:
+
+| Quest button | Steam Frame | Valve Index |
+|---|---|---|
+| Left menu button (Start; with the left grip: the F8 menu) | **View** button | A **firm press of the left trackpad** |
+| X / Y (left) | Left d-pad **down** / **up** (Y also on the d-pad's left and right) | Left **A** / **B** |
+| A / B (right) | **A** / **B** (B also on the right X and Y) | Right **A** / **B** |
+
+Other controllers on SteamVR get SteamVR's own remapping of the Quest layout.
+
 ### What to expect
 
 - **Field and battles**: first person (your body hidden), third person behind the player, or
@@ -344,6 +362,7 @@ fix, and saves its output in `logs\setup-check-*.txt` for a bug report. It chang
 | Symptom | Try |
 |---|---|
 | Double-clicking a `.ps1` file opens Notepad | That is Windows' default. Double-click the `.cmd` files instead (`Install.cmd`, `Play.cmd`, `Check setup.cmd`). |
+| "Windows protected your PC" when you double-click a `.cmd` file | SmartScreen, because the files are not code-signed: **More info** > **Run anyway**. To avoid it, unblock the zip before extracting it (right-click > *Properties* > **Unblock**). |
 | The game closes at a white window right after starting | Most likely FFX-60fps (section 3): move `fps60_ffx.dll` and `dbghelp.dll` out of the game folder and try again. `Check setup.cmd` reads the last run's log and says so when the crash was in FFX-60fps. |
 | The game starts flat, nothing in the headset | Was Virtual Desktop connected *before* launch? Is **Headset** ticked in the F8 overlay? Does `Check setup.cmd` show VDXR as the 32-bit OpenXR runtime? |
 | Fahrenheit doesn't start at all | Not as administrator. Is Fahrenheit release {FAHRENHEIT_RELEASE} installed in the right place (section 2; `Check setup.cmd` shows the version and the place it found)? Check `logs\run-*.txt`. |

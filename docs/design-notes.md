@@ -8502,37 +8502,46 @@ binding remapped to the controller. The mod suggested only `oculus/touch_control
 remapped Touch binding lost the Frame's left half. It now also suggests, each in its own `xrSuggestInteractionProfileBindings`
 call after the two old ones (which are byte for byte unchanged), so one path a runtime refuses fails only that profile:
 
-| Action | Touch (unchanged) | Steam Frame (`valve/frame_controller_valve`) | Valve Index (`valve/index_controller`) | `khr/generic_controller` |
-| --- | --- | --- | --- | --- |
-| stick, stick click | L/R thumbstick | L/R thumbstick | L/R thumbstick | L/R thumbstick |
-| primary (A / X) | R `a`, L `x` | R `a`, L `dpad_down` | L/R `a` | L/R `primary` |
-| secondary (B / Y) | R `b`, L `y` | R `b`, L `dpad_up` | L/R `b` | L/R `secondary` |
-| trigger, squeeze | L/R `.../value` | L/R `.../value` | L/R `.../value` | L/R `.../value` |
-| menu (Start; the F8 chord) | L `menu` | L `view` | L `trackpad/force` (a firm press) | none (the profile has no menu) |
-| grip / aim pose, haptic | L/R | L/R | L/R | L/R |
-| touch sensors (first try) | trigger, thumbstick, thumbrest, x/y/a/b | trigger, thumbstick, dpad_down/up, a/b (no thumbrest) | trigger, thumbstick, trackpad (as the thumb rest), a/b | none |
+| Action | Touch (unchanged) | Steam Frame (`valve/frame_controller_valve`) | Valve Index (`valve/index_controller`) |
+| --- | --- | --- | --- |
+| stick, stick click | L/R thumbstick | L/R thumbstick | L/R thumbstick |
+| primary (A / X) | R `a`, L `x` | R `a`, L `dpad_down` | L/R `a` |
+| secondary (B / Y) | R `b`, L `y` | R `b` `x` `y`, L `dpad_up` `dpad_left` `dpad_right` | L/R `b` |
+| trigger, squeeze | L/R `.../value` | L/R `.../value` | L/R `.../value` |
+| menu (Start; the F8 chord) | L `menu` | L `view` | L `trackpad/force` (a firm press) |
+| grip / aim pose, haptic | L/R | L/R | L/R |
+| touch sensors (first try) | trigger, thumbstick, thumbrest, x/y/a/b | trigger, thumbstick, the four d-pad directions, a/b/x/y (no thumbrest) | trigger, thumbstick, trackpad (as the thumb rest), a/b |
 
-Never bound: `system/click`; the Frame's right `menu` (Touch's right menu is the system button, so the mod never had a right
-menu action), its right `x` / `y`, left `dpad_left` / `dpad_right` and the bumpers (no action of the mod's fits them); the
-Index's trackpad x / y and `squeeze/force`. The Frame's paths are from Valve's Steamworks documentation (Steam Frame > Input);
-the Index's and the generic controller's from the OpenXR 1.1 specification (6.4 and 12.16). The Frame's profile needs
-`XR_VALVE_frame_controller_interaction` and the generic one `XR_KHR_generic_controller`: each extension is enabled at
-`xrCreateInstance` only when `xrEnumerateInstanceExtensionProperties` lists it, and its profile is suggested only then
-(the log's `xr: controller profile extensions:` line; after an instance retry with D3D11 alone, neither). The Index profile
-is core OpenXR 1.0. On Quest + VDXR nothing changes: VDXR lists neither extension (so neither is suggested) and keeps
-choosing the Touch binding.
+The Frame's secondary on all three top buttons of each hand follows Valve's own Touch-to-Frame remap (Touch B / Y -> right
+X / Y / B, left d-pad left / up / right); several bindings on one boolean action are ORed. Never bound: `system/click`; the
+Frame's right `menu` (Touch's right menu is the system button, so the mod never had a right menu action) and the bumpers
+(no action of the mod's fits them); the Index's trackpad x / y and `squeeze/force`. The Frame's paths are from Valve's
+Steamworks documentation (Steam Frame > Input); the Index's from the OpenXR 1.1 specification (6.4). The Frame's profile
+needs `XR_VALVE_frame_controller_interaction`: it is enabled at `xrCreateInstance` only when
+`xrEnumerateInstanceExtensionProperties` lists it, and the profile is suggested only then (the log's `xr: controller
+profile extensions:` line; after an instance retry with D3D11 alone, not). The Index profile is core OpenXR 1.0.
+
+**No `khr/generic_controller` binding** (review M1). That profile (OpenXR 12.16) has no menu or system component, and SteamVR
+prefers a generic binding to the Touch remap, so a controller without its own binding here (a Frame whose SteamVR lacks
+the Frame extension, possibly Vive wands, WMR and others) would have lost Start, the game's main menu, and the F8 chord.
+Without it SteamVR keeps remapping the Touch binding for them, menu included, as in alpha.1;
+`XR_KHR_generic_controller` is never enabled, and the log says `bindings for /interaction_profiles/khr/generic_controller:
+not suggested (no menu button ...)`. On Quest + VDXR nothing changes: VDXR does not list the Frame extension and keeps
+choosing the Touch binding (the proof is the `xr: interaction profile now: ... touch_controller` line; whether VDXR
+accepts the Index suggestion does not matter, as it is a call of its own).
 
 `XR_TYPE_EVENT_DATA_INTERACTION_PROFILE_CHANGED`, and a change the 2 s refresh finds, log `xr: interaction profile now:
 left ..., right ... (touch sensors bound|not bound)`, so a tester's log says which binding SteamVR chose. VR hands' touch
 flag (`XrInput::touch`, `g_hs.touch`) now follows the profile the runtime reports (`xrb::touch_for`): Touch's result as
-before (also while no profile is reported yet), the Frame's or the Index's own, and false for khr/simple and generic, which
-used to claim the Touch profile's sensors although none of them could fire. No export changed.
+before (also while no profile is reported yet), the Frame's or the Index's own, and false for khr/simple and any other
+profile, which used to claim the Touch profile's sensors although none of them could fire. A failed `xrPathToString`
+writes "(unknown)" (never the previous string). No export changed.
 
 Tests (scratch `xrbind_chk`, `run_all.sh <repo>`): `input_create`, the extension pick and `input_profiles` cut verbatim
 from `ffxvr_xr.cpp` and run against a fake runtime in six scenarios, for e6453b2 and for this tree; the Touch and
 khr/simple suggestions compared byte for byte; every new binding checked against the spec's / Valve's component list for its
-hand and against its action's type; each new profile maps every action Touch maps per hand (the generic one all but the
-menu); 14 mutants caught.
+hand and against its action's type; each new profile maps every action Touch maps per hand; the generic extension never
+enabled even when listed; 18 mutants caught.
 
 ### The setup check (`tools/check-setup.ps1`, `Check setup.cmd`)
 
@@ -8542,17 +8551,31 @@ Read-only, in the zip: a PASS / WARN / FAIL / INFO list with a one-line fix unde
 game-settings.ps1's `Get-FfxvrDisplayModes`, taken from that file with PowerShell's parser so the two cannot drift. The
 Windows-only calls (admin, registry, Program Files (x86), Documents, processes, the display) are small functions that
 degrade to INFO; `-DefineOnly` lets the scratch test (`setup_chk`) replace them and run 26 cases on fake folder trees, and
-the real script end to end on Linux. FFX-60fps: the installed `fps60_ffx.dll`'s SHA-256 against the owner's build of 18
-Oct 2026 (`eb0c4a85...`); `dbghelp.dll` is FFX-60fps's loader when it names `fps60_ffx.dll` in UTF-16 (build-fps60.ps1's
+the real script end to end on Linux. FFX-60fps (review m5): found or not, as INFO with its date and size and the note that FFX VR was tested with an
+FFX-60fps build from 18 Oct 2026 and newer releases crashed two testers at startup at fps=90 (no hash verdict: the owner's
+build is one no tester can have, and a rebuild differs byte for byte); `dbghelp.dll` is FFX-60fps's loader when it names `fps60_ffx.dll` in UTF-16 (build-fps60.ps1's
 test). The newest `run-YYYYMMDD-HHMMSS.txt`: Fahrenheit's stage 0 prints `Process exited with code 0x%X.` (else run-ffx's
 `fhstage0 exit code: <n>`); 0xC0000005 with `fps60_ffx!` frames is a FAIL (an INFO once `fps60_ffx.dll` is gone).
 
-install-mod.ps1 now installs nothing without the .NET 10 x86 runtime (as it already did without Fahrenheit; `-Force`
-overrides), and ends with the checker's list on the installed mod (`-FromInstaller`; its exit code is the FAIL count).
+The .NET 10 x86 runtime (review m6, `Get-FfxvrDotnet86`): `shared\Microsoft.NETCore.App\10.*` under each place .NET's
+host looks for a 32-bit program: Program Files (x86)\dotnet, `DOTNET_ROOT(x86)`, `DOTNET_ROOT_X86`, `DOTNET_ROOT` and the
+registered `HKLM\SOFTWARE\WOW6432Node\dotnet\Setup\InstalledVersions\x86` `InstallLocation` (also read through the
+registry's 32-bit view); a preview, or a runtime whose `coreclr.dll` is 64-bit, does not count. Implicit OpenXR layers:
+HKCU's list is shared with 64-bit programs, so a layer whose DLL (its manifest's `library_path`) is 64-bit is only INFO.
+Running as administrator is a WARN (the claim that Fahrenheit refuses to start elevated comes from its docs; its source
+has no such check).
+
+install-mod.ps1 now installs nothing without the .NET 10 x86 runtime (as it already did without Fahrenheit; `-Force` from
+PowerShell overrides, which the refusal says, as Install.cmd cannot pass it), and ends with the checker's list on the
+installed mod (`-FromInstaller`; its exit code is the FAIL count).
 
 ### Double-click launchers
 
-`Install.cmd`, `Check setup.cmd`, `Play.cmd` (packaging/, copied to the zip's root as ASCII with CRLF): `powershell.exe
--NoProfile -ExecutionPolicy Bypass -File "%~dp0tools\<script>.ps1" %*`, then `pause`. The quoted `%~dp0` path survives
+`Install.cmd`, `Check setup.cmd`, `Play.cmd` (packaging/, copied to the zip's root as ASCII with CRLF):
+`%SystemRoot%\System32\WindowsPowerShell\v1.0\powershell.exe` (or `powershell.exe` from PATH when that is missing)
+`-NoProfile -ExecutionPolicy Bypass -File "%~dp0tools\<script>.ps1" %*`, then `pause`. The quoted `%~dp0` path survives
 spaces, `&` and parentheses; run from inside the zip (Explorer's copy in Temp has no `tools\`) a launcher says to extract
 the whole zip first.
+The files are not code-signed and a downloaded zip carries the Mark of the Web, so SmartScreen ("Windows protected your
+PC") can stop the first double-click: the README says to unblock the zip before extracting it (Properties > Unblock), or
+More info > Run anyway.

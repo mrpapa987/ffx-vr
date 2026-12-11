@@ -22,38 +22,42 @@ up).
 - **Double-click to install and play** (GitHub #2): the zip now has `Install.cmd`, `Play.cmd` and `Check setup.cmd` at
   its top. Extract the zip, double-click `Install.cmd`, read what it says, then double-click `Play.cmd`. The windows stay
   open at the end so you can read them. (Double-clicking a `.ps1` file opens it in Notepad: use the `.cmd` files.) The
-  PowerShell commands still work as before.
+  PowerShell commands still work as before. The files are not code-signed: unblock the zip before extracting it
+  (right-click > Properties > Unblock), or answer Windows' "Windows protected your PC" with More info > Run anyway.
 - **`Check setup.cmd`** looks for the setup problems testers ran into and prints a PASS / WARN / FAIL list with a one-line
   fix for each, then saves it to `logs\setup-check-*.txt` for a bug report. It changes nothing. It checks: not running
   as administrator; where the zip was extracted; the game folder and its Steam build; Fahrenheit in
   `<game folder>\fahrenheit\bin\` (and names the usual mistakes: a `fahrenheit_release_...` folder in between, a `bin`
-  folder straight in the game folder, Fahrenheit's files without `bin`) and its version; the .NET 10 x86 runtime; the
+  folder straight in the game folder, Fahrenheit's files without `bin`) and its version; the .NET 10 x86 runtime (in
+  Program Files (x86), DOTNET_ROOT or its registered location); the
   32-bit OpenXR runtime and any implicit OpenXR layers; the installed mod, its version against the zip's, the load order
   and diagnostics left on; FFX-60fps (see below), `fps=` and the headset rate it suits; the game's V-Sync and resolution;
   whether the Virtual Desktop Streamer runs; and how the last game run ended.
 - **The installer stops when the mod could not load** (GitHub #3): without Fahrenheit or the .NET 10 x86 runtime it now
-  installs nothing and prints the fix (before, it installed and said a check needed fixing). It ends with the setup
-  check's list.
+  installs nothing and prints the fix (before, it installed and said a check needed fixing); `install-mod.ps1 -Force`
+  from PowerShell installs anyway. It ends with the setup check's list.
 - **The README leads with the double-click route**, shows the right Fahrenheit folder layout
   (`<game folder>\fahrenheit\bin\fhstage0.exe`), and says the `mods` folder appears only when the installer makes it.
 
-### FFX-60fps: the tested build
+### FFX-60fps: which build was tested
 
-FFX VR was tested with the developer's own FFX-60fps build of 18 October 2026. Newer FFX-60fps releases turn on many
-more of its features; they are untested with FFX VR, and two testers' game closed at a white window right after starting
-with one at `fps=90` (GitHub #1, #3). **If the game closes at a white window at startup, try without FFX-60fps first**
-(move `fps60_ffx.dll` and `dbghelp.dll` out of the game folder). `Check setup.cmd` says whether your FFX-60fps is the
-tested build, and reads the last run's log for that crash.
+FFX VR was tested with an FFX-60fps build from 18 October 2026 (the developer's own); no public FFX-60fps release has
+been tested with it. Newer releases turn on many more of its features, and two testers' game closed at a white window
+right after starting with one at `fps=90` (GitHub #1, #3). **If the game closes at a white window at startup, try without
+FFX-60fps first** (move `fps60_ffx.dll` and `dbghelp.dll` out of the game folder). `Check setup.cmd` lists the FFX-60fps
+it finds and reports that crash when the last run's log shows it.
 
 ### SteamVR (experimental)
 
 - **Steam Frame and Valve Index controller bindings** (GitHub #1): on SteamVR the mod used to offer only a Quest Touch
   binding, which SteamVR remapped to the Steam Frame without its left stick and left buttons. It now has its own bindings
-  for the Steam Frame (when SteamVR offers them), the Valve Index controllers and the generic controller, laid out like
-  the Quest's: on the Frame the left d-pad's down and up are X and Y and the View button is the left menu button; on the
-  Index each hand's A / B are A / B (right) and X / Y (left), and a firm press of the left trackpad is the left menu
-  button. **Tested only by testers**; Quest + Virtual Desktop (VDXR) stays the tested setup, and nothing changes there.
-  The log now says which binding SteamVR chose (`xr: interaction profile now: ...` in `ffxvr_diag.log`).
+  for the Steam Frame (when SteamVR offers them) and the Valve Index controllers, laid out like the Quest's: on the Frame
+  the left d-pad's down is X and its up, left and right are Y, the right A is A and the right B, X and Y are B (Valve's
+  own layout for Quest games), and the View button is the left menu button; on the Index each hand's A / B are A / B
+  (right) and X / Y (left), and a firm press of the left trackpad is the left menu button (README, Controls). **New and
+  untested; testers welcome.** Other controllers keep SteamVR's remapping of the Quest layout, menu included. Quest +
+  Virtual Desktop (VDXR) stays the tested setup, and nothing changes there. The log now says which binding SteamVR chose
+  (`xr: interaction profile now: ...` in `ffxvr_diag.log`).
 
 ### In the game (since 0.1.0-alpha.1)
 
@@ -92,9 +96,9 @@ Developer-only: GPU phase timers on the `perf:` line and an "eye 2 off for 5 s" 
 
 ### Known issues
 
-- SteamVR (Steam Frame, Valve Index) is experimental and untested by the developer. The generic-controller binding has no
-  menu button (Start and the F8 chord): use F8 on the keyboard.
-- Newer FFX-60fps builds than the tested one can crash the game at startup (above).
+- SteamVR (Steam Frame, Valve Index) is experimental: the new bindings have not been tried on SteamVR yet. Please report
+  how they work.
+- Newer FFX-60fps builds than the one tested can crash the game at startup (above).
 - Each character's weapon grip is a first guess; some weapons may sit oddly in your hand.
 - Stick turning can still show some ghosting at 120 Hz with `fps=60` (none at 90 Hz with `fps=90`).
 - The other known issues of 0.1.0-alpha.1 still apply (the sphere grab in Djose only, spells seen from where you stand,

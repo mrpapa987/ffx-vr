@@ -27,7 +27,9 @@ from the mod's.
 
 ## If you only have 15 minutes
 
-1. **Install** on a game folder that has never had FFX VR (README sections 1 to 5): double-click **`Install.cmd`**
+1. **Install** on a game folder that has never had FFX VR (README sections 1 to 5). Unblock the zip before extracting it
+   (right-click > Properties > Unblock); if Windows still says "Windows protected your PC", that is expected (the files
+   are not code-signed): More info > Run anyway. Then double-click **`Install.cmd`**
    (or `powershell -ExecutionPolicy Bypass -File .\tools\install-mod.ps1`).
    Copy everything it prints into your report. Right looks like: every `[checks]` line found (Fahrenheit
    `1.0.0-alpha12 (7e85839, official release)`, a .NET 10 x86 runtime, `OpenXR (32-bit)    : VDXR`), six files listed
@@ -98,10 +100,12 @@ Try each, and note any that does nothing or does the wrong thing:
 - **First person**: your own body is hidden, your shadow stays. Walking goes where you look.
 - A menu (the game's main menu, a shop, dialogue): on a panel in front of you, readable.
 - A save sphere: Fahrenheit's save / load screen works with the left stick, A / B, and the grips page the list.
-- **SteamVR (experimental, from 0.1.0-alpha.2)**: with a Steam Frame or Valve Index controllers, check that both sticks,
-  both triggers and grips, and the face buttons work. The Quest layout carries over: on the Steam Frame the left
-  d-pad's down / up are X / Y and the View button is the left menu button; on the Index the A / B buttons of each hand are
-  A / B (right) and X / Y (left), and a firm press of the left trackpad is the left menu button. Send the
+- **SteamVR (experimental, from 0.1.0-alpha.2: new and untested; testers welcome)**: with a Steam Frame or Valve Index
+  controllers, check that both sticks, both triggers and grips, and the face buttons work. The Quest layout carries
+  over: on the Steam Frame the left d-pad's down is X and its up, left and right are Y, the right A is A and the right
+  B, X and Y are B, and the View button is the left menu button; on the Index the A / B buttons of each hand are A / B
+  (right) and X / Y (left), and a firm press of the left trackpad is the left menu button. Check that the left menu
+  button opens the game's main menu (Start), and with the left grip held the F8 menu. Send the
   `xr: bindings for ...` and `xr: interaction profile now: ...` lines from `ffxvr_diag.log` (they say which binding
   SteamVR chose).
 
