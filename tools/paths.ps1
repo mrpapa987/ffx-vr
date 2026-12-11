@@ -143,14 +143,71 @@ function Get-FfxvrFhInfo([string]$bin) {
     }
 }
 
-# The .NET 10 x86 runtimes (install-mod.ps1 and check-setup.ps1 look the same way): the folder names under
-# <Program Files (x86)>\dotnet\shared\Microsoft.NETCore.App (an empty array when there is none), or $null when there is no
-# Program Files (x86) to look in.
+# A PE file's machine type (0x14C x86, 0x8664 x64, 0xAA64 ARM64), or $null when it is not readable as one.
+function Get-FfxvrPeMachine([string]$Path) {
+    try {
+        $fs = New-Object IO.FileStream($Path, [IO.FileMode]::Open, [IO.FileAccess]::Read, [IO.FileShare]::ReadWrite)
+        try {
+            $b = New-Object byte[] 64
+            if ($fs.Read($b, 0, 64) -lt 64 -or $b[0] -ne 0x4D -or $b[1] -ne 0x5A) { return $null }
+            $pe = [BitConverter]::ToInt32($b, 0x3C)
+            if ($pe -lt 64 -or $pe -gt 65536) { return $null }
+            [void]$fs.Seek($pe, [IO.SeekOrigin]::Begin)
+            $h = New-Object byte[] 6
+            if ($fs.Read($h, 0, 6) -lt 6 -or $h[0] -ne 0x50 -or $h[1] -ne 0x45 -or $h[2] -ne 0 -or $h[3] -ne 0) { return $null }
+            return [int][BitConverter]::ToUInt16($h, 4)
+        } finally { $fs.Dispose() }
+    } catch { return $null }
+}
+
+# The registered x86 .NET install location(s): HKLM\SOFTWARE\WOW6432Node\dotnet\Setup\InstalledVersions\x86 InstallLocation,
+# and the same key read through the registry's 32-bit view. An empty array when there is none (or no registry).
+function Get-FfxvrDotnet86Registered {
+    $out = @()
+    try {
+        $v = (Get-ItemProperty -LiteralPath 'HKLM:\SOFTWARE\WOW6432Node\dotnet\Setup\InstalledVersions\x86' -Name InstallLocation -ErrorAction Stop).InstallLocation
+        if ($v) { $out += "$v" }
+    } catch { }
+    try {
+        $bk = [Microsoft.Win32.RegistryKey]::OpenBaseKey([Microsoft.Win32.RegistryHive]::LocalMachine, [Microsoft.Win32.RegistryView]::Registry32)
+        try {
+            $k = $bk.OpenSubKey('SOFTWARE\dotnet\Setup\InstalledVersions\x86')
+            if ($k) { try { $v = $k.GetValue('InstallLocation'); if ($v) { $out += "$v" } } finally { $k.Dispose() } }
+        } finally { $bk.Dispose() }
+    } catch { }
+    return ,$out
+}
+
+# The .NET 10 x86 runtimes (install-mod.ps1 and check-setup.ps1 look the same way): shared\Microsoft.NETCore.App\10.* under
+# each place .NET's host looks for a 32-bit program: <Program Files (x86)>\dotnet, DOTNET_ROOT(x86), DOTNET_ROOT_X86,
+# DOTNET_ROOT and the registered x86 install location (review m6). A preview (10.0.0-rc...) does not count, nor a runtime
+# whose coreclr.dll is 64-bit (DOTNET_ROOT often names the x64 one). Each is its version ('10.0.1'), with the folder after
+# it when that is not the Program Files (x86) one ('10.0.1 (D:\dotnet-x86)'); an empty array when none is found, $null
+# when there was nowhere to look.
 function Get-FfxvrDotnet86([string]$ProgramFilesX86 = ${env:ProgramFiles(x86)}) {
-    if (-not $ProgramFilesX86) { return $null }
-    $net86 = $null
-    try { $net86 = [IO.Path]::Combine($ProgramFilesX86, 'dotnet', 'shared', 'Microsoft.NETCore.App') } catch { return $null }
-    return ,@(Get-ChildItem -LiteralPath $net86 -Directory -Filter '10.*' -ErrorAction SilentlyContinue | ForEach-Object { $_.Name })
+    $def = $null
+    $roots = New-Object System.Collections.Generic.List[string]
+    if ($ProgramFilesX86) { try { $def = [IO.Path]::Combine($ProgramFilesX86, 'dotnet'); $roots.Add($def) } catch { } }
+    foreach ($e in @(${env:DOTNET_ROOT(x86)}, $env:DOTNET_ROOT_X86, $env:DOTNET_ROOT)) { if ($e) { $roots.Add("$e") } }
+    foreach ($r in @(Get-FfxvrDotnet86Registered)) { if ($r) { $roots.Add("$r") } }
+    if ($roots.Count -eq 0) { return $null }
+    $norm = { param($p) try { [IO.Path]::GetFullPath("$p").TrimEnd('\', '/') } catch { "$p".TrimEnd('\', '/') } }   # (Windows: GetFullPath makes / into \)
+    $defN = if ($def) { & $norm $def } else { '' }
+    $seen = @{}; $found = New-Object System.Collections.Generic.List[string]
+    foreach ($r in $roots) {
+        $rn = & $norm $r
+        if ($seen.ContainsKey($rn.ToLowerInvariant())) { continue }
+        $seen[$rn.ToLowerInvariant()] = $true
+        $shared = $null
+        try { $shared = [IO.Path]::Combine($r, 'shared', 'Microsoft.NETCore.App') } catch { continue }
+        foreach ($d in @(Get-ChildItem -LiteralPath $shared -Directory -Filter '10.*' -ErrorAction SilentlyContinue)) {
+            if ($d.Name -match '-') { continue }   # a preview
+            $m = Get-FfxvrPeMachine ([IO.Path]::Combine($d.FullName, 'coreclr.dll'))
+            if ($null -ne $m -and $m -ne 0x14C) { continue }   # a 64-bit (or ARM64) runtime
+            $found.Add($(if ($rn -ieq $defN) { $d.Name } else { "$($d.Name) ($rn)" }))
+        }
+    }
+    return ,@($found.ToArray())
 }
 
 # The game folder, or a clear message and exit.

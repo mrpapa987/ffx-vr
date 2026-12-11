@@ -12,6 +12,8 @@ if not exist "%~dp0tools\run-ffx.ps1" (
 )
 echo Starting FFX through Fahrenheit. Leave this window open while you play; when the game closes, it collects the logs.
 echo.
-powershell.exe -NoProfile -ExecutionPolicy Bypass -File "%~dp0tools\run-ffx.ps1" %*
+set "FFXVR_PS=%SystemRoot%\System32\WindowsPowerShell\v1.0\powershell.exe"
+if not exist "%FFXVR_PS%" set "FFXVR_PS=powershell.exe"
+"%FFXVR_PS%" -NoProfile -ExecutionPolicy Bypass -File "%~dp0tools\run-ffx.ps1" %*
 echo.
 pause

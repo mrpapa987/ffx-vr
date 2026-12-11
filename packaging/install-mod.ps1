@@ -191,13 +191,14 @@ if ($fhOk) {
     $problems++
 }
 
-$rt = Get-FfxvrDotnet86   # (paths.ps1; check-setup.ps1 looks the same way)
+$rt = Get-FfxvrDotnet86   # (paths.ps1: Program Files (x86), DOTNET_ROOT(x86) / DOTNET_ROOT, the registered x86 location; check-setup.ps1 looks the same way)
 if ($null -eq $rt) { $rt = @() }
 if ($rt.Count -gt 0) {
     Write-Host ('  .NET 10 x86 runtime: ' + ($rt -join ', '))
 } else {
     Write-Host '  .NET 10 x86 runtime: NOT FOUND'
     Write-Host '                       winget install Microsoft.DotNet.Runtime.10 --architecture x86'
+    Write-Host '                       (looked in Program Files (x86)\dotnet, DOTNET_ROOT(x86), DOTNET_ROOT and the registered x86 location)'
     $problems++
 }
 
@@ -229,7 +230,10 @@ if ((-not $fhOk -or $rt.Count -eq 0) -and -not $Force) {
         Write-Host '  winget install Microsoft.DotNet.Runtime.10 --architecture x86'
         Write-Host '  or from https://dotnet.microsoft.com/download/dotnet/10.0 : ".NET Runtime", Windows x86), then run this again.'
     }
-    Write-Host '(-Force installs anyway.) Check setup.cmd lists everything else.'
+    Write-Host 'If you are sure it is there (installed somewhere this check does not look), install anyway from PowerShell in'
+    Write-Host 'this folder (Install.cmd cannot pass the switch):'
+    Write-Host '  powershell -ExecutionPolicy Bypass -File .\tools\install-mod.ps1 -Force'
+    Write-Host 'Check setup.cmd lists everything else.'
     exit 1
 }
 
@@ -337,7 +341,7 @@ if (Test-Path -LiteralPath $cs) {
 
 Write-Host ''
 if ($problems -gt 0) {
-    Write-Host "Installed, but $problems check(s) above need fixing before it will work."
+    Write-Host "Installed, but $problems check(s) above say FAIL: fix the FAIL lines first (Check setup.cmd shows the list again)."
 } else {
     Write-Host 'Installed. Start the game: double-click Play.cmd, or:  powershell -ExecutionPolicy Bypass -File .\tools\run-ffx.ps1'
 }

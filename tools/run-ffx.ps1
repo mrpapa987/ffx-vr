@@ -35,6 +35,7 @@ New-Item -ItemType Directory -Force -Path $logDir | Out-Null
 
 if (-not (Test-Path -LiteralPath (Join-Path $bin 'fhstage0.exe'))) {
     Write-Host "ERROR: fhstage0.exe not found in $bin"
+    Write-Host "Double-click Check setup.cmd (or run tools\check-setup.ps1): it says where Fahrenheit is and how to fix it."
     exit 1
 }
 

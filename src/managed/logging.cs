@@ -35,7 +35,7 @@ public sealed unsafe partial class FFXVRModule {
     private static readonly string s_mod_version = assembly_version(typeof(FFXVRModule).Assembly);
     private static readonly string s_fh_version  = assembly_version(typeof(FhModule).Assembly);
 
-    /// <summary>An assembly's informational version ("0.1.0-alpha.1+&lt;commit&gt;"), the commit cut to 7 characters.</summary>
+    /// <summary>An assembly's informational version ("0.1.0-alpha.2+&lt;commit&gt;"), the commit cut to 7 characters.</summary>
     private static string assembly_version(System.Reflection.Assembly a) {
         try {
             string v = System.Reflection.CustomAttributeExtensions.GetCustomAttribute<System.Reflection.AssemblyInformationalVersionAttribute>(a)?.InformationalVersion

@@ -2,20 +2,21 @@
 #
 # READ-ONLY: it changes nothing in the game, Windows or your settings. It looks for the setup problems testers have hit and
 # prints a PASS / WARN / FAIL / INFO list, a one-line fix under each problem, and a summary. The same text is saved as
-# logs\setup-check-<date>.txt next to run-ffx.ps1's run logs (the only file it writes), so it can go with a bug report.
+# logs\setup-check-<date>.txt next to run-ffx.ps1's run logs (the only file it saves; reading the display's modes compiles a
+# small helper into %TEMP%, as game-settings.ps1 does), so it can go with a bug report.
 # install-mod.ps1 runs it at the end of an install.
 #
 # What it checks: not running as administrator; this folder (no [ or ], extracted, outside the game folder); the game folder
 # and its Steam build; Fahrenheit (fahrenheit\bin\fhstage0.exe, its version, the usual extraction mistakes); the .NET 10 x86
 # runtime; the 32-bit OpenXR runtime and implicit API layers; the installed mod (files, version against this zip, the load
-# order, diagnostics left on); FFX-60fps (the build FFX VR was tested with, fps=, its dbghelp.dll loader); GameSetting.ini
+# order, diagnostics left on); FFX-60fps (found or not, fps=, its dbghelp.dll loader); GameSetting.ini
 # (V-Sync, the resolution); the Virtual Desktop Streamer; and how the last run-ffx.ps1 run ended.
 #
 #   -FromInstaller   (install-mod.ps1) a shorter header; the exit code is the number of FAIL lines (0 = none)
 #   -NoSave          do not write logs\setup-check-*.txt
 #   -DefineOnly      define the functions and return (the unit test dot-sources the script this way and replaces the
 #                    Windows-only ones: Test-CsAdmin, Get-CsRegValue, Get-CsRegValues, Get-CsProgramFilesX86, Get-CsDocuments,
-#                    Get-CsProcessNames, Get-CsDisplay)
+#                    Get-CsProcessNames, Get-CsDisplay; paths.ps1's Get-FfxvrDotnet86Registered)
 #
 # Run with (from the ffx-vr-<version> folder), or double-click "Check setup.cmd":
 #   powershell -NoProfile -ExecutionPolicy Bypass -File .\tools\check-setup.ps1
@@ -25,10 +26,9 @@ param([switch]$FromInstaller, [switch]$NoSave, [switch]$DefineOnly)
 $ErrorActionPreference = 'Continue'
 . (Join-Path $PSScriptRoot 'paths.ps1')
 
-# The FFX-60fps build FFX VR was tested with (the owner's build of 18 Oct 2026, fps60_ffx.dll). Newer builds turn on many more
-# of its features; two testers' game closed at a white window at startup with one at fps=90 (GitHub #1, #3).
-$CsFps60TestedSha256 = 'eb0c4a859095fc087ee87ece678d6f8edc86ff0319fd5812071f80eff7f3a437'
-$CsFps60Advice = 'if the game closes at a white window at startup, move fps60_ffx.dll (and dbghelp.dll, its loader) out of the game folder and try again'
+# FFX-60fps (review m5): FFX VR was tested with the developer's own build of 18 Oct 2026, which no tester can have (a rebuild
+# differs byte for byte), so the check reports what is there and warns only with evidence: the last run's crash in it.
+$CsFps60Note = "FFX VR was tested with an FFX-60fps build from 18 Oct 2026; newer releases have crashed at startup for two testers at fps=90 (if the game closes at a white window, see README.md, section 3)"
 $CsSteamAppId = '359870'   # FINAL FANTASY X/X-2 HD Remaster
 
 # ---------------------------------------------------------------- the Windows-only calls (replaced by the unit test)
@@ -73,7 +73,7 @@ $script:CsCount = @{ PASS = 0; WARN = 0; FAIL = 0; INFO = 0 }
 function Write-CsLine([string]$Text) { Write-Host $Text; $script:CsLines.Add($Text) }
 function Write-CsSection([string]$Name) { Write-CsLine ''; Write-CsLine "[$Name]" }
 # One result: PASS / WARN / FAIL / INFO, what was checked, what was found, and (not for PASS) the fix in one line.
-function Add-CsResult([string]$Level, [string]$What, [string]$Text, [string]$Fix = '') {
+function Add-CsResult([string]$Level, [string]$What, [string]$Text, [string]$Fix = '', [string]$Note = '') {
     $script:CsCount[$Level]++
     $line = '  {0,-4}  {1,-20} {2}' -f $Level, $What, $Text
     if ($Level -eq 'FAIL' -or $Level -eq 'WARN') {
@@ -81,18 +81,29 @@ function Add-CsResult([string]$Level, [string]$What, [string]$Text, [string]$Fix
         Write-Host $line -ForegroundColor $c; $script:CsLines.Add($line)
     } else { Write-CsLine $line }
     if ($Fix) { Write-CsLine ('        fix: ' + $Fix) }
+    if ($Note) { Write-CsLine ('        note: ' + $Note) }
 }
 
 # A file's first (or, with -Tail, last) $Max bytes as Latin-1 text (one char per byte: an ASCII or UTF-16 needle can be
 # searched for in it).
 function Read-CsLatin1([string]$Path, [int]$Max = 4194304, [switch]$Tail) {
-    $fs = [IO.File]::OpenRead($Path)
+    $fs = New-Object IO.FileStream($Path, [IO.FileMode]::Open, [IO.FileAccess]::Read, [IO.FileShare]::ReadWrite)   # (a running run-ffx still has its log open)
     try {
         $n = [int][Math]::Min([int64]$Max, $fs.Length); $b = New-Object byte[] $n; $r = 0
         if ($Tail) { [void]$fs.Seek(-[int64]$n, [IO.SeekOrigin]::End) }
         while ($r -lt $n) { $k = $fs.Read($b, $r, $n - $r); if ($k -le 0) { break }; $r += $k }
         return [Text.Encoding]::GetEncoding(28591).GetString($b, 0, $r)
     } finally { $fs.Dispose() }
+}
+# An OpenXR API layer's DLL machine type (Get-FfxvrPeMachine), from its manifest's api_layer.library_path (relative to the
+# manifest's folder when not absolute); $null when it cannot be told.
+function Get-CsLayerMachine([string]$Manifest) {
+    try {
+        $lib = "$(([IO.File]::ReadAllText($Manifest) | ConvertFrom-Json).api_layer.library_path)"
+        if (-not $lib) { return $null }
+        if (-not [IO.Path]::IsPathRooted($lib)) { $lib = [IO.Path]::Combine([IO.Path]::GetDirectoryName($Manifest), $lib) }
+        return (Get-FfxvrPeMachine $lib)
+    } catch { return $null }
 }
 # Is this dbghelp.dll FFX-60fps's loader? It names fps60_ffx.dll as UTF-16 text (build-fps60.ps1's test).
 function Test-CsFps60Loader([string]$Path) {
@@ -137,7 +148,7 @@ function Invoke-FfxvrSetupCheck {
     # -------- this folder
     Write-CsSection 'This folder'
     $adm = Test-CsAdmin
-    if ($adm -eq $true) { Add-CsResult FAIL 'Administrator' 'this window runs as administrator' 'close it and run again normally (not "Run as administrator"): Fahrenheit refuses to start elevated' }
+    if ($adm -eq $true) { Add-CsResult WARN 'Administrator' 'this window runs as administrator' 'run the game and the tools normally, not "Run as administrator" (the mod is tested that way; its docs say Fahrenheit does not start elevated)' }
     elseif ($adm -eq $false) { Add-CsResult PASS 'Administrator' 'not elevated' }
     else { Add-CsResult INFO 'Administrator' 'could not be checked here' }
     if ($here -match '[\[\]]') {
@@ -223,19 +234,19 @@ function Invoke-FfxvrSetupCheck {
     # -------- .NET
     Write-CsSection '.NET'
     $rt = Get-FfxvrDotnet86 (Get-CsProgramFilesX86)
-    if ($null -eq $rt) { Add-CsResult INFO '.NET 10 x86' 'could not be checked here (no Program Files (x86))' }
+    if ($null -eq $rt) { Add-CsResult INFO '.NET 10 x86' 'could not be checked here (no Program Files (x86), DOTNET_ROOT or registered location)' }
     elseif ($rt.Count -gt 0) { Add-CsResult PASS '.NET 10 x86' ($rt -join ', ') }
-    else { Add-CsResult FAIL '.NET 10 x86' 'NOT FOUND (the 32-bit runtime; the 64-bit one does not count)' 'winget install Microsoft.DotNet.Runtime.10 --architecture x86' }
+    else { Add-CsResult FAIL '.NET 10 x86' 'NOT FOUND (the 32-bit runtime; the 64-bit one does not count; looked in Program Files (x86)\dotnet, DOTNET_ROOT(x86), DOTNET_ROOT and the registered x86 location)' 'winget install Microsoft.DotNet.Runtime.10 --architecture x86' }
 
     # -------- OpenXR
     Write-CsSection 'OpenXR (32-bit)'
     $rt32 = Get-CsRegValue 'HKLM:\SOFTWARE\WOW6432Node\Khronos\OpenXR\1' 'ActiveRuntime'
     if (-not $rt32) {
-        Add-CsResult FAIL 'Active runtime' 'none registered for 32-bit programs' 'in the Virtual Desktop Streamer on the PC, choose VDXR as the OpenXR runtime'
+        Add-CsResult FAIL 'Active runtime' 'none registered for 32-bit programs' 'in the Virtual Desktop Streamer on the PC, choose VDXR as the OpenXR runtime (or, experimental, set SteamVR as the OpenXR runtime in SteamVR''s settings)'
     } elseif ($rt32 -match 'virtualdesktop') {
         Add-CsResult PASS 'Active runtime' "VDXR ($rt32)"
     } elseif ($rt32 -match 'steamxr|steamvr') {
-        Add-CsResult WARN 'Active runtime' "SteamVR ($rt32): experimental from 0.1.0-alpha.2 (Steam Frame / Index controller bindings), tested by testers only" 'Quest + Virtual Desktop (VDXR) is the tested setup; with SteamVR, send the log if the controllers do not work'
+        Add-CsResult WARN 'Active runtime' "SteamVR ($rt32): experimental from 0.1.0-alpha.2 (Steam Frame / Index controller bindings: new and untested; testers welcome)" 'Quest + Virtual Desktop (VDXR) is the tested setup; with SteamVR, please report how the controllers work and send the log'
     } else {
         Add-CsResult WARN 'Active runtime' "$rt32 (untested)" 'only VDXR (Virtual Desktop) is tested: choose it in the Virtual Desktop Streamer'
     }
@@ -244,11 +255,15 @@ function Invoke-FfxvrSetupCheck {
         $vals = Get-CsRegValues $key
         if ($null -eq $vals) { continue }
         foreach ($n in $vals.Keys) {
-            $layers++
             $off = $false; try { $off = ([int64]$vals[$n]) -ne 0 } catch { }
             $hive = if ($key -like 'HKCU:*') { 'this user' } else { '32-bit' }
+            # HKCU's list is shared by 32- and 64-bit programs: a layer whose DLL is 64-bit never loads into the 32-bit game
+            $m = Get-CsLayerMachine $n
+            if ($null -ne $m -and $m -ne 0x14C) { Add-CsResult INFO 'API layer' "$n (64-bit only: not loaded by the 32-bit game; $hive)"; continue }
+            $layers++
+            $tell = if ($null -eq $m) { '; 32- or 64-bit: could not tell' } else { '' }
             if ($off) { Add-CsResult INFO 'API layer' "$n (disabled; $hive)" }
-            else { Add-CsResult WARN 'API layer' "$n (enabled; $hive)" 'an implicit OpenXR layer loads into the game; if the headset fails to start or the game crashes, disable it in the tool that installed it' }
+            else { Add-CsResult WARN 'API layer' "$n (enabled; $hive$tell)" 'an implicit OpenXR layer loads into the game; if the headset fails to start or the game crashes, disable it in the tool that installed it' }
         }
     }
     if ($layers -eq 0) { Add-CsResult PASS 'API layers' 'no implicit 32-bit OpenXR layers registered' }
@@ -304,12 +319,13 @@ function Invoke-FfxvrSetupCheck {
             if ($loader) { Add-CsResult INFO 'dbghelp.dll' "FFX-60fps's loader, without fps60_ffx.dll (the game runs at 30 fps)" }
             elseif ($haveD) { Add-CsResult INFO 'dbghelp.dll' 'another mod uses dbghelp.dll in the game folder (FFX-60fps would need that name too)' }
         } else {
-            $h = Get-CsSha256 $fdll
-            $fv = ''; try { $fv = "$((Get-Item -LiteralPath $fdll).VersionInfo.ProductVersion)".Trim() } catch { }
-            $fdate = ''; try { $fdate = (Get-Item -LiteralPath $fdll).LastWriteTime.ToString('yyyy-MM-dd') } catch { }
-            $desc = "fps60_ffx.dll$(if ($fv) { " $fv" })$(if ($fdate) { ", $fdate" })"
-            if ($h -eq $CsFps60TestedSha256) { Add-CsResult PASS 'FFX-60fps' "$desc, the build FFX VR was tested with" }
-            else { Add-CsResult WARN 'FFX-60fps' "$desc, a build FFX VR hasn't been tested with (SHA-256 $(if ($h) { $h.Substring(0, 12) } else { 'unreadable' })...)" $CsFps60Advice }
+            $fv = ''; $fdate = ''; $fsize = ''
+            try { $fi = Get-Item -LiteralPath $fdll; $fv = "$($fi.VersionInfo.ProductVersion)".Trim(); $fdate = $fi.LastWriteTime.ToString('yyyy-MM-dd'); $fsize = '{0:N0} KB' -f ($fi.Length / 1KB) } catch { }
+            $parts = @("fps60_ffx.dll$(if ($fv) { " $fv" })")   # (a comma binds before +: each part on its own)
+            if ($fdate) { $parts += $fdate }
+            if ($fsize) { $parts += $fsize }
+            $desc = $parts -join ', '
+            Add-CsResult INFO 'FFX-60fps' "found ($desc)" '' $CsFps60Note
             if (-not $haveD) { Add-CsResult WARN 'dbghelp.dll' 'missing: FFX-60fps is loaded through it, so it does not run' 'copy dbghelp.dll from the FFX-60fps release next to FFX.exe (or remove fps60_ffx.dll)' }
             elseif ($loader) { Add-CsResult PASS 'dbghelp.dll' "FFX-60fps's loader" }
             else { Add-CsResult WARN 'dbghelp.dll' "not FFX-60fps's loader (another mod's?)" "FFX-60fps says never to install it next to another mod that uses dbghelp.dll: keep one of them" }
@@ -385,7 +401,7 @@ function Invoke-FfxvrSetupCheck {
         elseif ($code -eq '0xC0000005' -and $t -match 'fps60_ffx!' -and $game -and -not (Test-Path -LiteralPath (Join-Path $game 'fps60_ffx.dll'))) {
             Add-CsResult INFO 'Run log' "$name ended with $code in FFX-60fps, which is not installed now: start the game again"
         } elseif ($code -eq '0xC0000005' -and $t -match 'fps60_ffx!') {
-            Add-CsResult FAIL 'Run log' "$name ended with $code (an access violation) in FFX-60fps (fps60_ffx! in the stack)" "FFX-60fps crashed the game: move fps60_ffx.dll (and dbghelp.dll, its loader) out of the game folder and try again; README.md, section 3, names the build FFX VR was tested with"
+            Add-CsResult FAIL 'Run log' "$name ended with $code (an access violation) in FFX-60fps (fps60_ffx! in the stack)" "FFX-60fps crashed the game: move fps60_ffx.dll (and dbghelp.dll, its loader) out of the game folder and try again (README.md, section 3)"
         } elseif ($code -eq '0xC0000409') {
             Add-CsResult WARN 'Run log' "$name ended with $code (the game's resolution crash, if at the title)" 'install this release (its res-fix patches it); or set a size the display lists: .\tools\game-settings.ps1 -Profile vr (README.md, section 6)'
         } elseif ($code -eq '0xC0000005') {
@@ -408,7 +424,7 @@ catch { Add-CsResult FAIL 'Checker' "stopped early: $($_.Exception.Message)" 'se
 $c = $script:CsCount
 Write-CsLine ''
 Write-CsLine ('Summary: {0} PASS, {1} WARN, {2} FAIL, {3} INFO' -f $c.PASS, $c.WARN, $c.FAIL, $c.INFO)
-if ($c.FAIL -gt 0) { Write-CsLine 'Fix the FAIL lines first: with any of them the mod will not work.' }
+if ($c.FAIL -gt 0) { Write-CsLine 'Fix the FAIL lines first.' }
 elseif ($c.WARN -gt 0) { Write-CsLine 'No FAIL lines. Read the WARN lines if something does not work.' }
 else { Write-CsLine 'Everything checked looks right.' }
 Write-CsLine 'Send this output with a bug report.'

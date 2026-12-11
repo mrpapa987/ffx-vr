@@ -10,6 +10,8 @@ if not exist "%~dp0tools\install-mod.ps1" (
     pause
     exit /b 1
 )
-powershell.exe -NoProfile -ExecutionPolicy Bypass -File "%~dp0tools\install-mod.ps1" %*
+set "FFXVR_PS=%SystemRoot%\System32\WindowsPowerShell\v1.0\powershell.exe"
+if not exist "%FFXVR_PS%" set "FFXVR_PS=powershell.exe"
+"%FFXVR_PS%" -NoProfile -ExecutionPolicy Bypass -File "%~dp0tools\install-mod.ps1" %*
 echo.
 pause
