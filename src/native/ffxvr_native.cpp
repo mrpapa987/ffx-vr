@@ -723,12 +723,12 @@ PFN_XInputGetState g_xi_get = nullptr, g_xi_orig = nullptr; bool g_xi_tried = fa
 // game's input thread, read on the render thread: aligned 32-bit fields, a torn read is harmless.
 struct XiSeen { DWORD res; LONG rx; DWORD tick; };
 XiSeen g_xi_seen[4] = {};
-// xipad (ABI 78): the game's slot-0 pad object is the virtual one ffxvr_xipad_patch's add made (xip_tick). While it is, the hook
-// asks XInput about pad 0 only when the last answer was a pad or the last ask is 2 s old (xip::probe_due: an absent pad costs
-// 0.5-4 ms a call, and nothing else would make the game poll an empty slot 0 every frame). The game's input thread only.
+// xipad (ABI 78): the game's slot-0 pad object is the virtual one ffxvr_xipad_patch's add made (xip_tick). While it is, the
+// import hooks ask XInput about an absent index 0-3 only now and then (xip::get_should_ask / set_should_forward: an absent pad
+// costs 0.5-4 ms a call, and the game's pad objects call XInputGetState and XInputSetState every frame; review m1-m3); an index
+// whose last get found a pad is read and rumbled on every poll, as before. The game's main (input) thread only.
 bool g_xip_ours = false;
-struct XipProbe { bool ok, asked; DWORD at; uint32_t asks, skipped; };
-XipProbe g_xip_p0 = {};
+xip::Probes g_xip_pr = {};
 // Build 7 diagnostics, log only (design-notes "Build 7: battle-cursor and engine diagnostics (log only)"), on with
 // ffxvr_diag7_set (ini diag_build7, default 1): the game's XInputSetState calls (6.11), the loading-stall watchdog (6.5),
 // the backbuffer desc (6.7), extra Motion-log columns (6.4). Off: none of it runs and XInputSetState is not hooked.
@@ -1848,15 +1848,16 @@ static void vrpad_apply(XINPUT_STATE* st, bool had_pad) {
 }
 static DWORD WINAPI xi_get_state_hook(DWORD idx, XINPUT_STATE* st) {
     DWORD r = ERROR_DEVICE_NOT_CONNECTED;
-    const bool p0 = idx == 0 && g_xip_ours && st != nullptr;   // xipad: pad 0 polled through our virtual object
-    if (p0 && !xip::probe_due(g_xip_p0.ok, g_xip_p0.asked, GetTickCount(), g_xip_p0.at)) {
-        memset(st, 0, sizeof(*st)); g_xip_p0.skipped++;   // absent at the last ask, under 2 s ago: not asked again yet
+    const bool thr = g_xip_ours && st != nullptr;   // xipad: our virtual slot-0 object is in the game's list
+    const DWORD now = thr ? GetTickCount() : 0;
+    if (thr && !xip::get_should_ask(g_xip_pr, idx, now)) {
+        memset(st, 0, sizeof(*st));   // absent at the last ask, not long ago: not asked again yet
     }
     else {
         t_in_game_xi = true;   // if the game's XInput DLL forwards into the one ImGui detoured, the ImGui feed passes this call through
         r = g_xi_orig(idx, st);
         t_in_game_xi = false;
-        if (p0) { g_xip_p0.ok = r == ERROR_SUCCESS; g_xip_p0.asked = true; g_xip_p0.at = GetTickCount(); g_xip_p0.asks++; }
+        if (thr) xip::get_answered(g_xip_pr, idx, r == ERROR_SUCCESS, now);
     }
     g_xi_hook_calls_all++;
     if (idx < 4 && st != nullptr) { g_xi_seen[idx].res = r; g_xi_seen[idx].rx = st->Gamepad.sThumbRX; g_xi_seen[idx].tick = GetTickCount(); }
@@ -2115,10 +2116,11 @@ static void install_xinput_hook() {
 }
 
 // -- Build 7 (log only) --------------------------------------------------------------------------------------------
-/// The game's rumble (6.11): every call passes straight through; motor changes per pad are kept for begin_frame to log.
+/// The game's rumble (6.11): every call passes straight through (xipad: but not to an index no pad answered while our virtual
+/// slot-0 object is in the game's list, review m1); motor changes per pad are kept for begin_frame to log.
 static DWORD WINAPI xi_set_state_hook(DWORD pad, XINPUT_VIBRATION* v) {
     g_xis_calls++;
-    if (pad == 0 && v != nullptr) {   // rumble to haptics: the game's pad-0 motors (the VR pad's slot); the call still goes to the real XInput below
+    if (pad == 0 && v != nullptr) {   // rumble to haptics: the game's pad-0 motors (the VR pad's slot); the call goes on to the real XInput below (unless xipad holds it back)
         InterlockedExchange(&g_rumble_l, (LONG)v->wLeftMotorSpeed); InterlockedExchange(&g_rumble_r, (LONG)v->wRightMotorSpeed);
         const LONG t = (LONG)GetTickCount(); InterlockedExchange(&g_rumble_tick, t ? t : 1);
     }
@@ -2131,6 +2133,7 @@ static DWORD WINAPI xi_set_state_hook(DWORD pad, XINPUT_VIBRATION* v) {
             if (w < g_xis_until && w - g_xis_r < 32) { XisRec& e = g_xis_log[w & 31]; e.frame = g_frames; e.pad = pad; e.l = l; e.r = r; InterlockedIncrement(&g_xis_w); }
         }
     }
+    if (g_xip_ours && !xip::set_should_forward(g_xip_pr, pad)) return ERROR_DEVICE_NOT_CONNECTED;   // xipad (review m1): no pad answered there (the rumble is recorded above)
     return g_xis_orig ? g_xis_orig(pad, v) : ERROR_DEVICE_NOT_CONNECTED;
 }
 /// The game's XInputSetState import -> xi_set_state_hook (the XInputGetState pattern above). Build 7's log, and the rumble to
@@ -16003,35 +16006,42 @@ extern "C" __declspec(dllexport) int ffxvr_xr_set(int on, float scale, int rotat
 // call in the object maker 0x6240E0 (0x624167) at xip_isxi_stub. After each input update (the game's main thread, the one that
 // polls the pads), xip_tick hands 0x6240E0 our DIDEVICEINSTANCEA once the VR pad is live while the game's XInput count is 0, and
 // the game makes, links and counts the slot-0 object itself. With a pad already counted (a real or a Steam Input one: its object
-// is slot 0, and the hook already merges into it) nothing is added, for good. Once ours exists, the hook asks XInput about pad 0
-// only every 2 s while it is absent (g_xip_p0). ffxvr_xipad.h has the rules and the bytes; design-notes, "Quest controllers at
+// is slot 0, and the hook already merges into it) nothing is added, for good. Once ours exists, the import hooks ask XInput about
+// an absent index only now and then (g_xip_pr; review m1-m3), and at once after the game saw a device arrive. The limiter probe
+// (grid-timer, limiter_probe) patches the same call later and chains onto xip_input_stub (gt_install); were it ever there first,
+// xipad chains behind it instead (review M1). ffxvr_xipad.h has the rules and the bytes; design-notes, "Quest controllers at
 // startup".
-static int g_xip_input_state = 0, g_xip_isxi_state = 0;   // 0 not asked, 1 patched, -1 FFX.exe, -2 the bytes differ, -3 VirtualProtect, -5 not pinned, -6 the other site's bytes differ
+static int __cdecl gt_frame_call();                                   // grid-timer's frame call (below): the input site's other owner
+static uintptr_t gt_frame_next_swap(uintptr_t expect, uintptr_t now); // grid-timer: its next frame call swapped (below)
+static int g_xip_input_state = 0, g_xip_isxi_state = 0;   // xip::state_text: 0 not asked, 1 patched, -1 FFX.exe, -2 the bytes differ, -3 VirtualProtect, -5 not pinned, -6 the other site's bytes differ, -7 the probe would not chain
+static bool g_xip_behind_gt = false;  // the input site was the limiter probe's: xip_input_stub is its next frame call
 static uintptr_t g_xip_base = 0, g_xip_input_fn = 0, g_xip_isxi_fn = 0, g_xip_add_fn = 0;
 static volatile LONG g_xip_isxi_calls = 0, g_xip_isxi_yes = 0;   // the IsXInputDevice calls through the stub; the ones about our device
 static bool g_xip_done = false;      // added, refused for good (a pad already counted), or the one add tried and failed (the main thread's)
 static int g_xip_result = 0;         // 0 not yet, 1 added, 2 a pad already counted, -1 the add made no object
 static int g_xip_why = -1, g_xip_lines = 0;   // the last wait (xip::Why) and the wait lines logged (at most k_xip_lines)
 constexpr int k_xip_lines = 8;
-static uint32_t g_xip_count = 0, g_xip_obj = 0, g_xip_slot = 0;   // the XInput count when decided; our object and its slot
+static uint32_t g_xip_count = 0, g_xip_obj = 0, g_xip_slot = 0, g_xip_bind = 0;   // the XInput count when decided; our object, its slot, its binding index
 static uint8_t g_xip_inst[xip::k_inst_n];
 /// Our object in the game's device list (an XInput pad object with our guidInstance in its copy of the instance), or 0; *slot its
-/// XInputGetState index. Read safely, at most k_list_max nodes.
-static uint32_t xip_find_ours(uintptr_t base, uint32_t* slot) {
+/// XInputGetState index, *bind its binding index (review m4: the pad objects ahead of it, as 0x626AA0 counts them: the game reads
+/// binding 0 only). Read safely, at most k_list_max nodes.
+static uint32_t xip_find_ours(uintptr_t base, uint32_t* slot, uint32_t* bind) {
     const uintptr_t s = base + (xip::k_list - xip::k_image);
     const uint32_t vt = static_cast<uint32_t>(base + (xip::k_xi_vtable - xip::k_image));
-    uint32_t n = 0;
+    uint32_t n = 0, pads = 0;
     if (!ffxvr_safe_read(reinterpret_cast<const void*>(s), &n, 4)) return 0;
     for (int k = 0; k < xip::k_list_max && n != static_cast<uint32_t>(s) && n != 0; ++k) {
         const uintptr_t obj = static_cast<uintptr_t>(n) - 4u;
-        uint32_t ovt = 0; uint8_t g[16] = {};
+        uint32_t ovt = 0, f1 = 0; uint8_t g[16] = {}, fb[6] = {};
         if (!ffxvr_safe_read(reinterpret_cast<const void*>(obj), &ovt, 4)) return 0;
         if (ovt == vt && ffxvr_safe_read(reinterpret_cast<const void*>(obj + xip::k_obj_inst + 4u), g, 16) && xip::guid_is(g, xip::k_guid_instance)) {
             uint32_t sl = 0xFFFFFFFFu;
             if (!ffxvr_safe_read(reinterpret_cast<const void*>(obj + xip::k_obj_slot), &sl, 4)) return 0;
-            *slot = sl;
+            *slot = sl; *bind = pads;
             return static_cast<uint32_t>(obj);
         }
+        if (ffxvr_safe_read(reinterpret_cast<const void*>(static_cast<uintptr_t>(ovt) + 4u), &f1, 4) && ffxvr_safe_read(reinterpret_cast<const void*>(static_cast<uintptr_t>(f1)), fb, 6) && xip::returns_two(fb)) pads++;
         if (!ffxvr_safe_read(reinterpret_cast<const void*>(static_cast<uintptr_t>(n)), &n, 4)) return 0;
     }
     return 0;
@@ -16041,10 +16051,10 @@ static void xip_tick() {
     const uintptr_t b = g_xip_base;
     const uint32_t count = *reinterpret_cast<const volatile uint32_t*>(b + (xip::k_xi_count - xip::k_image));
     const uintptr_t di = *reinterpret_cast<const volatile uintptr_t*>(b + (xip::k_dinput - xip::k_image));
-    const int w = xip::decide(g_xip_isxi_state == 1, count, di != 0, g_xi_hooked, vrpad_live());
+    const int w = xip::decide(count, di != 0, g_xi_hooked, vrpad_live());
     g_xip_count = count;
-    if (w == xip::W_REAL || w == xip::W_NOT_PATCHED) {
-        g_xip_done = true; g_xip_why = w; g_xip_result = w == xip::W_REAL ? 2 : -1;
+    if (w == xip::W_REAL) {
+        g_xip_done = true; g_xip_why = w; g_xip_result = 2;
         diag("xipad: no virtual pad added: %s (the game's XInput count %u)", xip::k_why[w], count);
         return;
     }
@@ -16057,11 +16067,13 @@ static void xip_tick() {
     xip::make_instance(g_xip_inst);
     reinterpret_cast<void (__cdecl*)(const uint8_t*)>(g_xip_add_fn)(g_xip_inst);   // the game's own maker, as its EnumDevices callbacks call it
     const uint32_t after = *reinterpret_cast<const volatile uint32_t*>(b + (xip::k_xi_count - xip::k_image));
-    uint32_t slot = 0xFFFFFFFFu; const uint32_t obj = xip_find_ours(b, &slot);
+    uint32_t slot = 0xFFFFFFFFu, bind = 0; const uint32_t obj = xip_find_ours(b, &slot, &bind);
     if (obj != 0 && after == count + 1u && slot == count) {
-        g_xip_result = 1; g_xip_obj = obj; g_xip_slot = slot; g_xip_ours = true;
-        diag("xipad: virtual pad \"%s\" added: the game made its XInput pad object 0x%08X for slot %u (XInput count %u -> %u); the Quest controllers reach the game through its XInputGetState(%u) from its next poll (no PC controller needed)",
-             xip::k_name, obj, slot, count, after, slot);
+        g_xip_result = 1; g_xip_obj = obj; g_xip_slot = slot; g_xip_bind = bind; g_xip_ours = true;
+        diag("xipad: virtual pad \"%s\" added: the game made its XInput pad object 0x%08X for slot %u (XInput count %u -> %u), binding index %u; the Quest controllers reach the game through its XInputGetState(%u) from its next poll (no PC controller needed)",
+             xip::k_name, obj, slot, count, after, bind, slot);
+        if (bind != 0)
+            diag("xipad: WARNING: %u pad object(s) come before ours in the game's device list (a DirectInput-only pad?): the game reads the first pad object only (0x626AA0's binding 0), so the Quest controllers may not reach it; unplug that pad and restart the game", bind);
     }
     else {
         g_xip_result = -1;
@@ -16070,8 +16082,11 @@ static void xip_tick() {
     }
 }
 /// The patched call at 0x62F350 (the game's main loop; the input update takes nothing and returns 0, or 9 when it failed, which
-/// the loop answers with WM_CLOSE): the update, then xip_tick, the update's eax returned.
+/// the loop answers with WM_CLOSE; with the limiter probe on, its gt_frame_call calls this): the game's device-arrival flag read
+/// first (review m3: the update re-enumerates and clears it, and then every index is asked at once, fast for a while), the
+/// update, then xip_tick, the update's eax returned.
 static int __cdecl xip_input_stub() {
+    if (g_xip_ours && *reinterpret_cast<const volatile uint8_t*>(g_xip_base + (xip::k_arrival_flag - xip::k_image)) != 0) xip::arrival(g_xip_pr, GetTickCount());
     const int r = reinterpret_cast<int (__cdecl*)()>(g_xip_input_fn)();
     if (!g_xip_done) xip_tick();
     return r;
@@ -16083,15 +16098,19 @@ static int __cdecl xip_isxi_stub(const uint8_t* guid_product) {
     if (xip::is_ours(guid_product)) { InterlockedIncrement(&g_xip_isxi_yes); return 1; }
     return reinterpret_cast<uint8_t (__cdecl*)(const uint8_t*)>(g_xip_isxi_fn)(guid_product) != 0 ? 1 : 0;
 }
-/// F8 (Developer > Logging & status > Controls) and ffxvr_ctl_text 3: the slot-0 pad object's state. Returns the length.
+/// F8 (Developer > Logging & status > Headset and controllers) and ffxvr_ctl_text 3: the slot-0 pad object's state. Returns the length.
 static int xip_text(char* out, int n) {
     const int is = g_xip_input_state, xs = g_xip_isxi_state;
     if (is != 1 || xs != 1)
-        return snprintf(out, static_cast<size_t>(n), "not patched (input update call %d, IsXInputDevice call %d: %s): the Quest controllers need a PC controller switched on once when no pad is attached",
-                        is, xs, is == 0 ? "not asked yet" : (is == -2 || xs == -2) ? "the bytes differ: another exe or another mod" : is == -3 ? "VirtualProtect failed" : is == -5 ? "the DLL could not be pinned" : "FFX.exe not found");
-    if (g_xip_result == 1)
-        return snprintf(out, static_cast<size_t>(n), "the virtual pad \"%s\" (object 0x%08X, slot %u); pad 0 asked %u times, %u polls answered absent without asking (2 s apart while absent); IsXInputDevice calls %ld, ours %ld",
-                        xip::k_name, g_xip_obj, g_xip_slot, g_xip_p0.asks, g_xip_p0.skipped, static_cast<long>(g_xip_isxi_calls), static_cast<long>(g_xip_isxi_yes));
+        return snprintf(out, static_cast<size_t>(n), "not patched (the input update call: %s (%d); the IsXInputDevice call: %s (%d)): the Quest controllers need a PC controller switched on once when no pad is attached",
+                        xip::state_text(is), is, xip::state_text(xs), xs);
+    if (g_xip_result == 1) {
+        const xip::Probes& p = g_xip_pr;
+        return snprintf(out, static_cast<size_t>(n), "%sthe virtual pad \"%s\" (object 0x%08X, slot %u, binding %u)%s; pad 0 asked %u times, %u polls and %u rumbles not passed to XInput (absent); pad 1-3 asks %u, skipped %u; device arrivals %u; IsXInputDevice calls %ld, ours %ld",
+                        g_xip_bind != 0 ? "WARNING: not the game's first pad object (a DirectInput-only pad ahead of it?): " : "", xip::k_name, g_xip_obj, g_xip_slot, g_xip_bind, g_xip_behind_gt ? ", behind the limiter probe" : "",
+                        p.p[0].asks, p.p[0].skipped, p.p[0].set_skipped, p.p[1].asks + p.p[2].asks + p.p[3].asks, p.p[1].skipped + p.p[2].skipped + p.p[3].skipped + p.p[1].set_skipped + p.p[2].set_skipped + p.p[3].set_skipped,
+                        p.arrivals, static_cast<long>(g_xip_isxi_calls), static_cast<long>(g_xip_isxi_yes));
+    }
     if (g_xip_result == 2) return snprintf(out, static_cast<size_t>(n), "the game's own (a pad was counted first: XInput count %u): the Quest controllers are merged into it", g_xip_count);
     if (g_xip_result == -1) return snprintf(out, static_cast<size_t>(n), "none: the add failed (see ffxvr_diag.log's xipad: lines)");
     return snprintf(out, static_cast<size_t>(n), "none yet: %s", g_xip_why >= 0 && g_xip_why < xip::W_N ? xip::k_why[g_xip_why] : "the game's input update has not run yet");
@@ -16100,16 +16119,22 @@ static int xip_patch_ret() { return (g_xip_input_state & 0xFF) | ((g_xip_isxi_st
 /// xipad (ABI 78; managed, once at init, before the game's entry point runs): the input update's call at 0x62F350 to
 /// xip_input_stub and 0x6240E0's IsXInputDevice call at 0x624167 to xip_isxi_stub, both or neither (one alone does nothing),
 /// each only where the owner's exe's bytes are (the rebased operands around them included), with the DLL pinned (the stubs outlive
-/// every call). The E8s stay; each rel32 is one interlocked store, the IsXInputDevice site's first. Returns both states (the
-/// input site's in the low byte, the other's in the next; each 1 patched, < 0 why not); logged. Once.
+/// every call). The E8s stay; each rel32 is one interlocked store, the IsXInputDevice site's first. Review M1: a call at 0x62F350
+/// that goes to the limiter probe's gt_frame_call (only if the probe ever patched before this) is left as it is, and xipad chains
+/// behind it (the probe's next frame call becomes xip_input_stub). Returns both states (the input site's in the low byte, the
+/// other's in the next; each 1 patched, < 0 why not); logged. Once.
 extern "C" __declspec(dllexport) int ffxvr_xipad_patch() {
     if (g_xip_input_state != 0) return xip_patch_ret();
     const uintptr_t base = reinterpret_cast<uintptr_t>(GetModuleHandleW(nullptr));
     if (base == 0) { g_xip_input_state = g_xip_isxi_state = -1; diag("xipad: FFX.exe not found: the Quest controllers' startup patches not made"); return xip_patch_ret(); }
     const uintptr_t ic = base + (xip::k_input_ctx - xip::k_image), xc = base + (xip::k_isxi_ctx - xip::k_image);
     const uintptr_t is = base + (xip::k_input_site - xip::k_image), xs = base + (xip::k_isxi_site - xip::k_image);
+    const uintptr_t fn = base + (xip::k_input_fn - xip::k_image);
     uint8_t ib[xip::k_input_ctx_n] = {}, xb[xip::k_isxi_ctx_n] = {};
-    const bool i_ok = ffxvr_safe_read(reinterpret_cast<const void*>(ic), ib, xip::k_input_ctx_n) && xip::input_site_ok(ib, static_cast<uint32_t>(base));
+    const bool i_frame = ffxvr_safe_read(reinterpret_cast<const void*>(ic), ib, xip::k_input_ctx_n) && xip::input_site_frame_ok(ib, static_cast<uint32_t>(base));
+    const uint32_t i_to = i_frame ? xip::input_site_target(ib, static_cast<uint32_t>(base)) : 0u;
+    const bool behind_gt = i_frame && i_to == static_cast<uint32_t>(reinterpret_cast<uintptr_t>(&gt_frame_call));   // the limiter probe was first (review M1)
+    const bool i_ok = i_frame && (i_to == static_cast<uint32_t>(fn) || behind_gt);
     const bool x_ok = ffxvr_safe_read(reinterpret_cast<const void*>(xc), xb, xip::k_isxi_ctx_n) && xip::isxi_site_ok(xb, static_cast<uint32_t>(base));
     if (!i_ok || !x_ok) {
         g_xip_input_state = i_ok ? -6 : -2; g_xip_isxi_state = x_ok ? -6 : -2;
@@ -16118,7 +16143,7 @@ extern "C" __declspec(dllexport) int ffxvr_xipad_patch() {
         for (int i = 0; i < xip::k_isxi_ctx_n; ++i) snprintf(hx + 3 * i, 4, "%02X ", static_cast<unsigned>(xb[i]));
         diag("xipad: NOT patched (the bytes differ: another exe or another mod): the input update call 0x62F350 %s, 0x6240E0's IsXInputDevice call 0x624167 %s; the Quest controllers need a PC controller switched on once when no pad is attached",
              i_ok ? "as expected" : "differs", x_ok ? "as expected" : "differs");
-        if (!i_ok) diag("xipad: 0x62F34A reads %s(expected DD 1D <0xCC9D00> E8 <rel32 to 0x62E340> 85 C0 75 19 A1 <0xCC9CD8>)", hi);
+        if (!i_ok) diag("xipad: 0x62F34A reads %s(expected DD 1D <0xCC9D00> E8 <rel32 to 0x62E340, or to the limiter probe's frame call> 85 C0 75 19 A1 <0xCC9CD8>)", hi);
         if (!x_ok) diag("xipad: 0x624160 reads %s(expected 8B 5D 08 8D 43 14 50 E8 <rel32 to 0x6244F0> 83 C4 04 84 C0 0F 84 <rel32 to 0x62425D> 83 3D <0xCCA30C> 04)", hx);
         return xip_patch_ret();
     }
@@ -16132,21 +16157,33 @@ extern "C" __declspec(dllexport) int ffxvr_xipad_patch() {
     if (!VirtualProtect(reinterpret_cast<void*>(xs), 5, PAGE_EXECUTE_READWRITE, &ox)) {
         g_xip_input_state = g_xip_isxi_state = -3; diag("xipad: VirtualProtect failed (%lu): the Quest controllers' startup patches not made", GetLastError()); return xip_patch_ret();
     }
-    if (!VirtualProtect(reinterpret_cast<void*>(is), 5, PAGE_EXECUTE_READWRITE, &oi)) {
+    if (!behind_gt && !VirtualProtect(reinterpret_cast<void*>(is), 5, PAGE_EXECUTE_READWRITE, &oi)) {
         VirtualProtect(reinterpret_cast<void*>(xs), 5, ox, &tmp);
         g_xip_input_state = g_xip_isxi_state = -3; diag("xipad: VirtualProtect failed (%lu): the Quest controllers' startup patches not made", GetLastError()); return xip_patch_ret();
     }
     g_xip_base = base;
-    g_xip_input_fn = base + (xip::k_input_fn - xip::k_image); g_xip_isxi_fn = base + (xip::k_isxi_fn - xip::k_image); g_xip_add_fn = base + (xip::k_add_fn - xip::k_image);
+    g_xip_input_fn = fn; g_xip_isxi_fn = base + (xip::k_isxi_fn - xip::k_image); g_xip_add_fn = base + (xip::k_add_fn - xip::k_image);
     if (((xs + 1) & 63u) > 60u || ((is + 1) & 63u) > 60u) diag("xipad: a rel32 crosses a cache line (harmless: nothing of the game runs yet, and each store is one locked exchange)");
     InterlockedExchange(reinterpret_cast<volatile LONG*>(xs + 1), static_cast<LONG>(xip::rel32(static_cast<uint32_t>(xs), static_cast<uint32_t>(reinterpret_cast<uintptr_t>(&xip_isxi_stub)))));
     g_xip_isxi_state = 1;
-    InterlockedExchange(reinterpret_cast<volatile LONG*>(is + 1), static_cast<LONG>(xip::rel32(static_cast<uint32_t>(is), static_cast<uint32_t>(reinterpret_cast<uintptr_t>(&xip_input_stub)))));
-    g_xip_input_state = 1;
-    VirtualProtect(reinterpret_cast<void*>(is), 5, oi, &tmp); VirtualProtect(reinterpret_cast<void*>(xs), 5, ox, &tmp);
-    FlushInstructionCache(GetCurrentProcess(), reinterpret_cast<void*>(xs), 5); FlushInstructionCache(GetCurrentProcess(), reinterpret_cast<void*>(is), 5);
-    diag("xipad: the input update call 0x62F350 (at 0x%08X, FFX.exe at 0x%08X) and 0x6240E0's IsXInputDevice call 0x624167 now call our stubs: with no XInput pad in the game's device list, a virtual one (\"%s\") is added for slot 0 once the Quest controllers are live",
-         static_cast<unsigned>(is), static_cast<unsigned>(base), xip::k_name);
+    VirtualProtect(reinterpret_cast<void*>(xs), 5, ox, &tmp);
+    FlushInstructionCache(GetCurrentProcess(), reinterpret_cast<void*>(xs), 5);
+    if (behind_gt) {   // the call stays the probe's; its next frame call (0x62E340) becomes ours, which calls 0x62E340
+        if (gt_frame_next_swap(fn, reinterpret_cast<uintptr_t>(&xip_input_stub)) == fn) { g_xip_input_state = 1; g_xip_behind_gt = true; }
+        else {
+            g_xip_input_state = -7;
+            diag("xipad: the input update call 0x62F350 is the limiter probe's, and its next frame call is not 0x62E340: xipad's input stub not chained (the IsXInputDevice stub alone does nothing); the Quest controllers need a PC controller switched on once when no pad is attached");
+            return xip_patch_ret();
+        }
+    }
+    else {
+        InterlockedExchange(reinterpret_cast<volatile LONG*>(is + 1), static_cast<LONG>(xip::rel32(static_cast<uint32_t>(is), static_cast<uint32_t>(reinterpret_cast<uintptr_t>(&xip_input_stub)))));
+        g_xip_input_state = 1;
+        VirtualProtect(reinterpret_cast<void*>(is), 5, oi, &tmp);
+        FlushInstructionCache(GetCurrentProcess(), reinterpret_cast<void*>(is), 5);
+    }
+    diag("xipad: the input update call 0x62F350 (at 0x%08X, FFX.exe at 0x%08X)%s and 0x6240E0's IsXInputDevice call 0x624167 now call our stubs: with no XInput pad in the game's device list, a virtual one (\"%s\") is added for slot 0 once the Quest controllers are live",
+         static_cast<unsigned>(is), static_cast<unsigned>(base), g_xip_behind_gt ? " (through the limiter probe's frame call, which was there first)" : "", xip::k_name);
     return xip_patch_ret();
 }
 // -- res-fix (28 Nov 2026; ABI 77): the game's Esc-menu resolution label (crash-1440's root cause) -------------------------------
@@ -20366,6 +20403,14 @@ static int __cdecl gt_frame_call() {
     AcquireSRWLockExclusive(&g_gt_lock); g_gt_lim.frame_end(run); ReleaseSRWLockExclusive(&g_gt_lock);
     return r;
 }
+/// xipad (review M1): were the limiter probe ever at 0x62F350 before xipad (it is not: xipad patches at managed init, the probe at
+/// the first settings push), ffxvr_xipad_patch chains behind it: the probe's next frame call `expect` (0x62E340) becomes `now`
+/// (xip_input_stub, which calls 0x62E340). Only once the probe's patch is made (state 2). Returns expect when swapped, else 0.
+static uintptr_t gt_frame_next_swap(uintptr_t expect, uintptr_t now) {
+    if (g_gt_frame_state != 2 || expect == 0) return 0;
+    void* const prev = InterlockedCompareExchangePointer(reinterpret_cast<void* volatile*>(&g_gt_frame_orig), reinterpret_cast<void*>(now), reinterpret_cast<void*>(expect));
+    return prev == reinterpret_cast<void*>(expect) ? expect : 0;
+}
 /// SF1: on the main thread, inside the limiter's Sleep call (gt_sleep): the frame call's qword, once.
 static void gt_frame_patch_here() {
     if (InterlockedCompareExchange(&g_gt_frame_state, 0, 1) != 1) return;   // 1 -> 0 while we work: nobody else tries
@@ -20424,7 +20469,9 @@ static void gt_install() {
             }
         }
     }
-    // the frame call: lea ecx,[ebp-0x424]; fstp qword [accum]; call 0x62E340; test eax,eax; jne +0x19 (patched by the main thread)
+    // the frame call: lea ecx,[ebp-0x424]; fstp qword [accum]; call 0x62E340; test eax,eax; jne +0x19 (patched by the main thread).
+    // xipad (review M1) patches the same call at managed init, before this, to xip_input_stub (which calls 0x62E340): then that
+    // stub is the frame call this one times and calls, so both run (the frame's run time includes xipad's tick, nothing once done).
     if (!g_gt_sleep_on) snprintf(fw, sizeof(fw), "needs the Sleep hook (the main thread patches it from there)");
     else {
         const uintptr_t site = b + gt::k_frame_site, fn = b + gt::k_frame_fn;
@@ -20434,16 +20481,19 @@ static void gt_install() {
         if ((site & 7) != 0 || !range_readable(sp - 12, 21)) snprintf(fw, sizeof(fw), "FFX+0x22F350 not readable");
         else {
             int32_t rel = 0; memcpy(&rel, sp + 1, 4);
-            const bool call_ok = sp[0] == 0xE8 && site + 5 + static_cast<uintptr_t>(static_cast<intptr_t>(rel)) == fn;
+            const uintptr_t to = site + 5 + static_cast<uintptr_t>(static_cast<intptr_t>(rel));
+            const bool via_xip = to == reinterpret_cast<uintptr_t>(&xip_input_stub);   // xipad's input stub: it calls 0x62E340
+            const bool call_ok = sp[0] == 0xE8 && (to == fn || via_xip);
             const bool bytes_ok = memcmp(sp - 12, k_pre, sizeof(k_pre)) == 0 && gt_abs_is(sp - 4, b + gt::k_accum) && memcmp(sp + 5, k_post, sizeof(k_post)) == 0;
-            if (!call_ok || !bytes_ok) snprintf(fw, sizeof(fw), "%s", !call_ok ? "the call at FFX+0x22F350 does not go to FFX+0x22E340 (another mod?)" : "the bytes around FFX+0x22F350 differ (another game version?)");
+            if (!call_ok || !bytes_ok) snprintf(fw, sizeof(fw), "%s", !call_ok ? "the call at FFX+0x22F350 goes neither to FFX+0x22E340 nor to xipad's stub (another mod?)" : "the bytes around FFX+0x22F350 differ (another game version?)");
             else {
                 LONGLONG oldq = 0; memcpy(&oldq, sp, 8);
                 uint8_t nb[8]; memcpy(nb, sp, 8);
                 const int32_t nrel = static_cast<int32_t>(reinterpret_cast<uintptr_t>(&gt_frame_call) - (site + 5));
                 memcpy(nb + 1, &nrel, 4);                          // E8 and the three bytes after the call stay
                 LONGLONG newq = 0; memcpy(&newq, nb, 8);
-                g_gt_frame_orig = reinterpret_cast<gt_frame_fn>(fn);
+                g_gt_frame_orig = reinterpret_cast<gt_frame_fn>(to);   // 0x62E340, or xipad's stub (which calls it)
+                if (via_xip) snprintf(fw, sizeof(fw), "chained onto xipad's input stub, which calls FFX+0x22E340");
                 g_gt_frame_oldq = oldq; g_gt_frame_newq = newq;
                 InterlockedExchange(&g_gt_frame_state, 1);         // a full barrier: the qwords and the target are visible first
             }

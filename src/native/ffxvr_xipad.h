@@ -42,6 +42,7 @@ constexpr uint32_t k_xi_vtable = 0xB3FF9C;    // PInputDevicePadXInput's vtable 
 constexpr uint32_t k_fstp_abs = 0xCC9D00, k_mov_abs = 0xCC9CD8;   // the input site's two rebased operands
 constexpr uint32_t k_obj_slot = 0x3B0;        // an XInput object's slot (its XInputGetState index)
 constexpr uint32_t k_obj_inst = 0x12C;        // its copy of the DIDEVICEINSTANCEA (0x91 dwords, 0x6241FE..0x62420B)
+constexpr uint32_t k_xi_vtable_di = 0xB3FF80; // the DirectInput pad object's vtable (its slot 1 is 0x628220 too: a pad)
 constexpr int k_input_ctx_n = 20, k_isxi_ctx_n = 30, k_inst_n = 0x244, k_list_max = 64;
 
 inline uint32_t rd32(const uint8_t* p) { return uint32_t(p[0]) | uint32_t(p[1]) << 8 | uint32_t(p[2]) << 16 | uint32_t(p[3]) << 24; }
@@ -50,13 +51,17 @@ inline void wr32(uint8_t* p, uint32_t v) { p[0] = uint8_t(v); p[1] = uint8_t(v >
 inline uint32_t rel32(uint32_t site, uint32_t to) { return to - (site + 5u); }
 
 /// The input site's bytes at k_input_ctx (b: 20 bytes) for an image loaded at base: DD 1D <0xCC9D00, rebased>, E8 <rel32 to
-/// 0x62E340>, 85 C0 75 19, A1 <0xCC9CD8, rebased>.
-inline bool input_site_ok(const uint8_t* b, uint32_t base) {
+/// 0x62E340>, 85 C0 75 19, A1 <0xCC9CD8, rebased>. (Review M1: the mod's limiter probe patches the same call; when it got there
+/// first, the call goes to gt_frame_call and xipad chains behind it: input_site_frame_ok and the target.)
+inline bool input_site_frame_ok(const uint8_t* b, uint32_t base) {   // all but the call's target
     if (b[0] != 0xDD || b[1] != 0x1D || rd32(b + 2) != base + (k_fstp_abs - k_image)) return false;
-    if (b[6] != 0xE8 || rd32(b + 7) != rel32(k_input_site, k_input_fn)) return false;
+    if (b[6] != 0xE8) return false;
     if (b[11] != 0x85 || b[12] != 0xC0 || b[13] != 0x75 || b[14] != 0x19) return false;
     return b[15] == 0xA1 && rd32(b + 16) == base + (k_mov_abs - k_image);
 }
+inline bool input_site_ok(const uint8_t* b, uint32_t base) { return input_site_frame_ok(b, base) && rd32(b + 7) == rel32(k_input_site, k_input_fn); }
+/// The input call's current target for an image at base (b: the 20 bytes at k_input_ctx).
+inline uint32_t input_site_target(const uint8_t* b, uint32_t base) { return base + (k_input_site - k_image) + 5u + rd32(b + 7); }
 /// The IsXInputDevice site's bytes at k_isxi_ctx (b: 30 bytes): 8B 5D 08 8D 43 14 50, E8 <rel32 to 0x6244F0>, 83 C4 04 84 C0,
 /// 0F 84 <rel32 to 0x62425D>, 83 3D <0xCCA30C, rebased> 04.
 inline bool isxi_site_ok(const uint8_t* b, uint32_t base) {
@@ -91,32 +96,77 @@ inline void make_instance(uint8_t* p) {
     p[0x240] = 1; p[0x242] = 5;
 }
 
-/// The import hook's pad-0 rule while the game's slot-0 object is ours: ask XInput when the last answer was a pad (ok), when it
-/// was never asked, or when the last ask (at, GetTickCount) is k_probe_ms old; otherwise pad 0 is absent without a call (an
-/// absent pad costs 0.5-4 ms a call, the old right-stick probe's measure, and the game would poll it every frame).
-constexpr uint32_t k_probe_ms = 2000;
-inline bool probe_due(bool ok, bool asked, uint32_t now, uint32_t at) { return ok || !asked || now - at >= k_probe_ms; }
+/// The import hooks' rules while the game's slot-0 object is ours (review m1-m3). Asking XInput about an absent pad costs
+/// 0.5-4 ms a call (the old right-stick probe's measure), and every pad object of the game's calls XInputGetState and then
+/// XInputSetState on its slot every frame (the poll 0x62DBA0: the get at 0x62DBCB, the set at 0x62DE11). So for each index 0-3:
+/// a get asks XInput when the last answer was a pad (ok: then every poll, as before), when it was never asked or a device
+/// arrived since (asked false), or when the last ask (at, GetTickCount) is the interval old: k_fast_ms for k_fast_window_ms after
+/// a device arrival (the window proc's DBT_DEVICEARRIVAL flag 0xCC9CD0, read by the input stub before the update clears it),
+/// k_probe_ms otherwise; any other get is absent without a call. A set goes on to XInput only while the last get of its index
+/// found a pad (the rumble is recorded for the Quest haptics before this test). Indexes 4 and up always go on.
+constexpr uint32_t k_probe_ms = 10000, k_fast_ms = 250, k_fast_window_ms = 3000;
+constexpr uint32_t k_arrival_flag = 0xCC9CD0;  // the window proc's DBT_DEVICEARRIVAL flag (a byte; 0x625770 re-enumerates and clears it)
+struct Probe { bool ok, asked; uint32_t at, asks, skipped, set_skipped; };
+struct Probes { Probe p[4]; bool arrived; uint32_t arrival_at, arrivals; };
+inline uint32_t probe_interval(const Probes& s, uint32_t now) { return s.arrived && now - s.arrival_at < k_fast_window_ms ? k_fast_ms : k_probe_ms; }
+/// Before a get of index idx (now: GetTickCount): true = ask XInput; false = answer "not connected" without a call (counted).
+inline bool get_should_ask(Probes& s, uint32_t idx, uint32_t now) {
+    if (idx >= 4) return true;
+    Probe& p = s.p[idx];
+    if (p.ok || !p.asked || now - p.at >= probe_interval(s, now)) return true;
+    p.skipped++;
+    return false;
+}
+/// After a get that asked XInput: what it answered.
+inline void get_answered(Probes& s, uint32_t idx, bool ok, uint32_t now) {
+    if (idx >= 4) return;
+    Probe& p = s.p[idx];
+    p.ok = ok; p.asked = true; p.at = now; p.asks++;
+}
+/// Before a set of index idx: true = on to XInput (a pad answered the last get there); false = not (counted).
+inline bool set_should_forward(Probes& s, uint32_t idx) {
+    if (idx >= 4 || s.p[idx].ok) return true;
+    s.p[idx].set_skipped++;
+    return false;
+}
+/// The game saw a device arrive: every index is asked at its next get, and fast for a while.
+inline void arrival(Probes& s, uint32_t now) {
+    for (int i = 0; i < 4; ++i) s.p[i].asked = false;
+    s.arrived = true; s.arrival_at = now; s.arrivals++;
+}
 
-/// What the input stub does after the game's input update (decide): add our device, or why not.
-enum Why { W_ADD = 0, W_NOT_PATCHED, W_REAL, W_NO_INPUT, W_NO_HOOK, W_NOT_LIVE, W_N };
+/// A device object's type as 0x6240E0 / 0x626AA0 read it (vtable slot 1): the pad objects' 0x628220 is mov eax,2; ret. b: the
+/// first 6 bytes of the slot's function. Used to count the pad objects ahead of ours (0x626AA0 binds the k-th pad object of the
+/// list to the input manager's +0x38 + 4k, and 0x62E040 reads +0x38: the game reads the first pad object only).
+inline bool returns_two(const uint8_t* b) { return b[0] == 0xB8 && rd32(b + 1) == 2u && b[5] == 0xC3; }
+
+/// What the input stub does after the game's input update (decide): add our device, or why not. (The input stub runs only once
+/// both sites are patched, the IsXInputDevice site first, so there is no "not patched" case here: review n3.)
+enum Why { W_ADD = 0, W_REAL, W_NO_INPUT, W_NO_HOOK, W_NOT_LIVE, W_N };
 constexpr const char* k_why[W_N] = {
     "adding it",
-    "the IsXInputDevice call (0x624167) is not patched",
     "the game already has an XInput pad object (a real pad, or a Steam Input one), and so a slot-0 pad: the Quest controllers are merged into it",
     "the game's input is not set up yet (no DirectInput object)",
     "the game's XInputGetState import is not hooked (the Quest controllers could not reach a pad object)",
     "waiting for the Quest controllers (the VR pad off, the headset off, or no controller input yet)",
 };
-/// patched: the IsXInputDevice site is ours; count: the game's XInput count now; dinput: its DirectInput object exists (the
-/// input init ran); hooked: the XInputGetState import is ours; live: the VR pad is on, in a headset session, with input. A count
-/// above 0 means a slot-0 object exists for good (nothing is ever removed), so W_REAL is final; the waits are not.
-inline int decide(bool patched, uint32_t count, bool dinput, bool hooked, bool live) {
-    if (!patched) return W_NOT_PATCHED;
+/// count: the game's XInput count now; dinput: its DirectInput object exists (the input init ran); hooked: the XInputGetState
+/// import is ours; live: the VR pad is on, in a headset session, with input. A count above 0 means a slot-0 object exists for
+/// good (nothing is ever removed), so W_REAL is final; the waits are not.
+inline int decide(uint32_t count, bool dinput, bool hooked, bool live) {
     if (count != 0) return W_REAL;
     if (!dinput) return W_NO_INPUT;
     if (!hooked) return W_NO_HOOK;
     if (!live) return W_NOT_LIVE;
     return W_ADD;
+}
+
+/// The patch's states (each site's): 0 not asked, 1 patched (or, for the input site, chained behind the limiter probe), and why
+/// not. Review n3: one text per code.
+constexpr const char* state_text(int st) {
+    return st == 0 ? "not asked yet" : st == 1 ? "patched" : st == -1 ? "FFX.exe not found" : st == -2 ? "its bytes differ (another exe or another mod)"
+         : st == -3 ? "VirtualProtect failed" : st == -5 ? "the DLL could not be pinned" : st == -6 ? "not made: the other site's bytes differ"
+         : st == -7 ? "the limiter probe's frame call would not take our stub" : "unknown";
 }
 
 }  // namespace xip

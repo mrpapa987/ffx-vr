@@ -8629,15 +8629,16 @@ interlocked store; the DLL is pinned; a mismatch, a failed pin or VirtualProtect
   nothing is added, for good (`xipad: no virtual pad added: the game already has an XInput pad object ...`). A real pad
   switched on after ours gets slot 1, whose poll asks XInput pad 1, but the pad itself is XInput's pad 0, which our slot-0
   object polls: the hook merges it with the VR pad as with the workaround. A DirectInput-only pad does not count, so ours is
-  added beside it (whether the game reads a second pad object in the list was not traced).
+  added beside it; if it is ahead of ours in the list the game may not read ours (review m4, below).
 - Waiting states are logged when they change, at most 8 lines (`xipad: no slot-0 pad object yet: ...`). F8 > Developer >
   Logging & status > Headset and controllers shows "game pad slot 0: ..." (`ffxvr_ctl_text` 3).
 - Nothing is added before the Quest controllers are live, so a flat session without the headset never has the object; once
   added it stays (nothing is ever removed from the game's list), as a real pad's does.
 - An absent pad is slow to ask (0.5-4 ms a call, the old right-stick probe's measure) and the game polls its pad objects every
-  frame, so while the slot-0 object is ours the hook asks XInput about pad 0 only when the last answer was a pad, or every
-  2 s while it is absent (`xip::probe_due`; `g_xip_p0`); the polls in between are answered "not connected" with a zeroed
-  state, and the VR pad is merged as before. A real pad's own object (no virtual pad) is polled as before.
+  frame, so while the slot-0 object is ours the import hooks ask XInput about an absent index only now and then (review
+  m1-m3, below); the polls in between are answered "not connected" with a zeroed state (packet 0: the poll treats it as a real
+  absent pad, one "disconnected" line and then skipped), and the VR pad is merged as before. A real pad's own object (no
+  virtual pad) is polled as before.
 
 Tests (scratch `xipad_chk`, `run_all.sh <repo>`): the rules and the bytes against the owner's exe's own bytes and
 relocations at four bases, every byte of both checked windows; objdump reads both patched windows back (only the two rel32s
@@ -8647,3 +8648,41 @@ makes the object from our instance, a real pad after ours gets slot 1, our insta
 DirectInput pad reaches the game's own test; the registers and the stack through both stubs; every decision state; the
 refusals. Not tested: the game itself (no Windows here), and whether the game's button prompts change with a pad object
 present (the owner's workaround leaves the same object, without reports of that).
+
+### Review fixes (xipad review, 11 Dec 2026)
+
+- **M1, the limiter probe.** grid-timer's `limiter_probe` (default on) redirects the same `call 0x62E340` at 0x62F350 to
+  `gt_frame_call`, at the first settings push (render thread checks, main thread patches inside the limiter's Sleep), always
+  after xipad's patch at init. It accepted only a call to 0x62E340, so with xipad in it gave up ("another mod?") and the cpu:
+  line's main-loop numbers were lost in every session. Now `gt_install` also accepts a call to `xip_input_stub` and makes that
+  its next frame call: main loop -> `gt_frame_call` (times the frame) -> `xip_input_stub` -> 0x62E340. Were the probe ever there
+  first, `ffxvr_xipad_patch` accepts a call to `gt_frame_call`, patches only the IsXInputDevice site and swaps the probe's next
+  frame call from 0x62E340 to `xip_input_stub` (`gt_frame_next_swap`: only once the probe's patch is made, one
+  compare-exchange); otherwise state -7, said in the log and on F8. xipad_chk's check.py scans the mod's source for any other
+  mention of either patched window or of their original targets (as exe addresses or FhUtil offsets): there are two owners.
+- **m1, XInputSetState.** The same poll calls `XInputSetState(slot, ...)` every frame (0x62DE11, after the state copy). It could
+  not be measured here, so the conservative route: while ours exists, `xi_set_state_hook` records the rumble for the Quest
+  haptics (and build 7's log) as before, then passes the call on to XInput only for an index whose last get found a pad
+  (`xip::set_should_forward`). (The set hook is installed when haptics or build 7 are on, both by default; without it the
+  game's calls go straight to XInput as they always did.)
+- **m2, indexes 1-3.** A real pad switched on after ours gets slot 1 (its object polls XInput index 1, absent: the pad is index
+  0). The rules now cover every index 0-3, each with its own state (`xip::Probes`, `xip::get_should_ask`): a get is asked when the last answer was a
+  pad (then every poll), when never asked, after a device arrival, or when the interval has passed.
+- **m3, arrivals and the interval.** `xip_input_stub` reads the window proc's DBT_DEVICEARRIVAL flag (0xCC9CD0) before the
+  update, which re-enumerates and clears it; on a set flag every index is asked at its next get and the interval is 250 ms for
+  3 s (a pad slow to answer XInput is still seen quickly). Otherwise the fallback interval is 10 s (was 2 s): one absent-pad call
+  per object every 10 s, and a pad whose arrival the game did not see is found within 10 s.
+- **m4, the binding index.** 0x626AA0 binds the k-th pad object of the list (type 2: slot 1 of its vtable is `mov eax,2; ret`)
+  to the input manager's +0x38 + 4k, only into an empty slot, and 0x62E040 reads +0x38. `xip_find_ours` now counts the pad
+  objects ahead of ours (by their type function's bytes, `xip::returns_two`) and logs `binding index N`; when N is not 0 (a
+  DirectInput-only pad ahead of it) a `xipad: WARNING: ...` line and the F8 row say the game may not read ours.
+- **Nits.** The poll keeps the last state at +0x3B4..+0x3C0 (+0x3B4 the last dwPacketNumber, stored at 0x62DE16..0x62DE36), not
+  "always 0" as the first notes said; nothing relied on it. `xip_text` names each site's state by its code
+  (`xip::state_text`). `decide` lost its "not patched" case: the input stub runs only once both sites are patched (the
+  IsXInputDevice site first, also behind the probe), so it could never be reached. (Not changed: a count of 1 left by a real
+  pad whose allocation failed reads as "a pad counted first", vanishingly rare.)
+
+Tests: xipad_test now runs the hooks' rules as the game polls (a get and a set per object per frame against a modelled XInput:
+no pad for a minute, a pad switched on with and without the arrival seen, a pad slow to answer, the slot-1 object, the wrap);
+xipad32 adds the arrival flag through the stub, ours behind a DirectInput pad object and a type-3 object (binding 1, the
+warning), and xipad behind the limiter probe (chained, the frame run through probe -> stub -> update) and its -7 refusals.
