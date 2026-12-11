@@ -4,6 +4,8 @@
 #
 #   dist\ffx-vr-<label>.zip
 #     ffx-vr-<label>\
+#       Install.cmd, Check setup.cmd, Play.cmd   (from packaging\, CRLF) double-click launchers for install-mod.ps1,
+#                              check-setup.ps1 and run-ffx.ps1: a double-clicked .ps1 opens in Notepad (GitHub #2)
 #       README.md              packaging\README-zip.md with the version filled in (its image links ../docs/img/ -> docs/img/)
 #       TESTING.md             docs\tester-checklist.md (its image links img/ -> docs/img/): what a tester tries and sends back
 #       LICENSE, THIRD-PARTY-NOTICES
@@ -11,7 +13,7 @@
 #       mod\ffxvr\             ffxvr.dll (+ deps/runtimeconfig/manifest json), ffxvr_native.dll,
 #                              openxr_loader.dll, hands\generic-glove\ and hands\generic\ (our generic hand packs, MIT:
 #                              an allowlist, tools\paths.ps1 $FfxvrHandPacks; a guard below fails on anything else there)
-#       tools\                 install-mod.ps1 (from packaging\), paths.ps1, run-ffx.ps1, import-hands.ps1 and
+#       tools\                 install-mod.ps1 (from packaging\), check-setup.ps1, paths.ps1, run-ffx.ps1, import-hands.ps1 and
 #                              hands\{import-hands,objio,handlib,preview-pack}.py (VR hands: make a pack from your own model),
 #                              game-settings.ps1, desktop-res.ps1, import-steam-saves.ps1, export-save-to-steam.ps1,
 #                              install-texture-pack.ps1, set-logging.ps1
@@ -182,13 +184,22 @@ foreach ($f in @(Get-ChildItem -LiteralPath $handsDst -Recurse -File -ErrorActio
     if ($f.Name -eq 'hand.json' -and ([IO.File]::ReadAllText($f.FullName) -match '"private"\s*:\s*true')) { Fail "hands\$rel says it is private" }
 }
 
-foreach ($f in 'paths.ps1', 'run-ffx.ps1', 'game-settings.ps1', 'desktop-res.ps1', 'import-steam-saves.ps1',
+foreach ($f in 'paths.ps1', 'run-ffx.ps1', 'check-setup.ps1', 'game-settings.ps1', 'desktop-res.ps1', 'import-steam-saves.ps1',
                'export-save-to-steam.ps1', 'install-texture-pack.ps1', 'set-logging.ps1') {
     $p = Join-Path $PSScriptRoot $f
     if (-not (Test-Path $p)) { Fail "tools\$f is missing" }
     Copy-Item $p -Destination $toolsDst
 }
 Copy-Item (Join-Path $proj 'packaging\install-mod.ps1') -Destination $toolsDst
+# The double-click launchers (0.1.0-alpha.2, GitHub #2) at the root, written with CRLF line ends whatever git checked out
+# (cmd.exe misreads a batch file with LF alone).
+foreach ($f in 'Install.cmd', 'Check setup.cmd', 'Play.cmd') {
+    $p = Join-Path $proj "packaging\$f"
+    if (-not (Test-Path -LiteralPath $p)) { Fail "packaging\$f is missing" }
+    $t = [IO.File]::ReadAllText($p) -replace "`r`n", "`n" -replace "`n", "`r`n"
+    if ($t -match '[^\x00-\x7F]') { Fail "packaging\$f is not plain ASCII (cmd.exe would misread it)" }
+    [IO.File]::WriteAllText((Join-Path $root $f), $t, (New-Object Text.ASCIIEncoding))
+}
 # VR hands S3: the importer for a player's own model (the scripts only, by name: never a pack, a model or a cache).
 Copy-Item (Join-Path $PSScriptRoot 'import-hands.ps1') -Destination $toolsDst
 New-Item -ItemType Directory -Force -Path (Join-Path $toolsDst 'hands') | Out-Null
@@ -270,7 +281,7 @@ $z = [IO.Compression.ZipFile]::OpenRead($zip)
 try { $z.Entries | Sort-Object FullName | ForEach-Object { Write-Host ('  {0,10:N0}  {1}' -f $_.Length, $_.FullName) } }
 finally { $z.Dispose() }
 Write-Host ''
-Write-Host 'Players: extract it anywhere, then follow README.md (tools\install-mod.ps1).'
+Write-Host 'Players: extract it anywhere, then follow README.md (double-click Install.cmd, then Play.cmd).'
 
 # ---------------------------------------------------------------- the optional target art zip (a separate download)
 # The target art packs (the Bushido targets, the overdrive bar) are the owner's own AI-generated art: never in the repository,

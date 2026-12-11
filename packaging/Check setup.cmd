@@ -1,0 +1,15 @@
+@echo off
+rem Check setup.cmd - FFX VR: double-click this file (it runs tools\check-setup.ps1 with PowerShell; the window stays open at the end).
+rem Do not double-click the .ps1 files themselves: Windows opens them in Notepad.
+setlocal
+title FFX VR - check setup
+if not exist "%~dp0tools\check-setup.ps1" (
+    echo tools\check-setup.ps1 is not next to this file.
+    echo Extract the whole zip first ^(right-click it ^> Extract All^), then double-click Check setup.cmd in the extracted folder.
+    echo.
+    pause
+    exit /b 1
+)
+powershell.exe -NoProfile -ExecutionPolicy Bypass -File "%~dp0tools\check-setup.ps1" %*
+echo.
+pause
