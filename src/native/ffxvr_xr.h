@@ -92,7 +92,8 @@ struct XrUiPanel {
 };
 
 /// Controller input through the OpenXR action system (Touch controllers;
-/// khr/simple as the fallback). Values are the last xrSyncActions result.
+/// khr/simple as the fallback; from 0.1.0-alpha.2 also the Steam Frame, the
+/// Valve Index and khr/generic: ffxvr_xrbind.h). Values are the last xrSyncActions result.
 struct XrHand {
     bool  active;                                           // the runtime reports a controller bound for this hand
     float stick[2];                                         // thumbstick x (right +), y (up +), -1..1
@@ -102,13 +103,15 @@ struct XrHand {
     bool  menu;                                             // left controller's menu button (the right one's is the system button)
     bool  grip_valid; float grip_q[4], grip_p[3];           // grip pose in the reference space (orientation x,y,z,w; metres)
     bool  aim_valid;  float aim_q[4],  aim_p[3];            // aim pose (the pointing ray)
-    // VR hands v2 (S2): the capacitive touch sensors of the Touch controllers (oculus/touch_controller only; false elsewhere)
+    // VR hands v2 (S2): the capacitive touch sensors of the Touch controllers (oculus/touch_controller; alpha.2: also the Frame's and
+    // the Index's, ffxvr_xrbind.h; false elsewhere)
     bool  trigger_touch;                                    // the index finger on the trigger
     bool  thumb_stick, thumb_rest, thumb_face;              // the thumb on the stick / on the thumbrest / on A-B (right) or X-Y (left)
     bool  grip_tracked;                                     // the grip's position is tracked (POSITION_TRACKED), not inferred (overdrive gestures)
 };
 struct XrInput { bool ready; XrHand hand[2]; char profile[2][64]; int64_t time; bool touch; };   // 0 left, 1 right; profile: the bound interaction profile per hand;
                                                             // time: the XrTime the poses were located at (predictedDisplayTime); touch: the touch actions are bound
+                                                            // (alpha.2: for the profile the runtime reports; the Touch profile's result until it reports one)
 void        xr_input_get(XrInput* out);                     // copies the state synced at the last xr_frame
 void        xr_haptic(int hand, float amplitude, float seconds);   // 0 left, 1 right
 void        xr_haptic_stop(int hand);                              // rumble to haptics: stop a running pulse (xrStopHapticFeedback)

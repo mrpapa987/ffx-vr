@@ -29,6 +29,7 @@ typedef XrResult (XRAPI_PTR *PFN_xrGetDisplayRefreshRateFB)(XrSession session, f
 #include <vector>
 #include "ffxvr_xr.h"
 #include "ffxvr_panel.h"   // vr-menu S2: the panel swapchain's side (pure)
+#include "ffxvr_xrbind.h"  // 0.1.0-alpha.2: the Steam Frame, Index and generic controller bindings (pure)
 
 namespace {
 
@@ -171,6 +172,11 @@ XrAction g_a_trigger = XR_NULL_HANDLE, g_a_squeeze = XR_NULL_HANDLE, g_a_menu = 
 XrAction g_a_grip = XR_NULL_HANDLE, g_a_aim = XR_NULL_HANDLE, g_a_haptic = XR_NULL_HANDLE;
 XrAction g_a_trig_touch = XR_NULL_HANDLE, g_a_thumb_stick = XR_NULL_HANDLE, g_a_thumb_rest = XR_NULL_HANDLE, g_a_thumb_face = XR_NULL_HANDLE;   // VR hands v2 (S2): optional
 bool     g_touch_bound = false;                             // the Touch bindings were accepted with the touch inputs
+// 0.1.0-alpha.2 (ffxvr_xrbind.h): the controller-profile extensions enabled at xrCreateInstance, which of xrb::k_profiles took
+// their touch sensors, and the touch flag for the profile the runtime reports now (xrb::touch_for; g_input.touch)
+bool     g_ext_frame = false, g_ext_generic = false;
+bool     g_prof_sensors[xrb::k_nprofiles] = {};
+bool     g_touch_cur = false;
 XrPath   g_hand_path[2] = {};
 XrSpace  g_grip_space[2] = {}, g_aim_space[2] = {};
 bool     g_input_ok = false, g_input_attached = false;
@@ -264,7 +270,61 @@ bool input_create() {
         any = suggest("/interaction_profiles/oculus/touch_controller", touch, sizeof(touch) / sizeof(touch[0]));
     }
     any |= suggest("/interaction_profiles/khr/simple_controller", simple, sizeof(simple) / sizeof(simple[0]));
+    // 0.1.0-alpha.2 (GitHub #1): SteamVR uses a binding for the controller in hand first, then khr/generic_controller, then a
+    // Touch binding remapped (which lost the Steam Frame's left stick and buttons). So the Frame, the Index and the generic
+    // controller get their own (ffxvr_xrbind.h), each in its own call after the two above, so a path one runtime refuses
+    // fails only that profile; an extension's profile only when the instance has the extension.
+    auto act = [&](xrb::Act a) -> XrAction {
+        switch (a) {
+            case xrb::STICK: return g_a_stick;          case xrb::STICK_CLICK: return g_a_stick_click;
+            case xrb::PRIMARY: return g_a_primary;      case xrb::SECONDARY: return g_a_secondary;
+            case xrb::TRIGGER: return g_a_trigger;      case xrb::SQUEEZE: return g_a_squeeze;      case xrb::MENU: return g_a_menu;
+            case xrb::GRIP: return g_a_grip;            case xrb::AIM: return g_a_aim;              case xrb::HAPTIC: return g_a_haptic;
+            case xrb::TRIG_TOUCH: return g_a_trig_touch; case xrb::THUMB_STICK: return g_a_thumb_stick;
+            case xrb::THUMB_REST: return g_a_thumb_rest; case xrb::THUMB_FACE: return g_a_thumb_face;
+            default: return XR_NULL_HANDLE;
+        }
+    };
+    auto add = [&](std::vector<B>& v, const xrb::Bind* x, size_t n) { for (size_t i = 0; i < n; ++i) { const B b = { act(x[i].a), x[i].p }; v.push_back(b); } };
+    for (size_t k = 0; k < xrb::k_nprofiles; ++k) {
+        const xrb::Profile& pr = xrb::k_profiles[k];
+        g_prof_sensors[k] = false;
+        const bool ext_on = pr.ext == nullptr || (strcmp(pr.ext, xrb::k_frame_ext) == 0 && g_ext_frame) || (strcmp(pr.ext, xrb::k_generic_ext) == 0 && g_ext_generic);
+        if (!ext_on) {
+            g_h.diag("xr: bindings for %s: not suggested (the runtime does not offer %s)", pr.path, pr.ext);
+            continue;
+        }
+        std::vector<B> core; add(core, pr.core, pr.ncore);
+        bool ok = false;
+        if (touch_ok && pr.nsensors > 0) {   // the touch sensors first, as for Touch; refused: the set without them
+            std::vector<B> all = core; add(all, pr.sensors, pr.nsensors);
+            ok = g_prof_sensors[k] = suggest(pr.path, all.data(), all.size());
+            if (!ok) g_h.diag("xr: the %s bindings with the touch sensors were refused; trying without them", pr.name);
+        }
+        if (!ok) ok = suggest(pr.path, core.data(), core.size());
+        any |= ok;
+    }
+    g_touch_cur = g_touch_bound;   // until the runtime reports a profile (xrb::touch_for)
     return any;
+}
+
+/// The profile the runtime uses for each hand, into g_input.profile; the touch flag follows it. log: one line saying so
+/// (at XR_TYPE_EVENT_DATA_INTERACTION_PROFILE_CHANGED: a tester's log shows which binding SteamVR chose).
+void input_profiles(bool log) {
+    if (!g_input_attached || !p_xrGetCurrentInteractionProfile || !p_xrPathToString) return;
+    char was[2][sizeof(g_input.profile[0])]; memcpy(was, g_input.profile, sizeof(was));
+    for (int h = 0; h < 2; ++h) {
+        XrInteractionProfileState ips = { XR_TYPE_INTERACTION_PROFILE_STATE };
+        if (XR_SUCCEEDED(p_xrGetCurrentInteractionProfile(g_session, g_hand_path[h], &ips)) && ips.interactionProfile != XR_NULL_PATH) {
+            uint32_t n = 0; p_xrPathToString(g_instance, ips.interactionProfile, sizeof(g_input.profile[h]), &n, g_input.profile[h]);
+        }
+        else strncpy_s(g_input.profile[h], "(none)", _TRUNCATE);
+    }
+    g_touch_cur = xrb::touch_for(g_input.profile[1], g_input.profile[0], g_touch_bound, g_prof_sensors);
+    // logged at the event, and at a change the 2 s refresh finds to a profile (a runtime that sends no event)
+    const bool changed = strcmp(was[0], g_input.profile[0]) != 0 || strcmp(was[1], g_input.profile[1]) != 0;
+    if (log || (changed && (g_input.profile[0][0] == '/' || g_input.profile[1][0] == '/')))
+        g_h.diag("xr: interaction profile now: left %s, right %s (touch sensors %s)", g_input.profile[0], g_input.profile[1], g_touch_cur ? "bound" : "not bound");
 }
 
 /// Session-level part: action spaces and the one-time attach.
@@ -294,6 +354,7 @@ void input_destroy() {
     g_aset = XR_NULL_HANDLE;
     g_a_stick = g_a_stick_click = g_a_primary = g_a_secondary = g_a_trigger = g_a_squeeze = g_a_menu = g_a_grip = g_a_aim = g_a_haptic = XR_NULL_HANDLE;
     g_a_trig_touch = g_a_thumb_stick = g_a_thumb_rest = g_a_thumb_face = XR_NULL_HANDLE; g_touch_bound = false;
+    g_touch_cur = false; for (bool& b : g_prof_sensors) b = false;   // (g_ext_frame / g_ext_generic belong to the instance: xr_stop)
     g_input_ok = g_input_attached = false; g_input = {};
 }
 
@@ -305,7 +366,7 @@ void input_sync(XrTime t) {
     XrResult r = p_xrSyncActions(g_session, &si);
     if (r == XR_SESSION_NOT_FOCUSED) { g_input.ready = false; return; }     // another app has the controllers (the Quest home, say)
     if (XR_FAILED(r)) { if (++g_sync_fail <= 3) g_h.diag("xr: xrSyncActions: %s", res_str(r)); g_input.ready = false; return; }
-    g_input.ready = true; g_input.time = static_cast<int64_t>(t); g_input.touch = g_touch_bound;
+    g_input.ready = true; g_input.time = static_cast<int64_t>(t); g_input.touch = g_touch_cur;   // (alpha.2: the current profile's; Touch's while none is reported)
     for (int h = 0; h < 2; ++h) {
         XrHand& hd = g_input.hand[h];
         XrActionStateGetInfo gi = { XR_TYPE_ACTION_STATE_GET_INFO }; gi.subactionPath = g_hand_path[h];
@@ -317,7 +378,7 @@ void input_sync(XrTime t) {
         active |= getb(g_a_stick_click, hd.stick_click); active |= getb(g_a_primary, hd.primary); active |= getb(g_a_secondary, hd.secondary);
         active |= getf(g_a_trigger, hd.trigger); active |= getf(g_a_squeeze, hd.squeeze); getb(g_a_menu, hd.menu);
         hd.trigger_touch = hd.thumb_stick = hd.thumb_rest = hd.thumb_face = false;   // VR hands v2: the touch sensors (not part of "active")
-        if (g_touch_bound) { getb(g_a_trig_touch, hd.trigger_touch); getb(g_a_thumb_stick, hd.thumb_stick); getb(g_a_thumb_rest, hd.thumb_rest); getb(g_a_thumb_face, hd.thumb_face); }
+        if (g_input.touch) { getb(g_a_trig_touch, hd.trigger_touch); getb(g_a_thumb_stick, hd.thumb_stick); getb(g_a_thumb_rest, hd.thumb_rest); getb(g_a_thumb_face, hd.thumb_face); }
         XrActionStatePose ps = { XR_TYPE_ACTION_STATE_POSE }; gi.action = g_a_grip;
         const bool grip_active = XR_SUCCEEDED(p_xrGetActionStatePose(g_session, &gi, &ps)) && ps.isActive;
         active |= grip_active;
@@ -334,17 +395,10 @@ void input_sync(XrTime t) {
         };
         locate(g_grip_space[h], hd.grip_valid, hd.grip_q, hd.grip_p, &hd.grip_tracked);
         locate(g_aim_space[h],  hd.aim_valid,  hd.aim_q,  hd.aim_p);
-        // Which profile the runtime bound (for the overlay), refreshed every 2 s.
-        static ULONGLONG next_profile = 0; const ULONGLONG now = GetTickCount64();
-        if (now >= next_profile && p_xrGetCurrentInteractionProfile) {
-            if (h == 1) next_profile = now + 2000;
-            XrInteractionProfileState ips = { XR_TYPE_INTERACTION_PROFILE_STATE };
-            if (XR_SUCCEEDED(p_xrGetCurrentInteractionProfile(g_session, g_hand_path[h], &ips)) && ips.interactionProfile != XR_NULL_PATH) {
-                uint32_t n = 0; p_xrPathToString(g_instance, ips.interactionProfile, sizeof(g_input.profile[h]), &n, g_input.profile[h]);
-            }
-            else strncpy_s(g_input.profile[h], "(none)", _TRUNCATE);
-        }
     }
+    // Which profile the runtime bound (for the overlay; the touch flag follows it from the next sync), refreshed every 2 s.
+    static ULONGLONG next_profile = 0; const ULONGLONG now = GetTickCount64();
+    if (now >= next_profile) { next_profile = now + 2000; input_profiles(false); }
 }
 
 void set_status(const char* s) { strncpy_s(g_status, s, _TRUNCATE); }
@@ -495,6 +549,7 @@ void xr_stop() {
     g_frame_open = false; g_last_sent = LastSent{}; g_waited_unbegun = false; g_last_begun_T = 0;   // stickrep
     g_period = 0; g_period_logged = -1; g_period_min = 0; g_refresh_hz = 0.f; g_half_rate = false;
     p_xrGetDisplayRefreshRateFB = nullptr; p_xrConvertWin32PerformanceCounterToTimeKHR = nullptr;   // instance functions: gone with the instance
+    g_ext_frame = g_ext_generic = false;   // alpha.2: the instance's extensions, gone with it
     set_status("off");
     stage("stopped");
     if (g_watchdog) {
@@ -529,7 +584,9 @@ bool xr_start(const XrHost& host) {
     // stickrep: two optional extensions, each only if the runtime lists it: the display refresh rate (the period line's
     // "runtime refresh", VD's SSW half rate) and QPC <-> XrTime (the photon latency on the sr: line). Without them the
     // diagnostics infer or leave out those numbers; nothing else depends on them.
-    const char* exts[3] = { XR_KHR_D3D11_ENABLE_EXTENSION_NAME, nullptr, nullptr }; uint32_t next_ext = 1;
+    // 0.1.0-alpha.2: and the two controller-profile extensions (the Steam Frame's, the generic controller's; ffxvr_xrbind.h),
+    // each only if the runtime lists it: without one, its profile is not suggested.
+    const char* exts[5] = { XR_KHR_D3D11_ENABLE_EXTENSION_NAME, nullptr, nullptr, nullptr, nullptr }; uint32_t next_ext = 1;
     g_h.diag("xr: start: step 2, the runtime's extension list (the loader reads the active runtime and the implicit API layers)");   // crash-1440
     {
         PFN_xrVoidFunction f = nullptr;
@@ -542,7 +599,8 @@ bool xr_start(const XrHost& host) {
                     for (uint32_t i = 0; i < ne && i < ev.size(); ++i) {
                         if (strcmp(ev[i].extensionName, XR_FB_DISPLAY_REFRESH_RATE_EXTENSION_NAME) == 0) exts[next_ext++] = XR_FB_DISPLAY_REFRESH_RATE_EXTENSION_NAME;
                         else if (strcmp(ev[i].extensionName, XR_KHR_WIN32_CONVERT_PERFORMANCE_COUNTER_TIME_EXTENSION_NAME) == 0) exts[next_ext++] = XR_KHR_WIN32_CONVERT_PERFORMANCE_COUNTER_TIME_EXTENSION_NAME;
-                        if (next_ext >= 3) break;
+                        else if (const char* pe = xrb::profile_ext(ev[i].extensionName)) { if (!xrb::ext_enabled(exts, next_ext, pe)) exts[next_ext++] = pe; }
+                        if (next_ext >= 5) break;
                     }
             }
         }
@@ -570,6 +628,8 @@ bool xr_start(const XrHost& host) {
     }
     g_h.diag("xr: optional extensions: display refresh rate %s, QPC time conversion %s", p_xrGetDisplayRefreshRateFB ? "on" : "not available",
              p_xrConvertWin32PerformanceCounterToTimeKHR ? "on" : "not available");
+    g_ext_frame = xrb::ext_enabled(exts, next_ext, xrb::k_frame_ext); g_ext_generic = xrb::ext_enabled(exts, next_ext, xrb::k_generic_ext);   // (after a retry: D3D11 alone)
+    g_h.diag("xr: controller profile extensions: Steam Frame %s, generic controller %s", g_ext_frame ? "on" : "not available", g_ext_generic ? "on" : "not available");
 
 #define L(n) if (!load(p_##n, #n, g_instance)) { xr_stop(); return false; }
     L(xrDestroyInstance) L(xrGetInstanceProperties) L(xrGetSystem) L(xrGetSystemProperties) L(xrCreateSession) L(xrDestroySession)
@@ -702,6 +762,7 @@ void poll_events() {
             else if (g_state == XR_SESSION_STATE_FOCUSED) set_status("focused");
         }
         else if (ev.type == XR_TYPE_EVENT_DATA_INSTANCE_LOSS_PENDING) { xr_stop(); return; }
+        else if (ev.type == XR_TYPE_EVENT_DATA_INTERACTION_PROFILE_CHANGED) input_profiles(true);   // alpha.2: which binding the runtime chose, per hand
         else if (ev.type == XR_TYPE_EVENT_DATA_REFERENCE_SPACE_CHANGE_PENDING) {
             // the runtime recentred its LOCAL space (Quest: hold the Meta button): our reference must follow
             auto* rc = reinterpret_cast<XrEventDataReferenceSpaceChangePending*>(&ev);
