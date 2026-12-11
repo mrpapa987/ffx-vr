@@ -1,0 +1,422 @@
+# check-setup.ps1 - ships in the FFX VR release zip (tools\check-setup.ps1; "Check setup.cmd" at the zip's root runs it).
+#
+# READ-ONLY: it changes nothing in the game, Windows or your settings. It looks for the setup problems testers have hit and
+# prints a PASS / WARN / FAIL / INFO list, a one-line fix under each problem, and a summary. The same text is saved as
+# logs\setup-check-<date>.txt next to run-ffx.ps1's run logs (the only file it writes), so it can go with a bug report.
+# install-mod.ps1 runs it at the end of an install.
+#
+# What it checks: not running as administrator; this folder (no [ or ], extracted, outside the game folder); the game folder
+# and its Steam build; Fahrenheit (fahrenheit\bin\fhstage0.exe, its version, the usual extraction mistakes); the .NET 10 x86
+# runtime; the 32-bit OpenXR runtime and implicit API layers; the installed mod (files, version against this zip, the load
+# order, diagnostics left on); FFX-60fps (the build FFX VR was tested with, fps=, its dbghelp.dll loader); GameSetting.ini
+# (V-Sync, the resolution); the Virtual Desktop Streamer; and how the last run-ffx.ps1 run ended.
+#
+#   -FromInstaller   (install-mod.ps1) a shorter header; the exit code is the number of FAIL lines (0 = none)
+#   -NoSave          do not write logs\setup-check-*.txt
+#   -DefineOnly      define the functions and return (the unit test dot-sources the script this way and replaces the
+#                    Windows-only ones: Test-CsAdmin, Get-CsRegValue, Get-CsRegValues, Get-CsProgramFilesX86, Get-CsDocuments,
+#                    Get-CsProcessNames, Get-CsDisplay)
+#
+# Run with (from the ffx-vr-<version> folder), or double-click "Check setup.cmd":
+#   powershell -NoProfile -ExecutionPolicy Bypass -File .\tools\check-setup.ps1
+
+param([switch]$FromInstaller, [switch]$NoSave, [switch]$DefineOnly)
+
+$ErrorActionPreference = 'Continue'
+. (Join-Path $PSScriptRoot 'paths.ps1')
+
+# The FFX-60fps build FFX VR was tested with (the owner's build of 18 Oct 2026, fps60_ffx.dll). Newer builds turn on many more
+# of its features; two testers' game closed at a white window at startup with one at fps=90 (GitHub #1, #3).
+$CsFps60TestedSha256 = 'eb0c4a859095fc087ee87ece678d6f8edc86ff0319fd5812071f80eff7f3a437'
+$CsFps60Advice = 'if the game closes at a white window at startup, move fps60_ffx.dll (and dbghelp.dll, its loader) out of the game folder and try again'
+$CsSteamAppId = '359870'   # FINAL FANTASY X/X-2 HD Remaster
+
+# ---------------------------------------------------------------- the Windows-only calls (replaced by the unit test)
+function Test-CsAdmin {   # $true / $false; $null when it cannot be told
+    try {
+        $p = New-Object Security.Principal.WindowsPrincipal([Security.Principal.WindowsIdentity]::GetCurrent())
+        return [bool]$p.IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)
+    } catch { return $null }
+}
+function Get-CsRegValue([string]$Key, [string]$Name) {   # one registry value, $null when absent or unreadable
+    try { $v = Get-ItemProperty -LiteralPath $Key -Name $Name -ErrorAction Stop; return $v.$Name } catch { return $null }
+}
+function Get-CsRegValues([string]$Key) {   # every value of a key as name -> data (ordered); $null when the key is absent
+    try {
+        $k = Get-Item -LiteralPath $Key -ErrorAction Stop
+        $h = [ordered]@{}
+        foreach ($n in $k.GetValueNames()) { $h[$n] = $k.GetValue($n) }
+        return $h
+    } catch { return $null }
+}
+function Get-CsProgramFilesX86 { return ${env:ProgramFiles(x86)} }
+function Get-CsDocuments { try { return [Environment]::GetFolderPath('MyDocuments') } catch { return $null } }
+function Get-CsProcessNames { return @(Get-Process -ErrorAction SilentlyContinue | ForEach-Object { $_.ProcessName }) }
+# The primary display (game-settings.ps1's Get-FfxvrDisplayModes, taken from that file so the two never differ): @{ Width;
+# Height; Modes } or $null.
+function Get-CsDisplay {
+    try {
+        $gs = Join-Path $PSScriptRoot 'game-settings.ps1'
+        if (-not (Test-Path -LiteralPath $gs)) { return $null }
+        $tok = $null; $err = $null
+        $ast = [System.Management.Automation.Language.Parser]::ParseFile($gs, [ref]$tok, [ref]$err)
+        $fn = $ast.Find({ param($a) $a -is [System.Management.Automation.Language.FunctionDefinitionAst] -and $a.Name -eq 'Get-FfxvrDisplayModes' }, $true)
+        if ($null -eq $fn) { return $null }
+        . ([scriptblock]::Create($fn.Extent.Text))
+        return (Get-FfxvrDisplayModes)
+    } catch { return $null }
+}
+
+# ---------------------------------------------------------------- results
+$script:CsLines = New-Object System.Collections.Generic.List[string]
+$script:CsCount = @{ PASS = 0; WARN = 0; FAIL = 0; INFO = 0 }
+function Write-CsLine([string]$Text) { Write-Host $Text; $script:CsLines.Add($Text) }
+function Write-CsSection([string]$Name) { Write-CsLine ''; Write-CsLine "[$Name]" }
+# One result: PASS / WARN / FAIL / INFO, what was checked, what was found, and (not for PASS) the fix in one line.
+function Add-CsResult([string]$Level, [string]$What, [string]$Text, [string]$Fix = '') {
+    $script:CsCount[$Level]++
+    $line = '  {0,-4}  {1,-20} {2}' -f $Level, $What, $Text
+    if ($Level -eq 'FAIL' -or $Level -eq 'WARN') {
+        $c = if ($Level -eq 'FAIL') { 'Red' } else { 'Yellow' }
+        Write-Host $line -ForegroundColor $c; $script:CsLines.Add($line)
+    } else { Write-CsLine $line }
+    if ($Fix) { Write-CsLine ('        fix: ' + $Fix) }
+}
+
+# A file's first $Max bytes as Latin-1 text (one char per byte: an ASCII or UTF-16 needle can be searched for in it).
+function Read-CsLatin1([string]$Path, [int]$Max = 4194304) {
+    $fs = [IO.File]::OpenRead($Path)
+    try {
+        $n = [int][Math]::Min([int64]$Max, $fs.Length); $b = New-Object byte[] $n; $r = 0
+        while ($r -lt $n) { $k = $fs.Read($b, $r, $n - $r); if ($k -le 0) { break }; $r += $k }
+        return [Text.Encoding]::GetEncoding(28591).GetString($b, 0, $r)
+    } finally { $fs.Dispose() }
+}
+# Is this dbghelp.dll FFX-60fps's loader? It names fps60_ffx.dll as UTF-16 text (build-fps60.ps1's test).
+function Test-CsFps60Loader([string]$Path) {
+    try {
+        $l1 = [Text.Encoding]::GetEncoding(28591)
+        $needle = $l1.GetString([Text.Encoding]::Unicode.GetBytes('fps60_ffx.dll'))
+        return ((Read-CsLatin1 $Path).IndexOf($needle, [StringComparison]::OrdinalIgnoreCase) -ge 0)
+    } catch { return $false }
+}
+# "Version" of an ffxvr.manifest.json, without the "+<commit>" the SDK may add; $null when unreadable.
+function Get-CsManifestVersion([string]$Path) {
+    try {
+        if (-not (Test-Path -LiteralPath $Path)) { return $null }
+        $v = "$(([IO.File]::ReadAllText($Path) | ConvertFrom-Json).Version)"
+        if (-not $v) { return $null }
+        return ($v -split '\+')[0].Trim()
+    } catch { return $null }
+}
+function Get-CsSha256([string]$Path) { try { return (Get-FileHash -LiteralPath $Path -Algorithm SHA256).Hash.ToLowerInvariant() } catch { return $null } }
+# key=value lines of an ini as a hashtable (keys lower case; the last one wins; ; and # start comments).
+function Read-CsIni([string]$Path) {
+    $h = @{}
+    try { $text = [IO.File]::ReadAllText($Path) } catch { return $null }
+    foreach ($raw in ($text -split "`n")) {
+        $line = $raw.Trim(); $eq = $line.IndexOf('=')
+        if ($line.Length -eq 0 -or $line[0] -eq ';' -or $line[0] -eq '#' -or $line[0] -eq '[' -or $eq -lt 1) { continue }
+        $h[$line.Substring(0, $eq).Trim().ToLowerInvariant()] = $line.Substring($eq + 1).Trim()
+    }
+    return $h
+}
+function Test-CsUnder([string]$Path, [string]$Dir) {   # $Path is $Dir or inside it (case-insensitive, either slash)
+    if (-not $Path -or -not $Dir) { return $false }
+    $p = ($Path -replace '/', '\').TrimEnd('\') + '\'; $d = ($Dir -replace '/', '\').TrimEnd('\') + '\'
+    return $p.StartsWith($d, [StringComparison]::OrdinalIgnoreCase)
+}
+
+# ---------------------------------------------------------------- the checks
+function Invoke-FfxvrSetupCheck {
+    $here = $FfxvrRepo
+    $fixInstall = 'double-click Install.cmd (or: powershell -ExecutionPolicy Bypass -File .\tools\install-mod.ps1)'
+
+    # -------- this folder
+    Write-CsSection 'This folder'
+    $adm = Test-CsAdmin
+    if ($adm -eq $true) { Add-CsResult FAIL 'Administrator' 'this window runs as administrator' 'close it and run again normally (not "Run as administrator"): Fahrenheit refuses to start elevated' }
+    elseif ($adm -eq $false) { Add-CsResult PASS 'Administrator' 'not elevated' }
+    else { Add-CsResult INFO 'Administrator' 'could not be checked here' }
+    if ($here -match '[\[\]]') {
+        Add-CsResult WARN 'Folder name' "$here has [ or ] in it" 'move the ffx-vr folder to a path without [ or ] (Windows PowerShell may refuse to run scripts there)'
+    } else { Add-CsResult PASS 'Folder name' $here }
+    # Explorer runs a file opened inside a zip from a copy in %TEMP%\Temp1_<zip name>.zip\ (without the rest of the zip)
+    if ($here -match '\.zip(\\|/|$)') {
+        Add-CsResult FAIL 'Extracted' 'this runs from inside the zip' 'right-click the zip > Extract All, to Documents say, then run it from the extracted ffx-vr folder'
+    } elseif ((Test-CsUnder $here $(if ($env:TEMP) { try { [IO.Path]::GetFullPath($env:TEMP) } catch { $env:TEMP } })) -or $here -match '\\AppData\\Local\\Temp\\') {
+        Add-CsResult WARN 'Extracted' 'this folder is in the temporary folder (Windows may clean it out)' 'extract the zip to Documents, say, and run it from there'
+    } else { Add-CsResult PASS 'Extracted' 'not inside a zip or Temp' }
+    $zipMod = Join-Path $here 'mod\ffxvr'
+    $isZip = Test-Path -LiteralPath $zipMod
+    if ($isZip) {
+        $miss = @('ffxvr.dll', 'ffxvr_native.dll', 'openxr_loader.dll', 'ffxvr.manifest.json') | Where-Object { -not (Test-Path -LiteralPath (Join-Path $zipMod $_)) }
+        if ($miss) { Add-CsResult FAIL 'Zip contents' ('mod\ffxvr\ lacks ' + ($miss -join ', ')) 'extract the whole zip again (an antivirus may have removed a DLL: check its quarantine)' }
+        else { Add-CsResult PASS 'Zip contents' 'mod\ffxvr\ is complete' }
+    } else { Add-CsResult INFO 'Zip contents' 'no mod\ffxvr\ here (a source checkout, not a release zip): the installed mod is not compared with it' }
+
+    # -------- the game
+    Write-CsSection 'Game'
+    $game = Find-FfxvrGame
+    if (-not $game) {
+        Add-CsResult FAIL 'Game folder' "not found ($FfxvrGameName with FFX.exe)" "create tools\paths.local.ps1 with the line `$FfxvrGameOverride = '<your game folder>' (README.md, section 4)"
+    } else {
+        try { $game = (Get-Item -LiteralPath $game -Force).FullName.TrimEnd('\', '/') } catch { }   # one spelling (FFXVR_GAME_DIR may have / or ..)
+        $how = if (Test-FfxvrGame $env:FFXVR_GAME_DIR) { 'from FFXVR_GAME_DIR' } elseif (Test-FfxvrGame $FfxvrGameOverride) { 'from tools\paths.local.ps1' } else { 'found through Steam' }
+        Add-CsResult PASS 'Game folder' "$game ($how)"
+        Add-CsResult PASS 'FFX.exe' 'present'
+        if (Test-CsUnder $here $game) { Add-CsResult WARN 'Zip location' 'the ffx-vr folder is inside the game folder' 'move it out (to Documents, say): the installer copies the mod into the game folder itself' }
+        if ($game -match '\\Program Files( \(x86\))?\\') { Add-CsResult INFO 'Game location' 'under Program Files: writing there may need permissions; a Steam library on another drive avoids that' }
+        $acf = $null
+        try { $acf = [IO.Path]::Combine((Split-Path (Split-Path $game)), "appmanifest_$CsSteamAppId.acf") } catch { }
+        if ($acf -and (Test-Path -LiteralPath $acf)) {
+            $t = ''; try { $t = [IO.File]::ReadAllText($acf) } catch { }
+            $b = [regex]::Match($t, '"buildid"\s+"(\d+)"'); $u = [regex]::Match($t, '"LastUpdated"\s+"(\d+)"')
+            $when = ''
+            if ($u.Success) { try { $when = ', updated ' + [DateTimeOffset]::FromUnixTimeSeconds([int64]$u.Groups[1].Value).ToLocalTime().ToString('yyyy-MM-dd') } catch { } }
+            if ($b.Success) { Add-CsResult INFO 'Steam build' ("build id $($b.Groups[1].Value)$when") } else { Add-CsResult INFO 'Steam build' 'the app manifest has no build id' }
+        } else { Add-CsResult INFO 'Steam build' 'not readable (no Steam app manifest beside the game folder)' }
+    }
+
+    # -------- Fahrenheit
+    Write-CsSection 'Fahrenheit'
+    $fhOk = $false
+    if ($game) {
+        $fh = Join-Path $game 'fahrenheit'; $bin = Join-Path $fh 'bin'
+        $s0 = Join-Path $bin 'fhstage0.exe'
+        if (Test-Path -LiteralPath $s0) {
+            $fhOk = $true
+            Add-CsResult PASS 'fhstage0.exe' "$s0"
+            if (-not (Test-Path -LiteralPath (Join-Path $bin 'fhstage1.dll'))) { $fhOk = $false; Add-CsResult FAIL 'fhstage1.dll' 'missing from fahrenheit\bin' "extract the whole Fahrenheit $FfxvrFhVersion zip again (README.md, section 2)" }
+            $i = Get-FfxvrFhInfo $bin
+            if ($null -eq $i) { Add-CsResult WARN 'Version' 'fahrenheit\bin\fh.dll not found' "extract the whole Fahrenheit release v$FfxvrFhVersion zip again" }
+            elseif ($i.Version -match '^1\.0\.0-alpha(\d+)$' -and [int]$Matches[1] -lt 12) {
+                Add-CsResult FAIL 'Version' "$($i.Text): too old for the current game" "delete fahrenheit\bin and install release v$FfxvrFhVersion (README.md, section 2)"
+            } elseif ($i.Tested) { Add-CsResult PASS 'Version' "$($i.Text), the release FFX VR is tested with" }
+            elseif (-not $i.Version) { Add-CsResult WARN 'Version' 'fh.dll has no version' "install release v$FfxvrFhVersion (README.md, section 2)" }
+            else { Add-CsResult WARN 'Version' "$($i.Text); FFX VR is tested with v$FfxvrFhVersion" "install release v$FfxvrFhVersion if the mod misbehaves (README.md, section 2)" }
+        } else {
+            # the usual mistakes: a folder named after the zip in between, bin straight in the game folder, files without bin
+            $found = New-Object System.Collections.Generic.List[string]
+            $cands = New-Object System.Collections.Generic.List[string]
+            foreach ($d in @($game, $fh)) {
+                $cands.Add((Join-Path $d 'fhstage0.exe')); $cands.Add((Join-Path $d 'bin\fhstage0.exe'))
+                foreach ($c in @(Get-ChildItem -LiteralPath $d -Directory -ErrorAction SilentlyContinue | Where-Object { $_.Name -ne 'mods' -and $_.Name -ne 'bin' })) {
+                    $cands.Add((Join-Path $c.FullName 'bin\fhstage0.exe')); $cands.Add((Join-Path $c.FullName 'fhstage0.exe'))
+                    $cands.Add((Join-Path $c.FullName 'fahrenheit\bin\fhstage0.exe'))
+                }
+            }
+            foreach ($c in $cands) { if ((Test-Path -LiteralPath $c) -and -not $found.Contains($c)) { $found.Add($c) } }
+            if ($found.Count -gt 0) {
+                foreach ($f in $found) {
+                    $rel = $f.Substring($game.TrimEnd('\', '/').Length).TrimStart('\', '/')
+                    Add-CsResult FAIL 'fhstage0.exe' "in the wrong place: <game>\$rel" "move that bin folder so the file is <game>\fahrenheit\bin\fhstage0.exe (README.md, section 2)"
+                }
+            } else {
+                Add-CsResult FAIL 'fhstage0.exe' "not found (expected $s0)" "install Fahrenheit release v${FfxvrFhVersion}: its bin folder becomes <game>\fahrenheit\bin (README.md, section 2)"
+            }
+        }
+    } else { Add-CsResult INFO 'Fahrenheit' 'not checked: no game folder' }
+
+    # -------- .NET
+    Write-CsSection '.NET'
+    $rt = Get-FfxvrDotnet86 (Get-CsProgramFilesX86)
+    if ($null -eq $rt) { Add-CsResult INFO '.NET 10 x86' 'could not be checked here (no Program Files (x86))' }
+    elseif ($rt.Count -gt 0) { Add-CsResult PASS '.NET 10 x86' ($rt -join ', ') }
+    else { Add-CsResult FAIL '.NET 10 x86' 'NOT FOUND (the 32-bit runtime; the 64-bit one does not count)' 'winget install Microsoft.DotNet.Runtime.10 --architecture x86' }
+
+    # -------- OpenXR
+    Write-CsSection 'OpenXR (32-bit)'
+    $rt32 = Get-CsRegValue 'HKLM:\SOFTWARE\WOW6432Node\Khronos\OpenXR\1' 'ActiveRuntime'
+    if (-not $rt32) {
+        Add-CsResult FAIL 'Active runtime' 'none registered for 32-bit programs' 'in the Virtual Desktop Streamer on the PC, choose VDXR as the OpenXR runtime'
+    } elseif ($rt32 -match 'virtualdesktop') {
+        Add-CsResult PASS 'Active runtime' "VDXR ($rt32)"
+    } elseif ($rt32 -match 'steamxr|steamvr') {
+        Add-CsResult WARN 'Active runtime' "SteamVR ($rt32): experimental from 0.1.0-alpha.2 (Steam Frame / Index controller bindings), tested by testers only" 'Quest + Virtual Desktop (VDXR) is the tested setup; with SteamVR, send the log if the controllers do not work'
+    } else {
+        Add-CsResult WARN 'Active runtime' "$rt32 (untested)" 'only VDXR (Virtual Desktop) is tested: choose it in the Virtual Desktop Streamer'
+    }
+    $layers = 0
+    foreach ($key in @('HKLM:\SOFTWARE\WOW6432Node\Khronos\OpenXR\1\ApiLayers\Implicit', 'HKCU:\SOFTWARE\Khronos\OpenXR\1\ApiLayers\Implicit')) {
+        $vals = Get-CsRegValues $key
+        if ($null -eq $vals) { continue }
+        foreach ($n in $vals.Keys) {
+            $layers++
+            $off = $false; try { $off = ([int64]$vals[$n]) -ne 0 } catch { }
+            $hive = if ($key -like 'HKCU:*') { 'this user' } else { '32-bit' }
+            if ($off) { Add-CsResult INFO 'API layer' "$n (disabled; $hive)" }
+            else { Add-CsResult WARN 'API layer' "$n (enabled; $hive)" 'an implicit OpenXR layer loads into the game; if the headset fails to start or the game crashes, disable it in the tool that installed it' }
+        }
+    }
+    if ($layers -eq 0) { Add-CsResult PASS 'API layers' 'no implicit 32-bit OpenXR layers registered' }
+
+    # -------- the mod
+    Write-CsSection 'FFX VR'
+    if ($game) {
+        $mods = Join-Path $game 'fahrenheit\mods'; $dest = Join-Path $mods 'ffxvr'
+        if (-not (Test-Path -LiteralPath $dest)) {
+            Add-CsResult FAIL 'Installed' "not yet (no $dest; the mods folder is made by the installer)" $fixInstall
+        } else {
+            $need = @('ffxvr.dll', 'ffxvr_native.dll', 'openxr_loader.dll', 'ffxvr.manifest.json', 'ffxvr.deps.json', 'ffxvr.runtimeconfig.json')
+            $miss = @($need | Where-Object { -not (Test-Path -LiteralPath (Join-Path $dest $_)) })
+            if ($miss.Count -gt 0) { Add-CsResult FAIL 'Installed' ('fahrenheit\mods\ffxvr\ lacks ' + ($miss -join ', ')) $fixInstall }
+            else { Add-CsResult PASS 'Installed' "$dest (both DLLs)" }
+            $iv = Get-CsManifestVersion (Join-Path $dest 'ffxvr.manifest.json')
+            if ($isZip) {
+                $zv = Get-CsManifestVersion (Join-Path $zipMod 'ffxvr.manifest.json')
+                $same = $true
+                foreach ($f in 'ffxvr.dll', 'ffxvr_native.dll') {
+                    $a = Get-CsSha256 (Join-Path $zipMod $f); $b2 = Get-CsSha256 (Join-Path $dest $f)
+                    if ($a -and $b2 -and $a -ne $b2) { $same = $false }
+                }
+                if (-not $iv) { Add-CsResult WARN 'Version' 'the installed version is not readable' $fixInstall }
+                elseif ($zv -and $iv -ne $zv) { Add-CsResult WARN 'Version' "installed $iv, this zip is $zv" "$fixInstall to install this zip's" }
+                elseif (-not $same) { Add-CsResult WARN 'Version' "installed $iv, but its DLLs differ from this zip's" $fixInstall }
+                else { Add-CsResult PASS 'Version' "$iv, the same as this zip" }
+            } elseif ($iv) { Add-CsResult INFO 'Version' "installed $iv" }
+            $lo = Join-Path $mods 'loadorder'
+            $inLo = $false
+            if (Test-Path -LiteralPath $lo) { try { $inLo = [bool](@(Get-Content -LiteralPath $lo -ErrorAction Stop) | Where-Object { $_.Trim() -eq 'ffxvr' }) } catch { } }
+            if ($inLo) { Add-CsResult PASS 'Load order' "'ffxvr' is in mods\loadorder" }
+            else { Add-CsResult FAIL 'Load order' "'ffxvr' is not in mods\loadorder" $fixInstall }
+            $ini = Join-Path $dest 'ffxvr.ini'
+            if (Test-Path -LiteralPath $ini) {
+                $on = @()
+                try { $on = Get-FfxvrDiagOn ([IO.File]::ReadAllText($ini)) } catch { }
+                if ($on.Count -gt 0) { Add-CsResult WARN 'Diagnostics' ('on in ffxvr.ini: ' + ($on -join ', ')) 'powershell -ExecutionPolicy Bypass -File .\tools\install-mod.ps1 -ResetLogging (big logs, slower frames)' }
+                else { Add-CsResult PASS 'Diagnostics' 'all off' }
+            } else { Add-CsResult PASS 'Settings' 'no ffxvr.ini yet (the defaults)' }
+        }
+    } else { Add-CsResult INFO 'Installed' 'not checked: no game folder' }
+
+    # -------- FFX-60fps
+    Write-CsSection 'FFX-60fps'
+    $fpsVal = 0
+    if ($game) {
+        $fdll = Join-Path $game 'fps60_ffx.dll'; $dbg = Join-Path $game 'dbghelp.dll'; $fini = Join-Path $game 'fps60.ini'
+        $haveF = Test-Path -LiteralPath $fdll; $haveD = Test-Path -LiteralPath $dbg
+        $loader = $haveD -and (Test-CsFps60Loader $dbg)
+        if (-not $haveF) {
+            Add-CsResult INFO 'FFX-60fps' 'not installed (optional, recommended: README.md, section 3)'
+            if ($loader) { Add-CsResult INFO 'dbghelp.dll' "FFX-60fps's loader, without fps60_ffx.dll (the game runs at 30 fps)" }
+            elseif ($haveD) { Add-CsResult INFO 'dbghelp.dll' 'another mod uses dbghelp.dll in the game folder (FFX-60fps would need that name too)' }
+        } else {
+            $h = Get-CsSha256 $fdll
+            $fv = ''; try { $fv = "$((Get-Item -LiteralPath $fdll).VersionInfo.ProductVersion)".Trim() } catch { }
+            $fdate = ''; try { $fdate = (Get-Item -LiteralPath $fdll).LastWriteTime.ToString('yyyy-MM-dd') } catch { }
+            $desc = "fps60_ffx.dll$(if ($fv) { " $fv" })$(if ($fdate) { ", $fdate" })"
+            if ($h -eq $CsFps60TestedSha256) { Add-CsResult PASS 'FFX-60fps' "$desc, the build FFX VR was tested with" }
+            else { Add-CsResult WARN 'FFX-60fps' "$desc, a build FFX VR hasn't been tested with (SHA-256 $(if ($h) { $h.Substring(0, 12) } else { 'unreadable' })...)" $CsFps60Advice }
+            if (-not $haveD) { Add-CsResult WARN 'dbghelp.dll' 'missing: FFX-60fps is loaded through it, so it does not run' 'copy dbghelp.dll from the FFX-60fps release next to FFX.exe (or remove fps60_ffx.dll)' }
+            elseif ($loader) { Add-CsResult PASS 'dbghelp.dll' "FFX-60fps's loader" }
+            else { Add-CsResult WARN 'dbghelp.dll' "not FFX-60fps's loader (another mod's?)" "FFX-60fps says never to install it next to another mod that uses dbghelp.dll: keep one of them" }
+            if (Test-Path -LiteralPath $fini) {
+                $fi = Read-CsIni $fini
+                $raw = if ($fi -and $fi.ContainsKey('fps')) { $fi['fps'] } else { '' }
+                if (-not [int]::TryParse(($raw -replace '\s*[;#].*$', ''), [ref]$fpsVal)) { $fpsVal = 0 }
+                $suit = switch ($fpsVal) { 90 { 'Virtual Desktop at 90 Hz (recommended)' } 60 { 'Virtual Desktop at 120 Hz (or 60)' } 120 { 'Virtual Desktop at 120 Hz' } 72 { 'Virtual Desktop at 72 Hz' } default { 'a headset rate that is a multiple of it' } }
+                if ($fpsVal -gt 0) { Add-CsResult INFO 'fps60.ini' "fps=${fpsVal}: suits $suit" }
+                else { Add-CsResult WARN 'fps60.ini' 'no fps= value' 'set fps=90 in fps60.ini (or: .\tools\game-settings.ps1 -Profile vr -Fps 90)' }
+            } else { Add-CsResult WARN 'fps60.ini' 'missing next to FFX.exe (FFX-60fps runs with its defaults)' 'copy fps60.ini from the FFX-60fps release and set fps=90' }
+        }
+    } else { Add-CsResult INFO 'FFX-60fps' 'not checked: no game folder' }
+
+    # -------- GameSetting.ini
+    Write-CsSection 'Game settings'
+    $docs = Get-CsDocuments
+    $gsi = $null; if ($docs) { try { $gsi = [IO.Path]::Combine($docs, 'SQUARE ENIX', 'FINAL FANTASY X&X-2 HD Remaster', 'GameSetting.ini') } catch { } }
+    if (-not $gsi -or -not (Test-Path -LiteralPath $gsi)) {
+        Add-CsResult WARN 'GameSetting.ini' 'not found in Documents\SQUARE ENIX\FINAL FANTASY X&X-2 HD Remaster' 'start the game once normally from Steam (it writes the file), then close it'
+    } else {
+        $g = Read-CsIni $gsi
+        if ($null -eq $g) { Add-CsResult WARN 'GameSetting.ini' 'not readable' 'close the game and its launcher, then check again' }
+        else {
+            $vs = if ($g.ContainsKey('vsync')) { $g['vsync'] } else { '' }
+            if ($fpsVal -gt 60 -and $vs -ne '0') { Add-CsResult WARN 'V-Sync' "VSync=$vs with FFX-60fps at fps=$fpsVal" "set the game's V-Sync off (its Config page, or VSync=0 in GameSetting.ini; the headset paces the frames)" }
+            elseif ($vs -eq '0') { Add-CsResult PASS 'V-Sync' 'off' }
+            else { Add-CsResult INFO 'V-Sync' "VSync=$vs (turn it off when FFX-60fps runs above 60)" }
+            $res = if ($g.ContainsKey('resolution')) { $g['resolution'] } else { '' }
+            $sm = if ($g.ContainsKey('screenmode')) { $g['screenmode'] } else { '' }
+            $disp = Get-CsDisplay
+            $m = [regex]::Match($res, '^\s*(\d+)\s*[*xX]\s*(\d+)')
+            if (-not $m.Success) { Add-CsResult INFO 'Resolution' "Resolution=$res" }
+            else {
+                $size = "$($m.Groups[1].Value)x$($m.Groups[2].Value)"
+                if ($null -eq $disp) { Add-CsResult INFO 'Resolution' "$size, $sm (the display's modes could not be read here)" }
+                else {
+                    $listed = @($disp.Modes) -contains $size
+                    $note = if ($listed) { 'a size the display lists' } else { "not a size the display lists (FFX VR's res-fix makes that safe; started without the mod the game would crash at the title)" }
+                    Add-CsResult INFO 'Resolution' ("$size, $sm; desktop $($disp.Width)x$($disp.Height); $note")
+                }
+            }
+        }
+    }
+
+    # -------- Virtual Desktop
+    Write-CsSection 'Virtual Desktop'
+    $procs = Get-CsProcessNames
+    if ($procs -contains 'VirtualDesktop.Streamer') { Add-CsResult INFO 'Streamer' 'running' }
+    else { Add-CsResult INFO 'Streamer' 'not running now (start it before the game for the headset)' }
+
+    # -------- the last run
+    Write-CsSection 'Last run (run-ffx.ps1)'
+    $logDir = Join-Path $here 'logs'
+    $last = @(Get-ChildItem -LiteralPath $logDir -File -Filter 'run-*.txt' -ErrorAction SilentlyContinue | Where-Object { $_.Name -match '^run-\d{8}-\d{6}\.txt$' } |
+              Sort-Object LastWriteTime -Descending | Select-Object -First 1)
+    if ($last.Count -eq 0) { Add-CsResult INFO 'Run log' "none in $logDir yet" }
+    else {
+        $t = ''; try { $t = Read-CsLatin1 $last[0].FullName 33554432 } catch { }
+        $code = ''
+        $mm = [regex]::Matches($t, 'Process exited with code (0x[0-9A-Fa-f]+)')
+        if ($mm.Count -gt 0) { $code = $mm[$mm.Count - 1].Groups[1].Value.ToUpperInvariant() -replace '^0X', '0x' }
+        else {
+            $me = [regex]::Matches($t, 'fhstage0 exit code: (-?\d+)')
+            if ($me.Count -gt 0) {
+                $n = [int64]$me[$me.Count - 1].Groups[1].Value
+                if ($n -lt 0) { $n += 4294967296 }
+                if ($n -ne 0) { $code = '0x{0:X}' -f $n }
+            }
+        }
+        $name = $last[0].Name
+        if (-not $code) { Add-CsResult PASS 'Run log' "$name ended without a crash code" }
+        elseif ($code -eq '0xC0000005' -and $t -match 'fps60_ffx!' -and $game -and -not (Test-Path -LiteralPath (Join-Path $game 'fps60_ffx.dll'))) {
+            Add-CsResult INFO 'Run log' "$name ended with $code in FFX-60fps, which is not installed now: start the game again"
+        } elseif ($code -eq '0xC0000005' -and $t -match 'fps60_ffx!') {
+            Add-CsResult FAIL 'Run log' "$name ended with $code (an access violation) in FFX-60fps (fps60_ffx! in the stack)" "FFX-60fps crashed the game: move fps60_ffx.dll (and dbghelp.dll, its loader) out of the game folder and try again; README.md, section 3, names the build FFX VR was tested with"
+        } elseif ($code -eq '0xC0000409') {
+            Add-CsResult WARN 'Run log' "$name ended with $code (the game's resolution crash, if at the title)" 'install this release (its res-fix patches it); or set a size the display lists: .\tools\game-settings.ps1 -Profile vr (README.md, section 6)'
+        } elseif ($code -eq '0xC0000005') {
+            Add-CsResult WARN 'Run log' "$name ended with $code (an access violation)" 'send that run log and the run-*-gamelogs folder with a bug report'
+        } else { Add-CsResult WARN 'Run log' "$name ended with $code" 'send that run log and the run-*-gamelogs folder with a bug report' }
+    }
+}
+
+if ($DefineOnly) { return }
+
+$stamp = Get-Date -Format 'yyyyMMdd-HHmmss'
+if (-not $FromInstaller) {
+    Write-CsLine "FFX VR setup check - $(Get-Date -Format 'yyyy-MM-dd HH:mm:ss')"
+    Write-CsLine 'Read-only: this changes nothing.'
+} else { Write-CsLine '[setup check]' }
+$v = Get-CsManifestVersion (Join-Path $FfxvrRepo 'mod\ffxvr\ffxvr.manifest.json')
+Write-CsLine ("FFX VR $(if ($v) { $v } else { '(source checkout)' }), Windows PowerShell $($PSVersionTable.PSVersion)")
+try { Invoke-FfxvrSetupCheck }
+catch { Add-CsResult FAIL 'Checker' "stopped early: $($_.Exception.Message)" 'send this output with a bug report' }
+$c = $script:CsCount
+Write-CsLine ''
+Write-CsLine ('Summary: {0} PASS, {1} WARN, {2} FAIL, {3} INFO' -f $c.PASS, $c.WARN, $c.FAIL, $c.INFO)
+if ($c.FAIL -gt 0) { Write-CsLine 'Fix the FAIL lines first: with any of them the mod will not work.' }
+elseif ($c.WARN -gt 0) { Write-CsLine 'No FAIL lines. Read the WARN lines if something does not work.' }
+else { Write-CsLine 'Everything checked looks right.' }
+Write-CsLine 'Send this output with a bug report.'
+if (-not $NoSave) {
+    $logDir = Join-Path $FfxvrRepo 'logs'
+    $out = Join-Path $logDir "setup-check-$stamp.txt"
+    try {
+        if (-not (Test-Path -LiteralPath $logDir)) { New-Item -ItemType Directory -Force -Path $logDir | Out-Null }
+        [IO.File]::WriteAllLines($out, $script:CsLines.ToArray(), $FfxvrUtf8)
+        Write-Host "Saved to $out"
+    } catch { Write-Host "Could not save $out ($($_.Exception.Message)); copy the text above instead." }
+}
+exit $c.FAIL

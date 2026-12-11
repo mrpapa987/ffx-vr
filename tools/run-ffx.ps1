@@ -51,6 +51,7 @@ $deskRes = Join-Path $PSScriptRoot 'desktop-res.ps1'
 $deskSet = $false
 $w = $null
 $pushed = $false
+$runCode = 0
 try {
     if ($Desktop) {
         $deskSet = $true
@@ -79,6 +80,7 @@ try {
     $pushed = $true
     & .\fhstage0.exe ..\..\FFX.exe *>&1 | ForEach-Object { $s = "$_"; Write-Host $s; if ($w) { $w.WriteLine($s) } }
     $s = "fhstage0 exit code: $LASTEXITCODE"; Write-Host $s; if ($w) { $w.WriteLine($s) }
+    $runCode = $LASTEXITCODE
 }
 finally {
     if ($w) { $w.Dispose() }
@@ -128,6 +130,8 @@ if (Test-Path -LiteralPath $iniSrc) {
 
 Write-Host ''
 Write-Host "Console output: $log"
+# 0.1.0-alpha.2: a run that ended with an error code points at the setup check (it reads this run's log too)
+if ($runCode) { Write-Host "The game ended with an error code. Something's wrong? Double-click Check setup.cmd (or run tools\check-setup.ps1) and send its output." }
 if (Test-Path -LiteralPath $collected) {
     Write-Host "Game-side logs: $collected"
 } else {

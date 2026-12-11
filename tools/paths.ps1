@@ -143,6 +143,16 @@ function Get-FfxvrFhInfo([string]$bin) {
     }
 }
 
+# The .NET 10 x86 runtimes (install-mod.ps1 and check-setup.ps1 look the same way): the folder names under
+# <Program Files (x86)>\dotnet\shared\Microsoft.NETCore.App (an empty array when there is none), or $null when there is no
+# Program Files (x86) to look in.
+function Get-FfxvrDotnet86([string]$ProgramFilesX86 = ${env:ProgramFiles(x86)}) {
+    if (-not $ProgramFilesX86) { return $null }
+    $net86 = $null
+    try { $net86 = [IO.Path]::Combine($ProgramFilesX86, 'dotnet', 'shared', 'Microsoft.NETCore.App') } catch { return $null }
+    return ,@(Get-ChildItem -LiteralPath $net86 -Directory -Filter '10.*' -ErrorAction SilentlyContinue | ForEach-Object { $_.Name })
+}
+
 # The game folder, or a clear message and exit.
 function Get-FfxvrGame {
     $dir = Find-FfxvrGame

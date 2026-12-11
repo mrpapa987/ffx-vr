@@ -7,7 +7,8 @@
 # made on your PC by convert-fmv-depth.ps1, private): not even -Uninstall -Purge deletes it. The optional target art
 # (ffxvr-target-art-<version>.zip extracted into the same folder as this zip: mod\ffxvr\art\targets\ and art\odbar\) is copied
 # when it is there; an installed art\ folder is never deleted by an install whose zip has none (only -Uninstall -Purge deletes it).
-# It also checks what the mod needs at run time and says what is missing.
+# It also checks what the mod needs at run time and says what is missing; it does not install when Fahrenheit or the .NET 10
+# x86 runtime is missing (the mod could not load), and ends with tools\check-setup.ps1's full list (Check setup.cmd).
 #
 #   -Uninstall     remove the mod's files and its load-order line (ffxvr.ini, logs and your own hand packs are kept, and listed)
 #   -Purge         with -Uninstall: also delete the whole mod folder (settings, logs, captures, your own hand packs, named
@@ -18,9 +19,9 @@
 #   -DeleteLogs    delete the mod's own old logs, dumps and captures from the mod folder (ffxvr_*.log,
 #                  ffxvr_cbdump_*.txt, img_*.bmp, seq_*.bmp, ui_atlas_*.dds, battle_atlas.dds, ffxvr_bones_*.bin: the
 #                  list is $FfxvrLogPatterns in paths.ps1), listing each with its size. Settings and other files are kept.
-#   -Force         install even though Fahrenheit was not found
+#   -Force         install even though Fahrenheit or the .NET 10 x86 runtime was not found
 #
-# Run with (from the ffx-vr-<version> folder, the one with README.md and tools\ in it):
+# Run with (from the ffx-vr-<version> folder, the one with README.md and tools\ in it), or double-click Install.cmd there:
 #   powershell -ExecutionPolicy Bypass -File .\tools\install-mod.ps1
 
 param([switch]$Uninstall, [switch]$Purge, [switch]$ResetLogging, [switch]$DeleteLogs, [switch]$Force)
@@ -190,10 +191,10 @@ if ($fhOk) {
     $problems++
 }
 
-$net86 = Join-Path ${env:ProgramFiles(x86)} 'dotnet\shared\Microsoft.NETCore.App'
-$rt = @(Get-ChildItem -LiteralPath $net86 -Directory -Filter '10.*' -ErrorAction SilentlyContinue)
+$rt = Get-FfxvrDotnet86   # (paths.ps1; check-setup.ps1 looks the same way)
+if ($null -eq $rt) { $rt = @() }
 if ($rt.Count -gt 0) {
-    Write-Host ('  .NET 10 x86 runtime: ' + (($rt | ForEach-Object { $_.Name }) -join ', '))
+    Write-Host ('  .NET 10 x86 runtime: ' + ($rt -join ', '))
 } else {
     Write-Host '  .NET 10 x86 runtime: NOT FOUND'
     Write-Host '                       winget install Microsoft.DotNet.Runtime.10 --architecture x86'
@@ -219,8 +220,16 @@ if (Test-Path -LiteralPath (Join-Path $game 'fps60_ffx.dll')) {
 }
 Write-Host ''
 
-if (-not $fhOk -and -not $Force) {
-    Write-Host 'Not installed: Fahrenheit has to be in place first. (-Force installs anyway.)'
+# 0.1.0-alpha.2 (GitHub #3): without Fahrenheit or the .NET 10 x86 runtime the mod cannot load, so nothing is installed until
+# they are there (the fix is printed above; -Force installs anyway).
+if ((-not $fhOk -or $rt.Count -eq 0) -and -not $Force) {
+    if (-not $fhOk) { Write-Host 'Not installed: Fahrenheit has to be in place first (README.md, section 2).' }
+    if ($rt.Count -eq 0) {
+        Write-Host 'Not installed: the .NET 10 x86 runtime is missing. Install it (in a terminal:'
+        Write-Host '  winget install Microsoft.DotNet.Runtime.10 --architecture x86'
+        Write-Host '  or from https://dotnet.microsoft.com/download/dotnet/10.0 : ".NET Runtime", Windows x86), then run this again.'
+    }
+    Write-Host '(-Force installs anyway.) Check setup.cmd lists everything else.'
     exit 1
 }
 
@@ -317,11 +326,20 @@ if ((Test-Path -LiteralPath $ini) -and ([IO.File]::ReadAllText($ini) -match '(?m
     Write-Host '  The cloister sphere grab and tap to press need them.'
 }
 
+# ---------------------------------------------------------------- the setup check (Check setup.cmd), on what is now installed
+# A failure of the checker itself never fails the install. Its exit code is its number of FAIL lines.
+$cs = Join-Path $PSScriptRoot 'check-setup.ps1'
+if (Test-Path -LiteralPath $cs) {
+    Write-Host ''
+    try { & $cs -FromInstaller; $problems = [int]$LASTEXITCODE }   # it rechecks everything above, on the installed mod
+    catch { Write-Host "  (the setup check could not run: $($_.Exception.Message))" }
+}
+
 Write-Host ''
 if ($problems -gt 0) {
     Write-Host "Installed, but $problems check(s) above need fixing before it will work."
 } else {
-    Write-Host 'Installed. Start the game with:  powershell -ExecutionPolicy Bypass -File .\tools\run-ffx.ps1'
+    Write-Host 'Installed. Start the game: double-click Play.cmd, or:  powershell -ExecutionPolicy Bypass -File .\tools\run-ffx.ps1'
 }
 if (Test-Path -LiteralPath (Join-Path $FfxvrRepo 'TESTING.md')) {
     Write-Host 'Testing this build? TESTING.md (next to README.md) says what to try and what to send back.'
