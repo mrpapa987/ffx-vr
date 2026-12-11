@@ -18,7 +18,7 @@
           (build-mod writes src\native\ffxvr_version.h from it) and the release zip's name. The git tag is v + this.
           SemVer: 0.x while the mod is young; -alpha.N while it has been tested on one setup only.
         -->
-        <Version>0.1.0-alpha.1</Version>
+        <Version>0.1.0-alpha.2</Version>
         <Authors>mrpapa</Authors>
 
         <RepositoryType>git</RepositoryType>

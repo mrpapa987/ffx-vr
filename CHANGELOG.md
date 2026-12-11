@@ -3,6 +3,103 @@
 All notable changes for players. Versions follow [Semantic Versioning](https://semver.org/); the
 `-alpha.N` releases are tested on one setup only (Quest 3, Virtual Desktop VDXR, RTX 3080 Ti).
 
+## 0.1.0-alpha.2 - unreleased
+
+For the testers of 0.1.0-alpha.1: an easier install, a setup check, SteamVR controller bindings, and everything since.
+
+**Requires** the same as 0.1.0-alpha.1: FINAL FANTASY X/X-2 HD Remaster (Steam, after the 1 October 2026 patch),
+Fahrenheit v1.0.0-alpha12 (the official release), the .NET 10 x86 runtime, and a Quest 3 with Virtual Desktop's VDXR
+OpenXR runtime (SSW Disabled, the game's V-Sync off). Recommended on an RTX 3080 Ti class GPU: **the game at 2560x1440,
+Virtual Desktop at 90 Hz and FFX-60fps at `fps=90`**, with the mod's anti-aliasing at 4x (120 Hz with `fps=60` also works).
+
+**Updating from 0.1.0-alpha.1:** extract the new zip and double-click its `Install.cmd`. Your `ffxvr.ini` is kept, and
+no default of an existing setting changed in this release, so nothing needs ticking; the new settings below start at
+their defaults (weapons in your hands and the overdrive bar's new look are on; the faster grab is off until you turn it
+up).
+
+### Easier to install, and a setup check
+
+- **Double-click to install and play** (GitHub #2): the zip now has `Install.cmd`, `Play.cmd` and `Check setup.cmd` at
+  its top. Extract the zip, double-click `Install.cmd`, read what it says, then double-click `Play.cmd`. The windows stay
+  open at the end so you can read them. (Double-clicking a `.ps1` file opens it in Notepad: use the `.cmd` files.) The
+  PowerShell commands still work as before.
+- **`Check setup.cmd`** looks for the setup problems testers ran into and prints a PASS / WARN / FAIL list with a one-line
+  fix for each, then saves it to `logs\setup-check-*.txt` for a bug report. It changes nothing. It checks: not running
+  as administrator; where the zip was extracted; the game folder and its Steam build; Fahrenheit in
+  `<game folder>\fahrenheit\bin\` (and names the usual mistakes: a `fahrenheit_release_...` folder in between, a `bin`
+  folder straight in the game folder, Fahrenheit's files without `bin`) and its version; the .NET 10 x86 runtime; the
+  32-bit OpenXR runtime and any implicit OpenXR layers; the installed mod, its version against the zip's, the load order
+  and diagnostics left on; FFX-60fps (see below), `fps=` and the headset rate it suits; the game's V-Sync and resolution;
+  whether the Virtual Desktop Streamer runs; and how the last game run ended.
+- **The installer stops when the mod could not load** (GitHub #3): without Fahrenheit or the .NET 10 x86 runtime it now
+  installs nothing and prints the fix (before, it installed and said a check needed fixing). It ends with the setup
+  check's list.
+- **The README leads with the double-click route**, shows the right Fahrenheit folder layout
+  (`<game folder>\fahrenheit\bin\fhstage0.exe`), and says the `mods` folder appears only when the installer makes it.
+
+### FFX-60fps: the tested build
+
+FFX VR was tested with the developer's own FFX-60fps build of 18 October 2026. Newer FFX-60fps releases turn on many
+more of its features; they are untested with FFX VR, and two testers' game closed at a white window right after starting
+with one at `fps=90` (GitHub #1, #3). **If the game closes at a white window at startup, try without FFX-60fps first**
+(move `fps60_ffx.dll` and `dbghelp.dll` out of the game folder). `Check setup.cmd` says whether your FFX-60fps is the
+tested build, and reads the last run's log for that crash.
+
+### SteamVR (experimental)
+
+- **Steam Frame and Valve Index controller bindings** (GitHub #1): on SteamVR the mod used to offer only a Quest Touch
+  binding, which SteamVR remapped to the Steam Frame without its left stick and left buttons. It now has its own bindings
+  for the Steam Frame (when SteamVR offers them), the Valve Index controllers and the generic controller, laid out like
+  the Quest's: on the Frame the left d-pad's down and up are X and Y and the View button is the left menu button; on the
+  Index each hand's A / B are A / B (right) and X / Y (left), and a firm press of the left trackpad is the left menu
+  button. **Tested only by testers**; Quest + Virtual Desktop (VDXR) stays the tested setup, and nothing changes there.
+  The log now says which binding SteamVR chose (`xr: interaction profile now: ...` in `ffxvr_diag.log`).
+
+### In the game (since 0.1.0-alpha.1)
+
+- **The F8 menu fits the headset panel**: its rows wrap instead of running off the right edge, a wide table scrolls
+  sideways, the scrollbars are wide enough for the laser pointer, and the panel is a little wider.
+- **Weapons in your hands in first-person battles** (F8 > Battle > Weapons, on by default): the character you look
+  through holds his own weapon in your right controller, at its true size, and his armour piece in your left, while he
+  stands in place; the game's animation takes them back for attacks, skills and overdrives and they return after. With
+  Tidus's swing for Swordplay or Auron's strike the targets on, the sword stays in your hand through the overdrive's input
+  window. Each character's grip is a first guess for now.
+- **The overdrive bar in front of you**: Tidus's Swordplay bar (with "Tidus: swing for Swordplay" on) and a countdown for
+  Lulu's Fury (with "Lulu: circles for Fury", on by default) sit straight out in front of you on their own layer, never under the menu panel, and the game's own
+  Swordplay bar and Fury window are hidden while they show (F8 > Overdrives; "above your hand" is the old place). With the
+  optional art zip (`ffxvr-target-art-<version>.zip`, AI-generated) they are drawn as ornate bars; without it as plain
+  ones. **Lulu's Fury count** ("x5", the spells Fury will cast) sits at the countdown's end.
+- **The plain overdrive visuals show in the headset**: the plain Swordplay bar, the light blade and its trails and Lulu's
+  spin dots were never drawn in the headset, and her ring showed from one side only. Fixed.
+- **Faster grab across the map** (F8 > Controls > Grab the world): "pan speed" and "faster when pulled quickly" for the
+  grab in the seat view and the diorama, so a pull covers more ground. Off (the old 1:1 pull) until you turn them up.
+- **Third person keeps everyone shown during spells**: characters the game's battle camera hides for a moment during some
+  actions (Thundara, Pray) no longer vanish in third person, as already in first person and the diorama.
+- **The 2560x1440 startup crash on a 4K desktop is fixed** (res-fix): the game's own Esc menu overran a buffer when the
+  display did not list the game's resolution and closed the game at the title. The mod patches that at launch, so the
+  desktop can stay at 4K and no custom resolution is needed (if it still crashes at the title, the custom resolution is
+  the fallback: README, section 6).
+- **`tools\desktop-res.ps1` and `run-ffx.ps1 -Desktop 2560x1440`**: list your display's sizes, and switch the desktop to
+  one for a run and back when the game closes.
+- **`tools\game-settings.ps1`**: `-Profile vr -Fps 90` also sets FFX-60fps's `fps=`; the game's window mode is chosen to
+  suit the size (borderless for a size other than the desktop's; fullscreen only for a size the display lists); a size the
+  display does not list is allowed (with the note that it relies on the mod's fix); `-Desktop` checks against the size
+  run-ffx will set.
+- **Better crash logs at the headset start**: the mod writes its last words before a crash at the headset's start, and
+  the game's resolution and screen mode, to `ffxvr_diag.log`.
+
+Developer-only: GPU phase timers on the `perf:` line and an "eye 2 off for 5 s" measurement (F8 > Developer).
+
+### Known issues
+
+- SteamVR (Steam Frame, Valve Index) is experimental and untested by the developer. The generic-controller binding has no
+  menu button (Start and the F8 chord): use F8 on the keyboard.
+- Newer FFX-60fps builds than the tested one can crash the game at startup (above).
+- Each character's weapon grip is a first guess; some weapons may sit oddly in your hand.
+- Stick turning can still show some ghosting at 120 Hz with `fps=60` (none at 90 Hz with `fps=90`).
+- The other known issues of 0.1.0-alpha.1 still apply (the sphere grab in Djose only, spells seen from where you stand,
+  blitzball on a stereo screen, the HD texture pack's cost), except "weapons are not in your hands yet".
+
 ## 0.1.0-alpha.1 - 17 November 2026
 
 The first public release.

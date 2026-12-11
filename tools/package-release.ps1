@@ -35,11 +35,11 @@
 # yet: it is a developer tool for now (docs\setup.md).
 #
 # <label> is -Version if given, otherwise the csproj <Version> plus the git commit, e.g.
-# 0.1.0-alpha.1-b993ffc ("-dirty" is added when there are uncommitted changes). For the release itself pass
-# -Version equal to the csproj <Version> (e.g. -Version 0.1.0-alpha.1), so the zip is named like the tag v0.1.0-alpha.1.
+# 0.1.0-alpha.2-b993ffc ("-dirty" is added when there are uncommitted changes). For the release itself pass
+# -Version equal to the csproj <Version> (e.g. -Version 0.1.0-alpha.2), so the zip is named like the tag v0.1.0-alpha.2.
 #
 # Run with:
-#   powershell -ExecutionPolicy Bypass -File .\tools\package-release.ps1 [-Version 0.1.0-alpha.1] [-SkipBuild] [-OutDir <folder>]
+#   powershell -ExecutionPolicy Bypass -File .\tools\package-release.ps1 [-Version 0.1.0-alpha.2] [-SkipBuild] [-OutDir <folder>]
 #              [-ArtDir <folder with the 8 PNGs>] [-BarArtDir <folder with the 7 bar PNGs>] [-NoArt]
 
 param(
