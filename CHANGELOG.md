@@ -3,7 +3,7 @@
 All notable changes for players. Versions follow [Semantic Versioning](https://semver.org/); the
 `-alpha.N` releases are tested on one setup only (Quest 3, Virtual Desktop VDXR, RTX 3080 Ti).
 
-## 0.1.0-alpha.2 - unreleased
+## 0.1.0-alpha.2 - 12 December 2026
 
 For the testers of 0.1.0-alpha.1: an easier install, a setup check, SteamVR controller bindings, and everything since.
 
