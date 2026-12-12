@@ -227,17 +227,19 @@ public tag, have a second person run them on a separate install.
 `Install.cmd`, `Check setup.cmd` and `Play.cmd` at its root and `tools\check-setup.ps1`; the steps below are unchanged,
 with `0.1.0-alpha.2` for the version.
 
-**The script (from 0.1.0-alpha.2): `tools\publish-release.ps1`** (or double-click `tools\Publish-Release.cmd`) does the
-steps below from step 1's CHANGELOG date on, asking before anything that can't be taken back: it checks for a clean
-master that is up to date with GitHub and an unused tag; dates the CHANGELOG entry and commits it ("Release <version>");
-packs with `package-release.ps1 -Version <csproj version>` and checks the zip's contents and SHA-256; asks for the smoke
-test (step 5); writes `dist\release-notes-<version>.md` from `.github/release-template.md`, the CHANGELOG entry, its known
-issues and the SHA-256 values; and, after one more question, tags, pushes master and the tag, and publishes the release
-(a pre-release for an -alpha / -beta version) with the zips. With the GitHub CLI signed in (`winget install GitHub.cli`,
-`gh auth login`) it publishes from the console; without it, it opens GitHub's new-release page for the tag, puts the notes
-on the clipboard and opens `dist\` in Explorer. `-DryRun` does everything up to the notes and stops; a stopped run can
-simply be run again. You still set `<Version>` and write the CHANGELOG entry yourself, and build and try the build first
-(steps 1 and 3).
+**The script (from 0.1.0-alpha.2): `tools\publish-release.ps1`** (or double-click `tools\Publish-Release.cmd`) does steps
+4-8 and step 1's CHANGELOG date, asking before anything that can't be taken back. It checks for a clean master that is up
+to date with GitHub and an unused tag; dates the CHANGELOG entry and commits it ("Release <version>"); removes this
+version's old outputs from `dist\`, packs with `package-release.ps1 -Version <csproj version>` and checks the zip's contents
+and SHA-256; asks whether the smoke test (step 5) passed; writes `dist\release-notes-<version>.md` from
+`.github/release-template.md` (the CHANGELOG entry without its Requires paragraph, its known issues, the art packs found in
+the art zip, the SHA-256 values); and, after one more question, tags the packed commit, pushes master and the tag together
+(`--atomic`: both or neither) and publishes the release (a pre-release for an -alpha / -beta version) with the zips. With the
+GitHub CLI signed in (`winget install GitHub.cli`, `gh auth login`) it publishes from the console; without it, or if
+`gh release create` fails, it opens GitHub's new-release page for the tag, puts the notes on the clipboard and opens Explorer
+at the zip. `-DryRun` does everything up to the notes and stops. A stopped run can be run again: a dated CHANGELOG is kept,
+and a tag it made on the same commit (pushed or not) is reused, so a run that stopped after the push only makes the GitHub
+release. You still do steps 1 (the version and the CHANGELOG entry), 2 (the checks) and 3 (build and try it) yourself.
 
 1. **Version.** Set `<Version>` in `src/managed/ffxvr.csproj` (e.g. `0.1.0-alpha.2`); move the CHANGELOG entry from
    "unreleased" to the date. Commit. Nothing else holds the version.
