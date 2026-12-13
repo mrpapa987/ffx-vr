@@ -3,7 +3,7 @@
 Written 13 Dec 2026, against Fahrenheit 1.0.0-alpha12 (the release FFX VR 0.1.0-alpha.2 is tested with). Tick these off
 when Fahrenheit's next release comes out. Upstream docs (paths in
 [fahrenheit-crew/fahrenheit](https://github.com/fahrenheit-crew/fahrenheit)): `docs/guides/guide-install.md`,
-`docs/guides/guide-compat.md`, `docs/guides/guide-error-reporting.md`, `docs/design/settings.md`, `install-structure.md`.
+`docs/guides/guide-compat.md`, `docs/guides/guide-error-reporting.md`, `docs/design/settings.md`, `docs/design/install-structure.md`.
 Re-read them at the release: what is below is what they said on 12 Dec 2026.
 
 ## The build
@@ -61,13 +61,29 @@ Upstream now says: extract Fahrenheit **anywhere** and run `fhstage0.exe <path t
 - [ ] The printf hook signatures.
 - [ ] FhCall table changes.
 - [ ] `FhEncoding.decode` (unchanged as of 12 Dec 2026).
-- [ ] `FhSavePal` is internal: we only read its address.
+- [ ] The save screen's state is internal to Fahrenheit (`FhSaves.pal_state_screen` in `src/core/save_pal.cs`; it was
+      `FhSavePal` before #374): we only read its address (0x8CB994), which is unchanged.
 - [ ] The ffx-rust symbol map is unaffected (the same FFX.exe).
 
 ## Crash handling and logs
 
 - [ ] Noncontinuable exceptions now stop the game (#388): our guarded reads (`ffxvr_safe_read`, the SEH blocks) must stay
       continuable.
+- [ ] **Upstream's rule for modders** (`docs/guides/guide-error-reporting.md`, "For modders"): "**Never** install your own
+      exception handlers (SEH/VEH), or devise separate/alternate error reporting systems." FFX VR installs no vectored
+      handler and no unhandled-exception filter, but `src/native/ffxvr_native.cpp` has **6** frame-based
+      `__try` / `__except (EXCEPTION_EXECUTE_HANDLER)` blocks (no other file has any; the other mentions of `__try` are
+      comments, including one in `ffxvr_cpu.h`):
+      - `looks_like_return` (a stack scan's return-address test: it reads the code bytes before an address),
+      - `fr_plain_copy` (the copy inside the exe's image),
+      - `ffxvr_safe_read` (the export managed code reads game memory through),
+      - `guarded_read_floats`,
+      - `guarded_read_xy`,
+      - `odt_count_write` (Bushido's countdown, written by an interlocked compare-exchange: a write, not a read).
+
+      Decide, or ask upstream, whether a frame-based `__try` around a read (or that one write) counts as "your own
+      exception handler". If it does, replace each with an access that checks the pages first (`VirtualQuery`, as
+      `ffxvr_safe_read` already does before its copy; `module.cs` describes those reads) and never faults on purpose.
 - [ ] Stage 0's error logs and upstream's guide-error-reporting: point TESTING.md and `check-setup.ps1` at them (where they
       are written, what to send).
 
