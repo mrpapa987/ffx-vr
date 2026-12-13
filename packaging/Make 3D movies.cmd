@@ -24,10 +24,13 @@ echo   - FFX VR installed in the game ^(Install.cmd^); the game itself may stay 
 echo.
 echo The depth is made from Square Enix's videos: it stays on this PC. Never share or upload it.
 echo.
-choice /c YPN /n /m "Y: make them all now.  P: a quick preview first (two movies and two check videos).  N: not now.  [Y/P/N] "
-if errorlevel 3 exit /b 0
 set "FFXVR_ARGS="
-if errorlevel 2 set "FFXVR_ARGS=-Preview"
+choice /c YPN /n /m "Y: make them all now.  P: a quick preview first (two movies and two check videos).  N: not now.  [Y/P/N] "
+rem choice's answer saved at once: in a .cmd file every set (also the next line's) resets ERRORLEVEL. Y is 1, P is 2; N, Ctrl+C
+rem or anything else ends here without converting.
+set "FFXVR_CH=%ERRORLEVEL%"
+if not "%FFXVR_CH%"=="1" if not "%FFXVR_CH%"=="2" exit /b 0
+if "%FFXVR_CH%"=="2" set "FFXVR_ARGS=-Preview"
 echo.
 set "FFXVR_PS=%SystemRoot%\System32\WindowsPowerShell\v1.0\powershell.exe"
 if not exist "%FFXVR_PS%" set "FFXVR_PS=powershell.exe"
