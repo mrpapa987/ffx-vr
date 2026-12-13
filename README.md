@@ -39,8 +39,8 @@ The chords and gestures the mod adds are on a second picture, under [Controls](#
 - **FINAL FANTASY X/X-2 HD Remaster** on Steam, the current version (after the 1 October 2026 patch).
 - **Meta Quest 3** with **[Virtual Desktop](https://www.vrdesktop.net/)** and its **VDXR** OpenXR runtime
   (chosen in the Virtual Desktop Streamer on the PC). That is the only tested headset and runtime.
-  **SteamVR** is experimental from 0.1.0-alpha.2: Steam Frame and Valve Index controller bindings, new and untested;
-  testers welcome. Other Quest headsets may work but are untested.
+  **SteamVR** is experimental: the **Steam Frame** has been confirmed working by a tester; the Valve Index controllers'
+  binding is untested (testers welcome). Other Quest headsets may work but are untested.
 - **Virtual Desktop settings:** **SSW (Synchronous Spacewarp): Disabled**. Refresh rate: see "Recommended settings"
   below (**90 Hz with FFX-60fps at `fps=90`** on an RTX 3080 Ti; 120 Hz with `fps=60` also works).
 - **In the game's settings: V-Sync off** (the headset paces the frames).
@@ -159,7 +159,7 @@ adds. Both are in the release zip, and as `.svg` in [docs/img](docs/img).
 Leave these alone, they belong to Virtual Desktop: **both stick clicks together** (its overlay) and a **long press or
 double tap of the left menu button** (its menu). The full reference is in [docs/setup.md](docs/setup.md), "Controls".
 
-**SteamVR controllers (experimental: new and untested; testers welcome).** On a Steam Frame or Valve Index controllers the
+**SteamVR controllers (experimental: the Steam Frame confirmed working by a tester; the Valve Index untested, testers welcome).** On a Steam Frame or Valve Index controllers the
 Quest buttons above are here:
 
 | Quest button | Steam Frame | Valve Index |

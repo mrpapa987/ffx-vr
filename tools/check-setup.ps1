@@ -246,7 +246,7 @@ function Invoke-FfxvrSetupCheck {
     } elseif ($rt32 -match 'virtualdesktop') {
         Add-CsResult PASS 'Active runtime' "VDXR ($rt32)"
     } elseif ($rt32 -match 'steamxr|steamvr') {
-        Add-CsResult WARN 'Active runtime' "SteamVR ($rt32): experimental from 0.1.0-alpha.2 (Steam Frame / Index controller bindings: new and untested; testers welcome)" 'Quest + Virtual Desktop (VDXR) is the tested setup; with SteamVR, please report how the controllers work and send the log'
+        Add-CsResult WARN 'Active runtime' "SteamVR ($rt32): experimental (the Steam Frame confirmed working by a tester; the Valve Index controllers untested; testers welcome)" 'Quest + Virtual Desktop (VDXR) is the tested setup; with SteamVR, please report how the controllers work and send the log'
     } else {
         Add-CsResult WARN 'Active runtime' "$rt32 (untested)" 'only VDXR (Virtual Desktop) is tested: choose it in the Virtual Desktop Streamer'
     }

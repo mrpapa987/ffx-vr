@@ -20,8 +20,8 @@ from the mod's.
 - Headset, Virtual Desktop version, and its settings: **refresh rate** (90 Hz with FFX-60fps at `fps=90` recommended;
   120 Hz with `fps=60` works),
   **SSW** (should be Disabled), quality preset, codec and bitrate if you changed them.
-- OpenXR runtime (VDXR is the tested one; SteamVR is experimental from 0.1.0-alpha.2; `Check setup.cmd` prints what it
-  finds).
+- OpenXR runtime (VDXR is the tested one; SteamVR is experimental, the Steam Frame confirmed working by a tester;
+  `Check setup.cmd` prints what it finds).
 - The game's resolution and V-Sync (should be off), whether FFX-60fps is installed and at what `fps=`, and whether a
   texture pack is installed.
 
@@ -100,7 +100,7 @@ Try each, and note any that does nothing or does the wrong thing:
 - **First person**: your own body is hidden, your shadow stays. Walking goes where you look.
 - A menu (the game's main menu, a shop, dialogue): on a panel in front of you, readable.
 - A save sphere: Fahrenheit's save / load screen works with the left stick, A / B, and the grips page the list.
-- **SteamVR (experimental, from 0.1.0-alpha.2: new and untested; testers welcome)**: with a Steam Frame or Valve Index
+- **SteamVR (experimental: the Steam Frame confirmed working by a tester; the Valve Index untested, testers welcome)**: with a Steam Frame or Valve Index
   controllers, check that both sticks, both triggers and grips, and the face buttons work. The Quest layout carries
   over: on the Steam Frame the left d-pad's down is X and its up, left and right are Y, the right A is A and the right
   B, X and Y are B, and the View button is the left menu button; on the Index the A / B buttons of each hand are A / B

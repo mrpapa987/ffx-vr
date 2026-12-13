@@ -19,6 +19,14 @@ All notable changes for players. Versions follow [Semantic Versioning](https://s
   `weapon_hands_od_tip`). The `odg:` (Swordplay) and `odt:` (Bushido) lines in `ffxvr_diag.log` now say which one was
   used, and the `odt:` line is no longer cut short.
 
+### SteamVR
+
+- **The Steam Frame is confirmed working** (GitHub #1): a tester ran 0.1.0-alpha.2 on a Steam Frame over SteamVR's
+  OpenXR runtime (2.19.7), with Fahrenheit 1.0.0-alpha12, no FFX-60fps and no PC controller. The Frame's own controller
+  binding loaded with its touch sensors, and the controllers worked from the start. The Valve Index controllers are
+  still untested, and SteamVR stays experimental beyond the Steam Frame. Quest + Virtual Desktop (VDXR) is still the main
+  tested setup.
+
 ## 0.1.0-alpha.2 - 12 December 2026
 
 For the testers of 0.1.0-alpha.1: an easier install, a setup check, SteamVR controller bindings, and everything since.
@@ -118,6 +126,8 @@ Developer-only: GPU phase timers on the `perf:` line and an "eye 2 off for 5 s" 
 
 - SteamVR (Steam Frame, Valve Index) is experimental: the new bindings have not been tried on SteamVR yet. Please report
   how they work.
+  - (Since then, the Steam Frame has been confirmed working by a tester; the Valve Index is still untested. See
+    0.1.0-alpha.3.)
 - Newer FFX-60fps builds than the one tested can crash the game at startup (above).
 - Each character's weapon grip is a first guess; some weapons may sit oddly in your hand.
 - Stick turning can still show some ghosting at 120 Hz with `fps=60` (none at 90 Hz with `fps=90`).

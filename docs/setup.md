@@ -38,7 +38,7 @@ alpha13: `docs/design-notes.md`, the Fahrenheit port section.
 | .NET runtime, **x86** | 10.0.13 | separate install; the mod is a 32-bit managed plugin |
 | Git | 2.43 | |
 | PowerShell 7 | 7.6.7 | |
-| Virtual Desktop Streamer | | **the** runtime: its VDXR provides the active 32-bit OpenXR runtime (the only one in use since SteamVR problems). SteamVR: experimental from 0.1.0-alpha.2 (Steam Frame and Valve Index controller bindings, `src/native/ffxvr_xrbind.h`; new and untested, testers welcome) |
+| Virtual Desktop Streamer | | **the** runtime: its VDXR provides the active 32-bit OpenXR runtime (the only one in use since SteamVR problems). SteamVR: experimental (Steam Frame and Valve Index controller bindings from 0.1.0-alpha.2, `src/native/ffxvr_xrbind.h`; the Steam Frame confirmed working by a tester, the Valve Index untested, testers welcome) |
 
 VS Build Tools 2019 and 2022 may remain installed; the build script picks the
 highest version with the C++ workload.

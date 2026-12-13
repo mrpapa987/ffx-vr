@@ -71,7 +71,7 @@ whose name has no `[` or `]` in it: Windows PowerShell may not run scripts from 
 |---|---|
 | **FINAL FANTASY X/X-2 HD Remaster** (Steam) | The current version, after the 1 October 2026 patch. Run it normally once first. |
 | **A Quest headset and [Virtual Desktop](https://www.vrdesktop.net/)** | Virtual Desktop on the headset, and the **Virtual Desktop Streamer** on the PC. |
-| **VDXR as the OpenXR runtime** | In the Streamer app on the PC, choose **VDXR** as the OpenXR runtime. That (a Quest + Virtual Desktop) is the tested setup. **SteamVR** is experimental from 0.1.0-alpha.2: the mod has Steam Frame and Valve Index controller bindings, new and untested; testers welcome (section 5, Controls). |
+| **VDXR as the OpenXR runtime** | In the Streamer app on the PC, choose **VDXR** as the OpenXR runtime. That (a Quest + Virtual Desktop) is the tested setup. **SteamVR** is experimental: the mod has Steam Frame and Valve Index controller bindings; the Steam Frame has been confirmed working by a tester, the Valve Index is untested (testers welcome; section 5, Controls). |
 | **.NET 10 runtime, x86 (32-bit)** | `winget install Microsoft.DotNet.Runtime.10 --architecture x86` (in a terminal), or from Microsoft's [.NET 10 download page](https://dotnet.microsoft.com/download/dotnet/10.0): ".NET Runtime", Windows **x86**. The game is 32-bit, so the x86 one is the one that matters, even on 64-bit Windows. |
 | **Fahrenheit** {FAHRENHEIT_RELEASE}, the mod loader | See section 2. |
 | **FFX-60fps** (recommended) | See section 3. |
@@ -244,7 +244,7 @@ gamepad" in F8 > Controls). A normal gamepad works too. Two pictures show everyt
 Leave these alone, they belong to Virtual Desktop: **both stick clicks together** (its overlay) and a **long press or
 double tap of the left menu button** (its menu).
 
-**SteamVR controllers (experimental: new and untested; testers welcome).** On a Steam Frame or Valve Index controllers the
+**SteamVR controllers (experimental: the Steam Frame confirmed working by a tester; the Valve Index untested, testers welcome).** On a Steam Frame or Valve Index controllers the
 Quest buttons above are here:
 
 | Quest button | Steam Frame | Valve Index |
