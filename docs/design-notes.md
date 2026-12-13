@@ -8856,4 +8856,6 @@ with the manual command. Tests (scratch `setup_chk/dotnet.ps1`): the real script
 arguments; "installs" a 32-bit runtime) and Read-Host, run in a terminal (script(1)) or with a pipe: yes and found, yes and
 still missing, no winget, no (Enter), input redirected, -InstallDotNet; nothing is installed and winget never runs without a
 yes. **Fahrenheit 1.0** will need .NET 11 in both x86 and x64 and the Visual C++ Redistributable in both: this prompt is
-where they go then (`docs/fahrenheit-1.0.md`).
+where they go then: the move's checklist is [docs/fahrenheit-1.0.md](fahrenheit-1.0.md) (the build, the runtime
+requirements, Fahrenheit installed anywhere with `fhstage0.exe <path to FFX.exe>`, its launcher and mod manager, the load
+order (#414), changed contracts, crash handling (#388), compatibility notes, F7, and a verify list).

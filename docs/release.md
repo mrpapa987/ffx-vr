@@ -146,6 +146,9 @@ mod contains no game assets and that the game must be bought.
 
 ## 4. The Fahrenheit dependency
 
+**Moving to Fahrenheit 1.0 (.NET 11 x86 and x64, the Visual C++ Redistributable, Fahrenheit installed anywhere, its
+launcher and mod manager):** the checklist is [docs/fahrenheit-1.0.md](fahrenheit-1.0.md).
+
 Built and tested against the official Fahrenheit release **v1.0.0-alpha12** (commit 7e85839;
 the version and commit live in `tools/paths.ps1`, `ffxvr.csproj`'s SDK version must equal it,
 build-mod checks). The SDK and the `fahrenheit` package come from nuget.org only
