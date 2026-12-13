@@ -8723,9 +8723,9 @@ and the push is fresh, as `wpnh_blade_live`).
 
 **The hits:**
 - Auron (`odt`, `HandIn::sword_tip`): the right hand's swept segment runs along its own line from the blade's start (6 cm)
-  to the drawn tip (`sword_geo`: straight, a sample point every 5 cm or closer, 8..32), and the sweep's sub-steps are also
-  set by the tip's travel (at most 5 cm a sub-step, 16 a pair; the settings' blade keeps its angle rule and 6), so a 1.2 m
-  blade swung at 40 rad/s cannot skip a target between two samples at 90 Hz or at 30 Hz. The contact's speed and the pass's
+  to the drawn tip (`sword_geo`: straight, a sample point every 5 cm or closer, 8..32), and the sweep may take up to 16
+  sub-steps a pair instead of 6 (0.15 rad each, as before: a 1.2 m blade's chords stay within 4 mm of its arc up to
+  2.4 rad a pair), so the sword swung at 40 rad/s cannot skip a target between two samples at 90 Hz or at 30 Hz. The contact's speed and the pass's
   direction (the arrows' rule) are measured where the sword crosses the sphere, as before. A change between the two
   geometries starts the hand's pairs and its trail afresh (no sweep across it). The fist layout ignores the sword. Practice
   targets keep the glowing blade (the weapon is held only in a battle). The left hand keeps its gold blade: the real sword

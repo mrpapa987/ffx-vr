@@ -31,8 +31,8 @@
 //                       right hand in a Bushido window; HandIn::sword_tip, ffxvr_odsword.h) strikes with that sword: the glue draws
 //                       it turned onto this blade's own line (the grip's -Z tilted by the pitch, as before), so the swept segment
 //                       runs along that line from the blade's start to the drawn tip (sword_geo: straight, a point every 5 cm or
-//                       closer, the sub-steps also by the tip's travel, at most 5 cm a sub-step and 16 sub-steps a pair, so a
-//                       1.2 m blade swung fast at 90 Hz cannot pass a target between two samples), the contact's speed and the
+//                       closer, up to 16 sub-steps a pair instead of 6, so a 1.2 m blade swung fast at 90 or 30 Hz cannot pass a
+//                       target between two samples or cut a corner of its arc), the contact's speed and the
 //                       pass's direction measured where it crosses the sphere, the trail along it; the left hand keeps its gold
 //                       blade. A change between the two lengths starts that hand's pairs afresh (no sweep from one to the other)
 //
@@ -120,7 +120,7 @@ struct Geo {
     float speed = 1.2f, cos_dir = 0.4226f, pitch = 0.f, s0 = 0.06f, s1 = 0.51f, curve = 0.025f; int npts = 8;
     float size = 1.f;
     float spread = 0.36f;                                        // between the two spots' centres (m)
-    int kmax = 6; float tip_sub = 0.f;                           // sweep's sub-steps: at most kmax; tip_sub > 0 (the real sword): also one per tip_sub m of the tip's travel
+    int kmax = 6;                                                // sweep's sub-steps: at most kmax (od-sword: 16 for the real sword)
 };
 inline Geo geo(const Cfg& c) {
     Geo g;
@@ -355,14 +355,13 @@ inline float blade_dist(const Blade& b, const Geo& g, V3 C) {
 }
 struct Contact { float dist = 1e9f; V3 v, at; float u = 0.f; };   // the closest approach, its velocity (m/s), the point, its time in the pair (0..1)
 /// The swept blade from pose a to pose b (dt seconds) against C (design 3.2): k = ceil(angle / 0.15 rad) sub-steps (1..6),
-/// npts points along the blade, each point's segment's closest approach; the contact is the closest one. (od-sword: with
-/// g.tip_sub, also ceil(the tip's travel / tip_sub), and at most g.kmax.)
+/// npts points along the blade, each point's segment's closest approach; the contact is the closest one. (od-sword: at most
+/// g.kmax: 16 for the real sword.)
 inline Contact sweep(const Blade& a, const Blade& b, float dt, V3 C, const Geo& g) {
     Contact best;
     if (!(dt > 0.f) || g.npts < 2) return best;
     const float ang = std::acos(clampf(dot(a.d, b.d), -1.f, 1.f));
     int k = static_cast<int>(std::ceil(ang / 0.15f));
-    if (g.tip_sub > 0.f) { const float tt = len(blade_pt(b, g, g.s1) - blade_pt(a, g, g.s1)); const int kt = static_cast<int>(std::ceil(tt / g.tip_sub)); if (kt > k) k = kt; }
     k = k < 1 ? 1 : k > g.kmax ? g.kmax : k;
     for (int j = 0; j < k; ++j) {
         const Blade pa = blade_lerp(a, b, static_cast<float>(j) / static_cast<float>(k)), pb = blade_lerp(a, b, static_cast<float>(j + 1) / static_cast<float>(k));
@@ -486,11 +485,12 @@ struct HandIn { bool ok = false; V3 p; float q[4] = { 0.f, 0.f, 0.f, 1.f };
                 float sword_tip = 0.f; };   // od-sword: > 0: the character's own sword is drawn on this hand's blade line (weapon hands, stage 2b; ods::force),
                                             // its tip this far along the line (m); 0: the blade of the settings
 /// od-sword: a hand's geometry with the real sword: the round's (its line, sphere, speed, direction tolerance), from the blade's own
-/// start to the drawn tip (ods::hit_end), straight, a sample point every 5 cm or closer (8..32), the sub-steps by the tip's travel too.
+/// start to the drawn tip (ods::hit_end), straight, a sample point every 5 cm or closer (8..32), up to 16 sub-steps a pair (0.15 rad
+/// each: a 1.2 m blade's chords stay within 4 mm of its arc up to 2.4 rad a pair, 72 rad/s at 30 Hz; the settings' blade keeps 6).
 inline Geo sword_geo(const Geo& g, float tip) {
     Geo r = g; r.s1 = ods::hit_end(g.s0, tip); r.curve = 0.f;
     int n = static_cast<int>(std::ceil((r.s1 - r.s0) / 0.05f)) + 1; r.npts = n < 8 ? 8 : n > 32 ? 32 : n;
-    r.kmax = 16; r.tip_sub = 0.05f;
+    r.kmax = 16;
     return r;
 }
 /// od-sword: the hand strikes with its real sword now (not with a fist layout: the knuckles stay the knuckles).
