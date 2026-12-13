@@ -194,17 +194,28 @@ if ($fhOk) {
     $problems++
 }
 
-# The .NET 10 x86 runtime: found, or offered (0.1.0-alpha.3, the owner: "the install.cmd should help winget it or whatever, with a
-# callout to the user that they're about to install it if they agree"). Nothing is installed without a yes: the callout says
-# what, from where and how, then "Install it now? [y/N]" (default No), asked only in an interactive console; -InstallDotNet is
-# the yes up front; with the input redirected it never installs. winget runs the .NET installer (Windows' own UAC prompt, if
-# any); this script asks for no elevation itself. (Fahrenheit 1.0 will need .NET 11 x86 and x64 and the Visual C++
+# The .NET 10 x86 runtime: found, or offered for install with winget (0.1.0-alpha.3). Nothing is installed without a yes: the
+# callout says what, from where and how, then "Install it now? [y/N]" (default No), asked only in an interactive console;
+# -InstallDotNet is the yes up front; with the input redirected, PowerShell started with -NonInteractive or a host with no
+# console, it never asks and never installs (it prints the command instead). winget runs the .NET installer (Windows' own UAC
+# prompt, if any); this script asks for no elevation itself. winget's own output is shown (piped to the console: inside this
+# function it would otherwise become the function's return value and never be printed). (Fahrenheit 1.0 will need .NET 11 x86 and x64 and the Visual C++
 # Redistributable: they go here too then, docs\fahrenheit-1.0.md.)
 $DotnetWingetId = 'Microsoft.DotNet.Runtime.10'
 $DotnetWingetArgs = @('install', '--id', $DotnetWingetId, '--architecture', 'x86', '-e', '--source', 'winget')
 $DotnetAccept = @('--accept-package-agreements', '--accept-source-agreements')
 $DotnetUrl = 'https://dotnet.microsoft.com/download/dotnet/10.0'
-function Test-InstallConsole { try { return [Environment]::UserInteractive -and -not [Console]::IsInputRedirected } catch { return $false } }
+# Asking is possible only in an interactive console: not with the input redirected, not under -NonInteractive (Read-Host
+# throws there; any abbreviation, -noni ...), not in a host with no console (remoting, a runspace's default host).
+function Test-InstallConsole {
+    try {
+        if (-not [Environment]::UserInteractive -or [Console]::IsInputRedirected) { return $false }
+        if (@([Environment]::GetCommandLineArgs() | Where-Object { "$_" -match '^[-/]noni' }).Count -gt 0) { return $false }
+        if ($Host.Name -eq 'ServerRemoteHost' -or $Host.Name -eq 'Default Host') { return $false }
+        return $true
+    } catch { return $false }
+}
+$script:DotnetWingetRc = $null   # winget's exit code, once it ran
 # True when winget ran (the caller looks again); false when nothing was installed (the reason printed).
 function Request-DotnetInstall {
     Write-Host ''
@@ -226,18 +237,24 @@ function Request-DotnetInstall {
     Write-Host '  ----------------------------------------------------------------------------------------------------------'
     if ($InstallDotNet) { Write-Host '  -InstallDotNet: yes, installing.' }
     elseif (-not (Test-InstallConsole)) {
-        Write-Host '  No console to ask in (the input is redirected): nothing is installed. Run the command above yourself (without the'
-        Write-Host '  --accept switches it asks you), or pass -InstallDotNet.'
+        Write-Host '  No console to ask in (the input is redirected, or PowerShell runs -NonInteractive): nothing is installed. Run the'
+        Write-Host '  command above yourself (without the --accept switches it asks you), or pass -InstallDotNet.'
         return $false
     } else {
-        $a = Read-Host '  Install it now? [y/N]'
+        $a = ''
+        try { $a = Read-Host '  Install it now? [y/N]' } catch { $a = '' }   # (a host that cannot ask: No)
         if ("$a".Trim() -notmatch '^(?i)(y|yes)$') { Write-Host '  Not installed (you said no).'; return $false }
     }
     Write-Host ''
-    & winget @DotnetWingetArgs @DotnetAccept
+    Write-Host '  Running winget (its own messages follow):'
+    $global:LASTEXITCODE = $null
+    & winget @DotnetWingetArgs @DotnetAccept | Out-Host   # (stderr goes to the console by itself; no 2>&1: under Stop, PS 5.1 would throw on its first line)
     $wrc = $LASTEXITCODE
+    $script:DotnetWingetRc = $wrc
     Write-Host ''
-    Write-Host "  winget finished (exit code $wrc)."
+    if ($null -eq $wrc) { Write-Host '  winget finished (no exit code).' }
+    elseif ($wrc -eq 0) { Write-Host '  winget finished (exit code 0: success).' }
+    else { Write-Host ('  winget finished with exit code {0} (0x{1:X8}; look that number up if its message above is unclear).' -f $wrc, ([int]$wrc)) }
     return $true
 }
 $rt = Get-FfxvrDotnet86   # (paths.ps1: Program Files (x86), DOTNET_ROOT(x86) / DOTNET_ROOT, the registered x86 location; check-setup.ps1 looks the same way)
@@ -251,7 +268,17 @@ if ($rt.Count -gt 0) {
         $rt = Get-FfxvrDotnet86; if ($null -eq $rt) { $rt = @() }
         if ($rt.Count -gt 0) { Write-Host ('  .NET 10 x86 runtime: ' + ($rt -join ', ') + ' (installed just now)') }
         else {
-            Write-Host '  .NET 10 x86 runtime: still NOT FOUND after winget. Install it yourself:'
+            if ($script:DotnetWingetRc -eq 0) { Write-Host '  .NET 10 x86 runtime: still NOT FOUND, although winget reported success.' }
+            else { Write-Host '  .NET 10 x86 runtime: still NOT FOUND after winget.' }
+            # winget matches installed apps by their Apps & Features entries: with the 64-bit .NET 10 runtime installed it may take
+            # that for this package and install nothing ("no applicable upgrade" / already installed).
+            $pf64 = if ($env:ProgramW6432) { $env:ProgramW6432 } else { $env:ProgramFiles }
+            $x64 = @(if ($pf64) { Get-ChildItem -LiteralPath (Join-Path $pf64 'dotnet\shared\Microsoft.NETCore.App') -Directory -Filter '10.*' -ErrorAction SilentlyContinue })
+            if ($x64.Count -gt 0) {
+                Write-Host ('                       The 64-bit .NET 10 runtime is installed (' + (($x64 | ForEach-Object { $_.Name }) -join ', ') + '): winget may')
+                Write-Host '                       have taken it for this package and installed nothing. The game needs the 32-bit one too.'
+            }
+            Write-Host '                       Download the x86 installer yourself and run it:'
             Write-Host "                       $DotnetUrl  : `".NET Runtime`", Windows x86"
         }
     }
@@ -286,9 +313,9 @@ if ((-not $fhOk -or $rt.Count -eq 0) -and -not $Force) {
         Write-Host ('  winget ' + ($DotnetWingetArgs -join ' '))
         Write-Host "  or from $DotnetUrl : `".NET Runtime`", Windows x86), then run this again (Install.cmd offers to install it for you)."
     }
-    Write-Host 'If you are sure it is there (installed somewhere this check does not look), install anyway from PowerShell in'
-    Write-Host 'this folder (Install.cmd cannot pass the switch):'
-    Write-Host '  powershell -ExecutionPolicy Bypass -File .\tools\install-mod.ps1 -Force'
+    Write-Host 'If you are sure it is there (installed somewhere this check does not look), install anyway: open a terminal in'
+    Write-Host 'this folder and run (a double-click cannot pass the switch):'
+    Write-Host '  .\Install.cmd -Force'
     Write-Host 'Check setup.cmd lists everything else.'
     exit 1
 }

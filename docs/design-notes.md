@@ -8859,3 +8859,17 @@ yes. **Fahrenheit 1.0** will need .NET 11 in both x86 and x64 and the Visual C++
 where they go then: the move's checklist is [docs/fahrenheit-1.0.md](fahrenheit-1.0.md) (the build, the runtime
 requirements, Fahrenheit installed anywhere with `fhstage0.exe <path to FFX.exe>`, its launcher and mod manager, the load
 order (#414), changed contracts, crash handling (#388), compatibility notes, F7, and a verify list).
+
+**Second review (13 Dec 2026).** winget's output was swallowed: a native program's stdout inside a PowerShell function goes
+to the function's output (here the value `if (Request-DotnetInstall)` tests), not to the console. It is now piped to
+`Out-Host` (stderr reaches the console by itself; no `2>&1`, which under `Stop` makes Windows PowerShell 5.1 throw on the
+first stderr line), and the exit code is printed in decimal and hex (`0x8A15002B` is winget's "no applicable upgrade").
+When the x86 runtime is still missing after winget, the script says so (and "although winget reported success" for exit
+0); with a 64-bit `10.*` runtime under `%ProgramW6432%\dotnet` it names that as the likely reason (winget matches installed
+apps by their Apps & Features entries and has open x86/x64 mismatch issues), then gives the download page; the tester
+checklist asks a tester with only the x64 runtime to try it. Asking needs an interactive console: also not under
+`-NonInteractive` (any abbreviation, from `[Environment]::GetCommandLineArgs()`) nor in a host with no console
+(`ServerRemoteHost`, `Default Host`); a failing `Read-Host` counts as No. The stop's override line is now `.\Install.cmd
+-Force` from a terminal (Install.cmd passes `%*`; only a double-click cannot). Tests: the winget stand-in writes to stdout
+and a transcript checks that its line reached the console; new cases for exit 0x8A15002B with the x64 runtime present,
+exit 0 with nothing installed, a throwing Read-Host and `pwsh -NonInteractive` in a terminal.

@@ -63,7 +63,11 @@ As above. Also worth noting:
 - Whether `install-mod.ps1` found the game by itself.
 - If the .NET 10 x86 runtime was missing: did `Install.cmd` say clearly what it would install and from where, and ask
   first? Did `y` install it (and did Windows show a UAC prompt), and did the install then go on? (Enter must install
-  nothing.)
+  nothing.) Did you see winget's own messages while it ran, and its exit code at the end?
+- **If your PC has only the 64-bit (x64) .NET 10 runtime** (the most common case), please try the offer and send its
+  whole output: winget may take the x64 runtime for this package and install nothing ("no applicable upgrade"). If so,
+  Install.cmd should say that the x86 runtime is still missing, name the 64-bit one as the likely reason and give the
+  download page.
 - Run `Install.cmd` a second time: it should say `'ffxvr' already in mods\loadorder` and change nothing else.
 - Double-click `Check setup.cmd`: copy its output (also in `logs\setup-check-*.txt`) into your report, and say whether
   any line looks wrong for your PC.

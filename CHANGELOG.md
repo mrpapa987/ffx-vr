@@ -39,7 +39,10 @@ All notable changes for players. Versions follow [Semantic Versioning](https://s
   package manager), the exact command, the size and that Windows may show a UAC prompt, and asks "Install it now? [y/N]".
   Only `y` installs it (Enter or `n` installs nothing and prints the command and Microsoft's download page); then it
   checks again and carries on with the install. Without winget (an older Windows 10) it gives the download page.
-  `install-mod.ps1 -InstallDotNet` says yes up front for scripts; with no console to ask in it never installs.
+  winget's own messages are shown while it runs, then its exit code (also in hex, to look up). If the x86 runtime is
+  still missing afterwards, it says so (naming the 64-bit runtime when that is installed: winget may take it for this
+  package) and gives the download page. `install-mod.ps1 -InstallDotNet` says yes up front for scripts; with no console
+  to ask in (the input redirected, or PowerShell started with `-NonInteractive`) it never asks and never installs.
   `Check setup.cmd` stays read-only and says Install.cmd can install it.
 
 ### SteamVR
