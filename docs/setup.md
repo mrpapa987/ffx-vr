@@ -541,7 +541,14 @@ Lulu's doll the game's animation takes them back, blended over 0.15 s, and they 
 dodge lets go too). The Weapon command keeps the weapon in your hand: the old one fades out there and the new one fades in.
 `weapon_hands_od` (default 1): with Tidus's swing for Swordplay or Auron's strike the targets on, his sword stays in your
 right hand from the start of that overdrive through its input window, while the sword is drawn there the right hand's
-glowing blade is not (its trail stays); the game takes it back when the window closes (Auron's over 0.35 s). The VR hands
+glowing blade is not (its trail follows the sword's tip); the game takes it back when the window closes (Auron's over
+0.35 s). **Swing your sword** (`weapon_hands_od_sword`, default 1; od-sword, 13 Dec 2026): through that hold the sword
+points straight out along the line the glowing blade used (Tidus: the controller's pointing ray; Auron: the grip's line
+tilted by the blade pitch), its grip offset and roll kept, and that sword out to its tip is what swings for Swordplay
+(measured 50 cm out along it, so a flick of the wrist counts; a slow turn to look at it does not) and what cuts Bushido's
+targets (the left hand keeps its glowing blade). The tip is the grip's blade value (the 7th number of
+`weapon_grip_<name>`: the tip's distance from the weapon's root, 100 cm for Tidus and 120 cm for Auron by default). With
+it off the sword is drawn as gripped and the glowing blade's 45 cm counts, as before. The VR hands
 need not be on (`vr_hands` 0 works too; battles show none). Each
 character's grip (where the weapon sits in the controller) is a guess for now, tuned in F8 > Developer > Weapons for the
 character you look through (`weapon_grip_<name>` and `armour_grip_<name>`, saved at once); "write this character's
@@ -966,7 +973,7 @@ offers smooth turning), `hide_list`, `markers_game_art`, `hands_cal`, `hands_px_
 | `weapon_hands` | 1 | "Weapon in your hand (first person)" |
 | `weapon_hands_armour` | 1 | "armour model in the left hand" |
 | `weapon_hands_od` | 1 | "also in Swordplay and Bushido" |
-| `weapon_hands_od_tip` | 0 | F8 > Developer > Weapons: Auron's strikes in a battle reach the held weapon's tip (its blade length) instead of the 45 cm blade (Practice targets keep the 45 cm blade) |
+| `weapon_hands_od_sword` | 1 | F8 > Developer > Weapons, "Swordplay and Bushido use the real sword": in those windows the sword is drawn along the glowing blade's line and the swing and the strikes are measured on it out to its tip (the grip's blade value); 0: the sword drawn as gripped and the glowing blade's 45 cm, as before (Practice targets keep the glowing blade). It replaces `weapon_hands_od_tip`, which is now ignored |
 | `weapon_grip_<name>` | per character | F8 > Developer > Weapons: x, y, z (cm), a, b, c (degrees), blade (cm); `<name>` is tidus, yuna, auron, kimahri, wakka, lulu or rikku |
 | `armour_grip_<name>` | 0, -7.5, 13, 0, 0, 0 | F8 > Developer > Weapons: x, y, z (cm), a, b, c (degrees) |
 

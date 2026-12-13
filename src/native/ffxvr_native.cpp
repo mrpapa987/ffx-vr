@@ -50,6 +50,7 @@
 #include "ffxvr_weapon.h"  // weapon hands: the capture's draw probe, the battle motion classes, the grip maths (pure logic)
 #include "ffxvr_carry.h"   // carry: a game model's own draws at a VR hand: the slots, the identification, the move, the sphere's rule (pure logic)
 #include "ffxvr_wpnh.h"    // weapon hands: the held rule, the blend, the key triggers, the grips (pure logic; ABI 75)
+#include "ffxvr_odsword.h" // od-sword: the real sword in the overdrive windows, turned onto the glowing blade's line (pure)
 #include "ffxvr_sphere.h"   // sphere hands: the cloister spheres taken and placed by a grip, the labels, the press sequence (pure logic)
 #include "ffxvr_battlevis.h" // battle-vis: the battle research log (cmd: / vis: / fx:), the first-person battle body hide by identity (pure logic)
 #include "ffxvr_fxface.h"   // battle-vis build 2: fx_face_eyes, the effect code's matrices around one part run (pure logic)
@@ -901,12 +902,15 @@ bool g_carry_log_move = false;                                             // th
 // here, in the globals' anonymous namespace, and nowhere else (second review B1: an extern here and a definition at file scope
 // are two variables, and every use after both is ambiguous)
 bool     g_wpnh_real_blade = false;   // the right hand holds the real weapon in an overdrive window (drawn there within 2 frames)
-float    g_wpnh_reach = 0.f;          // ... and with weapon_hands_od_tip the right blade's length (m), else 0
+float    g_wpnh_tip = 0.f;            // od-sword: ... and with weapon_hands_od_sword, turned onto the glowing blade's line: its tip's place along it (m), else 0
+int      g_wpnh_sword_chr = -1;       // ... whose sword (0 Tidus, 2 Auron)
+float    g_wpnh_blade_m = 0.f; bool g_wpnh_len_grip = false;   // ... its blade's length and whether it is the grip's value (the lines' words)
 uint32_t g_wpnh_frame = 0xFFFFFFFFu;  // the last push's frame
 /// weapon-hands (review S2): the right hand's real weapon in an overdrive window, as the last push saw it (moved in the hand within
 /// the last 2 frames); false once managed has not pushed for a frame (a stale flag never hides a blade).
 static bool wpnh_blade_live() { return g_wpnh_real_blade && g_wpnh_frame != 0xFFFFFFFFu && g_frames - g_wpnh_frame <= 1u; }
-static float wpnh_reach_live() { return wpnh_blade_live() ? g_wpnh_reach : 0.f; }
+/// od-sword: chr's real sword lies on its overdrive's blade line now: its tip's place along that line (m), else 0.
+static float wpnh_tip_live(int chr) { return wpnh_blade_live() && g_wpnh_sword_chr == chr && g_wpnh_tip > 0.f ? g_wpnh_tip : 0.f; }
 static inline bool fp_others_live() { return g_fp_others_n > 0 && g_frames - g_fp_others_frame <= 1u; }
 static inline bool fp_others_sent() { return g_frames - g_fp_others_frame <= 1u; }   // managed walked the table (n may be 0)
 static void ride_d2(const float* w, float* dr, float* dm) {
@@ -7181,7 +7185,8 @@ static bool odt_count_write(float v, uint32_t expect) {
 static void odt_tick(const odg::FrameIn& gi, const odg::FrameOut& go, odt::TickOut& to) {
     odt::In ti; ti.t = gi.t; ti.sample_new = gi.sample_new;
     for (int h = 0; h < 2; ++h) { ti.hand[h].ok = gi.valid[h]; ti.hand[h].p = gi.p[h]; memcpy(ti.hand[h].q, g_vrpad.hand[h].grip_q, sizeof(ti.hand[h].q)); }   // tracked poses only (review S1)
-    ti.hand[1].reach = wpnh_reach_live();   // weapon-hands (stage 2b, weapon_hands_od_tip): the real weapon's blade length in the right hand, 0 none
+    ti.hand[1].sword_tip = wpnh_tip_live(2);   // od-sword: Auron's real sword on the right blade's line (its tip's place along it), 0 none
+    char sd[200] = ""; if (ti.hand[1].sword_tip > 0.f) { ods::describe(sd, sizeof(sd), 2, ti.hand[1].sword_tip, g_wpnh_blade_m, g_wpnh_len_grip, "the right blade's line (the grip's -Z, the blade pitch)"); ti.sword_desc = sd; }
     ti.eye = odg::v3(0.5f * (g_xr_raw_p[0] + g_xr_raw_p1[0]), 0.5f * (g_xr_raw_p[1] + g_xr_raw_p1[1]), 0.5f * (g_xr_raw_p[2] + g_xr_raw_p1[2]));
     if (!odv::finite3(ti.eye)) ti.eye = odg::v3(g_xr_raw_p[0], g_xr_raw_p[1], g_xr_raw_p[2]);
     memcpy(ti.head_q, g_xr_raw_q, sizeof(ti.head_q)); ti.space_epoch = g_xr_space_epoch;
@@ -7219,6 +7224,17 @@ static void od_gest_tick() {
         in.valid[h] = g_vrpad.ready && hd.grip_valid && hd.grip_tracked; in.p[h] = odg::v3(hd.grip_p[0], hd.grip_p[1], hd.grip_p[2]);
         in.grab[h] = g_gest_grab[h]; in.squeeze_t[h] = g_odg_squeeze_t[h];
         in.inferred[h] = g_vrpad.ready && hd.grip_valid && !hd.grip_tracked;   // counted per window (round 2 S3: a runtime without the bit)
+    }
+    char sword_desc[200] = "";
+    if (const float tip = wpnh_tip_live(0); tip > 0.f && in.valid[1]) {   // od-sword: Tidus's swing on his own sword, drawn on the light blade's line (the aim pose, else the grip)
+        const XrHand& hd = g_vrpad.hand[1]; const bool aim = hd.aim_valid;
+        const odg::V3 o = aim ? odg::v3(hd.aim_p[0], hd.aim_p[1], hd.aim_p[2]) : in.p[1];
+        const odg::V3 f = odv::norm(odv::qrot(aim ? hd.aim_q : hd.grip_q, odg::v3(0.f, 0.f, -1.f)));
+        if (odv::finite3(o) && odg::len(f) > 0.5f) {
+            in.blade[1] = true; in.blade_pt[1] = o + f * ods::swing_s(0.05f, ods::hit_end(0.05f, tip));
+            ods::describe(sword_desc, sizeof(sword_desc), 0, tip, g_wpnh_blade_m, g_wpnh_len_grip, aim ? "the light blade's line (the aim pose)" : "the light blade's line (the grip's -Z)");
+            in.blade_desc = sword_desc;
+        }
     }
     { const float fw[3] = { 0.f, 0.f, -1.f }; float d[3]; quat_rotate(g_xr_raw_q, fw, d); in.head_fwd = odg::v3(d[0], d[1], d[2]); }
     // the poses' own time (XrTime, ns) when the runtime gives it: a sample synced twice (no new xrSyncActions) waits
@@ -7312,7 +7328,7 @@ static void od_gest_tick() {
     if (g_odv_on && o.inject != odg::OD_NONE && o.inject == w) {   // the visuals' events: a burst a gesture (green sent, grey refused), Tidus's mark
         for (int h = 0; h < 2; ++h) {
             if (o.fired[h] != odg::C_NONE) {
-                g_odv.flash(in.p[h], o.queued[h], in.t);
+                g_odv.flash(in.blade[h] ? in.blade_pt[h] : in.p[h], o.queued[h], in.t);   // (od-sword: at the sword's swing point)
                 if (w == odg::OD_TIDUS && o.fired[h] == odg::C_SWING) g_odv.swing(in.t, odv::bar_x(in.r.cursor, in.x.tidus_start, in.x.tidus_len), od::in_zone(in.r));
             }
             else if (o.refused[h]) g_odv.flash(in.p[h], false, in.t);
@@ -12861,6 +12877,7 @@ static void odv_build() {
     const odg::Driver& d = g_odg;
     in.win = d.open ? odt::odv_window(d.sess.od, d.sess.targets) : odg::OD_NONE; in.inject = d.open && d.inject_now != odg::OD_NONE && d.inject_now == in.win;   // (the targets scheme: not Auron's row)
     in.real_blade = wpnh_blade_live();   // weapon-hands (stage 2b): Tidus's real sword in the right hand: no light blade
+    in.sword_tip = wpnh_tip_live(0);     // od-sword: ... drawn on the light blade's line: the trail follows its tip
     for (int h = 0; h < 2; ++h) {
         const XrHand& hd = g_vrpad.hand[h]; odv::HandIn& o = in.hand[h];
         o.ok = g_vrpad.ready && hd.grip_valid && hd.grip_tracked; o.p = odg::v3(hd.grip_p[0], hd.grip_p[1], hd.grip_p[2]); memcpy(o.q, hd.grip_q, sizeof(o.q));
@@ -13222,7 +13239,7 @@ static void odt_build() {
     odt_art_frame(true);   // the art pack: loaded at the first targets drawn (render thread), g_odt.art set
     odt::In in; in.t = odv_now();
     for (int h = 0; h < 2; ++h) { const XrHand& hd = g_vrpad.hand[h]; in.hand[h].ok = g_vrpad.ready && hd.grip_valid; in.hand[h].p = odg::v3(hd.grip_p[0], hd.grip_p[1], hd.grip_p[2]); memcpy(in.hand[h].q, hd.grip_q, sizeof(in.hand[h].q)); }
-    in.hand[1].reach = wpnh_reach_live(); in.real_blade[1] = wpnh_blade_live();   // weapon-hands (stage 2b): the real weapon in the right hand: no procedural blade body there
+    in.hand[1].sword_tip = wpnh_tip_live(2); in.real_blade[1] = wpnh_blade_live();   // weapon-hands (stage 2b): the real weapon in the right hand: no procedural blade body there (od-sword: on its line, to its tip)
     in.eye = odg::v3(0.5f * (g_xr_raw_p[0] + g_xr_raw_p1[0]), 0.5f * (g_xr_raw_p[1] + g_xr_raw_p1[1]), 0.5f * (g_xr_raw_p[2] + g_xr_raw_p1[2]));
     if (!odv::finite3(in.eye)) in.eye = odg::v3(g_xr_raw_p[0], g_xr_raw_p[1], g_xr_raw_p[2]);
     memcpy(in.head_q, g_xr_raw_q, sizeof(in.head_q));
@@ -15424,8 +15441,13 @@ extern "C" __declspec(dllexport) const char* ffxvr_carry_status(int slot, float*
 // once a Present on the render thread). The draws are carry's (slots 0 and 1, F_GRIP | F_NEAR: the controller's grip pose as the
 // tick latched it, whatever the VR hands do; a battle has none), blended from the game's place by the rule's weight. The
 // overdrive windows (stage 2b): Tidus's swing (od_gest_tidus_swing) and Auron's strike the targets hold it through the window;
-// the right procedural blade is hidden then (odt's blade body, odv's Tidus blade; the trails stay) and, with weapon_hands_od_tip,
-// the right blade's hit test reaches the weapon's tip (its blade length from the grip table) instead of 45 cm.
+// the right procedural blade is hidden then (odt's blade body, odv's Tidus blade; the trails stay).
+// od-sword (13 Dec 2026, ffxvr_odsword.h; weapon_hands_od_sword, default on, the push's F_SWORD): through that hold the sword is drawn
+// turned onto the glowing blade's straight line (the owner: "the bottom to tip angle of the sword should follow our current straight
+// line"): Tidus's the right aim pose's -Z (else the grip's), Auron's the grip's -Z tilted by od_targets_blade_pitch, both rigid in the
+// grip frame, so the grip matrix is turned (ods::force: the smallest rotation that lays the model's blade axis on the line, the root
+// moved onto it) before carry gets it; the swing (odg, Tidus) and the strikes (odt, Auron) are measured on that line out to the
+// drawn tip (g_wpnh_tip). Outside the hold the grip is drawn as tuned.
 // Logs: one "wpnh:" line per battle with managed's log flag (diag_battle or diag_weapon): the time held, the takes, the
 // hand-backs by reason, the key sets built, the draws moved and refused by carry's verdicts. Nothing per frame.
 constexpr int k_wpnh_slot[2] = { 0, 1 };   // carry's "a weapon" and "an off-hand item"
@@ -15441,7 +15463,7 @@ static double wpnh_now() { LARGE_INTEGER q; QueryPerformanceCounter(&q); return 
 /// Both slots off (the game's own draws).
 static void wpnh_slots_off() {
     for (int h = 0; h < 2; ++h) { carry::Slot& t = g_carry.s[k_wpnh_slot[h]]; t.act = false; t.flags = 0; t.nk = 0; t.blend = 0.f; }
-    g_wpnh_real_blade = false; g_wpnh_reach = 0.f;
+    g_wpnh_real_blade = false; g_wpnh_tip = 0.f; g_wpnh_sword_chr = -1;
 }
 static void wpnh_line(const wpnh::Sum& m, int battle) {
     if ((g_wpnh_flags & wpnh::F_LOG) == 0 || m.frames == 0 || g_wpnh_lines >= 200) return;
@@ -15493,6 +15515,7 @@ extern "C" __declspec(dllexport) int ffxvr_wpnh_set(const wpnh::Push* p, const u
     if (o.ended) { wpnh_line(o.last, o.last_battle); memset(g_wpnh_verdicts, 0, sizeof(g_wpnh_verdicts)); g_wpnh_small = 0; }
     g_wpnh_out = o;
     int bits = 0;
+    float tip = 0.f; bool forced = false, len_grip = false;   // od-sword
     for (int h = 0; h < 2; ++h) {
         const int i = k_wpnh_slot[h];
         carry::Slot& t = g_carry.s[i];
@@ -15502,6 +15525,12 @@ extern "C" __declspec(dllexport) int ffxvr_wpnh_set(const wpnh::Push* p, const u
         d.flags = carry::F_ON | carry::F_GRIP | carry::F_NEAR; d.hand = h == 0 ? 1 : 0;   // the weapon in the right controller, the armour in the left
         if (p->flags & wpnh::F_IDTEST) d.flags |= carry::F_HIDE;   // review N7 (Developer, this session): the matched draws hidden instead: the identification alone
         float g[7]; memcpy(g, hd.grip, sizeof(g)); wpnh::grip_matrix(g, d.m);
+        if (h == 0 && o.latched && (p->flags & wpnh::F_SWORD) != 0 && ods::has_sword(p->chr)) {   // od-sword: the overdrive's hold: the sword on the glowing blade's line
+            ods::Line l;
+            if (p->chr == 0) { const XrHand& xh = g_vrpad.hand[1]; l = ods::line_tidus(odg::v3(xh.grip_p[0], xh.grip_p[1], xh.grip_p[2]), xh.grip_q, xh.aim_valid, odg::v3(xh.aim_p[0], xh.aim_p[1], xh.aim_p[2]), xh.aim_q); }
+            else l = ods::line_auron(odt::geo(g_odt.cfg).pitch);
+            forced = g_vrpad.ready && g_vrpad.hand[1].grip_valid && ods::force(d.m, p->chr, l, g, &tip, &len_grip);
+        }
         memcpy(d.root, hd.root, sizeof(d.root)); d.tol = wpnh::k_tol;
         d.nkeys = hd.nkeys < 0 ? 0 : hd.nkeys > wpnh::k_keys ? wpnh::k_keys : hd.nkeys;
         d.navoid = hd.navoid < 0 ? 0 : hd.navoid > wpnh::k_avoid ? wpnh::k_avoid : hd.navoid;
@@ -15511,7 +15540,8 @@ extern "C" __declspec(dllexport) int ffxvr_wpnh_set(const wpnh::Push* p, const u
     }
     if (o.latched) bits |= 4;
     g_wpnh_real_blade = o.latched && o.w[0] >= 0.5f && g_carry.s[k_wpnh_slot[0]].act && g_wpnh_moved_frame != 0xFFFFFFFFu && g_frames - g_wpnh_moved_frame <= 2u;   // review S2: drawn in the hand lately
-    g_wpnh_reach = g_wpnh_real_blade && (p->flags & wpnh::F_TIP) != 0 && p->h[0].grip[6] >= 5.f ? p->h[0].grip[6] * 0.01f : 0.f;
+    g_wpnh_tip = g_wpnh_real_blade && forced ? tip : 0.f; g_wpnh_sword_chr = g_wpnh_tip > 0.f ? p->chr : -1;   // od-sword
+    g_wpnh_blade_m = ods::blade_len(p->h[0].grip, p->chr); g_wpnh_len_grip = len_grip;
     return bits;
 }
 /// F8 (Developer > Weapons): the state as 12 values (the weight of each hand, the reason, latched, the followed chr, the battle's
@@ -15532,7 +15562,7 @@ extern "C" __declspec(dllexport) const char* ffxvr_wpnh_status(float* out, int n
     snprintf(s, sizeof(s), "%s | weapon %.2f, armour %.2f%s | this battle: in the hand %.1f s, %u takes, key sets %u / %u | last frame: draws moved %u / %u, refused %u%s%s",
              !fresh ? "no push from managed" : o.why == wpnh::W_NONE ? "HELD" : wpnh::why_name(o.why), o.w[0], o.w[1], o.latched ? " (an overdrive window's hold)" : "",
              m.held_s, m.takes, m.rebuilds[0], m.rebuilds[1], t0.last.n[carry::V_MOVE], t1.last.n[carry::V_MOVE], refused,
-             wpnh_blade_live() ? " | the right procedural blade hidden" : "", idt);
+             wpnh_blade_live() ? (g_wpnh_tip > 0.f ? " | the right procedural blade hidden; the sword on its line (od-sword)" : " | the right procedural blade hidden") : "", idt);
     return s;
 }
 

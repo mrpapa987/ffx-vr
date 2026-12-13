@@ -27,6 +27,14 @@
 //                       show); the cut halves, sparks, cut lines and the blades; the odt: lines
 //   Arb / trig_hold     the input thread: a new press of a Bushido button by the player cancels our press while no poll has
 //                       carried it yet; the VR triggers are held back during a targets round
+//   the real sword      (branch od-sword, 13 Dec 2026) a hand holding the character's own sword (weapon hands' stage 2b: Auron's
+//                       right hand in a Bushido window; HandIn::sword_tip, ffxvr_odsword.h) strikes with that sword: the glue draws
+//                       it turned onto this blade's own line (the grip's -Z tilted by the pitch, as before), so the swept segment
+//                       runs along that line from the blade's start to the drawn tip (sword_geo: straight, a point every 5 cm or
+//                       closer, the sub-steps also by the tip's travel, at most 5 cm a sub-step and 16 sub-steps a pair, so a
+//                       1.2 m blade swung fast at 90 Hz cannot pass a target between two samples), the contact's speed and the
+//                       pass's direction measured where it crosses the sphere, the trail along it; the left hand keeps its gold
+//                       blade. A change between the two lengths starts that hand's pairs afresh (no sweep from one to the other)
 //
 // Game facts (our exe; ffxvr_odgest.h has the addresses): Auron's state 4 compares the new-press word (u16 0x25D09D4, the
 // newly pressed bits of a new pad packet) with seq[progress]: equal -> progress + 1, other non-zero -> progress 0; progress
@@ -43,6 +51,7 @@
 
 #include "ffxvr_odgest.h"
 #include "ffxvr_odvis.h"
+#include "ffxvr_odsword.h"   // od-sword: the real sword's blade
 
 namespace odt {
 using odg::V3; using odg::v3; using odg::dot; using odg::cross; using odg::len;
@@ -111,6 +120,7 @@ struct Geo {
     float speed = 1.2f, cos_dir = 0.4226f, pitch = 0.f, s0 = 0.06f, s1 = 0.51f, curve = 0.025f; int npts = 8;
     float size = 1.f;
     float spread = 0.36f;                                        // between the two spots' centres (m)
+    int kmax = 6; float tip_sub = 0.f;                           // sweep's sub-steps: at most kmax; tip_sub > 0 (the real sword): also one per tip_sub m of the tip's travel
 };
 inline Geo geo(const Cfg& c) {
     Geo g;
@@ -345,12 +355,15 @@ inline float blade_dist(const Blade& b, const Geo& g, V3 C) {
 }
 struct Contact { float dist = 1e9f; V3 v, at; float u = 0.f; };   // the closest approach, its velocity (m/s), the point, its time in the pair (0..1)
 /// The swept blade from pose a to pose b (dt seconds) against C (design 3.2): k = ceil(angle / 0.15 rad) sub-steps (1..6),
-/// npts points along the blade, each point's segment's closest approach; the contact is the closest one.
+/// npts points along the blade, each point's segment's closest approach; the contact is the closest one. (od-sword: with
+/// g.tip_sub, also ceil(the tip's travel / tip_sub), and at most g.kmax.)
 inline Contact sweep(const Blade& a, const Blade& b, float dt, V3 C, const Geo& g) {
     Contact best;
     if (!(dt > 0.f) || g.npts < 2) return best;
     const float ang = std::acos(clampf(dot(a.d, b.d), -1.f, 1.f));
-    int k = static_cast<int>(std::ceil(ang / 0.15f)); if (k < 1) k = 1; if (k > 6) k = 6;
+    int k = static_cast<int>(std::ceil(ang / 0.15f));
+    if (g.tip_sub > 0.f) { const float tt = len(blade_pt(b, g, g.s1) - blade_pt(a, g, g.s1)); const int kt = static_cast<int>(std::ceil(tt / g.tip_sub)); if (kt > k) k = kt; }
+    k = k < 1 ? 1 : k > g.kmax ? g.kmax : k;
     for (int j = 0; j < k; ++j) {
         const Blade pa = blade_lerp(a, b, static_cast<float>(j) / static_cast<float>(k)), pb = blade_lerp(a, b, static_cast<float>(j + 1) / static_cast<float>(k));
         for (int i = 0; i < g.npts; ++i) {
@@ -470,20 +483,24 @@ inline int odv_window(int win, bool targets) { return win == odg::OD_AURON && ta
 enum End { E_NONE = 0, E_SUCCESS, E_TIMEOUT, E_CLOSED, E_ABORTED, E_N };
 static const char* const k_end_name[E_N] = { "-", "success", "timed out", "closed (the window ended another way)", "interrupted (an overdrive window opened)" };
 struct HandIn { bool ok = false; V3 p; float q[4] = { 0.f, 0.f, 0.f, 1.f };
-                float reach = 0.f; };   // weapon-hands (stage 2b, weapon_hands_od_tip): > 0.05 m, the real weapon's blade length for this hand's
-                                        // hit test and blade (its tip instead of the 45 cm reach); 0: the settings' blade
-/// weapon-hands: a hand's geometry: the round's, with the blade's length from the hand's real weapon when it has one (same curve per metre).
-inline Geo hand_geo(const Geo& g, const HandIn& hi) {
-    if (g.fist || !(hi.reach > 0.05f) || !std::isfinite(hi.reach)) return g;
-    Geo r = g; const float reach = clampf(hi.reach, 0.05f, 2.f);
-    r.s1 = r.s0 + reach; r.curve = 0.025f * reach / 0.45f;
+                float sword_tip = 0.f; };   // od-sword: > 0: the character's own sword is drawn on this hand's blade line (weapon hands, stage 2b; ods::force),
+                                            // its tip this far along the line (m); 0: the blade of the settings
+/// od-sword: a hand's geometry with the real sword: the round's (its line, sphere, speed, direction tolerance), from the blade's own
+/// start to the drawn tip (ods::hit_end), straight, a sample point every 5 cm or closer (8..32), the sub-steps by the tip's travel too.
+inline Geo sword_geo(const Geo& g, float tip) {
+    Geo r = g; r.s1 = ods::hit_end(g.s0, tip); r.curve = 0.f;
+    int n = static_cast<int>(std::ceil((r.s1 - r.s0) / 0.05f)) + 1; r.npts = n < 8 ? 8 : n > 32 ? 32 : n;
+    r.kmax = 16; r.tip_sub = 0.05f;
     return r;
 }
+/// od-sword: the hand strikes with its real sword now (not with a fist layout: the knuckles stay the knuckles).
+inline bool sword_now(const Geo& g, const HandIn& hi) { return !g.fist && std::isfinite(hi.sword_tip) && hi.sword_tip > 0.f; }
 struct In {
     double t = 0.0; bool sample_new = true;                     // the poses' clock (s); new poses since the last tick
     HandIn hand[2]; V3 eye = v3(0.f, 1.6f, 0.f); float head_q[4] = { 0.f, 0.f, 0.f, 1.f }; uint32_t space_epoch = 0;
     bool targets_mode = false;                                  // od_gest_auron = 2 with the gestures on
     bool real_blade[2] = { false, false };                      // weapon-hands (stage 2b): the hand holds the character's real weapon: no blade body drawn (the trail stays)
+    const char* sword_desc = nullptr;                           // od-sword: the right hand's real sword in words (ods::describe), for the odt: line
     int win = odg::OD_NONE, inject = odg::OD_NONE;              // the gesture driver's window and gate (odg::FrameOut)
     bool fresh = false; int16_t prog = 0; int auron = 0; int timer = 0; float left = 0.f;   // the od block this frame
     bool game_press_ok = false; uint16_t game_press = 0;        // the new-press word 0x25D09D4 this frame
@@ -523,6 +540,7 @@ struct HandTrack {
     double pass_t0 = 0.0;                                       // when this hand's pass began
     int defl_i = -1; double defl_at = 0.0;                      // a deflect held back (k_defl_hold_s): its target and when its pass ended
     V3 tr_root[6], tr_tip[6]; double tr_t[6] = {}; bool tr_fast[6] = {}; int tr_n = 0, tr_head = 0;
+    bool real = false;                                          // od-sword: the last sample was the real sword's geometry
     void clear_round() { pend_n = 0; in_contact = fast_wrong = 0; rearm = false; pass.reset(); defl_i = -1; cut_t = -1e300; }
     void trail(V3 root, V3 tip, double when, bool fast) { tr_root[tr_head] = root; tr_tip[tr_head] = tip; tr_t[tr_head] = when; tr_fast[tr_head] = fast; tr_head = (tr_head + 1) % 6; if (tr_n < 6) tr_n++; }
     int tr_at(int i) const { return (tr_head + 6 - 1 - i) % 6; }
@@ -557,6 +575,8 @@ struct Stats {
     float mult = 1.f; uint32_t time_writes = 0, time_fails = 0; // the countdown's multiplier for the round; the frame-count writes landed; refused (changed since the read)
     bool have_count = false; float count0 = 0.f, count1 = 0.f; double tc0 = 0.0, tc1 = 0.0;   // the game's count at the first and last read in the window, and when (R6-N4)
     bool have_left = false; float g_left = 0.f, g_total = 0.f;  // the game's seconds left and total at the last read (the close: its damage factor, R6-S2)
+    uint32_t samples[2] = { 0, 0 }, sw_n[2] = { 0, 0 };          // od-sword: each hand's samples in the round, and those with the real sword
+    char sw_desc[200] = "";                                      // ... the right hand's sword in words (In::sword_desc, the last one seen)
 };
 struct Round {
     bool on = false, practice = false, stopped = false; int end = E_NONE; double t_open = 0.0, t_end = -1e300;
@@ -622,7 +642,7 @@ struct Runner {
     /// The player's new presses: a new count starts the frame count (the noticing Present itself does not count).
     void note_phys(const In& in) { if (in.phys_n != phys_seen) { phys_seen = in.phys_n; phys_frames = 0; phys_note_t = in.t; } else if (in.read_now && phys_frames < 1000) phys_frames++; }
     bool settled(const In& in) const { return phys_frames >= k_settle_frames && in.phys_age >= k_settle_s; }
-    char line_buf[400] = "";
+    char line_buf[1024] = "";   // (od-sword: was 400, which cut the window's line before its end)
     uint32_t verts_max = 0, verts_dropped = 0;
     bool gone(int i) const { return r.tg[i].struck || r.tg[i].done; }
     /// The current target: the lowest index neither struck nor done.
@@ -789,8 +809,11 @@ struct Runner {
     }
     void hand_sample(int h, const HandIn& hi, double t, TickOut& o, int* nh) {
         HandTrack& k = ht[h];
-        const Geo gh = hand_geo(r.g, hi); const Geo& g = gh;   // (weapon-hands: the real weapon's tip, when the hand has one)
+        const bool real = sword_now(r.g, hi);   // od-sword: the real sword on this blade's line, to its drawn tip
+        const Geo gh = real ? sword_geo(r.g, hi.sword_tip) : r.g; const Geo& g = gh;
         if (!hi.ok || !finite3(hi.p)) { k.have = false; k.pend_n = 0; k.in_contact = k.fast_wrong = 0; return; }
+        if (real != k.real) { k.real = real; k.have = false; k.in_contact = k.fast_wrong = 0; k.tr_n = 0; }   // od-sword: the geometry changed: start afresh (no sweep or trail across it)
+        if (r.on) { st.samples[h]++; if (real) st.sw_n[h]++; }
         const Blade b = blade_of(hi.p, hi.q, g.pitch);
         if (!k.have) { k.have = true; k.b = b; k.t = t; k.have_step = false; k.pend_n = 0; k.trail(blade_pt(b, g, g.s0), blade_pt(b, g, g.s1), t, false); return; }
         const double dt = t - k.t;
@@ -882,6 +905,7 @@ struct Runner {
         if (in.sample_new) {
             int nh[2] = { 0, 0 };
             for (int h = 0; h < 2; ++h) { hand_sample(h, in.hand[h], t, o, nh); if (r.on) update_current(t); }   // (a cut: the next is current for the other hand at once)
+            if (r.on && in.sword_desc != nullptr && sword_now(r.g, in.hand[1])) snprintf(st.sw_desc, sizeof(st.sw_desc), "%s", in.sword_desc);   // od-sword: the odt: line's words
             if (cfg.haptics) for (int h = 0; h < 2; ++h) if (nh[h] >= 1) o.pulse(h, 0.7f, 0.015f);   // a hit (one target, one hand re-armed: at most one a sample)
         }
         if (r.on) update_current(t);
@@ -934,6 +958,11 @@ struct Runner {
             k = odg::fmt_append(s, n, k, "; at the close the game's left %.2f of %.2f s (its damage factor x%.2f)", static_cast<double>(x.g_left), static_cast<double>(x.g_total),
                                 static_cast<double>((x.g_left + 2.f * x.g_total) / (2.f * x.g_total)));
         k = odg::fmt_append(s, n, k, "; verts max %u, dropped %u; closed: %s", x.verts_max, x.dropped, k_end_name[x.end < 0 || x.end >= E_N ? 0 : x.end]);
+        k = odg::fmt_append(s, n, k, "; blades:");   // od-sword: which geometry each hand struck with
+        for (int h = 0; h < 2; ++h) {
+            if (x.sw_n[h]) k = odg::fmt_append(s, n, k, " %s the real sword in %u of %u samples (%s)%s", h ? "right" : "left", x.sw_n[h], x.samples[h], x.sw_desc[0] ? x.sw_desc : "?", h ? "" : ",");
+            else k = odg::fmt_append(s, n, k, " %s the glowing blade%s", h ? "right" : "left", h ? "" : ",");
+        }
         return k;
     }
     // -- the effects ------------------------------------------------------------------------------------------------------------------
@@ -1364,7 +1393,7 @@ struct Runner {
     /// steel-cyan (right); brighter above the speed threshold; a ribbon trail of the last 6 samples.
     void draw_blade(int h, const In& in, float A, Out& o) const {
         const HandIn& hi = in.hand[h]; if (!hi.ok || !finite3(hi.p) || r.g.fist) return;
-        const Geo gh = hand_geo(r.g, hi); const Geo& g = gh; const Blade b = blade_of(hi.p, hi.q, g.pitch);
+        const Geo gh = sword_now(r.g, hi) ? sword_geo(r.g, hi.sword_tip) : r.g; const Geo& g = gh; const Blade b = blade_of(hi.p, hi.q, g.pitch);
         const HandTrack& k = ht[h]; const bool fast = k.tip_speed > g.speed;
         const Col tint = h == 0 ? col(1.f, 0.78f, 0.36f, 1.f) : col(0.64f, 0.88f, 0.96f, 1.f);
         // the trail (oldest first, under the blade)

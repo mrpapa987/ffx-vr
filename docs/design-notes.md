@@ -8322,7 +8322,8 @@ but only while the real weapon was actually drawn in the hand within the last 2 
 frame) and the push is fresh (`wpnh_blade_live`: a stale flag never hides a blade). Detection still uses the controller's pose (the weapon is
 rigid in it); `weapon_hands_od_tip` (Developer, default 0) makes the right blade's hit test reach the held weapon's tip:
 `odt::hand_geo`, the grip table's blade length (Tidus 100 cm, Auron 120 cm, guesses), the same direction (the controller's
--Z, tilted by `od_targets_blade_pitch`), so the grip must be tuned to lie along the controller first.
+-Z, tilted by `od_targets_blade_pitch`), so the grip must be tuned to lie along the controller first. (Replaced on
+13 Dec 2026 by `weapon_hands_od_sword`, on by default: "The real sword in Swordplay and Bushido" below.)
 
 **The draws** (carry, `ffxvr_carry.h`): slots 0 (the weapon, the right controller) and 1 (the armour model, the left), new
 target `F_GRIP`: the controller's grip pose as this frame's latch places it (`carry_grip_now`: `g_hs`, the first-person
@@ -8686,3 +8687,83 @@ Tests: xipad_test now runs the hooks' rules as the game polls (a get and a set p
 no pad for a minute, a pad switched on with and without the arrival seen, a pad slow to answer, the slot-1 object, the wrap);
 xipad32 adds the arrival flag through the stub, ours behind a DirectInput pad object and a type-3 object (binding 1, the
 warning), and xipad behind the limiter probe (chained, the frame run through probe -> stub -> update) and its -7 refusals.
+
+## The real sword in Swordplay and Bushido (branch `od-sword`, 13 Dec 2026; ABI 78 kept)
+
+**The owner's request:** "For both Tidus and Auron we should support swinging their own sword" (the weapon is already in
+the right hand through both windows: weapon hands, stage 2b), then, on the design: "the bottom to tip angle of the sword
+should follow our current straight line". So the sword you see is the sword that counts, and its hilt-to-tip line is the
+glowing blade's straight line of today, not a direction taken from the weapon model or the grip table.
+
+**The line** (unchanged, per overdrive): Tidus's light blade's, the right controller's aim pose (the pointing ray) when
+there is one, else the grip's -Z (`ffxvr_odvis.h` draw_tidus); Auron's targets blade's, the grip's -Z tilted by
+`od_targets_blade_pitch` (`ffxvr_odtarget.h` blade_of). Both are rigid in the controller's grip frame (`ods::line_tidus`:
+the aim pose taken into the grip frame each push; `ods::line_auron`).
+
+**The drawn sword** (`ffxvr_odsword.h` `ods::force`, from `ffxvr_wpnh_set` while the weapon hands' overdrive latch holds,
+`weapon_hands_od_sword` on, Tidus or Auron followed, the right controller's grip valid): the grip matrix carry draws the
+weapon with is turned by the smallest rotation that lays the model's blade axis on the line, and its translation is moved to
+its nearest point on the line. So the owner's grip keeps its roll about the blade and its offset along it; only the blade's
+direction is forced. Outside the latch the grip is drawn exactly as tuned (the latch starts at the overdrive's 0x78 or the
+window's open, 1.4 / 2 s before the input window, and ends with the window: the turn is a step at the latch's start, not a
+blend). The model's blade axis cannot be measured: carry moves the game's own draws and never sees the vertices (GPU
+buffers). It is the model axis the game's own hand holds along the fist: the grip seeds are the game's weapon joint in its
+hand bone (the 28 Nov idle bone dumps, `wpnh_chk/seeds.py`), the hand bone's y is the knuckle row (the dumped skeletons'
+finger roots spread along it) and `wpnh`'s M puts it on the grip's Z, so the model direction the seed's rotation puts on
+the grip's -Z (pinky to thumb, where a held blade points), snapped to the nearest model axis, is the blade
+(`ods::axis_from_seed`; `ods::k_model` holds the result and the unit test pins them equal): **Tidus +y** (6.4 degrees from
+the seed's exact direction), **Auron +x** (14.8 degrees). The hits never depend on this axis; a wrong guess would show as a
+sword lying across the line (the test steps ask).
+
+**The blade's length:** the grip table's blade value (`weapon_grip_<name>`'s 7th number, cm: the tip's distance from the
+weapon's root along its blade), 100 cm for Tidus and 120 cm for Auron by default (the seeds' guesses, as before); under
+5 cm the built-in 100 / 120 cm. `force` returns the drawn tip's place along the line: the root's place on it plus the
+length (`g_wpnh_tip`, read through `wpnh_tip_live(chr)`: live only while the sword was drawn in the hand within 2 frames
+and the push is fresh, as `wpnh_blade_live`).
+
+**The hits:**
+- Auron (`odt`, `HandIn::sword_tip`): the right hand's swept segment runs along its own line from the blade's start (6 cm)
+  to the drawn tip (`sword_geo`: straight, a sample point every 5 cm or closer, 8..32), and the sweep's sub-steps are also
+  set by the tip's travel (at most 5 cm a sub-step, 16 a pair; the settings' blade keeps its angle rule and 6), so a 1.2 m
+  blade swung at 40 rad/s cannot skip a target between two samples at 90 Hz or at 30 Hz. The contact's speed and the pass's
+  direction (the arrows' rule) are measured where the sword crosses the sphere, as before. A change between the two
+  geometries starts the hand's pairs and its trail afresh (no sweep across it). The fist layout ignores the sword. Practice
+  targets keep the glowing blade (the weapon is held only in a battle). The left hand keeps its gold blade: the real sword
+  is only ever in the right hand, and both hands may cut every plate (the open question on Auron's left light blade stands).
+- Tidus (`odg`, `FrameIn::blade` / `blade_pt`): the swing is measured at the point 50 cm out along the line (`ods::swing_s`)
+  instead of at the grip, so a wrist flick moves it as an arm swing does, and the thresholds do not depend on the blade's
+  length. That point moves about twice as fast as the hand for one swing (an arm swing pivots 0.3 to 0.6 m behind the
+  hand), so `Driver::sb`: start, end and peak twice the hand's (`od_slash_speed` 1.6: a stroke from 3.2 m/s, a swing once it
+  peaks at 4.0), swing_len 30 cm, the point's jump test 45 m/s, and the hand's own position keeps its 20 m/s jump test
+  (`Stroke::step`'s guard). The onset timing, the upward refusal, the snap test, the bring-back (0.5 s) and the haptics are
+  the hand's rules. A slow turn of the wrist to look at the sword (90 degrees in 0.4 s or slower) is no stroke. The sword
+  appearing or going mid-stroke ends that stroke with nothing. Auron's slashes and punches never hold the sword (the latch
+  needs strike the targets), so they stay the hand's.
+- The visuals: Tidus's right-hand trail follows the drawn tip (`odv::In::sword_tip`), the targets' right trail the sword's
+  segment; the right glowing blade's body is not drawn over the sword (as before).
+
+**Logs:** the `odg:` window line for Swordplay ends with "the swing measured on the real sword in N of M samples (Tidus's
+sword: tip ... cm along the light blade's line (the aim pose) (blade ... cm, the grip's blade value; the model's +y axis
+turned onto the line); at 50 cm out)" or "the swing measured at the hand (no real sword in it)"; the `odt:` window line ends
+with "blades: left the glowing blade, right the real sword in N of M samples (Auron's sword: ...)" (its buffer is 1024 bytes
+now: the old 400 cut the line before its "closed:" part). F8 > Developer > Weapons' state line says "the sword on its line".
+
+**Settings:** `weapon_hands_od_sword` (F8 > Developer > Weapons, default 1) replaces `weapon_hands_od_tip` (an old line is
+read and ignored); the push's flag bit 8 is the same (`F_SWORD`, was `F_TIP`), so no export changed and the ABI stays 78.
+Off: the sword drawn as gripped, the glowing blade's 45 cm counts (stage 2b as it was). F8's Overdrives and Weapons tips say
+"swing your sword".
+
+**Tests** (scratch `odsword_chk`, `run_all.sh <tree>`): `odsword_test` (the seeds' axis, `force` on 2000 random grips and lines:
+the axis on the line, the smallest turn, the roll and the place along the line kept, the tip; both lines against the glowing
+blades' own; the swept strikes at 90 and 30 Hz up to 40 rad/s, near misses at 20 and 35 cm, the tip short, the wrong way,
+the switch; Tidus's arm swing, wrist flick (the same hand path at the hand: nothing), slow turns, the reach up, an orientation
+snap, the hand's jump, the bring-back; the trail); `glue_test` (wpnh_chk's glue test on this tree, with the sword turned in
+the latch: the drawn tip, grip pose x turned matrix x model axis x length, is the light blade's line at the tip; no aim pose;
+the grip not valid; Auron's pitched line equals blade_of; the latch's end; off); `trace_eq` (the same random play through
+odg, odt and odv built against 64b1c27's headers and this tree's, with no sword: every output and vertex equal, the window
+lines only longer at their end); text pins and mutants; then resfix_chk's chain (this branch's changes folded into its hunks),
+xipad_chk, xrbind_chk and setup_chk.
+
+**Not verified in the game:** the model axes (Tidus +y, Auron +x: if a sword shows across the line, the axis is wrong); the
+blade lengths (100 / 120 cm guesses: the trail should leave the drawn tip); the aim pose against the grip on Virtual
+Desktop's runtime (the light blade's line, as before); that 2x the hand's thresholds at 50 cm suits the owner's swings.

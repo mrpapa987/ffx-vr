@@ -55,7 +55,8 @@ constexpr double k_change_s = 2.0;            // a weapon change's hold (the log
 constexpr int   k_od_keep = 3;                // frames an od read may fail before the word counts as 0 (OdKeep)
 
 // -- the push (managed weapon_hands.cs WhPush; x86, 4-byte fields; native checks bytes) ------------------------------------------
-enum : int32_t { F_ON = 1, F_ARMOUR = 2, F_OD = 4, F_TIP = 8, F_LOG = 16, F_IDTEST = 32 };   // F_IDTEST: hide the matched draws instead (carry::F_HIDE; Developer)
+enum : int32_t { F_ON = 1, F_ARMOUR = 2, F_OD = 4, F_SWORD = 8, F_LOG = 16, F_IDTEST = 32 };   // F_IDTEST: hide the matched draws instead (carry::F_HIDE; Developer);
+                                                                                                // F_SWORD (od-sword; was F_TIP): the overdrive hold draws the sword on the glowing blade's line, and the hits use it (ffxvr_odsword.h)
 enum : int32_t { C_RIDES = 1, C_OFF0 = 2, C_OFF1 = 4, C_DEAD = 8, C_STONE = 16, C_TAG = 32, C_ODCMD = 64 };   // C_ODCMD: his running command is his overdrive
 struct Hand {
     int32_t  slot;                 // the actor's table slot (-1: no actor)
@@ -68,7 +69,7 @@ struct Hand {
     int32_t  nkeys;                // keys sent for it (0..k_keys)
     int32_t  kslot; uint32_t kmodel; int32_t kmodel_id; int32_t kbattle;   // what those keys were built from
     int32_t  navoid;               // other shown actors of its model (0..k_avoid; their roots in the avoid array)
-    float    grip[7];              // x y z (cm, the grip frame), a b c (deg; grip_matrix), blade (cm; the weapon's tip, F_TIP)
+    float    grip[7];              // x y z (cm, the grip frame), a b c (deg; grip_matrix), blade (cm; the weapon's tip from its root, F_SWORD)
 };
 struct Push {
     int32_t bytes;

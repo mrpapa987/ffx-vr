@@ -38,7 +38,7 @@ public sealed unsafe partial class FFXVRModule {
         "load_lock_release", "noimg_mode", "shadow_budget", "shadow_near", "slow_guard", "slow_guard_restart", "smooth_anchor", "sphere_carry_offset",
         "sr_skip_busy", "stick_overscan", "stick_reproject_margin_ms", "stick_reproject_predict", "timer_fix", "ui_adaptive_margin", "ui_adaptive_min",
         "ui_hide", "vr_hands_debug", "weapon_grip_auron", "weapon_grip_kimahri", "weapon_grip_lulu", "weapon_grip_rikku", "weapon_grip_tidus",
-        "weapon_grip_wakka", "weapon_grip_yuna", "weapon_hands_od_tip",
+        "weapon_grip_wakka", "weapon_grip_yuna", "weapon_hands_od_sword",
     };
 
     private LaunchKeys _nl_at;                  // the launch-only keys as the hooks saw them (init, before the hooks are queued)

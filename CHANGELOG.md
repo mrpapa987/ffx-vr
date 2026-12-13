@@ -3,6 +3,22 @@
 All notable changes for players. Versions follow [Semantic Versioning](https://semver.org/); the
 `-alpha.N` releases are tested on one setup only (Quest 3, Virtual Desktop VDXR, RTX 3080 Ti).
 
+## 0.1.0-alpha.3 - unreleased
+
+### Overdrives
+
+- **Swing your own sword in Swordplay and Bushido** (with "Weapon in your hand" and "also in Swordplay and Bushido" on,
+  F8 > Battle > Weapons): during Tidus's Swordplay (with "Tidus: swing for Swordplay" on) and Auron's Bushido (with
+  "strike the targets") the sword in your right hand now points straight out along the line the glowing blade used
+  (Tidus: the controller's pointing ray; Auron: the grip's line tilted by the blade pitch), and that sword is what counts:
+  Tidus's swing is measured on the sword, so a flick of the wrist works as well as a swing of the arm (a slow turn to
+  look at the sword does not count), and Auron's targets are cut by the sword out to its tip (about 1.2 m), even on a
+  very fast swing. The glowing blade's trail follows the sword's tip. The left hand keeps its glowing blade. Outside those
+  windows the weapon sits in your hand as before. To go back to the glowing blade's 45 cm reach, untick F8 > Developer >
+  Weapons > "Swordplay and Bushido use the real sword" (`weapon_hands_od_sword`, which replaces the old developer option
+  `weapon_hands_od_tip`). The `odg:` (Swordplay) and `odt:` (Bushido) lines in `ffxvr_diag.log` now say which one was
+  used, and the `odt:` line is no longer cut short.
+
 ## 0.1.0-alpha.2 - 12 December 2026
 
 For the testers of 0.1.0-alpha.1: an easier install, a setup check, SteamVR controller bindings, and everything since.

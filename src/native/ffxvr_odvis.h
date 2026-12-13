@@ -203,6 +203,9 @@ struct In {
     uint16_t seq[odg::k_seq_max] = {}; int seq_n = 0; int prog = 0; odg::AuronMap map = odg::k_auron_map;
     // weapon-hands (stage 2b): the right hand holds the character's real weapon (Tidus's sword): no light blade
     bool real_blade = false;
+    // od-sword: with real_blade, the sword is drawn on the light blade's line (the aim pose's -Z, else the grip's) with its tip this far
+    // along it (m; ffxvr_odsword.h force): the right hand's trail follows that tip instead of the hand. 0: the hand's trail, as before
+    float sword_tip = 0.f;
     // fury-count: Lulu's countdown plain without the bar art, and Fury's hit count by it (the game's u8 0x133D71F; -1: unknown, none)
     bool fury_count = false; int hits = -1;
 };
@@ -287,6 +290,7 @@ struct Vis {
     // fury-count: Lulu's countdown drawn this build (art or plain; the glue's plates rule in the fade), and the hit count drawn (-1 none)
     bool cd_on = false; int hits_drawn = -1;
     V3 row_f; bool row_have = false; double row_t = 0.0;   // Auron's row: its yaw direction, following the head's slowly (0.3 s; review N5)
+    bool trail_tip[2] = { false, false };                   // od-sword: the trail holds the sword's tip (a change clears it)
     double t_now = 0.0;
     /// Events (the render tick).
     void flash(V3 p, bool sent, double t, float r0 = 0.02f) { Flash& f = fl[fl_next]; fl_next = (fl_next + 1) % k_flash_n; f.p = p; f.t0 = t; f.sent = sent; f.r0 = r0; }
@@ -321,7 +325,9 @@ struct Vis {
         // the trails
         for (int h = 0; h < 2; ++h) {
             const bool act = s.win == odg::OD_AURON || (s.win == odg::OD_TIDUS && h == 1) || (s.win == odg::OD_LULU && h == (s.lead < 0 ? 1 : s.lead));
-            if (live && s.hand[h].ok) trail[h].push(s.hand[h].p, s.t);
+            V3 tp; const bool tip = sword_tip_at(s, h, &tp);   // od-sword: the right hand's trail at the real sword's tip
+            if (tip != trail_tip[h]) { trail[h].clear(); trail_tip[h] = tip; }
+            if (live && s.hand[h].ok) trail[h].push(tip ? tp : s.hand[h].p, s.t);
             if (act) draw_trail(trail[h], s, o, 0.005f * S, k, view_up);
         }
         Out* ar = s.bar_art ? art : nullptr;   // the bar art's sink (nullptr: the plain bar, as before)
@@ -337,6 +343,14 @@ struct Vis {
         fade_near(s, o, n0);
         if (art != nullptr) fade_near(s, *art, a0);
         return o.n - n0;
+    }
+    /// od-sword: the real sword's tip in Tidus's window (the right hand, real_blade and sword_tip set): on the light blade's line.
+    static bool sword_tip_at(const In& s, int h, V3* out) {
+        if (h != 1 || s.win != odg::OD_TIDUS || !s.real_blade || !(s.sword_tip > 0.f) || !std::isfinite(s.sword_tip) || !s.hand[1].ok) return false;
+        const HandIn& hd = s.hand[1];
+        const V3 p = hd.aim_ok ? hd.aim_p : hd.p; const V3 f = norm(qrot(hd.aim_ok ? hd.aim_q : hd.q, v3(0.f, 0.f, -1.f)));
+        if (len(f) < 0.5f) return false;
+        *out = p + f * s.sword_tip; return finite3(*out);
     }
     /// The near-eye fade over this build's vertices, the eyes half an IPD either side of s.eye (the head centre: the caller
     /// passes the midpoint of the two eye views) along the head's right.

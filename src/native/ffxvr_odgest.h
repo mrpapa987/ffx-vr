@@ -233,6 +233,14 @@ struct Stick {
 // (0.3 s) of its end is refused when it points back (cosine under -0.5 with the fired path), unless the caller allows that
 // class now (Auron: the game's expected next input is that stroke's button by the map in use (Driver::map): Shooting
 // Star's Left, Right and Banishing Blade's Right, Left, from the first Bushido); for the swing any stroke within swing_return_s (0.5 s) is refused (one A per swing).
+// The real sword (branch od-sword, 13 Dec 2026; ffxvr_odsword.h): with Tidus's own sword in the right hand (weapon hands' stage 2b
+// latch) his swing is measured 50 cm out along that sword (FrameIn::blade_pt: on the light blade's line, the aim pose's -Z, where the
+// glue draws the sword for the window) instead of at the grip, so a wrist flick counts as an arm swing does. That point moves about twice as fast as the hand for the same swing (an arm swing pivots at the shoulder or the
+// elbow, 0.6 or 0.3 m behind the hand), so its thresholds are Driver::sc_blade: start, end and peak twice the hand's (od_slash_speed
+// 1.6: a stroke from 3.2 m/s, a swing once it peaks at 4.0 m/s), swing_len 30 cm; a turn of the wrist to look at the sword (90
+// degrees in half a second: under 3.2 m/s there) is no stroke. A one-step move over max_speed 45 m/s at that point, or of the hand
+// itself over guard_speed (20 m/s, Stroke::step's guard: the hand's own jump test), is a tracking jump; the snap test runs on the
+// point (a snap of the controller's orientation moves it with rest on both sides). Everything else is the hand's rule.
 enum Cls { C_NONE = 0, C_LEFT, C_RIGHT, C_UP, C_DOWN, C_THRUST, C_SWING, C_N };
 static const char* const k_cls[C_N] = { "none", "left", "right", "up", "down", "thrust", "swing" };
 enum Why { R_NONE = 0, R_SENT, R_DIAGONAL, R_SHORT, R_MIXED, R_BACK, R_LOST, R_JUMP, R_RETURN, R_UP, R_N };
@@ -242,6 +250,7 @@ struct StrokeCfg {
     float start = 1.6f, end = 0.6f, max_s = 0.5f, min_len = 0.15f, dom = 1.8f, thrust_dom = 1.5f, fwd_dom = 1.2f, refractory = 0.12f;
     float swing_len = 0.20f, swing_peak = 2.0f, swing_up = 0.8f, max_speed = 20.f, return_s = 0.3f, swing_return_s = 0.5f;
     float snap_min = 0.04f, snap_rest = 0.08f;
+    float guard_speed = 20.f;   // od-sword: the hand's own one-step jump test while the point measured is the sword's (Stroke::step's guard)
 };
 struct Axes { V3 r, u, f; };
 /// The head's yaw axes from its forward vector (any length; y up): false when the head looks straight up or down.
@@ -277,6 +286,7 @@ struct Stroke {
     bool cand = false; float cand_step = 0.f;          // the last step may be a snap (rest before it): the next sample decides
     double ret_until = -1e300; V3 ret_dir;              // the bring-back rule: after a fired stroke, its path (unit) and until when
     int last_cls = C_NONE, last_why = R_NONE; float last_len = 0.f, last_peak = 0.f; bool last_rev = false;   // last_rev: sent as an allowed bring-back
+    V3 g1; bool g_have = false;                         // od-sword: the guard point's last sample (the hand, while the point measured is the sword's)
     void reset() { nh = 0; in = fired = decided = blocked = cand = false; quiet_until = -1e300; ret_until = -1e300; peak = 0.f; }
     /// The stroke in progress ends with nothing (why); the history starts again.
     int drop(int why) {
@@ -292,12 +302,14 @@ struct Stroke {
         return l > 1e-6f && dot(d, ret_dir) < -0.5f * l;
     }
     /// One sample. Returns EV_* bits; cls = the class when EV_FIRE. allow_rev: bit c set = a class-c stroke is allowed even as
-    /// the bring-back (the game expects that input next).
-    int step(V3 p, bool valid, double t, const Axes& ax, const StrokeCfg& c, int mode, int& cls, int allow_rev = 0) {
+    /// the bring-back (the game expects that input next). guard (od-sword): the hand's own position while p is a point on the
+    /// sword; a step of it over c.guard_speed is a tracking jump too (nullptr: none, as before).
+    int step(V3 p, bool valid, double t, const Axes& ax, const StrokeCfg& c, int mode, int& cls, int allow_rev = 0, const V3* guard = nullptr) {
         cls = C_NONE; int ev = 0;
-        if (!valid) return drop(R_LOST);
+        if (!valid) { g_have = false; return drop(R_LOST); }
         if (nh >= 1 && (t - t1 <= 0.0 || t - t1 > 0.25)) ev |= drop(R_LOST);                              // a gap
         else if (nh >= 1 && len(p - h1) > c.max_speed * static_cast<float>(t - t1)) ev |= drop(R_JUMP);    // a tracking jump
+        else if (nh >= 1 && guard != nullptr && g_have && len(*guard - g1) > c.guard_speed * static_cast<float>(t - t1)) ev |= drop(R_JUMP);   // od-sword: the hand jumped
         else if (nh >= 1) {   // the snap test: a big step with rest before it is a candidate; rest after it makes it a snap
             const float sl = len(p - h1);
             if (cand && sl <= c.snap_rest * cand_step) ev |= drop(R_JUMP);
@@ -333,6 +345,7 @@ struct Stroke {
             }
         }
         h2 = h1; t2 = t1; h1 = p; t1 = t; if (nh < 2) nh++;
+        if (guard != nullptr) { g1 = *guard; g_have = true; } else g_have = false;
         return ev;
     }
 };
@@ -477,6 +490,7 @@ struct Sess {
     uint32_t rev_allowed = 0;                                                                                               // Auron: bring-backs sent (the game expected them)
     int len = 0, prog_max = 0; uint32_t resets = 0, game_presses = 0;                                                        // Auron
     bool targets = false;                                                                                                   // Auron in the targets scheme (its own odt: line)
+    uint32_t blade_samples = 0; char blade_desc[120] = "";                                                                  // od-sword: Tidus's samples measured on his own sword; its words
     int end_state = 0, end_timer = 0;
 };
 inline int fmt_append(char* s, size_t n, int k, const char* fmt, ...) {
@@ -518,6 +532,10 @@ inline int summary(char* s, size_t n, const Sess& x) {
     if (x.od == OD_AURON && x.rev_allowed) k = fmt_append(s, n, k, "; opposite pairs sent at once %u (the game expected them)", x.rev_allowed);
     k = fmt_append(s, n, k, "; poses untracked (inferred) L %.0f %% / R %.0f %%", x.samples[0] ? 100.0 * x.inferred[0] / x.samples[0] : 0.0, x.samples[1] ? 100.0 * x.inferred[1] / x.samples[1] : 0.0);
     k = fmt_append(s, n, k, "; closed at state %d (%s), timer %d", x.end_state, end_text(x.od, x.end_state), x.end_timer);
+    if (x.od == OD_TIDUS) {   // od-sword: which geometry the swing was measured on
+        if (x.blade_samples) k = fmt_append(s, n, k, "; the swing measured on the real sword in %u of %u samples (%s; at 50 cm out)", x.blade_samples, x.samples[1], x.blade_desc[0] ? x.blade_desc : "?");
+        else k = fmt_append(s, n, k, "; the swing measured at the hand (no real sword in it)");
+    }
     return k;
 }
 /// Auron's expected sequence as raw values ("0x0040 0x0080 ...").
@@ -543,6 +561,8 @@ struct FrameIn {
     double squeeze_t[2] = { -1e300, -1e300 };                 // the last quick squeeze (LB / RB) of each hand, the same clock as t
     bool inferred[2] = { false, false };                      // the pose is valid but not tracked (inferred): counted for the odg: line
     const uint16_t* seq = nullptr; int seq_n = 0;             // Auron's expected sequence as read (the bring-back exception)
+    bool blade[2] = { false, false }; V3 blade_pt[2];         // od-sword: the hand holds the character's own sword: its swing point (ods::swing_pt; Tidus's swing is measured there)
+    const char* blade_desc = nullptr;                         // ... the sword in words for the odg: line (ods::describe)
 };
 struct Haptic { int hand = 0; float amp = 0.f, sec = 0.f; };
 struct FrameOut {
@@ -564,6 +584,9 @@ struct FrameOut {
 };
 struct Driver {
     Cfg cfg; CircleCfg cc; StrokeCfg sc;
+    StrokeCfg sb;                                       // od-sword: the swing's thresholds at the sword's point (apply_cfg: from sc)
+    bool blade_on[2] = { false, false };                // od-sword: the hand's strokes are measured on the sword now (a change starts them afresh)
+    static constexpr float k_blade_mult = 2.f;          // od-sword: the sword's point against the hand: start, end and peak this many times the hand's
     Circle circ[2]; CircleMix mix; Stroke st[2]; PressQ q; Sess sess, last; bool open = false;
     int last_hand = 1; uint16_t last_btn = 0; double last_btn_t = -1e300;   // the last press sent (Auron's capture line)
     int16_t prog = 0; uint8_t sub = 0, cnt = 0; uint16_t gp = 0; double second_at = -1.0, circ_t = -1e300;
@@ -574,7 +597,10 @@ struct Driver {
     double thrust_t[2] = { -1e300, -1e300 };            // the last punch queued per hand (the quick squeeze's clash test)
     static constexpr double k_stick_linger = 0.25;   // s: the stick channel stays on this long after the circling stops
     uint32_t stick_sent0 = 0, stick_dropped0 = 0; uint32_t windows = 0;
-    void apply_cfg() { cc.r_min = clampf(cfg.circle_r, 0.01f, 0.20f); sc.start = clampf(cfg.slash_speed, 0.8f, 5.f); sc.end = sc.start * 0.375f; sc.swing_peak = sc.start * 1.25f; }
+    void apply_cfg() {
+        cc.r_min = clampf(cfg.circle_r, 0.01f, 0.20f); sc.start = clampf(cfg.slash_speed, 0.8f, 5.f); sc.end = sc.start * 0.375f; sc.swing_peak = sc.start * 1.25f;
+        sb = sc; sb.start = sc.start * k_blade_mult; sb.end = sb.start * 0.375f; sb.swing_peak = sb.start * 1.25f; sb.swing_len = 0.30f; sb.max_speed = 45.f; sb.guard_speed = sc.max_speed;
+    }
     static int bit_of(uint16_t b) { for (int i = 0; i < 16; ++i) if (b == (1u << i)) return i; return -1; }
     /// The classes whose button the game expects next (seq[progress]) by the map in use: allowed as a bring-back.
     int allow_mask(const FrameIn& in, int hand) const {
@@ -616,7 +642,7 @@ struct Driver {
         if (open && w != sess.od) { close_now(in); o.closed = true; }
         if (w != OD_NONE && !open) {
             open = true; windows++; sess = Sess{}; sess.od = w; sess.t0 = in.t;
-            for (int h = 0; h < 2; ++h) { circ[h] = Circle{}; st[h].reset(); }
+            for (int h = 0; h < 2; ++h) { circ[h] = Circle{}; st[h].reset(); blade_on[h] = false; }
             thrust_t[0] = thrust_t[1] = -1e300;
             mix.reset(); q.clear(); q.full = q.stale = 0; second_at = -1.0; last_btn = 0; last_btn_t = -1e300; circ_t = -1e300; have_cur = false;
             prog = in.x.auron_prog; sub = in.x.lulu_sub; cnt = in.x.lulu_cnt; gp = in.game_press_ok ? in.game_press : 0;
@@ -655,7 +681,10 @@ struct Driver {
                 sess.samples[h]++; if (in.inferred[h]) sess.inferred[h]++;
                 if (tgt) continue;
                 const int allow = w == OD_AURON ? allow_mask(in, h) : 0;
-                const int ev = st[h].step(in.p[h], in.valid[h] && !in.grab[h] && ax_ok, in.t, ax, sc, w == OD_TIDUS ? ST_SWING : ST_DIR, cls, allow);
+                const bool bl = w == OD_TIDUS && in.blade[h];   // od-sword: Tidus's swing on his own sword (Auron's strokes are the hand's: his sword is held only for the targets)
+                if (bl != blade_on[h]) { st[h].drop(R_LOST); blade_on[h] = bl; }   // the point measured changed: no stroke across the change
+                if (bl) { sess.blade_samples++; if (in.blade_desc != nullptr) snprintf(sess.blade_desc, sizeof(sess.blade_desc), "%s", in.blade_desc); }
+                const int ev = st[h].step(bl ? in.blade_pt[h] : in.p[h], in.valid[h] && !in.grab[h] && ax_ok, in.t, ax, bl ? sb : sc, w == OD_TIDUS ? ST_SWING : ST_DIR, cls, allow, bl ? &in.p[h] : nullptr);
                 if ((ev & EV_FIRE) && st[h].last_rev) sess.rev_allowed++;
                 if (ev & EV_FIRE) {
                     sess.cls_n[cls]++; o.fired[h] = cls;
