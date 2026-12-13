@@ -20,11 +20,14 @@
 #                  ffxvr_cbdump_*.txt, img_*.bmp, seq_*.bmp, ui_atlas_*.dds, battle_atlas.dds, ffxvr_bones_*.bin: the
 #                  list is $FfxvrLogPatterns in paths.ps1), listing each with its size. Settings and other files are kept.
 #   -Force         install even though Fahrenheit or the .NET 10 x86 runtime was not found
+#   -InstallDotNet when the .NET 10 x86 runtime is missing, install it with winget without asking (yes up front, for scripted
+#                  use). Without it the script asks first ("Install it now? [y/N]", default No), and only in an interactive
+#                  console: with its input redirected it never installs, it prints the command instead.
 #
 # Run with (from the ffx-vr-<version> folder, the one with README.md and tools\ in it), or double-click Install.cmd there:
 #   powershell -ExecutionPolicy Bypass -File .\tools\install-mod.ps1
 
-param([switch]$Uninstall, [switch]$Purge, [switch]$ResetLogging, [switch]$DeleteLogs, [switch]$Force)
+param([switch]$Uninstall, [switch]$Purge, [switch]$ResetLogging, [switch]$DeleteLogs, [switch]$Force, [switch]$InstallDotNet)
 
 $ErrorActionPreference = 'Stop'
 . (Join-Path $PSScriptRoot 'paths.ps1')
@@ -191,15 +194,68 @@ if ($fhOk) {
     $problems++
 }
 
+# The .NET 10 x86 runtime: found, or offered (0.1.0-alpha.3, the owner: "the install.cmd should help winget it or whatever, with a
+# callout to the user that they're about to install it if they agree"). Nothing is installed without a yes: the callout says
+# what, from where and how, then "Install it now? [y/N]" (default No), asked only in an interactive console; -InstallDotNet is
+# the yes up front; with the input redirected it never installs. winget runs the .NET installer (Windows' own UAC prompt, if
+# any); this script asks for no elevation itself. (Fahrenheit 1.0 will need .NET 11 x86 and x64 and the Visual C++
+# Redistributable: they go here too then, docs\fahrenheit-1.0.md.)
+$DotnetWingetId = 'Microsoft.DotNet.Runtime.10'
+$DotnetWingetArgs = @('install', '--id', $DotnetWingetId, '--architecture', 'x86', '-e', '--source', 'winget')
+$DotnetAccept = @('--accept-package-agreements', '--accept-source-agreements')
+$DotnetUrl = 'https://dotnet.microsoft.com/download/dotnet/10.0'
+function Test-InstallConsole { try { return [Environment]::UserInteractive -and -not [Console]::IsInputRedirected } catch { return $false } }
+# True when winget ran (the caller looks again); false when nothing was installed (the reason printed).
+function Request-DotnetInstall {
+    Write-Host ''
+    if (-not (Get-Command winget -ErrorAction SilentlyContinue)) {
+        Write-Host '  winget (the Windows package manager) is not available on this PC (an older Windows 10 without App Installer),'
+        Write-Host '  so it cannot be installed from here. Download it yourself:'
+        Write-Host "    $DotnetUrl  : `".NET Runtime`", Windows x86"
+        return $false
+    }
+    Write-Host '  ----------------------------------------------------------------------------------------------------------'
+    Write-Host '  The .NET 10 x86 runtime is missing. Fahrenheit runs its mods (FFX VR too) on it. It can be installed now:'
+    Write-Host '    What:   Microsoft .NET 10 Runtime (x86, 32-bit; the game is 32-bit, so the x64 one alone is not enough)'
+    Write-Host '    From:   Microsoft, through winget, the Windows package manager'
+    Write-Host ('    How:    winget ' + (($DotnetWingetArgs + $DotnetAccept) -join ' '))
+    Write-Host '            (the two --accept switches accept the package''s licence and winget''s source terms for you, only'
+    Write-Host '            because you say yes here)'
+    Write-Host '    Size:   about 30 MB to download, about 70 MB installed; a minute or two'
+    Write-Host '    Windows may ask for permission (a UAC prompt): that is the .NET installer.'
+    Write-Host '  ----------------------------------------------------------------------------------------------------------'
+    if ($InstallDotNet) { Write-Host '  -InstallDotNet: yes, installing.' }
+    elseif (-not (Test-InstallConsole)) {
+        Write-Host '  No console to ask in (the input is redirected): nothing is installed. Run the command above yourself (without the'
+        Write-Host '  --accept switches it asks you), or pass -InstallDotNet.'
+        return $false
+    } else {
+        $a = Read-Host '  Install it now? [y/N]'
+        if ("$a".Trim() -notmatch '^(?i)(y|yes)$') { Write-Host '  Not installed (you said no).'; return $false }
+    }
+    Write-Host ''
+    & winget @DotnetWingetArgs @DotnetAccept
+    $wrc = $LASTEXITCODE
+    Write-Host ''
+    Write-Host "  winget finished (exit code $wrc)."
+    return $true
+}
 $rt = Get-FfxvrDotnet86   # (paths.ps1: Program Files (x86), DOTNET_ROOT(x86) / DOTNET_ROOT, the registered x86 location; check-setup.ps1 looks the same way)
 if ($null -eq $rt) { $rt = @() }
 if ($rt.Count -gt 0) {
     Write-Host ('  .NET 10 x86 runtime: ' + ($rt -join ', '))
 } else {
     Write-Host '  .NET 10 x86 runtime: NOT FOUND'
-    Write-Host '                       winget install Microsoft.DotNet.Runtime.10 --architecture x86'
     Write-Host '                       (looked in Program Files (x86)\dotnet, DOTNET_ROOT(x86), DOTNET_ROOT and the registered x86 location)'
-    $problems++
+    if (Request-DotnetInstall) {
+        $rt = Get-FfxvrDotnet86; if ($null -eq $rt) { $rt = @() }
+        if ($rt.Count -gt 0) { Write-Host ('  .NET 10 x86 runtime: ' + ($rt -join ', ') + ' (installed just now)') }
+        else {
+            Write-Host '  .NET 10 x86 runtime: still NOT FOUND after winget. Install it yourself:'
+            Write-Host "                       $DotnetUrl  : `".NET Runtime`", Windows x86"
+        }
+    }
+    if ($rt.Count -eq 0) { $problems++ }
 }
 
 $rt32 = (Get-ItemProperty 'HKLM:\SOFTWARE\WOW6432Node\Khronos\OpenXR\1' -Name ActiveRuntime -ErrorAction SilentlyContinue).ActiveRuntime
@@ -227,8 +283,8 @@ if ((-not $fhOk -or $rt.Count -eq 0) -and -not $Force) {
     if (-not $fhOk) { Write-Host 'Not installed: Fahrenheit has to be in place first (README.md, section 2).' }
     if ($rt.Count -eq 0) {
         Write-Host 'Not installed: the .NET 10 x86 runtime is missing. Install it (in a terminal:'
-        Write-Host '  winget install Microsoft.DotNet.Runtime.10 --architecture x86'
-        Write-Host '  or from https://dotnet.microsoft.com/download/dotnet/10.0 : ".NET Runtime", Windows x86), then run this again.'
+        Write-Host ('  winget ' + ($DotnetWingetArgs -join ' '))
+        Write-Host "  or from $DotnetUrl : `".NET Runtime`", Windows x86), then run this again (Install.cmd offers to install it for you)."
     }
     Write-Host 'If you are sure it is there (installed somewhere this check does not look), install anyway from PowerShell in'
     Write-Host 'this folder (Install.cmd cannot pass the switch):'

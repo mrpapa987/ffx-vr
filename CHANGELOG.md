@@ -32,6 +32,16 @@ All notable changes for players. Versions follow [Semantic Versioning](https://s
   what you need / how / how to undo" block, with a new "3D movies" block. `Check setup.cmd` now lists the hand packs of
   your own and how many movies have depth (information only). TESTING.md has optional steps for both.
 
+### Install
+
+- **`Install.cmd` offers to install the .NET 10 x86 runtime** when it is missing: it says what it would install
+  (Microsoft's .NET 10 Runtime, x86, 32-bit: the game is 32-bit), from where (Microsoft, through winget, the Windows
+  package manager), the exact command, the size and that Windows may show a UAC prompt, and asks "Install it now? [y/N]".
+  Only `y` installs it (Enter or `n` installs nothing and prints the command and Microsoft's download page); then it
+  checks again and carries on with the install. Without winget (an older Windows 10) it gives the download page.
+  `install-mod.ps1 -InstallDotNet` says yes up front for scripts; with no console to ask in it never installs.
+  `Check setup.cmd` stays read-only and says Install.cmd can install it.
+
 ### SteamVR
 
 - **The Steam Frame is confirmed working** (GitHub #1): a tester ran 0.1.0-alpha.2 on a Steam Frame over SteamVR's

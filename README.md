@@ -59,7 +59,8 @@ The chords and gestures the mod adds are on a second picture, under [Controls](#
 - **In the game's settings: V-Sync off** (the headset paces the frames).
 - **[Fahrenheit v1.0.0-alpha12](https://github.com/fahrenheit-crew/fahrenheit/releases/tag/v1.0.0-alpha12)**,
   the official release zip (the mod loader; older releases do not work with the current game).
-- **.NET 10 runtime, x86 (32-bit)**: `winget install Microsoft.DotNet.Runtime.10 --architecture x86`.
+- **.NET 10 runtime, x86 (32-bit)**: the release's `Install.cmd` offers to install it for you (it asks first), or
+  `winget install --id Microsoft.DotNet.Runtime.10 --architecture x86 -e --source winget`.
 - A GPU that renders the game twice per frame comfortably (tested on an RTX 3080 Ti).
 - Optional, recommended: **[FFX-60fps](https://github.com/peternguyenst/FFX-60fps)** at 90 (or 60) fps
   (smoother motion; without it the game runs at 30). FFX VR was tested with the developer's build of 18 October 2026;

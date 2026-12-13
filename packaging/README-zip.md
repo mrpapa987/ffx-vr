@@ -17,10 +17,11 @@ Tested on one setup only: Windows 11, an RTX 3080 Ti, and a **Quest 3 over Virtu
    press OK: then Windows does not warn about each file you extracted. Then **extract** it (right-click > *Extract All*)
    **anywhere outside the game folder**, e.g. into `Documents`. Not as administrator, and not into a folder whose name
    has `[` or `]` in it.
-2. Install **Fahrenheit** (section 2) and the **.NET 10 x86 runtime** (section 1) first. FFX-60fps is optional
-   (section 3).
+2. Install **Fahrenheit** (section 2) first. The **.NET 10 x86 runtime** (section 1): `Install.cmd` offers to install it
+   for you if it is missing (it says what and from where, and asks first). FFX-60fps is optional (section 3).
 3. Open the extracted `ffx-vr-{VERSION}` folder and **double-click `Install.cmd`**. **Read what it says**: it does not
-   install while Fahrenheit or the .NET 10 x86 runtime is missing, and it ends with a list of checks (PASS / WARN / FAIL)
+   install while Fahrenheit or the .NET 10 x86 runtime is missing (for .NET it asks "Install it now? [y/N]": `y` installs
+   it from Microsoft through winget, Enter leaves it to you), and it ends with a list of checks (PASS / WARN / FAIL)
    with a one-line fix under each problem.
 4. Start the Virtual Desktop Streamer and connect the headset, then **double-click `Play.cmd`** to start the game.
    Leave its window open while you play.
@@ -88,7 +89,7 @@ whose name has no `[` or `]` in it: Windows PowerShell may not run scripts from 
 | **FINAL FANTASY X/X-2 HD Remaster** (Steam) | The current version, after the 1 October 2026 patch. Run it normally once first. |
 | **A Quest headset and [Virtual Desktop](https://www.vrdesktop.net/)** | Virtual Desktop on the headset, and the **Virtual Desktop Streamer** on the PC. |
 | **VDXR as the OpenXR runtime** | In the Streamer app on the PC, choose **VDXR** as the OpenXR runtime. That (a Quest + Virtual Desktop) is the tested setup. **SteamVR** is experimental: the mod has Steam Frame and Valve Index controller bindings; the Steam Frame has been confirmed working by a tester, the Valve Index is untested (testers welcome; section 5, Controls). |
-| **.NET 10 runtime, x86 (32-bit)** | `winget install Microsoft.DotNet.Runtime.10 --architecture x86` (in a terminal), or from Microsoft's [.NET 10 download page](https://dotnet.microsoft.com/download/dotnet/10.0): ".NET Runtime", Windows **x86**. The game is 32-bit, so the x86 one is the one that matters, even on 64-bit Windows. |
+| **.NET 10 runtime, x86 (32-bit)** | **`Install.cmd` offers to install it for you** when it is missing: it shows what it would install (Microsoft's .NET 10 Runtime, x86), from where (Microsoft, through winget) and the command, and installs only if you answer `y` (Windows may then show a UAC prompt). Or yourself: `winget install --id Microsoft.DotNet.Runtime.10 --architecture x86 -e --source winget` (in a terminal), or from Microsoft's [.NET 10 download page](https://dotnet.microsoft.com/download/dotnet/10.0): ".NET Runtime", Windows **x86**. The game is 32-bit, so the x86 one is the one that matters, even on 64-bit Windows. |
 | **Fahrenheit** {FAHRENHEIT_RELEASE}, the mod loader | See section 2. |
 | **FFX-60fps** (recommended) | See section 3. |
 | **A GPU that renders the game twice per frame** | Tested on an RTX 3080 Ti only. `tools\game-settings.ps1 -Profile vr` (section 6) makes it much lighter. |
@@ -164,7 +165,8 @@ powershell -ExecutionPolicy Bypass -File .\tools\install-mod.ps1
 It finds the game through Steam, checks the list in section 1, copies the mod into
 `<game folder>\fahrenheit\mods\ffxvr\` (making `mods\` if needed) and adds `ffxvr` to Fahrenheit's load order.
 Without Fahrenheit or the .NET 10 x86 runtime it installs nothing and prints the fix (the mod could not load without
-them). It ends with the same list `Check setup.cmd` prints: fix the **FAIL** lines; the **WARN** lines matter if
+them); for a missing .NET it first offers to install it with winget, and asks (`-InstallDotNet` says yes up front, for a
+script; with no console to ask in it never installs). It ends with the same list `Check setup.cmd` prints: fix the **FAIL** lines; the **WARN** lines matter if
 something doesn't work.
 
 - **Game not found?** Tell it where the game is, either for this window only:

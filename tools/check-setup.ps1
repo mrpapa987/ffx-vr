@@ -236,7 +236,7 @@ function Invoke-FfxvrSetupCheck {
     $rt = Get-FfxvrDotnet86 (Get-CsProgramFilesX86)
     if ($null -eq $rt) { Add-CsResult INFO '.NET 10 x86' 'could not be checked here (no Program Files (x86), DOTNET_ROOT or registered location)' }
     elseif ($rt.Count -gt 0) { Add-CsResult PASS '.NET 10 x86' ($rt -join ', ') }
-    else { Add-CsResult FAIL '.NET 10 x86' 'NOT FOUND (the 32-bit runtime; the 64-bit one does not count; looked in Program Files (x86)\dotnet, DOTNET_ROOT(x86), DOTNET_ROOT and the registered x86 location)' 'winget install Microsoft.DotNet.Runtime.10 --architecture x86' }
+    else { Add-CsResult FAIL '.NET 10 x86' 'NOT FOUND (the 32-bit runtime; the 64-bit one does not count; looked in Program Files (x86)\dotnet, DOTNET_ROOT(x86), DOTNET_ROOT and the registered x86 location)' 'Install.cmd can install it for you (it asks first); or yourself: winget install --id Microsoft.DotNet.Runtime.10 --architecture x86 -e --source winget' }
 
     # -------- OpenXR
     Write-CsSection 'OpenXR (32-bit)'

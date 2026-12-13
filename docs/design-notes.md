@@ -8837,3 +8837,23 @@ cutscenes, etc".
   extra .py and a mod fmvdepth\ folder (each fails the package), and runs the zip's converter from a folder with a space,
   & and parentheses (the game found, the mod folder as output, the GPU check reached; an output in a git checkout
   refused); setup_chk gains an "extras" case and the "good" case's two INFO lines.
+
+## Install.cmd offers to install the .NET 10 x86 runtime (0.1.0-alpha.3, 13 Dec 2026; no code change)
+
+The owner: "the install.cmd should help winget it or whatever, with a callout to the user that they're about to install it if
+they agree". `packaging/install-mod.ps1` (Install.cmd), when the broadened detection (`Get-FfxvrDotnet86`) finds no 32-bit
+.NET 10 runtime: a callout first (what: Microsoft .NET 10 Runtime, x86, 32-bit, the x64 one alone not enough; from: Microsoft
+through winget; the command `winget install --id Microsoft.DotNet.Runtime.10 --architecture x86 -e --source winget
+--accept-package-agreements --accept-source-agreements`, the --accept switches only because the player says yes; about
+30 MB, a minute or two; a possible UAC prompt; why: Fahrenheit runs its mods on it), then "Install it now? [y/N]", default
+No, through Read-Host only in an interactive console (`[Environment]::UserInteractive` and input not redirected). Yes: winget
+runs with its output shown, then the detection again: found, the install goes on; not found, the download page and the
+stop as before. `-InstallDotNet`: yes up front. Input redirected, no winget (an older Windows 10 without App Installer),
+or no: nothing installed, the command and https://dotnet.microsoft.com/download/dotnet/10.0 printed, the stop as before
+(`-Force` still installs the mod anyway). The script asks for no elevation; winget runs the installer's own UAC prompt.
+Windows PowerShell 5.1 syntax only. `check-setup.ps1` stays read-only: its FAIL line says Install.cmd can install it for you,
+with the manual command. Tests (scratch `setup_chk/dotnet.ps1`): the real script with stand-ins for winget (records its
+arguments; "installs" a 32-bit runtime) and Read-Host, run in a terminal (script(1)) or with a pipe: yes and found, yes and
+still missing, no winget, no (Enter), input redirected, -InstallDotNet; nothing is installed and winget never runs without a
+yes. **Fahrenheit 1.0** will need .NET 11 in both x86 and x64 and the Visual C++ Redistributable in both: this prompt is
+where they go then (`docs/fahrenheit-1.0.md`).

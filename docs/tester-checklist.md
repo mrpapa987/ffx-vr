@@ -61,6 +61,9 @@ As above. Also worth noting:
 
 - Anything Windows asked on the way (SmartScreen, antivirus: the DLLs are not code-signed).
 - Whether `install-mod.ps1` found the game by itself.
+- If the .NET 10 x86 runtime was missing: did `Install.cmd` say clearly what it would install and from where, and ask
+  first? Did `y` install it (and did Windows show a UAC prompt), and did the install then go on? (Enter must install
+  nothing.)
 - Run `Install.cmd` a second time: it should say `'ffxvr' already in mods\loadorder` and change nothing else.
 - Double-click `Check setup.cmd`: copy its output (also in `logs\setup-check-*.txt`) into your report, and say whether
   any line looks wrong for your PC.
