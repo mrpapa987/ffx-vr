@@ -356,7 +356,8 @@ The mod works the same without it.
   A pose, Y up), and [Python 3](https://www.python.org/downloads/) with numpy (`winget install Python.Python.3.12`; the
   script says how to add numpy).
 - **How:** **drag the `.obj` onto `Make my hands.cmd`** (or double-click it and paste the path), and give the pack a name
-  (Enter for `mine`). Or in a terminal:
+  (Enter for `mine`). If the path has an `&` in it, double-click and paste the path instead: Windows cuts a dropped one at
+  the `&`. Or in a terminal:
 
   ```
   powershell -ExecutionPolicy Bypass -File .\tools\import-hands.ps1 "<path to the .obj>" -Name mine

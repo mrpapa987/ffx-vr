@@ -15,6 +15,7 @@ echo FFX VR - make a pair of VR hands from a character model YOU OWN
 echo.
 echo It needs the model as a Wavefront .obj file ^(a full body in a T or A pose, Y up^) with its .mtl and textures
 echo beside it, and Python 3 with numpy ^(if they are missing, it says how to install them^).
+echo If the file's path has an ^& in it, do not drop it here: double-click Make my hands.cmd and paste the path instead.
 echo.
 echo KEEP THE PACK PRIVATE. It is made from someone else's model ^(a game's character, most likely^): it stays on
 echo this PC. Never share or upload it. The mod's installer and release tools never copy or delete it.

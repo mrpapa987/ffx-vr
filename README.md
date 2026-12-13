@@ -245,7 +245,8 @@ hand, MIT: a dark glove and a bare hand) and any you make yourself. **rescan** r
 **Your own hands, from a model you own.** `tools\import-hands.ps1` turns a character model you have (a Wavefront `.obj`
 with its `.mtl` and textures beside it: a full body in a T or A pose, Y up) into a hand pack: it finds both hands, cuts
 them at the wrist or cuff, rigs the fingers and carries the textures over. It needs Python 3 and numpy (it tells you how
-to install numpy if it is missing). In the release folder, **drag the `.obj` onto `Make my hands.cmd`**; in a terminal:
+to install numpy if it is missing). In the release folder, **drag the `.obj` onto `Make my hands.cmd`** (if its path has an
+`&` in it, double-click the launcher and paste the path instead); in a terminal:
 
 ```
 powershell -ExecutionPolicy Bypass -File .\tools\import-hands.ps1 "D:\models\My Character.obj" -Name mine
