@@ -17,6 +17,11 @@ building anything:
                                 double-click launchers for tools/install-mod.ps1, check-setup.ps1 and run-ffx.ps1
                                 (powershell -NoProfile -ExecutionPolicy Bypass -File "%~dp0tools\..."; pause at
                                 the end; a double-clicked .ps1 opens in Notepad)
+      Make 3D movies.cmd, Make my hands.cmd
+                                the same way (0.1.0-alpha.3), each passing the script's exit code through: tools/
+                                convert-fmv-depth.ps1 (it lists what the converter needs, then Y all / P a quick
+                                -Preview / N) and tools/import-hands.ps1 (a .obj dropped on it, or asked for, and a pack
+                                name, default mine; the keep-it-private warning)
       README.md                 packaging/README-zip.md, version/commit/date filled in (its image links
                                 ../docs/img/ rewritten to docs/img/)
       TESTING.md                docs/tester-checklist.md (its image links img/ rewritten to docs/img/): what a
@@ -46,6 +51,13 @@ building anything:
         set-logging.ps1                                      (they only need paths.ps1;
                                                               desktop-res.ps1 nothing)
         import-hands.ps1, hands/{import-hands,objio,handlib,preview-pack}.py   VR hands: a pack from a player's own model
+        convert-fmv-depth.ps1, fmvdepth/{convert,vbf,fvd,depthproc,window,media,vda_model,preview,fvd_stats}.py
+                                the FMV depth converter (0.1.0-alpha.3; our code, MIT, copied by name: never
+                                tools/fmvdepth/tests or FORMAT.md). It downloads Video-Depth-Anything's code and
+                                Small weights (Apache-2.0) and PyTorch on the player's PC at its first run; the
+                                depth it writes (<game>\fahrenheit\mods\ffxvr\fmvdepth\) is private and never packed:
+                                the package guard fails on any .fvd, preview, video or fmvdepth\ path but exactly
+                                these .py files under tools\fmvdepth\
 
 **What the mod reads from its folder at run time** (audited 17 Nov 2026 for 0.1.0-alpha.1; everything else is compiled
 into the two DLLs, the shaders included): `ffxvr_native.dll` and `openxr_loader.dll` (packed); `hands\<pack>\hand.json`

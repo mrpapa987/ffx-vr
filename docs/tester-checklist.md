@@ -186,6 +186,19 @@ In first person, with VR hands on (F8 > Hands > "Grab spheres with your hands (C
     Send the log's `odb:` lines (one per Swordplay) and `odt:` lines (one per Bushido), with the launch lines
     starting `odb:` and `odt:`.
 
+### Optional: the extras (only if you want to; each is independent)
+
+- **3D movies** (an NVIDIA GPU with 8 GB or more; about 40 minutes, once): double-click `Make 3D movies.cmd`. Does its
+  first screen say clearly what it needs? Without Python or ffmpeg, does it say which `winget install` line to run?
+  Choose **P** first: two movies and check videos in the mod's `fmvdepth\preview\` folder (private: do not send them).
+  Then run it again with **Y**. In game, tick F8 > Movies > "Movies in 3D" and watch the opening movie: depth, comfort,
+  any flicker? Send how long it took (the converter's own log is `fmvdepth\convert.log`: send its last lines, not the
+  depth) and your GPU.
+- **Your own hands** (a character model `.obj` you own, Python 3 with numpy): drag the `.obj` onto `Make my hands.cmd`,
+  give a name, then F8 > Hands > hand model > rescan and pick it. Do both hands look right, fingers included? Do not
+  send the pack or the model (they are private): describe it, or send a screenshot of the hands only.
+- `Check setup.cmd` should list both under "FFX VR" as INFO lines ("Own hands", "3D movies").
+
 ### 8. Without the headset, and uninstalling (5 minutes)
 
 - Start the game with Virtual Desktop **not** connected: it should play on the monitor, with the FFX VR window there

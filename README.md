@@ -30,6 +30,19 @@ Overdrives can be played with gestures (F8 > Overdrives): Lulu's Fury by drawing
 cutting targets with a blade in each hand ("strike the targets", on by default); an optional download,
 `ffxvr-target-art-<version>.zip` (AI-generated art), turns those targets into textured medallions.
 
+### Extras (optional)
+
+The release zip has a double-click launcher for each of these; its README (`packaging/README-zip.md`, section 6) has the
+details: what each does, what it needs, how, and how to undo it.
+
+- **Your own hands**: drag a character model `.obj` you own onto `Make my hands.cmd` (see
+  [VR hands and your own hands](#vr-hands-and-your-own-hands)); the pack stays private.
+- **3D movies**: `Make 3D movies.cmd` makes depth for the game's movies on your PC, from your copy (an NVIDIA GPU, about
+  40 minutes, once); then F8 > Movies > "Movies in 3D". The depth stays private ([docs/setup.md](docs/setup.md), "FMV depth").
+- **The target and overdrive art**: the optional `ffxvr-target-art-<version>.zip`.
+- **Your existing saves** (`tools\import-steam-saves.ps1`), **a lighter resolution** (`tools\game-settings.ps1 -Profile vr`)
+  and the **HD texture pack** (not recommended).
+
 ![The controllers: what every button does](docs/img/controls.png)
 
 The chords and gestures the mod adds are on a second picture, under [Controls](#controls).
@@ -231,7 +244,7 @@ hand, MIT: a dark glove and a bare hand) and any you make yourself. **rescan** r
 **Your own hands, from a model you own.** `tools\import-hands.ps1` turns a character model you have (a Wavefront `.obj`
 with its `.mtl` and textures beside it: a full body in a T or A pose, Y up) into a hand pack: it finds both hands, cuts
 them at the wrist or cuff, rigs the fingers and carries the textures over. It needs Python 3 and numpy (it tells you how
-to install numpy if it is missing).
+to install numpy if it is missing). In the release folder, **drag the `.obj` onto `Make my hands.cmd`**; in a terminal:
 
 ```
 powershell -ExecutionPolicy Bypass -File .\tools\import-hands.ps1 "D:\models\My Character.obj" -Name mine

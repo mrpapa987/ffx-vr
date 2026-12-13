@@ -19,7 +19,7 @@
 # edge-dense depth), ~1.1-1.2 h with -Flip, ~1.3-1.6 h with -InputSize 714, ~2.3-2.9 h with both (overnight;
 # estimates, assuming ~1,000 shots in the list).
 #
-# Run with (from the repository):
+# Run with (from the repository or the release folder; in the release folder, double-click Make 3D movies.cmd instead):
 #   powershell -ExecutionPolicy Bypass -File .\tools\convert-fmv-depth.ps1 -Preview           (S0: SIN_us + BTS_us and previews)
 #   powershell -ExecutionPolicy Bypass -File .\tools\convert-fmv-depth.ps1                    (every video of the US list)
 # Options:
@@ -89,7 +89,7 @@ $models  = Join-Path $root 'fmvdepth-models'
 $here    = Join-Path $PSScriptRoot 'fmvdepth'
 $convert = Join-Path $here 'convert.py'
 foreach ($f in 'convert.py', 'vbf.py', 'fvd.py', 'depthproc.py', 'window.py', 'media.py', 'vda_model.py', 'preview.py') {
-    if (-not (Test-Path -LiteralPath (Join-Path $here $f))) { Write-Host "tools\fmvdepth\$f is missing: check out the whole repository again."; exit 1 }
+    if (-not (Test-Path -LiteralPath (Join-Path $here $f))) { Write-Host "tools\fmvdepth\$f is missing: extract the whole release zip again (or check out the repository)."; exit 1 }
 }
 $OnlyList = (@($Only) | Where-Object { $_ }) -join ','   # -Only a,b in a session arrives as an array, with -File as one string
 if ($All -and $OnlyList) { Write-Host '-All and -Only do not go together.'; exit 1 }
@@ -119,7 +119,7 @@ if ($OutDir) {
 } else {
     $mod = [IO.Path]::Combine($game, 'fahrenheit', 'mods', 'ffxvr')
     if (-not (Test-Path -LiteralPath (Join-Path $mod 'ffxvr.dll'))) {
-        Fail "the mod is not installed in $mod (no ffxvr.dll): install it first (tools\build-mod.ps1 or install-mod.ps1), or give -OutDir."
+        Fail "the mod is not installed in $mod (no ffxvr.dll): install it first (double-click Install.cmd; or tools\build-mod.ps1), or give -OutDir."
     }
     $out = Join-Path $mod $FfxvrFmvDepthDir
 }
@@ -171,7 +171,9 @@ if ($Ffmpeg) {
 }
 if (-not $ffmpegExe) {
     Write-Host '  ffmpeg was not found. Install it with:  winget install Gyan.FFmpeg'
-    Write-Host '  then open a NEW PowerShell window (for the PATH) and run this again, or pass -Ffmpeg <path to ffmpeg.exe>.'
+    Write-Host '  (in a terminal: right-click Start > Terminal, paste that line, press Enter). Then close this window and run this'
+    Write-Host '  again (double-click Make 3D movies.cmd again, or this command in a NEW PowerShell window: the new PATH), or pass'
+    Write-Host '  -Ffmpeg <path to ffmpeg.exe>.'
     exit 1
 }
 $ffprobeExe = Join-Path (Split-Path -Parent $ffmpegExe) 'ffprobe.exe'
@@ -219,7 +221,8 @@ if (Test-Path -LiteralPath $vpy) {
     if (-not $py) {
         Write-Host '  Python 3.10 - 3.13 was not found (PyTorch 2.6 has no wheels for other versions).'
         Write-Host '  Install it: winget install Python.Python.3.12   (or https://www.python.org/downloads/, tick "Add python.exe to PATH")'
-        Write-Host '  Then open a new PowerShell window and run this again (or pass -Python <path to python.exe>).'
+        Write-Host '  (in a terminal: right-click Start > Terminal, paste that line, press Enter). Then close this window and run this'
+        Write-Host '  again (double-click Make 3D movies.cmd again, or this command in a NEW PowerShell window), or pass -Python <python.exe>.'
         exit 1
     }
     $free = (Get-PSDrive -Name ($env:LOCALAPPDATA.Substring(0, 1)) -ErrorAction SilentlyContinue).Free

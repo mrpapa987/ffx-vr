@@ -8804,3 +8804,36 @@ the Steam Frame confirmed working by a tester, the Valve Index untested, SteamVR
 strings that said "the Quest controllers" (xipad's `xipad:` lines and its F8 status, `ffxvr_xipad.h`'s reasons, the
 `imgui pad:` lines, module.cs's launch line, F8 > Controls' `vrpad` checkbox and the docs and controls diagram that quote it)
 now say "the VR controllers"; comments and the ABI history keep their words.
+
+## Easier extras: the 3D movie converter in the zip, two more launchers (0.1.0-alpha.3, 13 Dec 2026; no code change)
+
+The owner: "we should also make the docs more obvious about generating hands for 1st person, running script to make 3d
+cutscenes, etc".
+- **The converter ships:** `package-release.ps1` copies `tools\convert-fmv-depth.ps1` and `tools\fmvdepth\`'s nine .py files
+  by name (`$FmvTools`; never `tests\` or `FORMAT.md`). Every earlier guard stays; the "under an fmvdepth\ folder" one now
+  allows exactly `tools\fmvdepth\<one of $FmvTools>` and still fails on anything else there (a .fvd, a preview folder, a
+  test, another .py) or on any other fmvdepth\ folder; .fvd, previews and videos fail anywhere. It downloads
+  Video-Depth-Anything's code and Small weights (Apache-2.0) and PyTorch at its first run (THIRD-PARTY-NOTICES says so;
+  none of them is in the zip). From the zip it finds the game through `tools\paths.ps1` as the other shipped tools do,
+  writes into the installed mod's `fmvdepth\`, and refuses an output inside a git checkout or the game's `data\`, as
+  before (those checks look at the output folder, not the script's). Its missing-Python and missing-ffmpeg messages give
+  the winget line and say to close the window and run the launcher again.
+- **Launchers** (in `packaging\`, CRLF and ASCII, written by `package-release.ps1` like `Install.cmd`; quoted `%~dp0`, the
+  full powershell path, a pause, the script's exit code passed through): `Make 3D movies.cmd` prints what it needs (an
+  NVIDIA GPU with 8 GB or more, Python 3.10-3.13, ffmpeg, about 5 + 1.5 GB, about 40 minutes) and asks Y (all) / P (a
+  quick `-Preview` first) / N; `Make my hands.cmd` takes a dropped `.obj` (or asks for its path, quotes stripped) and a
+  name (default `mine`), runs `import-hands.ps1`, repeats the keep-it-private warning and says F8 > Hands > hand model >
+  rescan.
+- **"Movies in 3D"** (`fmv_depth`) stays off by default, also once the depth exists: the docs say to tick it.
+- **Docs:** the zip's README lists the extras right after the quick start and gives each one a "what it does / what you
+  need / how / how to undo" block in section 6, with a new "3D movies" block; the repository README has an "Extras"
+  list; TESTING.md has optional steps; docs/release.md has the new layout. `check-setup.ps1` adds two INFO lines (never a
+  WARN): "Own hands" (the packs in `hands\` other than the shipped two, with a hand.json) and "3D movies" (the .fvd count,
+  manifest.json there or not, their size).
+- **Tests** (scratch `extras_chk`): `cmdlint.py` reads the five launchers as cmd.exe parses them, with paths holding spaces,
+  &, parentheses, ^, % and !, and checks that every character from a path sits inside quotes, the blocks balance and the
+  new ones pass the exit code through; `pkg_dry.py` runs `package-release.ps1` on Linux on a copy with stand-in build
+  outputs (two Windows-only path regexes widened in the copy), checks the zip's list, plants a .fvd, a preview, a test, an
+  extra .py and a mod fmvdepth\ folder (each fails the package), and runs the zip's converter from a folder with a space,
+  & and parentheses (the game found, the mod folder as output, the GPU check reached; an output in a git checkout
+  refused); setup_chk gains an "extras" case and the "good" case's two INFO lines.

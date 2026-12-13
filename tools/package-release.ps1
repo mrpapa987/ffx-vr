@@ -6,6 +6,8 @@
 #     ffx-vr-<label>\
 #       Install.cmd, Check setup.cmd, Play.cmd   (from packaging\, CRLF) double-click launchers for install-mod.ps1,
 #                              check-setup.ps1 and run-ffx.ps1: a double-clicked .ps1 opens in Notepad (GitHub #2)
+#       Make 3D movies.cmd, Make my hands.cmd     (0.1.0-alpha.3, the same way) for convert-fmv-depth.ps1 (the depth for
+#                              "Movies in 3D") and import-hands.ps1 (a hand pack from the player's own .obj)
 #       README.md              packaging\README-zip.md with the version filled in (its image links ../docs/img/ -> docs/img/)
 #       TESTING.md             docs\tester-checklist.md (its image links img/ -> docs/img/): what a tester tries and sends back
 #       LICENSE, THIRD-PARTY-NOTICES
@@ -16,7 +18,8 @@
 #       tools\                 install-mod.ps1 (from packaging\), check-setup.ps1, paths.ps1, run-ffx.ps1, import-hands.ps1 and
 #                              hands\{import-hands,objio,handlib,preview-pack}.py (VR hands: make a pack from your own model),
 #                              game-settings.ps1, desktop-res.ps1, import-steam-saves.ps1, export-save-to-steam.ps1,
-#                              install-texture-pack.ps1, set-logging.ps1
+#                              install-texture-pack.ps1, set-logging.ps1, convert-fmv-depth.ps1 and fmvdepth\*.py (the FMV
+#                              depth converter, our own code, by name: $FmvTools below; never its tests, never any depth)
 #   dist\ffx-vr-<label>.zip.sha256
 #   dist\ffxvr-target-art-<label>.zip (+ .sha256)   OPTIONAL, a separate download: the owner's AI-generated art, never in
 #                              the repository or in the mod's zip: the Bushido target art pack (the medallions), from
@@ -31,8 +34,9 @@
 # and releases (see docs\release.md). No settings, logs, captures or .pdb files are included, and
 # nothing is taken from the game folder: everything comes from this repository's build output.
 # Never FMV depth (fmvdepth\, *.fvd) or previews: they are made on a player's PC from the game's videos (a guard below
-# fails the package if any turns up). The FMV depth converter (convert-fmv-depth.ps1, tools\fmvdepth\) is not in the zip
-# yet: it is a developer tool for now (docs\setup.md).
+# fails the package if any turns up). The FMV depth converter itself (convert-fmv-depth.ps1, tools\fmvdepth\'s .py files by
+# name) is in the zip from 0.1.0-alpha.3: it downloads Video-Depth-Anything's code and Small weights (Apache-2.0) and PyTorch
+# on the player's PC at its first run (THIRD-PARTY-NOTICES); the guard allows exactly those .py files under tools\fmvdepth\.
 #
 # <label> is -Version if given, otherwise the csproj <Version> plus the git commit, e.g.
 # 0.1.0-alpha.2-b993ffc ("-dirty" is added when there are uncommitted changes). For the release itself pass
@@ -185,7 +189,7 @@ foreach ($f in @(Get-ChildItem -LiteralPath $handsDst -Recurse -File -ErrorActio
 }
 
 foreach ($f in 'paths.ps1', 'run-ffx.ps1', 'check-setup.ps1', 'game-settings.ps1', 'desktop-res.ps1', 'import-steam-saves.ps1',
-               'export-save-to-steam.ps1', 'install-texture-pack.ps1', 'set-logging.ps1') {
+               'export-save-to-steam.ps1', 'install-texture-pack.ps1', 'set-logging.ps1', 'convert-fmv-depth.ps1') {
     $p = Join-Path $PSScriptRoot $f
     if (-not (Test-Path $p)) { Fail "tools\$f is missing" }
     Copy-Item $p -Destination $toolsDst
@@ -193,7 +197,7 @@ foreach ($f in 'paths.ps1', 'run-ffx.ps1', 'check-setup.ps1', 'game-settings.ps1
 Copy-Item (Join-Path $proj 'packaging\install-mod.ps1') -Destination $toolsDst
 # The double-click launchers (0.1.0-alpha.2, GitHub #2) at the root, written with CRLF line ends whatever git checked out
 # (cmd.exe misreads a batch file with LF alone).
-foreach ($f in 'Install.cmd', 'Check setup.cmd', 'Play.cmd') {
+foreach ($f in 'Install.cmd', 'Check setup.cmd', 'Play.cmd', 'Make 3D movies.cmd', 'Make my hands.cmd') {
     $p = Join-Path $proj "packaging\$f"
     if (-not (Test-Path -LiteralPath $p)) { Fail "packaging\$f is missing" }
     $t = [IO.File]::ReadAllText($p) -replace "`r`n", "`n" -replace "`n", "`r`n"
@@ -208,15 +212,26 @@ foreach ($f in 'import-hands.py', 'objio.py', 'handlib.py', 'preview-pack.py') {
     if (-not (Test-Path -LiteralPath $p)) { Fail "tools\hands\$f is missing" }
     Copy-Item -LiteralPath $p -Destination (Join-Path $toolsDst 'hands')
 }
+# The FMV depth converter (0.1.0-alpha.3): its own .py files by name (never tests\, never anything it made).
+$FmvTools = @('convert.py', 'vbf.py', 'fvd.py', 'depthproc.py', 'window.py', 'media.py', 'vda_model.py', 'preview.py', 'fvd_stats.py')
+$fmvDst = Join-Path $toolsDst $FfxvrFmvDepthDir
+New-Item -ItemType Directory -Force -Path $fmvDst | Out-Null
+foreach ($f in $FmvTools) {
+    $p = Join-Path $PSScriptRoot "$FfxvrFmvDepthDir\$f"
+    if (-not (Test-Path -LiteralPath $p)) { Fail "tools\$FfxvrFmvDepthDir\$f is missing" }
+    Copy-Item -LiteralPath $p -Destination $fmvDst
+}
 # Guard over the whole staged tree: no private marker anywhere, and no .glb outside the shipped hand packs.
 foreach ($f in @(Get-ChildItem -LiteralPath $root -Recurse -File)) {
     $rel = $f.FullName.Substring($root.Length + 1)
     if ($f.Name -eq 'PRIVATE-do-not-share.txt' -or $f.Name -like '*.private.glb') { Fail "$rel is marked private" }
     if ($f.Extension -eq '.glb' -and -not $f.FullName.StartsWith($handsDst + [IO.Path]::DirectorySeparatorChar, [StringComparison]::OrdinalIgnoreCase)) { Fail "${rel}: a .glb outside mod\$modId\hands\" }
     # FMV depth (tools\paths.ps1 $FfxvrFmvDepthDir) is made on a player's PC from the game's videos and must never ship:
-    # no .fvd, no fmvdepth\ folder (the depth or its previews), no video. (The converter, tools\fmvdepth\, is not in the
-    # player zip yet either; when it is, copy its .py files by name and allow exactly those here.)
-    if (@($rel -split '[\\/]') -contains $FfxvrFmvDepthDir) { Fail "${rel}: under a $FfxvrFmvDepthDir\ folder (FMV depth or previews made from the game's videos)" }
+    # no .fvd, no fmvdepth\ folder (the depth or its previews), no video. The converter's own files are the one exception:
+    # exactly tools\fmvdepth\<one of $FmvTools> (no subfolder, nothing else there).
+    $parts = @($rel -split '[\\/]')
+    $fmvTool = $parts.Count -eq 3 -and $parts[0] -eq 'tools' -and $parts[1] -eq $FfxvrFmvDepthDir -and $FmvTools -contains $parts[2]
+    if ($parts -contains $FfxvrFmvDepthDir -and -not $fmvTool) { Fail "${rel}: under a $FfxvrFmvDepthDir\ folder (FMV depth or previews made from the game's videos)" }
     if (@('.fvd', '.part', '.mp4', '.webm', '.bik', '.npz', '.exr') -contains $f.Extension.ToLowerInvariant()) { Fail "${rel}: FMV depth, a preview or a video does not belong in the zip" }
     # The Bushido target art pack (<mod>\art\targets\, assets\art\) is the owner's own AI-generated art: never in the zip.
     if (@($rel -split '[\\/]') -contains 'art') { Fail "${rel}: under an art\ folder (the local target art pack is never shipped)" }

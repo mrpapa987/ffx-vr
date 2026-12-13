@@ -7,7 +7,7 @@
 # The pack is made from your model: keep it on your PC and never share it (most character models, a game's above all, are
 # someone else's copyright). The mod's tools never copy, package or delete it (install-mod -Uninstall -Purge names it first).
 #
-# Run with (from the repository or the release folder):
+# Run with (from the repository or the release folder; in the release folder, drag the .obj onto Make my hands.cmd instead):
 #   powershell -ExecutionPolicy Bypass -File .\tools\import-hands.ps1 "D:\models\Tidus - HP.obj" -Name tidus
 # Options (all optional; see tools\hands\import-hands.py for more):
 #   -Name tidus           the pack folder under hands\ (default: from the model's file name)
@@ -88,7 +88,8 @@ foreach ($c in $cands) {
 if (-not $py) {
     Write-Host 'Python 3 (3.8 or newer) was not found.'
     Write-Host '  Install it from https://www.python.org/downloads/ (tick "Add python.exe to PATH"), or: winget install Python.Python.3.12'
-    Write-Host '  Then open a new PowerShell window and run this again (or pass -Python <path to python.exe>).'
+    Write-Host '  (in a terminal: right-click Start > Terminal, paste the winget line, press Enter). Then close this window and run'
+    Write-Host '  this again (drag the .obj onto Make my hands.cmd again, or this command in a NEW PowerShell window), or pass -Python <python.exe>.'
     exit 1
 }
 $pyShown = (@($py) + $pyPre) -join ' '
@@ -117,7 +118,7 @@ else {
     $game = Get-FfxvrGame
     $mod = [IO.Path]::Combine($game, 'fahrenheit', 'mods', 'ffxvr')
     if (-not (Test-Path -LiteralPath (Join-Path $mod 'ffxvr.dll'))) {
-        Write-Host "The mod is not installed in $mod (no ffxvr.dll): install it first (tools\install-mod.ps1 or tools\build-mod.ps1), or give -OutDir."
+        Write-Host "The mod is not installed in $mod (no ffxvr.dll): install it first (double-click Install.cmd; or tools\install-mod.ps1 or tools\build-mod.ps1), or give -OutDir."
         exit 1
     }
     $out = [IO.Path]::Combine($mod, 'hands', $Name)

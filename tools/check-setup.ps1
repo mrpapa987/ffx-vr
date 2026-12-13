@@ -304,6 +304,23 @@ function Invoke-FfxvrSetupCheck {
                 if ($on.Count -gt 0) { Add-CsResult WARN 'Diagnostics' ('on in ffxvr.ini: ' + ($on -join ', ')) 'powershell -ExecutionPolicy Bypass -File .\tools\install-mod.ps1 -ResetLogging (big logs, slower frames)' }
                 else { Add-CsResult PASS 'Diagnostics' 'all off' }
             } else { Add-CsResult PASS 'Settings' 'no ffxvr.ini yet (the defaults)' }
+            # the extras (0.1.0-alpha.3): read only, INFO either way
+            $hd = Join-Path $dest 'hands'; $own = @()
+            if (Test-Path -LiteralPath $hd) {
+                $own = @(Get-ChildItem -LiteralPath $hd -Directory -ErrorAction SilentlyContinue |
+                         Where-Object { $FfxvrHandPacks -notcontains $_.Name.ToLowerInvariant() -and (Test-Path -LiteralPath (Join-Path $_.FullName 'hand.json')) } |
+                         ForEach-Object { $_.Name } | Sort-Object)
+            }
+            if ($own.Count -gt 0) { Add-CsResult INFO 'Own hands' ("{0} pack(s) of your own: {1} (private: keep them on this PC; F8 > Hands > hand model picks one)" -f $own.Count, ($own -join ', ')) }
+            else { Add-CsResult INFO 'Own hands' 'none (optional: drag a character model .obj you own onto Make my hands.cmd; README.md, section 6)' }
+            $fd = Join-Path $dest $FfxvrFmvDepthDir
+            $fvd = @(); $manifest = $false
+            if (Test-Path -LiteralPath $fd) {
+                $fvd = @(Get-ChildItem -LiteralPath $fd -File -Filter '*.fvd' -ErrorAction SilentlyContinue)
+                $manifest = Test-Path -LiteralPath (Join-Path $fd 'manifest.json')
+            }
+            if ($fvd.Count -gt 0) { Add-CsResult INFO '3D movies' ("{0} .fvd file(s), {1} ({2:N0} MB; F8 > Movies > `"Movies in 3D`" plays them; private: never share them)" -f $fvd.Count, $(if ($manifest) { 'manifest.json present' } else { 'NO manifest.json (convert again: Make 3D movies.cmd)' }), (($fvd | Measure-Object -Property Length -Sum).Sum / 1MB)) }
+            else { Add-CsResult INFO '3D movies' 'no movie depth yet (optional: double-click Make 3D movies.cmd; README.md, section 6)' }
         }
     } else { Add-CsResult INFO 'Installed' 'not checked: no game folder' }
 

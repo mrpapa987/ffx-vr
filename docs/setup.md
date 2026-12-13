@@ -715,9 +715,8 @@ check that the files are being served.
 
 ## FMV depth (the converter, stage S1; 3 Nov 2026) - experimental
 
-**Experimental:** the converter has not yet had its first run on a real PC (the GPU setup, the model download and
-Windows' compression are untested), and the mod's relief screen (below) has not been tried in a headset yet. Treat it as a
-developer tool for now.
+**Experimental.** (Written at stage S1; the owner has since run the converter on his PC (0.1 took 22 minutes for the US
+list) and tuned the relief screen's defaults in the headset (below). From 0.1.0-alpha.3 it is in the player zip.)
 
 `tools\convert-fmv-depth.ps1` makes 8-bit relative depth for every frame of the game's FMVs, for a later
 "relief screen" (FMVs shown with depth in VR). It runs **on your own PC, against your own copy**: each video is
@@ -743,7 +742,11 @@ The folder holds `PRIVATE-do-not-share.txt`; `package-release.ps1` fails on any 
 `install-mod.ps1` never deletes it (not even `-Uninstall -Purge`, which keeps it and says so); `build-mod.ps1` and
 `run-ffx.ps1` leave it alone; `.gitignore` covers `*.fvd`, the previews and every folder named `fmvdepth` (except
 `tools/fmvdepth/`, the converter's source); the converter refuses to write inside a git checkout or the game's `data\`
-folder (junctions resolved). The converter is not in the player zip yet.
+folder (junctions resolved). From 0.1.0-alpha.3 the converter is in the player zip (`tools\convert-fmv-depth.ps1` and
+`tools\fmvdepth\`'s .py files, by name; never its tests, never any depth), with **`Make 3D movies.cmd`** at the zip's root:
+it lists what it needs, asks for a quick preview (`-Preview`) or the whole list, runs the converter and says what to tick
+next. Its README (section 6, "3D movies") is the players' version of this section. `Check setup.cmd` reports how many
+`.fvd` files there are and whether `manifest.json` is there (INFO only), and the packs of your own in `hands\`.
 
 Requirements:
 

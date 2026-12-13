@@ -19,6 +19,19 @@ All notable changes for players. Versions follow [Semantic Versioning](https://s
   `weapon_hands_od_tip`). The `odg:` (Swordplay) and `odt:` (Bushido) lines in `ffxvr_diag.log` now say which one was
   used, and the `odt:` line is no longer cut short.
 
+### Easier extras
+
+- **Easier extras: `Make 3D movies.cmd` and `Make my hands.cmd`** at the zip's root, double-click launchers like
+  `Install.cmd`. **The 3D movie converter is now in the zip** (before, only the repository had it): `Make 3D movies.cmd`
+  says what it needs (an NVIDIA GPU with 8 GB or more, Python 3.10 to 3.13, ffmpeg, about 6.5 GB of disk, about 40
+  minutes), offers a quick preview first, makes the depth for the game's movies on your PC from your copy, and says to
+  tick F8 > Movies > "Movies in 3D" (off by default). `Make my hands.cmd`: drag a character model `.obj` you own onto
+  it (or double-click it and paste the path) to make your own VR hands; then F8 > Hands > hand model > rescan. Both
+  results stay private: never share them.
+- The zip's README lists the extras right after the quick start, and its section 6 gives each one a short "what it does /
+  what you need / how / how to undo" block, with a new "3D movies" block. `Check setup.cmd` now lists the hand packs of
+  your own and how many movies have depth (information only). TESTING.md has optional steps for both.
+
 ### SteamVR
 
 - **The Steam Frame is confirmed working** (GitHub #1): a tester ran 0.1.0-alpha.2 on a Steam Frame over SteamVR's

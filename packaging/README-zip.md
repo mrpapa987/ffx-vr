@@ -35,6 +35,19 @@ the file) appears for files downloaded from the internet that are not code-signe
 code-signed. Click **More info**, then **Run anyway** (or **Run**). Unblocking the zip before extracting it (step 1)
 avoids it.
 
+### Extras (all optional; section 6 has the details)
+
+- **VR hands**: on by default in first person (F8 > Hands).
+- **Your own hands**: drag a character model `.obj` you own onto **`Make my hands.cmd`**; then F8 > Hands > hand model >
+  rescan, and pick it. Keep the pack private.
+- **3D movies**: double-click **`Make 3D movies.cmd`** (an NVIDIA GPU, about 40 minutes, once), then tick F8 > Movies >
+  **Movies in 3D**. The depth is made from your copy of the game and stays private.
+- **The target and overdrive art**: the separate `ffxvr-target-art-{VERSION}.zip` on the release page; extract it over
+  this folder and run `Install.cmd` again.
+- **Your existing saves**: `tools\import-steam-saves.ps1` copies your normal saves in (section 5 says why you want it).
+- **A lighter resolution** (2560x1440, much easier on the GPU): `tools\game-settings.ps1 -Profile vr -Fps 90`.
+- **HD textures**: not recommended (performance, disk space).
+
 ---
 
 ## What's in this zip
@@ -44,6 +57,8 @@ avoids it.
 | `Install.cmd` | Double-click: installs or updates the mod (runs `tools\install-mod.ps1`) |
 | `Play.cmd` | Double-click: starts the game through Fahrenheit (runs `tools\run-ffx.ps1`) |
 | `Check setup.cmd` | Double-click: checks your setup and says what to fix; changes nothing (runs `tools\check-setup.ps1`) |
+| `Make my hands.cmd` | Drag a model `.obj` onto it (or double-click it): makes VR hands from a model you own (runs `tools\import-hands.ps1`; section 6) |
+| `Make 3D movies.cmd` | Double-click: makes the depth for "Movies in 3D" from your copy of the game (runs `tools\convert-fmv-depth.ps1`; section 6) |
 | `mod\ffxvr\` | The mod itself (copied into the game folder by the installer) |
 | `tools\install-mod.ps1` | Installs, updates or uninstalls the mod, and checks what's missing |
 | `tools\check-setup.ps1` | The setup check: a PASS / WARN / FAIL list with a fix for each problem, saved to `logs\setup-check-*.txt` |
@@ -52,12 +67,13 @@ avoids it.
 | `tools\set-logging.ps1` | Turns the mod's verbose log on for a bug report (`-Profile Verbose`) and every diagnostic off again (`-Profile Release`) |
 | `tools\game-settings.ps1`, `import-steam-saves.ps1`, `export-save-to-steam.ps1`, `install-texture-pack.ps1` | Optional extras (section 6) |
 | `tools\import-hands.ps1`, `tools\hands\` | VR hands: make a hand pack from a model you own (section 6) |
+| `tools\convert-fmv-depth.ps1`, `tools\fmvdepth\` | 3D movies: the converter that makes the movies' depth on your PC (section 6); it holds no depth itself |
 | `docs\img\controls.png`, `controls-chords.png` | The controller diagrams: every button, and every chord and gesture the mod adds (section 5) |
 | `TESTING.md` | For testers: what to try in about an hour, and what to send back |
 | `LICENSE`, `THIRD-PARTY-NOTICES` | Licences (MIT for FFX VR; Apache-2.0 for the bundled OpenXR loader) |
 
 Extract it **anywhere outside the game folder**, e.g. `Documents`. Inside you'll find a folder
-`ffx-vr-{VERSION}` with this README, the three `.cmd` files and `tools\` in it. The `.cmd` files are all most players
+`ffx-vr-{VERSION}` with this README, the five `.cmd` files and `tools\` in it. The `.cmd` files are all most players
 need. **If you use the commands below instead, run them from that folder**: open it in Explorer, then right-click an
 empty spot > *Open in Terminal* (on Windows 10, Shift+right-click > *Open PowerShell window here*), then type or paste
 the command shown and press Enter. **Not as administrator**: Fahrenheit refuses to start when elevated. Pick a folder
@@ -277,80 +293,122 @@ Other controllers on SteamVR get SteamVR's own remapping of the Quest layout.
 
 ## 6. Optional extras
 
-Prefix each with `powershell -ExecutionPolicy Bypass -File`.
+Each extra below says what it does, what you need, how to do it and how to undo it. For the PowerShell commands, open a
+terminal in the extracted folder (section "What's in this zip") and prefix each with
+`powershell -ExecutionPolicy Bypass -File`.
 
-| What | Command |
-|---|---|
-| **Lighter render resolution**: 2560x1440 instead of 4K, much easier on the GPU (the mod does its own anti-aliasing). A 2560x1440 game on a 4K desktop used to crash at startup (the game's own Esc menu, when the display does not list the size); the mod now patches that at launch, so the desktop can stay at 4K and no custom resolution is needed (not yet confirmed in testing: if it crashes at the title, use the next row). | `.\tools\game-settings.ps1 -Profile vr -Fps 90` with the game closed (borderless; it says when the size is not one your display lists; `-Fps 90` sets FFX-60fps to 90 for Virtual Desktop at 90 Hz; `-Profile flat` puts yours back) |
-| **The fallback, if it still crashes at the title**: make the display list 2560x1440 with a custom resolution in NVIDIA Control Panel (Display > Change resolution > Customize). The desktop can stay at 4K, or be switched only while the game runs. If a driver update removes the custom resolution, add it again (or use CRU, the Custom Resolution Utility, which a driver update does not remove). | `.\tools\desktop-res.ps1` lists the sizes your display offers; to switch the desktop for each run, `.\tools\game-settings.ps1 -Profile vr -Fps 90 -Desktop 2560x1440`, and start the game with `.\tools\run-ffx.ps1 -Desktop 2560x1440` (it puts the desktop back when the game closes) |
-| **Your existing saves**: Fahrenheit keeps its own save slots | `.\tools\import-steam-saves.ps1` copies your normal saves in (it never replaces a VR save unless you pass `-Force`); `.\tools\export-save-to-steam.ps1` copies one back |
+### Lighter render resolution (2560x1440)
+
+- **What it does:** the game renders at 2560x1440 instead of 4K, much easier on the GPU (the mod does its own
+  anti-aliasing). A 2560x1440 game on a 4K desktop used to crash at startup (the game's own Esc menu, when the display
+  does not list the size); the mod now patches that at launch, so the desktop can stay at 4K and no custom resolution
+  is needed (not yet confirmed in testing: if it crashes at the title, see the fallback below).
+- **What you need:** nothing; the game closed.
+- **How:** `.\tools\game-settings.ps1 -Profile vr -Fps 90` (borderless; it says when the size is not one your display
+  lists; `-Fps 90` sets FFX-60fps to 90 for Virtual Desktop at 90 Hz).
+- **Undo:** `.\tools\game-settings.ps1 -Profile flat` puts yours back.
+- **The fallback, if it still crashes at the title:** make the display list 2560x1440 with a custom resolution in NVIDIA
+  Control Panel (Display > Change resolution > Customize). The desktop can stay at 4K, or be switched only while the game
+  runs. If a driver update removes the custom resolution, add it again (or use CRU, the Custom Resolution Utility, which
+  a driver update does not remove). `.\tools\desktop-res.ps1` lists the sizes your display offers; to switch the desktop
+  for each run, `.\tools\game-settings.ps1 -Profile vr -Fps 90 -Desktop 2560x1440`, and start the game with
+  `.\tools\run-ffx.ps1 -Desktop 2560x1440` (it puts the desktop back when the game closes).
+
+### Your existing saves
+
+- **What it does:** Fahrenheit keeps its own save slots; this copies your normal saves in.
+- **What you need:** the game closed. Your Steam saves are not touched.
+- **How:** `.\tools\import-steam-saves.ps1` (it never replaces a VR save unless you pass `-Force`).
+- **Undo / the other way:** `.\tools\export-save-to-steam.ps1` copies one back.
 
 ### The optional target art
 
-The Bushido targets are plain plates. A separate optional download on the same release page,
-`ffxvr-target-art-{VERSION}.zip`, turns them into textured medallions, and, when the zip has the bar art, gives Lulu's Fury a
-countdown bar above her ring and draws the Swordplay bar near your hand as an ornate one. That Swordplay bar exists only with
-F8 > Overdrives "Tidus: swing for Swordplay" ticked (off by default); then the game's own Swordplay bar is hidden while
-ours is up. With the buttons alone nothing changes for Swordplay.
-
-1. Extract it into the folder that **contains** `ffx-vr-{VERSION}` (the folder you extracted this zip into), so that
-   its files merge into this one. Watch out: Explorer's *Extract All* suggests a new folder named after the zip
-   (`...\ffxvr-target-art-{VERSION}\`); remove that last part of the path. Right is: the file
-   `ffx-vr-{VERSION}\mod\ffxvr\art\targets\frame.png` (or `...\art\odbar\frame.png`) exists.
-2. Run `tools\install-mod.ps1` again. It prints `art\targets\  (N files: the optional target art, the Bushido targets)`
-   and `art\odbar\  (N files: the optional target art, the overdrive bar)` for what it found, and `(the optional target art,
-   ...: not found, looked in ...)` for what it did not.
+- **What it does:** the Bushido targets are plain plates; the separate optional download on the same release page,
+  `ffxvr-target-art-{VERSION}.zip`, turns them into textured medallions, and, when the zip has the bar art, gives Lulu's
+  Fury a countdown bar above her ring and draws the Swordplay bar near your hand as an ornate one. That Swordplay bar
+  exists only with F8 > Overdrives "Tidus: swing for Swordplay" ticked (off by default); then the game's own Swordplay bar
+  is hidden while ours is up. With the buttons alone nothing changes for Swordplay.
+- **What you need:** that zip.
+- **How:**
+  1. Extract it into the folder that **contains** `ffx-vr-{VERSION}` (the folder you extracted this zip into), so that
+     its files merge into this one. Watch out: Explorer's *Extract All* suggests a new folder named after the zip
+     (`...\ffxvr-target-art-{VERSION}\`); remove that last part of the path. Right is: the file
+     `ffx-vr-{VERSION}\mod\ffxvr\art\targets\frame.png` (or `...\art\odbar\frame.png`) exists.
+  2. Run `Install.cmd` (or `tools\install-mod.ps1`) again. It prints `art\targets\  (N files: the optional target art,
+     the Bushido targets)` and `art\odbar\  (N files: the optional target art, the overdrive bar)` for what it found, and
+     `(the optional target art, ...: not found, looked in ...)` for what it did not.
+- **Undo:** F8 > Overdrives: "Overdrive bar art (local pack)" turns the bar art off, and the line under it says whether it
+  loaded; "Target art (local pack)" does the same for the targets.
 
 The art was made by the project owner with AI (the medallions with Google Gemini, upscaled with Upscayl): it is
 **AI-generated**, no rights are claimed, and it is free to use (the `ART-NOTICE.txt` in each folder says the same).
-The mod works the same without it. F8 > Overdrives: "Overdrive bar art (local pack)" turns the bar art off, and the line
-under it says whether it loaded.
+The mod works the same without it.
 
 ### VR hands, and your own hands
 
-A pair of hands is drawn at your controllers in first person, fingers following the trigger, grip and touch sensors.
-They are **on by default** for a fresh install (the F8 **Hands** tab's first checkbox, "VR hands: your own hands at the
-controllers", turns them off). **hand model** picks the look: our generic
-glove (the default) or bare hand, or a pack you made yourself (**rescan** after adding one).
+- **What it does:** a pair of hands is drawn at your controllers in first person, fingers following the trigger, grip and
+  touch sensors. They are **on by default** for a fresh install (the F8 **Hands** tab's first checkbox, "VR hands: your
+  own hands at the controllers"). **hand model** picks the look: our generic glove (the default) or bare hand, or a pack
+  you made yourself from a character model you own.
+- **What you need for your own:** the model as a Wavefront `.obj` with its `.mtl` and textures beside it (full body, T or
+  A pose, Y up), and [Python 3](https://www.python.org/downloads/) with numpy (`winget install Python.Python.3.12`; the
+  script says how to add numpy).
+- **How:** **drag the `.obj` onto `Make my hands.cmd`** (or double-click it and paste the path), and give the pack a name
+  (Enter for `mine`). Or in a terminal:
 
-To make your own from a character model you own (a Wavefront `.obj` with its `.mtl` and textures beside it, full body,
-T or A pose, Y up), install [Python 3](https://www.python.org/downloads/) and numpy (the script tells you how), then:
+  ```
+  powershell -ExecutionPolicy Bypass -File .\tools\import-hands.ps1 "<path to the .obj>" -Name mine
+  ```
 
-```
-powershell -ExecutionPolicy Bypass -File .\tools\import-hands.ps1 "<path to the .obj>" -Name mine
-```
-
-It writes the pack into the mod's `hands\mine\` folder; in game: F8 > Hands > hand model > rescan, pick it. Options
-for a hand that comes out wrong are listed at the top of `tools\import-hands.ps1` (`-CutRight 0.095`, `-FlipLeft`,
-`-Only right`, ...).
+  It writes the pack into the mod's `hands\mine\` folder; in game: F8 > Hands > hand model > **rescan**, then pick it.
+  Options for a hand that comes out wrong are listed at the top of `tools\import-hands.ps1` (`-CutRight 0.095`,
+  `-FlipLeft`, `-Only right`, ...).
+- **Undo:** pick another hand model in F8 > Hands; to remove the pack, delete its folder
+  (`<game folder>\fahrenheit\mods\ffxvr\hands\mine\`) with the game closed. Untick the Hands tab's first checkbox to
+  turn VR hands off.
 
 **Keep such a pack on your PC; do not share it.** It is made from someone else's model (a game's character, most
 likely), so it is marked private, and the installer and the release tools never copy or delete it
-(`install-mod.ps1 -Uninstall` keeps it; `-Purge` names it before deleting it).
+(`install-mod.ps1 -Uninstall` keeps it; `-Purge` names it before deleting it). `Check setup.cmd` lists the packs of your
+own it finds.
 
-### Later, if you like: HD textures
+### 3D movies
 
-**Read this before you install it.** The
-[Re-Remastered texture pack](https://www.nexusmods.com/finalfantasyxx2hdremaster/mods/244)
-works with FFX VR, but:
+- **What it does:** the game's movies (FMVs) play on the virtual screen with real depth, from a depth file per movie that
+  **you make on your own PC from your own copy of the game**. Each video is read straight out of the game's archive
+  (nothing in the game is changed) and run through an AI depth model (Video-Depth-Anything-Small, Apache-2.0) on your
+  graphics card. Any movie without depth plays flat, as before.
+- **What you need:** an **NVIDIA GPU with 8 GB of video memory or more** and a current driver; **Python 3.10 to 3.13**
+  (`winget install Python.Python.3.12`); **ffmpeg** (`winget install Gyan.FFmpeg`); about **5 GB** of disk for the
+  converter's own Python environment (in `%LOCALAPPDATA%\ffxvr\`) plus about **1.5 GB** for the depth (in the mod's
+  folder); about **40 minutes** for all the movies on an RTX 3080 Ti (the first run also downloads about 3 GB: PyTorch,
+  the model's code and its weights). The mod must be installed (`Install.cmd`); the game may stay closed.
+- **How:** **double-click `Make 3D movies.cmd`**. It lists what it needs and asks: **P** makes a quick preview first (two
+  movies and side-by-side check videos in the mod's `fmvdepth\preview\` folder, to see that it works), **Y** makes them
+  all (finished movies are kept: run it again to go on after a stop; Ctrl+C stops within a second or so). Then in the game
+  tick **F8 > Movies > "Movies in 3D (needs the depth pack)"**: it is **off by default**, also once the depth exists. The
+  sliders next to it set how deep and how far it pops out. In a terminal the same is
+  `.\tools\convert-fmv-depth.ps1` (`-Preview` for the preview; the other options are listed at the top of the script).
+- **Undo:** untick "Movies in 3D". To remove the depth, delete `<game folder>\fahrenheit\mods\ffxvr\fmvdepth\`; to
+  remove the converter's environment, delete the `fmvdepth-*` folders in `%LOCALAPPDATA%\ffxvr\`.
 
-- **Performance:** it caused performance problems in VR on the developer's PC (an RTX 3080 Ti). It is **not
-  recommended unless your hardware is stronger than that.**
-- **Disk space:** the Medium (2.5x) pack is about **18 GB** of loose files once installed, on top of the downloaded
-  archive, which is a big download itself. `-Compress` turns on NTFS compression for the pack's folder, which roughly
-  halves the installed size.
+**The depth is made from Square Enix's videos: it stays on your PC. Never share or upload it, or the preview videos.**
+The folder holds `PRIVATE-do-not-share.txt`; the installer never deletes it (not even `-Uninstall -Purge`) and the release
+tools never package it. `Check setup.cmd` says how many movies have depth.
 
-It is not needed, and best left until everything else works: it is one more thing to rule out when something goes
-wrong. If you try it and performance suffers, `-Uninstall` removes it again.
+### Later, if you like: HD textures (not recommended)
 
-Download it yourself (needs [7-Zip](https://www.7-zip.org/) installed), and **don't** install the External File Loader
-that comes with it; Fahrenheit serves the files instead:
-
-```
-powershell -ExecutionPolicy Bypass -File .\tools\install-texture-pack.ps1 -Archive "<path to the .7z>" -Compress
-```
-
-`-Uninstall` removes it.
+- **What it does:** the [Re-Remastered texture pack](https://www.nexusmods.com/finalfantasyxx2hdremaster/mods/244)
+  replaces the game's textures with sharper ones; it works with FFX VR.
+- **Read this first:** it caused performance problems in VR on the developer's PC (an RTX 3080 Ti): it is **not
+  recommended unless your hardware is stronger than that.** The Medium (2.5x) pack is about **18 GB** of loose files once
+  installed, on top of the downloaded archive, which is a big download itself (`-Compress` turns on NTFS compression for
+  the pack's folder, which roughly halves the installed size). It is not needed, and best left until everything else
+  works: it is one more thing to rule out when something goes wrong.
+- **What you need:** the pack, downloaded yourself, and [7-Zip](https://www.7-zip.org/) installed. **Don't** install the
+  External File Loader that comes with it; Fahrenheit serves the files instead.
+- **How:** `powershell -ExecutionPolicy Bypass -File .\tools\install-texture-pack.ps1 -Archive "<path to the .7z>" -Compress`
+- **Undo:** the same command with `-Uninstall` removes it (do that if performance suffers).
 
 ---
 
