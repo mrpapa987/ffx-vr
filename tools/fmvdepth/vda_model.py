@@ -20,7 +20,11 @@ import numpy as np
 
 VDA_COMMIT = '4f5ae23172ba60fd7bc11ef671cca678842c7072'   # 7 Oct 2025, "Update README.md (#96)"
 WEIGHTS_NAME = 'video_depth_anything_vits.pth'
-WEIGHTS_URL = 'https://huggingface.co/depth-anything/Video-Depth-Anything-Small/resolve/main/' + WEIGHTS_NAME
+# Pinned like the code: a Hugging Face revision (not 'main') and the file's SHA-256 (keep in step with
+# tools/convert-fmv-depth.ps1, which downloads and checks it).
+WEIGHTS_REV = '256875362cff76724b920335dfb4b29dd611f66e'
+WEIGHTS_URL = 'https://huggingface.co/depth-anything/Video-Depth-Anything-Small/resolve/' + WEIGHTS_REV + '/' + WEIGHTS_NAME
+WEIGHTS_SHA256 = '13379300b739e659f076a59d52e9801bd8d38c541a7e71f73bbca4dcfb013609'
 VITS_CONFIG = {'encoder': 'vits', 'features': 64, 'out_channels': [48, 96, 192, 384]}
 MEAN = (0.485, 0.456, 0.406)
 STD = (0.229, 0.224, 0.225)

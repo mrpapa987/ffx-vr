@@ -31,6 +31,9 @@ All notable changes for players. Versions follow [Semantic Versioning](https://s
 - The zip's README lists the extras right after the quick start, and its section 6 gives each one a short "what it does /
   what you need / how / how to undo" block, with a new "3D movies" block. `Check setup.cmd` now lists the hand packs of
   your own and how many movies have depth (information only). TESTING.md has optional steps for both.
+- The converter's model weights (Video-Depth-Anything-Small) are now downloaded from a fixed Hugging Face revision and
+  checked against a SHA-256 pinned in the script; any other file is refused (before, the first download's hash was
+  trusted and recorded).
 
 ### Install
 

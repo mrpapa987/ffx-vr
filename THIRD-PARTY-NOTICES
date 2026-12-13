@@ -60,8 +60,9 @@ with no third-party art, under FFX VR's MIT licence (LICENSE).
   downloaded on the user's PC by tools/convert-fmv-depth.ps1: its code
   at commit 4f5ae23 (Apache-2.0) from
   https://github.com/DepthAnything/Video-Depth-Anything, and only the
-  Video-Depth-Anything-Small weights (Apache-2.0) from Hugging Face. The
-  Base and Large weights are CC-BY-NC-4.0 and are not used. tools/fmvdepth/
+  Video-Depth-Anything-Small weights (Apache-2.0) from Hugging Face, at a
+  fixed revision and checked against a pinned SHA-256. The Base and Large
+  weights are CC-BY-NC-4.0 and are not used. tools/fmvdepth/
   window.py re-implements its windowed inference (our code, MIT). The
   converter (tools/convert-fmv-depth.ps1 and tools/fmvdepth/*.py, our code,
   MIT) is in the release zip from 0.1.0-alpha.3; none of the downloads

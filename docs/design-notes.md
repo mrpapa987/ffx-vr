@@ -4106,7 +4106,11 @@ the windowing, the normalisation, the edges and adds a temporal filter; the bull
   X-Linked-Etag (when that is a 64-digit hash) or whose size differs from X-Linked-Size is refused; the others are only
   recorded. A re-download that differs from the hash this PC recorded the first time is refused too (deleting the
   `.sha256` record is the explicit way to accept a changed file). While unpinned it prints a block on every run asking
-  the owner to send those lines. `$WeightsSha256` (and a `resolve/<commit>` URL) is the TODO to pin.
+  the owner to send those lines. `$WeightsSha256` (and a `resolve/<commit>` URL) is the TODO to pin. **Pinned since
+  0.1.0-alpha.3** (second od-sword review, 13 Dec 2026; the converter ships to players from then): `$WeightsRev`
+  2568753 (`resolve/<commit>`, not `main`) and `$WeightsSha256` 13379300...3609 as Hugging Face's page for the file lists
+  it (also `WEIGHTS_REV` / `WEIGHTS_SHA256` in vda_model.py; `test_vda_files` keeps the two in step). The first-download
+  record and its block are gone: any other hash is refused, and an empty pin refuses after printing the hash it got.
 - **Protection** (like the private hand packs): PRIVATE-do-not-share.txt in `fmvdepth\` and `fmvdepth\preview\`;
   package-release fails on any fmvdepth path, .fvd, .part, video or preview; install-mod never deletes it (-Purge keeps
   it and names it, and still refuses when the mod folder itself is a junction); build-mod reports it separately; run-ffx

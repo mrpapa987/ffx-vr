@@ -762,10 +762,10 @@ Requirements:
 
 First run sets up, under `%LOCALAPPDATA%\ffxvr\`: `fmvdepth-venv\` (pinned torch 2.6.0 + torchvision 0.21.0 from the
 PyTorch cu124 index, numpy, OpenCV headless, einops, easydict, tqdm), `fmvdepth-vda\` (the model code at commit
-4f5ae23, from GitHub; its files are checked against their SHA-256) and `fmvdepth-models\` (the Small weights; their
-SHA-256 is recorded on the first download and checked after - not pinned in the script yet: until it is, every run
-prints a block with the hash and what Hugging Face said about the file; please send it to the developers). Delete those folders to
-remove them.
+4f5ae23, from GitHub; its files are checked against their SHA-256) and `fmvdepth-models\` (the Small weights, from
+Hugging Face revision 2568753 (`$WeightsRev`), checked against the SHA-256 pinned in the script, `$WeightsSha256`: a
+download or a file on disk with another hash is refused; with the pin empty the script prints the hash it got and
+refuses). Delete those folders to remove them.
 
     # S0, the quality check: SIN_us and BTS_us, then video | depth previews in fmvdepth\preview\ (private)
     powershell -ExecutionPolicy Bypass -File .\tools\convert-fmv-depth.ps1 -Preview

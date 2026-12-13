@@ -69,12 +69,14 @@ $VdaCommit   = '4f5ae23172ba60fd7bc11ef671cca678842c7072'   # DepthAnything/Vide
 $VdaZipUrl   = "https://github.com/DepthAnything/Video-Depth-Anything/archive/$VdaCommit.zip"
 # Only the Small model: Apache-2.0. The Base and Large weights are CC-BY-NC-4.0 and are never offered.
 $WeightsName = 'video_depth_anything_vits.pth'
-$WeightsUrl  = "https://huggingface.co/depth-anything/Video-Depth-Anything-Small/resolve/main/$WeightsName"
-# TODO(pin): the SHA-256 of video_depth_anything_vits.pth. Hugging Face could not be reached when this was written, so it
-# is not known yet. Until it is set here, the first download's hash is recorded in fmvdepth-models\<name>.sha256 and
-# printed, and later runs check the file against that record. Once the owner has a good download, paste its hash here
-# (lower case, 64 hex digits) and pin the URL to that Hugging Face revision instead of 'main'.
-$WeightsSha256 = ''
+# Pinned: the Hugging Face revision (a commit of depth-anything/Video-Depth-Anything-Small, not 'main', which can move) and
+# the file's SHA-256 (lower case, 64 hex digits), as Hugging Face's page for the file lists it. A download or a file on disk
+# with any other hash is refused. With $WeightsSha256 empty the script downloads, prints the hash it got and refuses: it
+# never uses weights it cannot check. (The weights have not changed since revision a396fdd, "Upload
+# video_depth_anything_vits.pth"; 2568753 is the repository's head that includes it.)
+$WeightsRev  = '256875362cff76724b920335dfb4b29dd611f66e'
+$WeightsUrl  = "https://huggingface.co/depth-anything/Video-Depth-Anything-Small/resolve/$WeightsRev/$WeightsName"
+$WeightsSha256 = '13379300b739e659f076a59d52e9801bd8d38c541a7e71f73bbca4dcfb013609'
 $WeightsMinMB = 50; $WeightsMaxMB = 250     # 28.4M parameters x 4 bytes = ~114 MB; anything else is not the file
 $TorchIndex  = 'https://download.pytorch.org/whl/cu124'
 $TorchPins   = @('torch==2.6.0+cu124', 'torchvision==0.21.0+cu124')   # the +cu124 local versions exist only on the PyTorch index
@@ -289,7 +291,6 @@ if ($LASTEXITCODE -ne 0) { Fail "the Video-Depth-Anything code in $vdaDir is not
 Step 'model weights'
 New-Item -ItemType Directory -Force -Path $models | Out-Null
 $wPath = Join-Path $models $WeightsName
-$wRec  = "$wPath.sha256"           # the hash this PC trusts (first download) while $WeightsSha256 is not pinned
 $wInfo = "$wPath.download.txt"     # what Hugging Face said about the download: URL, redirect, commit, ETag, size
 
 # A HEAD request that does not follow the redirect. For a large (LFS) file Hugging Face answers /resolve/ with a 302
@@ -314,32 +315,15 @@ function Get-HfLinkInfo([string]$Url) {
     } catch { $info['error'] = $_.Exception.Message }
     return $info
 }
-function Read-KeyValues([string]$Path) {
-    $kv = [ordered]@{}
-    if (Test-Path -LiteralPath $Path) {
-        foreach ($l in [IO.File]::ReadAllLines($Path)) { $i = $l.IndexOf(':'); if ($i -gt 0) { $kv[$l.Substring(0, $i).Trim()] = $l.Substring($i + 1).Trim() } }
-    }
-    return $kv
-}
-function Show-Unpinned([string]$Hash, [long]$Size, $Info) {
-    $bar = '=' * 78
+function Fail-Unpinned([string]$Hash, [long]$Size) {
     Write-Host ''
-    Write-Host $bar
-    Write-Host '  THE MODEL WEIGHTS ARE NOT PINNED YET  (TODO: $WeightsSha256 in tools\convert-fmv-depth.ps1)'
-    Write-Host ''
-    Write-Host '  Please send the lines below to the FFX VR developers, so the hash (and the Hugging Face commit) can be'
-    Write-Host '  pinned in the script. Until then this PC trusts its first download and checks the file against it on'
-    Write-Host '  every run. They identify a public file; they contain nothing about you or your game.'
-    Write-Host ''
-    Write-Host "    file          : $WeightsName"
-    Write-Host "    size          : $Size bytes"
-    Write-Host "    sha256        : $Hash"
-    foreach ($k in 'X-Repo-Commit', 'X-Linked-Etag', 'X-Linked-Size', 'ETag', 'Location', 'status', 'downloaded') {
-        if ($Info -and $Info[$k]) { Write-Host ('    {0,-14}: {1}' -f $k, $Info[$k]) }
-    }
-    Write-Host ''
-    Write-Host "  (saved in $wInfo)"
-    Write-Host $bar
+    Write-Host '  $WeightsSha256 in tools\convert-fmv-depth.ps1 is empty: the weights cannot be checked, so they are not used.'
+    Write-Host "    file    : $WeightsName ($Size bytes)"
+    Write-Host "    revision: $WeightsRev"
+    Write-Host "    sha256  : $Hash"
+    Write-Host '  Compare that hash with the SHA256 on Hugging Face''s page for the file at that revision; only if they are'
+    Write-Host '  equal, paste it into $WeightsSha256 and run this again.'
+    Fail 'the model weights are not pinned.'
 }
 
 if (-not (Test-Path -LiteralPath $wPath)) {
@@ -355,22 +339,10 @@ if (-not (Test-Path -LiteralPath $wPath)) {
         Fail ("the download is {0:N1} MB, not the ~110 MB weights file (an error page?). Try again later." -f $mb)
     }
     $h = (Get-FileHash -LiteralPath $part -Algorithm SHA256).Hash.ToLowerInvariant()
-    if ($WeightsSha256 -and $h -ne $WeightsSha256) {
+    if (-not $WeightsSha256) { Remove-Item -LiteralPath $part -Force; Fail-Unpinned $h $len }
+    if ($h -ne $WeightsSha256) {
         Remove-Item -LiteralPath $part -Force
-        Fail "the downloaded weights have SHA-256 $h, expected $WeightsSha256. Not used."
-    }
-    # Not pinned: a re-download must still match what this PC recorded the first time (resolve/main can move).
-    if (-not $WeightsSha256 -and (Test-Path -LiteralPath $wRec)) {
-        $rec = ([IO.File]::ReadAllText($wRec).Trim() -split '\s+')[0].ToLowerInvariant()
-        if ($rec -and $h -ne $rec) {
-            Remove-Item -LiteralPath $part -Force
-            Write-Host "  The new download has SHA-256 $h; this PC recorded $rec for its first download ($wRec)."
-            Write-Host '  So the file on Hugging Face has changed (or the download is damaged). It was NOT used.'
-            Write-Host "  Deleting $wRec means: trust whatever the next download is, from then on (finished videos made with"
-            Write-Host '  the old file would then be converted again). Only do that if you know the model was updated on purpose,'
-            Write-Host '  and please tell the FFX VR developers.'
-            Fail 'the downloaded weights differ from the recorded ones.'
-        }
+        Fail "the downloaded weights have SHA-256 $h, expected $WeightsSha256 (pinned in this script). Not used; try again later."
     }
     # Hugging Face's own record of the file, when its headers gave one: a mismatch means a broken or changed download.
     $le = "$($info['X-Linked-Etag'])".ToLowerInvariant()
@@ -387,29 +359,17 @@ if (-not (Test-Path -LiteralPath $wPath)) {
     $info['downloaded'] = (Get-Date).ToString('yyyy-MM-dd HH:mm')
     $lines = @("sha256: $h", "size: $len") + @($info.Keys | ForEach-Object { "${_}: $($info[$_])" })
     [IO.File]::WriteAllText($wInfo, (($lines -join "`r`n") + "`r`n"), $FfxvrUtf8)
-    if (-not $WeightsSha256) { [IO.File]::WriteAllText($wRec, "$h  $WeightsName`r`n", $FfxvrUtf8) }
 }
 $wHash = (Get-FileHash -LiteralPath $wPath -Algorithm SHA256).Hash.ToLowerInvariant()
 $wLen  = (Get-Item -LiteralPath $wPath).Length
-$expect = $WeightsSha256
-if (-not $expect -and (Test-Path -LiteralPath $wRec)) { $expect = ([IO.File]::ReadAllText($wRec).Trim() -split '\s+')[0].ToLowerInvariant() }
-if (-not $expect) {
-    [IO.File]::WriteAllText($wRec, "$wHash  $WeightsName`r`n", $FfxvrUtf8)
-    Write-Host "  no recorded hash: recorded $wHash"
-    $expect = $wHash
-}
-if ($wHash -ne $expect) {
-    $src = if ($WeightsSha256) { 'pinned in this script' } else { "recorded by this PC in $wRec" }
-    Write-Host "  $wPath has SHA-256 $wHash; the hash $src is $expect."
-    Write-Host '  Delete the .pth file and run this again: it is downloaded again and must match that hash.'
-    if (-not $WeightsSha256) {
-        Write-Host "  (Deleting $WeightsName.sha256 as well means trusting whatever the next download is: only if you know the"
-        Write-Host '  model was updated on purpose.)'
-    }
+if (-not $WeightsSha256) { Fail-Unpinned $wHash $wLen }
+if ($wHash -ne $WeightsSha256) {
+    Write-Host "  $wPath has SHA-256 $wHash; the hash pinned in this script is $WeightsSha256."
+    Write-Host '  (An older download from before the pin, or a damaged file.) Delete the .pth file and run this again: it is'
+    Write-Host '  downloaded again from the pinned revision and must match.'
     Fail 'the model weights do not match.'
 }
-Write-Host ('  {0}  {1:N1} MB  sha256 {2}{3}' -f $wPath, ($wLen / 1MB), $wHash, $(if ($WeightsSha256) { ' (pinned)' } else { ' (recorded on this PC; NOT pinned)' }))
-if (-not $WeightsSha256) { Show-Unpinned $wHash $wLen (Read-KeyValues $wInfo) }
+Write-Host ('  {0}  {1:N1} MB  sha256 {2} (pinned)' -f $wPath, ($wLen / 1MB), $wHash)
 
 if ($SetupOnly) { Write-Host ''; Write-Host 'Set up. Run without -SetupOnly to convert.'; exit 0 }
 

@@ -38,6 +38,20 @@ class VdaFilesTest(unittest.TestCase):
         self.assertTrue(vda_model.WEIGHTS_URL.endswith('video_depth_anything_vits.pth'))
         self.assertEqual(vda_model.VITS_CONFIG['encoder'], 'vits')
 
+    def test_weights_pinned(self):
+        # the weights at a fixed Hugging Face revision (never 'main') with their SHA-256, the same in the launcher script
+        import re
+        self.assertRegex(vda_model.WEIGHTS_REV, r'^[0-9a-f]{40}$')
+        self.assertIn('/resolve/' + vda_model.WEIGHTS_REV + '/', vda_model.WEIGHTS_URL)
+        self.assertRegex(vda_model.WEIGHTS_SHA256, r'^[0-9a-f]{64}$')
+        ps1 = os.path.join(os.path.dirname(os.path.abspath(vda_model.__file__)), '..', 'convert-fmv-depth.ps1')
+        with open(ps1, encoding='utf-8') as f:
+            src = f.read()
+        self.assertEqual(re.findall(r"^\$WeightsRev\s*=\s*'([0-9a-f]*)'", src, re.M), [vda_model.WEIGHTS_REV])
+        self.assertEqual(re.findall(r"^\$WeightsSha256\s*=\s*'([0-9a-f]*)'", src, re.M), [vda_model.WEIGHTS_SHA256])
+        self.assertIn('/resolve/$WeightsRev/$WeightsName', src)
+        self.assertNotIn('resolve/main', src)
+
 
 if __name__ == '__main__':
     unittest.main()
