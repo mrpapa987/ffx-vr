@@ -309,7 +309,7 @@ terminal in the extracted folder (section "What's in this zip") and prefix each 
 - **How:** `.\tools\game-settings.ps1 -Profile vr -Fps 90` (borderless; it says when the size is not one your display
   lists; `-Fps 90` sets FFX-60fps to 90 for Virtual Desktop at 90 Hz).
 - **Undo:** `.\tools\game-settings.ps1 -Profile flat` puts yours back.
-- **The fallback, if it still crashes at the title:** make the display list 2560x1440 with a custom resolution in NVIDIA
+- **The fallback, if it still crashes at the title**: make the display list 2560x1440 with a custom resolution in NVIDIA
   Control Panel (Display > Change resolution > Customize). The desktop can stay at 4K, or be switched only while the game
   runs. If a driver update removes the custom resolution, add it again (or use CRU, the Custom Resolution Utility, which
   a driver update does not remove). `.\tools\desktop-res.ps1` lists the sizes your display offers; to switch the desktop
