@@ -8842,6 +8842,15 @@ cutscenes, etc".
   & and parentheses (the game found, the mod folder as output, the GPU check reached; an output in a git checkout
   refused); setup_chk gains an "extras" case and the "good" case's two INFO lines.
 
+**Second review (13 Dec 2026).** In a `.cmd` file (unlike a `.bat`) `set`, `path`, `prompt` and `assoc` always set
+ERRORLEVEL, so the `set` between `choice` and `if errorlevel 2` made P (preview) run the whole conversion. `Make 3D
+movies.cmd` now saves choice's code at once (`set "FFXVR_CH=%ERRORLEVEL%"`, expanded before that set runs) and tests the
+variable; anything but 1 or 2 (N, Ctrl+C then "no" to "Terminate batch job?") exits without converting. cmdlint now flags
+any ERRORLEVEL read after one of those four commands since the program, choice or call that set it (the buggy lines are
+one of its own cases), instead of pinning the old line. Explorer quotes a dropped path only when it has spaces, so cmd
+cuts an unquoted path at an `&` before the launcher runs; `Make my hands.cmd`, README-zip and README say to double-click
+and paste such a path instead. The "Movies in 3D" tip in F8 names `Make 3D movies.cmd`.
+
 ## Install.cmd offers to install the .NET 10 x86 runtime (0.1.0-alpha.3, 13 Dec 2026; no code change)
 
 The owner: "the install.cmd should help winget it or whatever, with a callout to the user that they're about to install it if
