@@ -112,7 +112,7 @@ public sealed unsafe partial class FFXVRModule {
     private const string k_fmv_grid_tip = "The depth mesh: the 640 grid on the plain depth (smooth, recommended), or the 320 grid of round 7 (sharp v2 edges show as a staircase).";
     /// <summary>F8 > Movies > 3D movies (the relief's state: Developer > Rendering).</summary>
     private void fmv3d_ui() {
-        ui_check("fmv_depth", "Movies in 3D (needs the depth pack)##fmv3d", ref _fmv_depth, UiTag.Common, "A converted FMV plays on the virtual screen with real depth (tools\\convert-fmv-depth.ps1 makes the depth on your PC).");
+        ui_check("fmv_depth", "Movies in 3D (needs the depth pack)##fmv3d", ref _fmv_depth, UiTag.Common, "A converted FMV plays on the virtual screen with real depth (double-click Make 3D movies.cmd in the release folder to make the depth on your PC).");
         if (!_fmv_depth) return;
         ui_same(); ui_slider("fmv_depth_amount", "amount##fmv3d", ref _fmv_depth_amount, 0f, 1f, "%.2f", UiTag.Common, null, 120f);
         ui_same(); ui_check("fmv_depth_flat_subs", "Keep subtitles flat##fmv3d", ref _fmv_depth_flat_subs, UiTag.None, "The bottom 15% of the picture stays flat (subtitles).");
