@@ -126,8 +126,8 @@ inline bool force(float* m, int chr, const Line& l, const float* grip, float* ti
     if (tip_s) { const float ts = sr + L; *tip_s = ts > k_tip_max ? k_tip_max : ts; }
     return true;
 }
-/// The hit segment's end along the line: the drawn tip, at least k_min_blade past the start s0.
-inline float hit_end(float s0, float tip_s) { return tip_s > s0 + k_min_blade ? tip_s : s0 + k_min_blade; }
+/// The hit segment's end along the line: the drawn tip, at least k_min_blade past the start s0, at most k_tip_max.
+inline float hit_end(float s0, float tip_s) { const float e = tip_s > s0 + k_min_blade ? tip_s : s0 + k_min_blade; return e < k_tip_max ? e : k_tip_max; }
 /// odg's swing point's place along the line: k_swing_m, within [s0, s1].
 inline float swing_s(float s0, float s1) { return k_swing_m < s0 ? s0 : k_swing_m > s1 ? s1 : k_swing_m; }
 /// "Tidus's sword: tip 104 cm along the light blade's line (blade 100 cm, the grip's blade value; the model's +y axis turned onto
