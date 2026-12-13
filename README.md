@@ -76,7 +76,7 @@ The chords and gestures the mod adds are on a second picture, under [Controls](#
 
 ### Recommended settings (RTX 3080 Ti, 23 Nov 2026)
 
-Best performance on the developer's RTX 3080 Ti, and it looks really good:
+Recommended settings, tested on the developer's RTX 3080 Ti:
 
 - **The game at 2560x1440.** With the game closed: `powershell -ExecutionPolicy Bypass -File .\tools\game-settings.ps1 -Profile vr -Fps 90`
   (`-Profile flat` puts your settings back). A 2560x1440 game on a 4K desktop used to crash at startup: the game's own

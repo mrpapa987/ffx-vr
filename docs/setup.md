@@ -151,7 +151,7 @@ Bring-up order:
 
 ### Recommended: 1440p at 90 Hz (23 Nov 2026)
 
-For best performance on an RTX 3080 Ti (the owner's settings, which he says look really good):
+Recommended settings, tested on an RTX 3080 Ti (the developer's own):
 
 - the game at **2560x1440**, borderless, the desktop left at 4K: with res-fix (28 Nov 2026) the mod patches the game's
   own crash with a size the display does not list, so no custom resolution is needed (**pending the owner's test**).
