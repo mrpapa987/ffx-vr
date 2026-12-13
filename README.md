@@ -135,7 +135,7 @@ DLLs.
 
 ## Controls
 
-The Quest controllers act as the gamepad ("Use the Quest controllers as the gamepad" in F8 > Controls, on by default); a
+The VR controllers act as the gamepad ("Use the VR controllers as the gamepad" in F8 > Controls, on by default); a
 normal gamepad works too. The first picture (above) shows every button; this one shows the chords and gestures the mod
 adds. Both are in the release zip, and as `.svg` in [docs/img](docs/img).
 

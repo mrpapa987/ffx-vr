@@ -8793,3 +8793,14 @@ Desktop's runtime (the light blade's line, as before); that 2x the hand's thresh
   they are: N2 (more than 32 points; the wording now says 5 cm up to a 1.55 m segment), N5 (a sword under 50 cm: the point is
   its tip), N6 (bit 8 changed meaning without an ABI bump: both DLLs ship together, and an old managed DLL just means the sword
   is off).
+
+## The Steam Frame confirmed; "the VR controllers" (0.1.0-alpha.3, 13 Dec 2026; no code change)
+
+A tester (GitHub #1) ran 0.1.0-alpha.2 on a Steam Frame over SteamVR's OpenXR runtime 2.19.7, Fahrenheit 1.0.0-alpha12, no
+FFX-60fps and no PC controller. The log: `xr: bindings for /interaction_profiles/valve/frame_controller_valve: ok (35)`,
+`interaction profile now: left/right .../valve/frame_controller_valve (touch sensors bound)`, and xipad's virtual pad added.
+The docs (CHANGELOG, README, the zip's README, setup.md, the tester checklist) and `check-setup.ps1`'s SteamVR line now say:
+the Steam Frame confirmed working by a tester, the Valve Index untested, SteamVR experimental beyond that. The player-facing
+strings that said "the Quest controllers" (xipad's `xipad:` lines and its F8 status, `ffxvr_xipad.h`'s reasons, the
+`imgui pad:` lines, module.cs's launch line, F8 > Controls' `vrpad` checkbox and the docs and controls diagram that quote it)
+now say "the VR controllers"; comments and the ABI history keep their words.

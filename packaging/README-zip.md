@@ -217,7 +217,7 @@ Without a headset, or with Virtual Desktop not connected, the game plays normall
 
 ### Controls
 
-The Quest controllers act as the gamepad (on by default; "Use the Quest controllers as the
+The VR controllers act as the gamepad (on by default; "Use the VR controllers as the
 gamepad" in F8 > Controls). A normal gamepad works too. Two pictures show everything; they are in this zip's
 `docs\img\` folder if your viewer does not show them here.
 

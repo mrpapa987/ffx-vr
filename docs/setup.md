@@ -898,7 +898,7 @@ offers smooth turning), `hide_list`, `markers_game_art`, `hands_cal`, `hands_px_
 
 | Key | Default | In F8 |
 |---|---|---|
-| `vrpad` | 1 | "Use the Quest controllers as the gamepad" |
+| `vrpad` | 1 | "Use the VR controllers as the gamepad" |
 | `haptics` | 1 | "Controller rumble" |
 | `haptics_gain` | 0.8 | "strength" (0..1) |
 | `grip_lbrb` | 1 | 0 "off", 1 "in battle, seat and diorama", 2 "everywhere" |

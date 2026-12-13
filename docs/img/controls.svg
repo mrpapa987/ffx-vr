@@ -3,7 +3,7 @@
 <desc id="d">Two schematic VR controllers with every button labelled: what each does in the field and in battle.</desc>
 <rect width="2000" height="1680" fill="#17212b"/>
 <text x="40" y="70" font-size="46" fill="#eef3f8" font-weight="bold">FFX VR controls: the buttons</text>
-<text x="40" y="116" font-size="26" fill="#b4c2d0">The two VR controllers act as the gamepad (F8 &gt; Controls &gt; "Use the Quest controllers as the gamepad", on by default).</text>
+<text x="40" y="116" font-size="26" fill="#b4c2d0">The two VR controllers act as the gamepad (F8 &gt; Controls &gt; "Use the VR controllers as the gamepad", on by default).</text>
 <text x="40" y="152" font-size="26" fill="#b4c2d0">Schematic drawing, not to scale: match the numbers. The chords and gestures the mod adds are on the second sheet (controls-chords).</text>
 <text x="845" y="230" font-size="32" fill="#b4c2d0" font-weight="bold" text-anchor="middle">LEFT</text>
 <text x="1155" y="230" font-size="32" fill="#b4c2d0" font-weight="bold" text-anchor="middle">RIGHT</text>

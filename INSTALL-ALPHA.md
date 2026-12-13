@@ -226,7 +226,7 @@ Without it the load list is empty and you would have to start a new game.
 
 ### Controls
 
-The Quest controllers act as the gamepad ("Use the Quest controllers as the gamepad" in F8 >
+The VR controllers act as the gamepad ("Use the VR controllers as the gamepad" in F8 >
 Controls, on by default). A normal gamepad works too.
 
 ![The controllers: what every button does](docs/img/controls.png)

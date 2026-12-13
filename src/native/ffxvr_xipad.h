@@ -145,10 +145,10 @@ inline bool returns_two(const uint8_t* b) { return b[0] == 0xB8 && rd32(b + 1) =
 enum Why { W_ADD = 0, W_REAL, W_NO_INPUT, W_NO_HOOK, W_NOT_LIVE, W_N };
 constexpr const char* k_why[W_N] = {
     "adding it",
-    "the game already has an XInput pad object (a real pad, or a Steam Input one), and so a slot-0 pad: the Quest controllers are merged into it",
+    "the game already has an XInput pad object (a real pad, or a Steam Input one), and so a slot-0 pad: the VR controllers are merged into it",
     "the game's input is not set up yet (no DirectInput object)",
-    "the game's XInputGetState import is not hooked (the Quest controllers could not reach a pad object)",
-    "waiting for the Quest controllers (the VR pad off, the headset off, or no controller input yet)",
+    "the game's XInputGetState import is not hooked (the VR controllers could not reach a pad object)",
+    "waiting for the VR controllers (the VR pad off, the headset off, or no controller input yet)",
 };
 /// count: the game's XInput count now; dinput: its DirectInput object exists (the input init ran); hooked: the XInputGetState
 /// import is ours; live: the VR pad is on, in a headset session, with input. A count above 0 means a slot-0 object exists for

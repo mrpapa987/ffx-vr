@@ -546,7 +546,7 @@ public sealed unsafe partial class FFXVRModule {
     /// <summary>Controls (design 2.3, tab "Controls"). The S2/S3 "Menu panel" section comes with the VR panel.</summary>
     private void tab_controls() {
         ImGui.SeparatorText("Controllers");
-        ui_check("vrpad", "Use the Quest controllers as the gamepad", ref _vrpad, UiTag.Common, k_pad_map);
+        ui_check("vrpad", "Use the VR controllers as the gamepad", ref _vrpad, UiTag.Common, k_pad_map);
         ui_check("haptics", "Controller rumble", ref _haptics, UiTag.Common, "The game's vibration on the controllers (the in-game Vibration option still decides)."); ui_same();
         ui_slider("haptics_gain", "strength##hap", ref _haptics_gain, 0f, 1f, "%.2f", UiTag.Common, null, 160f);
         if (_fn_haptic != null) {

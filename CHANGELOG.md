@@ -26,6 +26,8 @@ All notable changes for players. Versions follow [Semantic Versioning](https://s
   binding loaded with its touch sensors, and the controllers worked from the start. The Valve Index controllers are
   still untested, and SteamVR stays experimental beyond the Steam Frame. Quest + Virtual Desktop (VDXR) is still the main
   tested setup.
+- The `xipad:` and `imgui pad:` lines in the log, the F8 status and F8 > Controls' checkbox now say "the VR controllers"
+  instead of "the Quest controllers" (they work the same on a Steam Frame): "Use the VR controllers as the gamepad".
 
 ## 0.1.0-alpha.2 - 12 December 2026
 

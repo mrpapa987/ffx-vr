@@ -371,8 +371,8 @@ public sealed unsafe partial class FFXVRModule : FhModule {   // partial: the bu
             int st = _fn_xipad_patch();
             int inp = (st << 24) >> 24, isx = (st << 16) >> 24;   // the input update call's state in the low byte, the IsXInputDevice call's in the next, each signed (1 patched, < 0 why not)
             _logger.Info(inp == 1 && isx == 1
-                ? "xipad: patched (0x62F350, 0x624167): with no PC controller attached, the Quest controllers get a virtual pad of their own once they are live"
-                : $"xipad: NOT patched (the input update call {inp}, the IsXInputDevice call {isx}; ffxvr_diag.log's xipad: lines say why): the Quest controllers may need a PC controller switched on once");
+                ? "xipad: patched (0x62F350, 0x624167): with no PC controller attached, the VR controllers get a virtual pad of their own once they are live"
+                : $"xipad: NOT patched (the input update call {inp}, the IsXInputDevice call {isx}; ffxvr_diag.log's xipad: lines say why): the VR controllers may need a PC controller switched on once");
         }
         if (_fn_haptics_set != null) _fn_haptics_set(_haptics ? 1 : 0, _haptics_gain);   // before ffxvr_init, which installs the XInputSetState hook only if haptics or build 7 are on
         diag7_init();   // build 7 (log only): game-function hooks must be queued here, at init (diag7.cs)

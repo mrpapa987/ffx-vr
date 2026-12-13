@@ -16115,14 +16115,14 @@ static void xip_tick() {
     uint32_t slot = 0xFFFFFFFFu, bind = 0; const uint32_t obj = xip_find_ours(b, &slot, &bind);
     if (obj != 0 && after == count + 1u && slot == count) {
         g_xip_result = 1; g_xip_obj = obj; g_xip_slot = slot; g_xip_bind = bind; g_xip_ours = true;
-        diag("xipad: virtual pad \"%s\" added: the game made its XInput pad object 0x%08X for slot %u (XInput count %u -> %u), binding index %u; the Quest controllers reach the game through its XInputGetState(%u) from its next poll (no PC controller needed)",
+        diag("xipad: virtual pad \"%s\" added: the game made its XInput pad object 0x%08X for slot %u (XInput count %u -> %u), binding index %u; the VR controllers reach the game through its XInputGetState(%u) from its next poll (no PC controller needed)",
              xip::k_name, obj, slot, count, after, bind, slot);
         if (bind != 0)
-            diag("xipad: WARNING: %u pad object(s) come before ours in the game's device list (a DirectInput-only pad?): the game reads the first pad object only (0x626AA0's binding 0), so the Quest controllers may not reach it; unplug that pad and restart the game", bind);
+            diag("xipad: WARNING: %u pad object(s) come before ours in the game's device list (a DirectInput-only pad?): the game reads the first pad object only (0x626AA0's binding 0), so the VR controllers may not reach it; unplug that pad and restart the game", bind);
     }
     else {
         g_xip_result = -1;
-        diag("xipad: virtual pad NOT added: the game's XInput count %u -> %u, our object %s (slot %u); the Quest controllers need a PC controller switched on once, as before",
+        diag("xipad: virtual pad NOT added: the game's XInput count %u -> %u, our object %s (slot %u); the VR controllers need a PC controller switched on once, as before",
              count, after, obj != 0 ? "found" : "not in the device list", slot);
     }
 }
@@ -16147,7 +16147,7 @@ static int __cdecl xip_isxi_stub(const uint8_t* guid_product) {
 static int xip_text(char* out, int n) {
     const int is = g_xip_input_state, xs = g_xip_isxi_state;
     if (is != 1 || xs != 1)
-        return snprintf(out, static_cast<size_t>(n), "not patched (the input update call: %s (%d); the IsXInputDevice call: %s (%d)): the Quest controllers need a PC controller switched on once when no pad is attached",
+        return snprintf(out, static_cast<size_t>(n), "not patched (the input update call: %s (%d); the IsXInputDevice call: %s (%d)): the VR controllers need a PC controller switched on once when no pad is attached",
                         xip::state_text(is), is, xip::state_text(xs), xs);
     if (g_xip_result == 1) {
         const xip::Probes& p = g_xip_pr;
@@ -16156,7 +16156,7 @@ static int xip_text(char* out, int n) {
                         p.p[0].asks, p.p[0].skipped, p.p[0].set_skipped, p.p[1].asks + p.p[2].asks + p.p[3].asks, p.p[1].skipped + p.p[2].skipped + p.p[3].skipped + p.p[1].set_skipped + p.p[2].set_skipped + p.p[3].set_skipped,
                         p.arrivals, static_cast<long>(g_xip_isxi_calls), static_cast<long>(g_xip_isxi_yes));
     }
-    if (g_xip_result == 2) return snprintf(out, static_cast<size_t>(n), "the game's own (a pad was counted first: XInput count %u): the Quest controllers are merged into it", g_xip_count);
+    if (g_xip_result == 2) return snprintf(out, static_cast<size_t>(n), "the game's own (a pad was counted first: XInput count %u): the VR controllers are merged into it", g_xip_count);
     if (g_xip_result == -1) return snprintf(out, static_cast<size_t>(n), "none: the add failed (see ffxvr_diag.log's xipad: lines)");
     return snprintf(out, static_cast<size_t>(n), "none yet: %s", g_xip_why >= 0 && g_xip_why < xip::W_N ? xip::k_why[g_xip_why] : "the game's input update has not run yet");
 }
@@ -16171,7 +16171,7 @@ static int xip_patch_ret() { return (g_xip_input_state & 0xFF) | ((g_xip_isxi_st
 extern "C" __declspec(dllexport) int ffxvr_xipad_patch() {
     if (g_xip_input_state != 0) return xip_patch_ret();
     const uintptr_t base = reinterpret_cast<uintptr_t>(GetModuleHandleW(nullptr));
-    if (base == 0) { g_xip_input_state = g_xip_isxi_state = -1; diag("xipad: FFX.exe not found: the Quest controllers' startup patches not made"); return xip_patch_ret(); }
+    if (base == 0) { g_xip_input_state = g_xip_isxi_state = -1; diag("xipad: FFX.exe not found: the VR controllers' startup patches not made"); return xip_patch_ret(); }
     const uintptr_t ic = base + (xip::k_input_ctx - xip::k_image), xc = base + (xip::k_isxi_ctx - xip::k_image);
     const uintptr_t is = base + (xip::k_input_site - xip::k_image), xs = base + (xip::k_isxi_site - xip::k_image);
     const uintptr_t fn = base + (xip::k_input_fn - xip::k_image);
@@ -16186,7 +16186,7 @@ extern "C" __declspec(dllexport) int ffxvr_xipad_patch() {
         char hi[3 * xip::k_input_ctx_n + 1] = "", hx[3 * xip::k_isxi_ctx_n + 1] = "";
         for (int i = 0; i < xip::k_input_ctx_n; ++i) snprintf(hi + 3 * i, 4, "%02X ", static_cast<unsigned>(ib[i]));
         for (int i = 0; i < xip::k_isxi_ctx_n; ++i) snprintf(hx + 3 * i, 4, "%02X ", static_cast<unsigned>(xb[i]));
-        diag("xipad: NOT patched (the bytes differ: another exe or another mod): the input update call 0x62F350 %s, 0x6240E0's IsXInputDevice call 0x624167 %s; the Quest controllers need a PC controller switched on once when no pad is attached",
+        diag("xipad: NOT patched (the bytes differ: another exe or another mod): the input update call 0x62F350 %s, 0x6240E0's IsXInputDevice call 0x624167 %s; the VR controllers need a PC controller switched on once when no pad is attached",
              i_ok ? "as expected" : "differs", x_ok ? "as expected" : "differs");
         if (!i_ok) diag("xipad: 0x62F34A reads %s(expected DD 1D <0xCC9D00> E8 <rel32 to 0x62E340, or to the limiter probe's frame call> 85 C0 75 19 A1 <0xCC9CD8>)", hi);
         if (!x_ok) diag("xipad: 0x624160 reads %s(expected 8B 5D 08 8D 43 14 50 E8 <rel32 to 0x6244F0> 83 C4 04 84 C0 0F 84 <rel32 to 0x62425D> 83 3D <0xCCA30C> 04)", hx);
@@ -16195,16 +16195,16 @@ extern "C" __declspec(dllexport) int ffxvr_xipad_patch() {
     HMODULE pin = nullptr;
     if (!GetModuleHandleExW(GET_MODULE_HANDLE_EX_FLAG_PIN | GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS, reinterpret_cast<LPCWSTR>(reinterpret_cast<uintptr_t>(&xip_input_stub)), &pin)) {
         g_xip_input_state = g_xip_isxi_state = -5;
-        diag("xipad: the DLL could not be pinned (%lu): the Quest controllers' startup patches not made", GetLastError());
+        diag("xipad: the DLL could not be pinned (%lu): the VR controllers' startup patches not made", GetLastError());
         return xip_patch_ret();
     }
     DWORD ox = 0, oi = 0, tmp = 0;
     if (!VirtualProtect(reinterpret_cast<void*>(xs), 5, PAGE_EXECUTE_READWRITE, &ox)) {
-        g_xip_input_state = g_xip_isxi_state = -3; diag("xipad: VirtualProtect failed (%lu): the Quest controllers' startup patches not made", GetLastError()); return xip_patch_ret();
+        g_xip_input_state = g_xip_isxi_state = -3; diag("xipad: VirtualProtect failed (%lu): the VR controllers' startup patches not made", GetLastError()); return xip_patch_ret();
     }
     if (!behind_gt && !VirtualProtect(reinterpret_cast<void*>(is), 5, PAGE_EXECUTE_READWRITE, &oi)) {
         VirtualProtect(reinterpret_cast<void*>(xs), 5, ox, &tmp);
-        g_xip_input_state = g_xip_isxi_state = -3; diag("xipad: VirtualProtect failed (%lu): the Quest controllers' startup patches not made", GetLastError()); return xip_patch_ret();
+        g_xip_input_state = g_xip_isxi_state = -3; diag("xipad: VirtualProtect failed (%lu): the VR controllers' startup patches not made", GetLastError()); return xip_patch_ret();
     }
     g_xip_base = base;
     g_xip_input_fn = fn; g_xip_isxi_fn = base + (xip::k_isxi_fn - xip::k_image); g_xip_add_fn = base + (xip::k_add_fn - xip::k_image);
@@ -16217,7 +16217,7 @@ extern "C" __declspec(dllexport) int ffxvr_xipad_patch() {
         if (gt_frame_next_swap(fn, reinterpret_cast<uintptr_t>(&xip_input_stub)) == fn) { g_xip_input_state = 1; g_xip_behind_gt = true; }
         else {
             g_xip_input_state = -7;
-            diag("xipad: the input update call 0x62F350 is the limiter probe's, and its next frame call is not 0x62E340: xipad's input stub not chained (the IsXInputDevice stub alone does nothing); the Quest controllers need a PC controller switched on once when no pad is attached");
+            diag("xipad: the input update call 0x62F350 is the limiter probe's, and its next frame call is not 0x62E340: xipad's input stub not chained (the IsXInputDevice stub alone does nothing); the VR controllers need a PC controller switched on once when no pad is attached");
             return xip_patch_ret();
         }
     }
@@ -16227,7 +16227,7 @@ extern "C" __declspec(dllexport) int ffxvr_xipad_patch() {
         VirtualProtect(reinterpret_cast<void*>(is), 5, oi, &tmp);
         FlushInstructionCache(GetCurrentProcess(), reinterpret_cast<void*>(is), 5);
     }
-    diag("xipad: the input update call 0x62F350 (at 0x%08X, FFX.exe at 0x%08X)%s and 0x6240E0's IsXInputDevice call 0x624167 now call our stubs: with no XInput pad in the game's device list, a virtual one (\"%s\") is added for slot 0 once the Quest controllers are live",
+    diag("xipad: the input update call 0x62F350 (at 0x%08X, FFX.exe at 0x%08X)%s and 0x6240E0's IsXInputDevice call 0x624167 now call our stubs: with no XInput pad in the game's device list, a virtual one (\"%s\") is added for slot 0 once the VR controllers are live",
          static_cast<unsigned>(is), static_cast<unsigned>(base), g_xip_behind_gt ? " (through the limiter probe's frame call, which was there first)" : "", xip::k_name);
     return xip_patch_ret();
 }
@@ -16597,7 +16597,7 @@ extern "C" __declspec(dllexport) int ffxvr_imgui_pad_find(void** get_state, void
     if (g_xi_orig) GetModuleHandleExW(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS | GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT, reinterpret_cast<LPCWSTR>(g_xi_orig), &game);
     const bool shared = game != nullptr && m == game;
     if ((shared && strict) || (g_xi_orig == nullptr && k == 2)) {
-        snprintf(g_im_text, sizeof(g_im_text), "imgui pad: REFUSED: ImGui reads the pad through %s, %s; the save screen keeps ignoring the Quest controllers",
+        snprintf(g_im_text, sizeof(g_im_text), "imgui pad: REFUSED: ImGui reads the pad through %s, %s; the save screen keeps ignoring the VR controllers",
                  k_name[k], g_xi_orig ? "the DLL the game's own XInputGetState import resolves into (imgui_vrpad_strict=1)" : "the game's own XInput DLL (its import hook is not in)");
         diag("%s", g_im_text); return 2;
     }
@@ -16645,7 +16645,7 @@ extern "C" __declspec(dllexport) void ffxvr_imgui_pad_set(int mode, uint32_t sav
     const bool on = g_im_installed && vrpad_live() && pad::imgui_feed_on(g_im_mode, g_im_save);
     if (on != g_im_was_on) {
         if (on) { g_im_calls0 = g_im_feed.calls; g_im_merged0 = g_im_feed.merged; diag("imgui pad: feed on (%s)", g_im_mode == pad::IM_ALWAYS ? "imgui_vrpad=2: always" : "the save / load screen opened"); }
-        else diag("imgui pad: feed off: %u ImGui pad reads, %u with the Quest controllers merged, last packet %u; held when it opened (masked until released): 0x%04X%s",
+        else diag("imgui pad: feed off: %u ImGui pad reads, %u with the VR controllers merged, last packet %u; held when it opened (masked until released): 0x%04X%s",
                   g_im_feed.calls - g_im_calls0, g_im_feed.merged - g_im_merged0, g_im_feed.last_packet, g_im_feed.masked_at_open,
                   g_im_feed.merged == g_im_merged0 ? " (NO merged reads: ImGui did not read the pad, or not through the detour)" : "");
         g_im_was_on = on;
@@ -16661,7 +16661,7 @@ extern "C" __declspec(dllexport) void ffxvr_imgui_pad_set(int mode, uint32_t sav
     if (w == nullptr) { if (g_im_posts++ < 50) diag("imgui pad: no game window found for the device-change message (retrying each second)"); return; }
     const BOOL ok = PostMessageW(w, WM_DEVICECHANGE, 0x0007 /* DBT_DEVNODES_CHANGED */, 0);
     g_im_posted_once = true; g_im_avail_posted = avail;
-    if (g_im_posts++ < 50) diag("imgui pad: device change %s to window 0x%p (the Quest controllers %s for ImGui)", ok ? "posted" : "NOT posted", static_cast<void*>(w), avail ? "available" : "gone");
+    if (g_im_posts++ < 50) diag("imgui pad: device change %s to window 0x%p (the VR controllers %s for ImGui)", ok ? "posted" : "NOT posted", static_cast<void*>(w), avail ? "available" : "gone");
 }
 /// After the real XInputGetState(idx, st) of ImGui's DLL returned real: the VR pad merged in while the feed is on (pad 0
 /// only; ffxvr_pad.h imgui_apply: no Start / Back unless mode 2, buttons held at the open masked, no remap / tap / quick
