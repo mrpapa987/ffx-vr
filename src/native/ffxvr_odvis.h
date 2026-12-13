@@ -206,6 +206,7 @@ struct In {
     // od-sword: with real_blade, the sword is drawn on the light blade's line (the aim pose's -Z, else the grip's) with its tip this far
     // along it (m; ffxvr_odsword.h force): the right hand's trail follows that tip instead of the hand. 0: the hand's trail, as before
     float sword_tip = 0.f;
+    int sword_src = 0;   // od-sword review m2: the line's source as ods::line_tidus chose it (1 the aim pose, 0 the grip's -Z): the hit's and the drawn sword's rule
     // fury-count: Lulu's countdown plain without the bar art, and Fury's hit count by it (the game's u8 0x133D71F; -1: unknown, none)
     bool fury_count = false; int hits = -1;
 };
@@ -347,8 +348,8 @@ struct Vis {
     /// od-sword: the real sword's tip in Tidus's window (the right hand, real_blade and sword_tip set): on the light blade's line.
     static bool sword_tip_at(const In& s, int h, V3* out) {
         if (h != 1 || s.win != odg::OD_TIDUS || !s.real_blade || !(s.sword_tip > 0.f) || !std::isfinite(s.sword_tip) || !s.hand[1].ok) return false;
-        const HandIn& hd = s.hand[1];
-        const V3 p = hd.aim_ok ? hd.aim_p : hd.p; const V3 f = norm(qrot(hd.aim_ok ? hd.aim_q : hd.q, v3(0.f, 0.f, -1.f)));
+        const HandIn& hd = s.hand[1]; const bool aim = s.sword_src == 1;   // (review m2: the glue's rule, not aim_ok's)
+        const V3 p = aim ? hd.aim_p : hd.p; const V3 f = norm(qrot(aim ? hd.aim_q : hd.q, v3(0.f, 0.f, -1.f)));
         if (len(f) < 0.5f) return false;
         *out = p + f * s.sword_tip; return finite3(*out);
     }

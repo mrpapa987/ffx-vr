@@ -545,7 +545,7 @@ glowing blade is not (its trail follows the sword's tip); the game takes it back
 0.35 s). **Swing your sword** (`weapon_hands_od_sword`, default 1; od-sword, 13 Dec 2026): through that hold the sword
 points straight out along the line the glowing blade used (Tidus: the controller's pointing ray; Auron: the grip's line
 tilted by the blade pitch), its grip offset and roll kept, and that sword out to its tip is what swings for Swordplay
-(measured 50 cm out along it, so a flick of the wrist counts; a slow turn to look at it does not) and what cuts Bushido's
+(measured 50 cm out along it, so a flick of the wrist counts; a slow turn to look at it, half a second or slower, does not) and what cuts Bushido's
 targets (the left hand keeps its glowing blade). The tip is the grip's blade value (the 7th number of
 `weapon_grip_<name>`: the tip's distance from the weapon's root, 100 cm for Tidus and 120 cm for Auron by default). With
 it off the sword is drawn as gripped and the glowing blade's 45 cm counts, as before. The VR hands

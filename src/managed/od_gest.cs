@@ -322,7 +322,7 @@ public sealed unsafe partial class FFXVRModule {
         }
         ui_tip("ini: od_lulu_stick");
         ui_check("od_gest_tidus_swing", "Tidus: swing for Swordplay##odg", ref _od_gest_tidus, UiTag.None,
-                 "Swing the right controller for Slice & Dice / Spiral Cut: a swing presses A once; the light blade and a small copy of the bar show where it lands. With his weapon in your hand (Battle > Weapons, \"also in Swordplay and Bushido\") swing your sword instead: it points along the light blade's line and a swing of the sword counts, a flick of the wrist too; a slow turn to look at it does not. Off by default: an early swing restarts the bar."); ui_same();
+                 "Swing the right controller for Slice & Dice / Spiral Cut: a swing presses A once; the light blade and a small copy of the bar show where it lands. With his weapon in your hand (Battle > Weapons, \"also in Swordplay and Bushido\") swing your sword instead: it points along the light blade's line and a swing of the sword counts, a flick of the wrist too; a slow turn to look at it (half a second or slower) does not. Off by default: an early swing restarts the bar."); ui_same();
         ui_slider("od_slash_speed", "swing speed (m/s)##odg", ref _od_slash_speed, 0.8f, 5f, "%.1f", UiTag.None, "The speed a swing (or Auron's slash) must reach at the hand. With Tidus's own sword in your hand it is measured 50 cm out along the sword, at twice this speed.", 140f);
         ImGui.TextWrapped("Auron's Bushido:"); ui_same();
         ui_radio("od_gest_auron", "off##odga", ref _od_gest_auron, 0, UiTag.Common, k_auron_tip); ui_same();

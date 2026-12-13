@@ -8723,7 +8723,7 @@ and the push is fresh, as `wpnh_blade_live`).
 
 **The hits:**
 - Auron (`odt`, `HandIn::sword_tip`): the right hand's swept segment runs along its own line from the blade's start (6 cm)
-  to the drawn tip (`sword_geo`: straight, a sample point every 5 cm or closer, 8..32), and the sweep may take up to 16
+  to the drawn tip (`sword_geo`: straight, 8..32 sample points, every 5 cm or closer up to a 1.55 m segment), and the sweep may take up to 16
   sub-steps a pair instead of 6 (0.15 rad each, as before: a 1.2 m blade's chords stay within 4 mm of its arc up to
   2.4 rad a pair), so the sword swung at 40 rad/s cannot skip a target between two samples at 90 Hz or at 30 Hz. The contact's speed and the pass's
   direction (the arrows' rule) are measured where the sword crosses the sphere, as before. A change between the two
@@ -8732,12 +8732,16 @@ and the push is fresh, as `wpnh_blade_live`).
   is only ever in the right hand, and both hands may cut every plate (the open question on Auron's left light blade stands).
 - Tidus (`odg`, `FrameIn::blade` / `blade_pt`): the swing is measured at the point 50 cm out along the line (`ods::swing_s`)
   instead of at the grip, so a wrist flick moves it as an arm swing does, and the thresholds do not depend on the blade's
-  length. That point moves about twice as fast as the hand for one swing (an arm swing pivots 0.3 to 0.6 m behind the
+  length (for tips of 50 cm or more; a shorter sword's point is its tip). That point moves about twice as fast as the hand for one swing (an arm swing pivots 0.3 to 0.6 m behind the
   hand), so `Driver::sb`: start, end and peak twice the hand's (`od_slash_speed` 1.6: a stroke from 3.2 m/s, a swing once it
   peaks at 4.0), swing_len 30 cm, the point's jump test 45 m/s, and the hand's own position keeps its 20 m/s jump test
   (`Stroke::step`'s guard). The onset timing, the upward refusal, the snap test, the bring-back (0.5 s) and the haptics are
-  the hand's rules. A slow turn of the wrist to look at the sword (90 degrees in 0.4 s or slower) is no stroke. The sword
-  appearing or going mid-stroke ends that stroke with nothing. Auron's slashes and punches never hold the sword (the latch
+  the hand's rules. A slow sideways turn of the wrist to look at the sword (90 degrees in 0.5 s or slower, the wrist up to
+  12 cm behind the grip and the aim pose's origin 5 cm ahead of it) is no swing, and no upward turn is. A quicker one (0.4 s)
+  can count: it peaks at 4.3 to 4.9 m/s at the point. Rejecting it needs the factor at about 2.5, which also drops a moderate
+  real swing (25 cm and 40 degrees in 0.25 s), so the factor stays 2 (review m3, simulated with the real driver). The sword
+  appearing or going mid-stroke, or its line changing source (the aim pose lost or back: the line swings about 30 degrees),
+  ends that stroke with nothing. Auron's slashes and punches never hold the sword (the latch
   needs strike the targets), so they stay the hand's.
 - The visuals: Tidus's right-hand trail follows the drawn tip (`odv::In::sword_tip`), the targets' right trail the sword's
   segment; the right glowing blade's body is not drawn over the sword (as before).
@@ -8767,3 +8771,25 @@ xipad_chk, xrbind_chk and setup_chk.
 **Not verified in the game:** the model axes (Tidus +y, Auron +x: if a sword shows across the line, the axis is wrong); the
 blade lengths (100 / 120 cm guesses: the trail should leave the drawn tip); the aim pose against the grip on Virtual
 Desktop's runtime (the light blade's line, as before); that 2x the hand's thresholds at 50 cm suits the owner's swings.
+
+### Review fixes (od-sword review, 13 Dec 2026)
+
+- **M1, the sword's hand-back:** the latch ends on the frame the window closes, while the weapon's weight still blends it
+  back to the game's hand (0.15 s for Tidus, 0.35 s for Auron), so the sword jumped from the line to the tuned grip at every
+  close. `ods::Turn` now gives the turn's share: it eases in over 0.12 s from the latch's start (no snap onto the line); after
+  the latch it is kept while the weight is above 0, for up to 0.4 s; if the sword is still in the hand after that (he stays
+  idle on his spot), it eases out over 0.12 s from where it was. The setting off or a new character ends it at once. `force`
+  turns by that share (the angle and the root's move). The hits still stop at the close (`g_wpnh_tip` needs the latch).
+- **m1:** `odg::Sess::blade_desc` is 200 bytes (Tidus's text is 147 characters; 120 cut its end). The test pins the whole text.
+- **m2, one rule for the line's source:** the hit (odg's swing point), the drawn sword and the trail all use
+  `ods::line_tidus`: the runtime's aim flag and a usable aim quaternion and position, else the grip's -Z. The trail gets the
+  source from the glue (`odv::In::sword_src`) instead of `aim_ok`. A change of source ends the stroke (`FrameIn::blade_src`),
+  as the blade switch does.
+- **m3:** the wording is now "0.5 s or slower" (see Tidus above); the test turns about a wrist 0, 8 and 12 cm behind the grip
+  with the aim's origin 5 cm ahead, and checks that real flicks and moderate swings still count with those offsets.
+- **NITs:** N1, `force` near opposite: a half turn and then the small turn, exact (fuzzed to 0.0002 rad from straight back).
+  N3: the refused burst at the swing point, as the sent one. N4: F8's copy of the targets line is 1024 bytes. N7: a grip that
+  puts the tip behind the line's start writes one `wpnh:` line per window saying the glowing blade's reach counts. Left as
+  they are: N2 (more than 32 points; the wording now says 5 cm up to a 1.55 m segment), N5 (a sword under 50 cm: the point is
+  its tip), N6 (bit 8 changed meaning without an ABI bump: both DLLs ship together, and an old managed DLL just means the sword
+  is off).

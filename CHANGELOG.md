@@ -12,7 +12,7 @@ All notable changes for players. Versions follow [Semantic Versioning](https://s
   "strike the targets") the sword in your right hand now points straight out along the line the glowing blade used
   (Tidus: the controller's pointing ray; Auron: the grip's line tilted by the blade pitch), and that sword is what counts:
   Tidus's swing is measured on the sword, so a flick of the wrist works as well as a swing of the arm (a slow turn to
-  look at the sword does not count), and Auron's targets are cut by the sword out to its tip (about 1.2 m), even on a
+  look at the sword, half a second or slower, does not count), and Auron's targets are cut by the sword out to its tip (about 1.2 m), even on a
   very fast swing. The glowing blade's trail follows the sword's tip. The left hand keeps its glowing blade. Outside those
   windows the weapon sits in your hand as before. To go back to the glowing blade's 45 cm reach, untick F8 > Developer >
   Weapons > "Swordplay and Bushido use the real sword" (`weapon_hands_od_sword`, which replaces the old developer option

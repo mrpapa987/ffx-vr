@@ -485,7 +485,8 @@ struct HandIn { bool ok = false; V3 p; float q[4] = { 0.f, 0.f, 0.f, 1.f };
                 float sword_tip = 0.f; };   // od-sword: > 0: the character's own sword is drawn on this hand's blade line (weapon hands, stage 2b; ods::force),
                                             // its tip this far along the line (m); 0: the blade of the settings
 /// od-sword: a hand's geometry with the real sword: the round's (its line, sphere, speed, direction tolerance), from the blade's own
-/// start to the drawn tip (ods::hit_end), straight, a sample point every 5 cm or closer (8..32), up to 16 sub-steps a pair (0.15 rad
+/// start to the drawn tip (ods::hit_end), straight, a sample point every 5 cm or closer up to a 1.55 m segment (8..32 points; review
+/// N2: 9.5 cm at the 3 m clamp, still under the 16 cm sphere at size 0.6), up to 16 sub-steps a pair (0.15 rad
 /// each: a 1.2 m blade's chords stay within 4 mm of its arc up to 2.4 rad a pair, 72 rad/s at 30 Hz; the settings' blade keeps 6).
 inline Geo sword_geo(const Geo& g, float tip) {
     Geo r = g; r.s1 = ods::hit_end(g.s0, tip); r.curve = 0.f;
