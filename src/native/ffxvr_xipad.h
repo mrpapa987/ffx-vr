@@ -177,8 +177,9 @@ constexpr const char* state_text(int st) {
 // PInputMapper_attachPads 0x626AA0 fills only empty slots (0x626B0C) and runs every frame from 0x62E040 (from App_Frame
 // 0x62E340, our input stub's callee, and from the async poll 0x42F790 during Lulu's Fury window). The game reads slot 0 only
 // (Input_KeyDown 0x629CA0, getStickAxis 0x628470, consumePadButton 0x626960 index the slots afresh each call; the state they
-// read is the object's own: its mapped bytes +0x18.., its axis mappings +0x38..+0x44, its latch +0x28..; the mapper keeps none
-// per slot). So with a DirectInput pad made first at startup, our virtual pad (xipad's add) was binding 1, polled and never
+// read is the object's own: its latched button bytes +0x18.. (latchButtons 0x628320 compares each button with its cache +0x28..
+// and writes a change to +0x18; consumePadButton 0x626960 clears +0x18; Input_KeyDown 0x629CA0 reads it), its axis mappings
+// +0x38..+0x44; the mapper keeps none per slot). So with a DirectInput pad made first at startup, our virtual pad (xipad's add) was binding 1, polled and never
 // read. vr_pad_first swaps the two slot pointers once both are bound (two aligned 4-byte stores on the main thread, in the
 // input stub after App_Frame): slot 0 ours, our old slot the other one. attachPads never rebinds a filled slot, later arrivals
 // take the next empty one, and nothing is removed before Input_Shutdown 0x625680, which deletes through the list (the slots'
@@ -186,8 +187,11 @@ constexpr const char* state_text(int st) {
 // attachPads and reads slot 0; it is set and cleared by the battle code on the main thread, 0x891C7E / 0x891FD8, so the stub
 // waits k_quiet_ms after the flag was last seen on, longer than the async thread's pass), and only with our pad idle (no
 // button, every stick inside its threshold: no press appears or vanishes in the game's eyes at the swap). Put back when the VR
-// pad has not been live for k_restore_ms or vr_pad_first goes to 0 (the same gates). A real XInput pad counted at startup (no
-// virtual pad of ours) is left as it was.
+// pad has not been live for k_restore_ms or vr_pad_first goes to 0 (the same gates). Review m1: with a real XInput pad counted
+// at startup (no virtual pad of ours) the VR controllers are merged into its object (XInputGetState index 0, +0x3B0 == 0): that
+// object is put first the same way when a DirectInput pad holds slot 0. The object that leaves slot 0 has its two motor bytes
+// cleared (review n4: PInputDevicePad_setVibration 0x62CB70 writes +0x58 / +0x59 only through slot 0's object, and the XInput
+// poll 0x62DD96 / 0x62DDD4 keeps sending them).
 // The keyboard: the game reads its main keyboard bindings only while pad 0 shows no button and its left stick is exactly 0
 // after the 0.2 cross deadzone (0x632E35-0x632E5B; a NaN also skips them), so pad 0 held or off-centre blocks them (gate_bits).
 constexpr uint32_t k_app = 0xCC9CD8;          // g_PhyreApplication (the app object; 0 before it is made)
@@ -198,7 +202,9 @@ constexpr uint32_t k_map_kbd = 0x80;          // mapper +0x80: keyboard 0 (Input
 constexpr uint32_t k_kbd_keys = 0x18;         // a keyboard object's mapped keys, 0x100 bytes (KeyHeld: +0x18 + (id - 0x1C))
 constexpr uint32_t k_async_on = 0x133C930;    // g_AsyncControllerOn: Lulu's Fury window (the async input thread polls the pads)
 constexpr uint32_t k_hwnd = 0xCC9CE8;         // g_hWnd: the game's window (the keyboard's and DirectInput pads' cooperative level)
-constexpr uint32_t k_obj_btn = 0x18;          // a pad object's mapped buttons, ids 11..26 at +0x18 + (id - 11) (0x629CA0; 0x17-0x1A the d-pad)
+constexpr uint32_t k_obj_btn = 0x18;          // a pad object's latched buttons, ids 11..26 at +0x18 + (id - 11) (0x629CA0; 0x17-0x1A the d-pad;
+                                              // held until consumed: at slot 0 a held, consumed button reads 0)
+constexpr uint32_t k_obj_motor = 0x58;        // its two motor bytes +0x58 / +0x59 (setVibration 0x62CB70; the XInput poll sends them)
 constexpr uint32_t k_obj_axes = 0x38;         // its 4 axis mappings' pointers (ids 1, 2, 4, 5: left X / Y, right X / Y; 0x626B13-0x626B58)
 constexpr uint32_t k_map_value = 0x1C, k_map_thr = 0x18;   // a mapping's value and threshold (floats; the threshold 0.2 from 0x626B5B)
 constexpr uint32_t k_obj_devtype = k_obj_inst + 0x24, k_obj_vidpid = k_obj_inst + 0x14, k_obj_name = k_obj_inst + 0x12C;   // the instance's copy

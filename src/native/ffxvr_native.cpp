@@ -16176,6 +16176,8 @@ static bool g_xip_gate_kbd = false;         // a key was held on keyboard 0 duri
 static char g_xip_s0[xip::k_name_n] = "";   // the game's pad slot 0 as last sampled: its product name and kind (F8)
 static int g_xip_s0_kind = -1;
 static char g_xip_other[xip::k_name_n] = ""; // the pad our swap moved out of slot 0
+static uint32_t g_xip_tgt = 0;              // the XInput pad object the VR controllers are merged into (index 0): ours, or (review m1) a real one
+static uint32_t g_xip_real0 = 0;            // review m1: a real XInput pad's object with XInputGetState index 0 (no virtual pad of ours), once found
 static uint32_t xip_rd(uintptr_t a) { uint32_t v = 0; return ffxvr_safe_read(reinterpret_cast<const void*>(a), &v, 4) ? v : 0u; }
 /// The input mapper ([[0xCC9CD8] + 0x2B8]), or 0 (the app not made yet).
 static uintptr_t xip_mapper(uintptr_t b) {
@@ -16206,6 +16208,26 @@ static bool xip_view(uint32_t obj, xip::PadView& v) {
     }
     return true;
 }
+/// Review m1: the first XInput pad object in the game's list with XInputGetState index idx (+0x3B0), or 0. Read safely, bounded.
+static uint32_t xip_find_xi(uintptr_t b, uint32_t idx) {
+    const uintptr_t s = b + (xip::k_list - xip::k_image);
+    uint32_t n = xip_rd(s);
+    for (int k = 0; k < xip::k_list_max && n != static_cast<uint32_t>(s) && n != 0; ++k) {
+        const uint32_t obj = n - 4u;
+        if (xip_kind(b, obj) == xip::K_PAD_XI) {
+            uint32_t sl = 0xFFFFFFFFu;
+            if (ffxvr_safe_read(reinterpret_cast<const void*>(static_cast<uintptr_t>(obj) + xip::k_obj_slot), &sl, 4) && sl == idx) return obj;
+        }
+        n = xip_rd(n);
+    }
+    return 0;
+}
+/// Review n4: a pad object leaving slot 0 keeps its last motor bytes (only slot 0's object is given the game's rumble, and the
+/// XInput poll keeps sending them): cleared. The game's main thread, as the poll; the object's kind checked before.
+static void xip_motors_off(uint32_t obj) {
+    volatile uint8_t* const p = reinterpret_cast<volatile uint8_t*>(static_cast<uintptr_t>(obj) + xip::k_obj_motor);
+    p[0] = 0; p[1] = 0;
+}
 /// An axis as hundredths for a log line (no %f in the freestanding check's formatter): a NaN as 9999.
 static int xip_pct(float f) { return !(f == f) ? 9999 : f > 99.f ? 9900 : f < -99.f ? -9900 : static_cast<int>(f * 100.f); }
 /// The game's device list in its order, one line a device: kind, and for a pad its name, DirectInput type, VID / PID, XInput index
@@ -16224,7 +16246,7 @@ static void xip_list_log(uintptr_t b, const uint32_t* slots, bool changed) {
         else {
             char nm[xip::k_name_n]; xip_name(obj, nm);
             const uint32_t dt = xip_rd(obj + xip::k_obj_devtype), vp = xip_rd(obj + xip::k_obj_vidpid);
-            const bool ours = g_xip_result == 1 && obj == g_xip_obj;
+            const bool ours = g_xip_result == 1 && obj == g_xip_obj, merged = g_xip_result == 2 && obj == g_xip_tgt;
             const int sl = xip::slot_of(slots, obj);
             char where[48];
             if (sl < 0) snprintf(where, sizeof(where), "not bound to a pad slot yet");
@@ -16233,7 +16255,7 @@ static void xip_list_log(uintptr_t b, const uint32_t* slots, bool changed) {
             if (kind == xip::K_PAD_XI) snprintf(xi, sizeof(xi), ", XInput index %u", xip_rd(obj + xip::k_obj_slot));
             char id[40] = "";
             if (!ours) snprintf(id, sizeof(id), ", VID %04X PID %04X", vp & 0xFFFFu, vp >> 16);
-            diag("input:   #%d %s \"%s\"%s (DirectInput type 0x%02X%s%s), %s", k, xip::k_kind[kind], nm, ours ? " (the VR controllers' virtual pad)" : "", dt & 0xFFu, id, xi, where);
+            diag("input:   #%d %s \"%s\"%s (DirectInput type 0x%02X%s%s), %s", k, xip::k_kind[kind], nm, ours ? " (the VR controllers' virtual pad)" : merged ? " (the VR controllers are merged into it)" : "", dt & 0xFFu, id, xi, where);
         }
         n = xip_rd(n);
     }
@@ -16250,7 +16272,7 @@ static void xip_gate_tick(uintptr_t b, uintptr_t m, const uint32_t* slots, uint3
         if (kb != 0 && ffxvr_safe_read(reinterpret_cast<const void*>(static_cast<uintptr_t>(kb) + xip::k_kbd_keys), keys, sizeof(keys)))
             for (int i = 0; i < 0x100; ++i) if (keys[i] != 0) { g_xip_gate_kbd = true; break; }
     }
-    const bool ours0 = g_xip_result == 1 && s0 == g_xip_obj;
+    const bool ours0 = g_xip_tgt != 0 && s0 == g_xip_tgt;   // (review m1: ours, or the real XInput pad they are merged into)
     const int h = xip::hold_tick(g_xip_gate, g != 0, now, xip::k_hold_ms, g_xip_gate_kbd || (!ours0 && vrpad_live()), static_cast<uint32_t>(k_xip_gate_lines));
     if (h == 1) {
         char nm[xip::k_name_n]; xip_name(s0, nm);
@@ -16258,7 +16280,9 @@ static void xip_gate_tick(uintptr_t b, uintptr_t m, const uint32_t* slots, uint3
              nm, ours0 ? "the VR controllers" : xip::k_kind[xip_kind(b, s0) < 0 ? 0 : xip_kind(b, s0)], static_cast<unsigned>((now - g_xip_gate.since) / 1000u),
              (g & 1) ? "a button held" : "", (g & 3) == 3 ? ", the left stick off-centre" : (g & 2) ? "the left stick off-centre" : "", xip_pct(v.ax[0]), xip_pct(v.ax[1]),
              ours0 ? ", and a key was pressed meanwhile"
-                   : ": that device is not the VR controllers (vr_pad_first puts them first; else unplug or disable it, Check setup.cmd lists the game controllers)");
+                   : g_xip_first == 0 ? ": that device is not the VR controllers (vr_pad_first=0 keeps the game's order; unplug or disable it, or set vr_pad_first=1; Check setup.cmd lists the game controllers)"
+                   : g_xip_tgt == 0 ? ": that device is not the VR controllers, and the game has no XInput pad object for them to be put first (unplug or disable it; Check setup.cmd lists the game controllers)"
+                   : ": that device is not the VR controllers (vr_pad_first puts them first once they are live and idle; if they still do not work, unplug or disable it; Check setup.cmd lists the game controllers)");
     }
     else if (h == 2) diag("input: the game's pad slot 0 shows no input again (after %u ms): the main keyboard keys work again", static_cast<unsigned>(now - g_xip_gate.since));
     if (g == 0) g_xip_gate_kbd = false;
@@ -16266,7 +16290,7 @@ static void xip_gate_tick(uintptr_t b, uintptr_t m, const uint32_t* slots, uint3
 /// vr_pad_first: our pad swapped into the game's pad slot 0, or the game's order put back (xip::order_decide / order_apply). Returns
 /// whether it wrote the slots.
 static bool xip_order_tick(uintptr_t b, uintptr_t m, const uint32_t* slots, uint32_t now) {
-    const uint32_t ours = g_xip_obj;
+    const uint32_t ours = g_xip_tgt;   // ours, or (review m1) the real XInput pad object the VR controllers are merged into
     const int at = xip::slot_of(slots, ours);
     xip::PadView v = {};
     const bool idle = at >= 0 && xip_view(ours, v) && xip::pad_idle(v);
@@ -16294,13 +16318,17 @@ static bool xip_order_tick(uintptr_t b, uintptr_t m, const uint32_t* slots, uint
             return false;
         }
         char nm[xip::k_name_n]; xip_name(other, nm);
+        char who[96];
+        if (g_xip_result == 1) snprintf(who, sizeof(who), "the VR controllers' \"%s\"", xip::k_name);
+        else { char yn[xip::k_name_n]; xip_name(ours, yn); snprintf(who, sizeof(who), "the XInput pad \"%s\" the VR controllers are merged into", yn); }
         if (!xip::order_apply(g_xip_ord, act, at, ours, other, cas)) {
             if (say) diag("xipad: VR pad first: not swapped (the slots changed while we wrote): tried again later");
             return false;
         }
         for (int i = 0; i < xip::k_name_n; ++i) g_xip_other[i] = nm[i];
-        if (say) diag("xipad: VR pad first (vr_pad_first=1): the game's pad slot 0 is now the VR controllers' \"%s\" (object 0x%08X, was slot %d), and \"%s\" (%s, object 0x%08X) moved to slot %d: the game reads slot 0 only, so it ignores that device while the VR controllers are live",
-                      xip::k_name, ours, at, nm, xip::k_kind[ok], other, at);
+        xip_motors_off(other);   // (review n4: it left slot 0)
+        if (say) diag("xipad: VR pad first (vr_pad_first=1): the game's pad slot 0 is now %s (object 0x%08X, was slot %d), and \"%s\" (%s, object 0x%08X) moved to slot %d: the game reads slot 0 only, so it ignores that device while the VR controllers are live",
+                      who, ours, at, nm, xip::k_kind[ok], other, at);
         return true;
     }
     const uint32_t other = g_xip_ord.other; const int to = g_xip_ord.at;
@@ -16309,6 +16337,7 @@ static bool xip_order_tick(uintptr_t b, uintptr_t m, const uint32_t* slots, uint
         if (say) diag("xipad: the game's pad order NOT put back (%s): the slots are not as we left them; nothing written", why);
         return false;
     }
+    xip_motors_off(ours);   // (review n4: it left slot 0; the game's rumble goes to slot 0's object only)
     if (say) diag("xipad: the game's pad order put back (%s): slot 0 is \"%s\" (object 0x%08X) again, the VR controllers' pad at slot %d", why, g_xip_other, other, to);
     return true;
 }
@@ -16318,7 +16347,10 @@ static void xip_after() {
     const uint32_t now = GetTickCount();
     xip_fg_tick(b, now);
     const bool due = !g_xip_diag_ran || now - g_xip_diag_at >= 100u;
-    const bool order = g_xip_result == 1 && !g_xip_ord_off;
+    if (g_xip_result == 1) g_xip_tgt = g_xip_obj;
+    else if (g_xip_result == 2) { if (g_xip_real0 == 0 && due) g_xip_real0 = xip_find_xi(b, 0); g_xip_tgt = g_xip_real0; }   // (review m1; looked for every 100 ms until found)
+    else g_xip_tgt = 0;
+    const bool order = g_xip_tgt != 0 && !g_xip_ord_off;
     if (!due && !order) return;
     const uintptr_t m = xip_mapper(b);
     uint32_t slots[xip::k_pad_slots];
@@ -16377,7 +16409,13 @@ static int xip_text_body(char* out, int n) {
                         p.p[0].asks, p.p[0].skipped, p.p[0].set_skipped, p.p[1].asks + p.p[2].asks + p.p[3].asks, p.p[1].skipped + p.p[2].skipped + p.p[3].skipped + p.p[1].set_skipped + p.p[2].set_skipped + p.p[3].set_skipped,
                         p.arrivals, static_cast<long>(g_xip_isxi_calls), static_cast<long>(g_xip_isxi_yes), o.swaps, o.restores);
     }
-    if (g_xip_result == 2) return snprintf(out, static_cast<size_t>(n), "the game's own (a pad was counted first: XInput count %u): the VR controllers are merged into it", g_xip_count);
+    if (g_xip_result == 2) {   // review m1: that pad's object is put first too when a DirectInput pad holds slot 0
+        const xip::Order& o = g_xip_ord;
+        char first[160] = "";
+        if (o.swapped) snprintf(first, sizeof(first), "put first (vr_pad_first): slot 0 is the XInput pad, \"%s\" moved to slot %d; ", g_xip_other, o.at);
+        return snprintf(out, static_cast<size_t>(n), "%sthe game's own (a pad was counted first: XInput count %u): the VR controllers are merged into it%s; swaps %u, put back %u",
+                        first, g_xip_count, g_xip_tgt == 0 ? " (its object not found in the list yet)" : g_xip_ord_off ? " (the swap refused: ffxvr_diag.log)" : "", o.swaps, o.restores);
+    }
     if (g_xip_result == -1) return snprintf(out, static_cast<size_t>(n), "none: the add failed (see ffxvr_diag.log's xipad: lines)");
     return snprintf(out, static_cast<size_t>(n), "none yet: %s", g_xip_why >= 0 && g_xip_why < xip::W_N ? xip::k_why[g_xip_why] : "the game's input update has not run yet");
 }
@@ -16385,7 +16423,7 @@ static int xip_text_body(char* out, int n) {
 static int xip_text(char* out, int n) {
     int k = xip_text_body(out, n);
     if (k < 0 || k >= n || g_xip_s0[0] == 0 || g_xip_s0_kind < 0) return k;
-    const bool ours = g_xip_result == 1 && g_xip_ord.swapped;
+    const bool ours = g_xip_ord.swapped;
     const int j = snprintf(out + k, static_cast<size_t>(n - k), " | slot 0 now: \"%s\" (%s)%s", g_xip_s0, xip::k_kind[g_xip_s0_kind],
                            g_xip_s0_kind == xip::K_PAD_DI && !ours ? ": a DirectInput pad, the one the game reads" : "");
     return j > 0 ? k + j : k;
