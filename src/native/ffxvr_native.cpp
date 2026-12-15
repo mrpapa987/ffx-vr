@@ -5596,7 +5596,7 @@ static void opaque_release(int slot);   // frees one preview copy (g_opaque), de
 
 // The export set's version. ffxvr.dll requires every export it binds and this exact number (module.cs k_abi):
 // bump it whenever an export is added, removed or changes its signature, in the same commit as the managed side.
-constexpr int FFXVR_ABI = 78;   // 2: + ffxvr_diag_keepalive, ffxvr_eye2_same_inputs; 3: + ffxvr_view_smooth_set, ffxvr_lowres_status, - ffxvr_anchor_set; 4: + ffxvr_xr_debug; 5: + ffxvr_draw_skip_ranges (ffxvr_draw_skip kept as a shim); 6: + ffxvr_diag7_set, ffxvr_diag_line, ffxvr_main_note, ffxvr_motion_cols; 7: + ffxvr_bb_resized; 8: ffxvr_bb_resized(w, h, phase); 9 (branch cursors, merged): + ffxvr_cursor_game, ffxvr_cursor_skip; 10 (C3, merged): + ffxvr_cursor_look, ffxvr_markers_kinds, ffxvr_cursor_atlas_dump (the branch numbered those 7 and 8); 11: + ffxvr_game_callers, ffxvr_va_stats (load diagnostics); 12: + ffxvr_haptics_set; 13: + ffxvr_va_watch, ffxvr_va_report; 14: + ffxvr_va_regions (HD cluster cache build); 15: + ffxvr_bt_set, ffxvr_bt_status (battle transition build); 16: ffxvr_bt_set's mode | 0x100 = a user view action; 17: + ffxvr_prof_set, ffxvr_prof_mark, ffxvr_prof_phase, ffxvr_prof_report, ffxvr_lock_release_set, ffxvr_lock_release_status (load lock build); 18: + ffxvr_dream_set, ffxvr_dream_status (dream overlay build); 19: + ffxvr_shadow_set, ffxvr_shadow_status (shadow camera build); 20: + ffxvr_uidepth_set, ffxvr_uidepth_status (adaptive UI panel build); 21: ffxvr_imgui_layer_set(on, force_show, min_draws, menu), + ffxvr_imgui_status (save UI build); 22: + ffxvr_haze_set, ffxvr_haze_status (heat haze build); 23: + ffxvr_load_info (loads build: the lock release on every load, the load: lines); 24: load_lock_release 0/1/2, ffxvr_load_info 60 values (holders per load kind), ffxvr_prof_mark bit 2 = the main thread's wait-all (loads review); 25: + ffxvr_sr_set, ffxvr_sr_gate, ffxvr_sr_status, ffxvr_turn_keys (stickrep: display-rate stick reprojection, the loading keepalive); 26: + ffxvr_log_config, ffxvr_build_info (release prep: the session log, diag_verbose, the version); 27: + ffxvr_pre_resolve, ffxvr_hands2_set, ffxvr_hands2_status, ffxvr_hands2_cal (VR hands v2, S1); 28: + ffxvr_hands2_pack, VrHandsCfg + rest_curl, scale (views used), ffxvr_hands2_status 17 values (VR hands v2, S2); 29: VrHandsPackDesc + stamp (88 B), ffxvr_hands2_status 21 values, + ffxvr_hands2_pack_error (VR hands v2, S3: user packs); 30: + ffxvr_hands2_tap_set, ffxvr_hands2_tap_status (VR hands: the tap gesture); 31: tap flags 8 / 16, ffxvr_hands2_tap_status 18 values (the grip-armed push); 32: + ffxvr_ride_set (chocobo riding: the rider / mount roots for the body hide); 33: + ffxvr_ride_stats, ffxvr_ride_set's cap is the fixed riding hide radius, the tap gate's game bit 32 = riding; 34: + ffxvr_shadow_guard_install, ffxvr_shadow_budget_set, ffxvr_shadow_pool_status (the ShadowManager pool guard and distance budget); 35: the budget in casters per pass, the pool status 7 values (review 2); 36: + ffxvr_slow_set, ffxvr_slow_status (the slow-GPU guard, od-guard); 37: + ffxvr_fp_self_set, ffxvr_fp_others_set (the body hide's nearest-root ownership on foot, the step margin capped and reset on a re-pick: NPCs vanishing in first-person cutscenes); 38: + ffxvr_cpu_report (cpu-lean: managed's per-frame Stopwatch sections and GC counts for the cpu: line), ffxvr_hands2_set returns whether the coming frame can draw the hands, ffxvr_fp_self_set whether it uses the other actors' roots, tap game bits 0x200 (nothing read) / 0x400 (only the battle bit); 39: ffxvr_fp_others_set(xyz, heads, n): the other actors' head sub-positions for the shared-anchor ties (npc-anchor: a draw tied with another actor's root is resolved by model identity); 40: + ffxvr_fp_ib_set (npc-anchor round 2: the exact owner of a matched draw by its index buffer and offset); 41: + ffxvr_fmv3d_set, ffxvr_fmv3d_text (fmv-relief S3: FMVs in 3D); 42: ffxvr_fmv3d_set(on, amount, flags, offset, range, pop, smooth) (the "3D movie" mapping); 43: + its edge band (the window rule: only pop-out is feathered); 44: + ffxvr_eye_jump_set, ffxvr_eye_event (eye jumps: the blink on a one-step eye move, the battle heading toward the enemies; 45: + ffxvr_move_gate_set, ffxvr_grip_set, ffxvr_imgui_pad_find, ffxvr_imgui_pad_set, ffxvr_imgui_xstate, ffxvr_imgui_xcaps, ffxvr_ctl_text (Quest-only controls: the walk gate, quick-squeeze grips, the ImGui feed, merged on top of 44); 46: + ffxvr_bt_tag_step, ffxvr_bt_tag_hold (battle tag: a swap hands the eyes on where the two cross); 47: + ffxvr_dmg_walk, ffxvr_dmg_queue, ffxvr_dmg_set, ffxvr_dmg_cfg, ffxvr_dmg_skip, ffxvr_dmg_status (3D damage numbers; 48: + ffxvr_odg_set, ffxvr_odg_text (overdrive gestures, roadmap 4.3, merged on top of 47); 49: + ffxvr_odv_set (overdrive visuals); 50: + ffxvr_dmg_anchor (the 0x794AB0 damage anchor port); 51: + ffxvr_fp_event (fix-eye: the first-person event hold) (merged on top of 50); 52: + ffxvr_odt_set, ffxvr_odt_practice, ffxvr_odg_set flag 32 (od_gest_auron = 2), ffxvr_odg_text 4 / 5 (strike the targets, Practice targets); 53: ffxvr_odt_set(pitch, dist, height, size, time_mult) (od_targets_time: the countdown's stretch); 54: ffxvr_odt_set(..., time_mult, spread) (od_targets_spread: the two spots); 55: ffxvr_odt_set(..., spread, art), ffxvr_odg_text 6 (od_targets_art: the local target art pack); 56: ffxvr_odt_set(..., art, badge), + ffxvr_odt_hide2d (arrows only with an optional letter badge; the game's Bushido row hidden during a targets window); 57: + ffxvr_odt_row_patch, ffxvr_odt_row_stat (the row's call-site patch and its diagnostics); 58: + ffxvr_panel_set, ffxvr_panel_state, ffxvr_panel_place (vr-menu S2: the F8 window's own panel fixed in the room, its grab and resize; XrHost copy_crop / clear_rect); 59: + ffxvr_panel_pointer (vr-menu S3: the laser pointer, ImGui's mouse from the controllers); 60: ffxvr_panel_pointer(mode, in, nin, out, n) (S3 review B1: ImGui's mouse handed back after pointing, vptr::Feed); 61: + ffxvr_menu_hold (vr-menu S4: the left menu button held opens / closes the F8 window); 62: ffxvr_menu_hold -> ffxvr_menu_chord(on) (S4 after the owner's test: Virtual Desktop takes the button's long press, so the left grip + the left menu button instead); 63: + ffxvr_sph_hands (the sphere-hands capture: the drawn hands' positions for the research log); 64: + ffxvr_sph_set, ffxvr_sph_status (sphere hands stages 1 + 2: the labels, the grab, the press sequence); 65: + ffxvr_wpn_probe, ffxvr_wpn_report, ffxvr_wpn_hands, ffxvr_wpn_phase (the weapon-hands capture: the weapon models' draws, the VR hands' frames and the battle motion classes for the research log); 66: + ffxvr_carry_set, ffxvr_carry_status (carry: a game model's own draws moved to a VR hand; the carried cloister sphere in the palm); 67: + ffxvr_sph_fast_set, ffxvr_sph_fast_exec (the fast sphere sequence: the game's exec-frames answer multiplied while a grab sequence of ours runs; the sphere in the palm through the sequence); 68: + ffxvr_fp_battle_due, ffxvr_fp_battle_set, ffxvr_bvis_frame, ffxvr_bvis_cmd, ffxvr_bvis_status (battle-vis: the battle research log, cmd: / vis: / fx: lines; the first-person battle body hide by the followed model's index-buffer keys; after the review, before 68 was ever delivered: ffxvr_fp_battle_set(q, n, gen, flags, roots, owners, n_roots, pick, who), the owners' table slots and "attached to the followed actor" flags; review round 2: flag 16 of that call, no shape change); 69: + ffxvr_bch_frame, ffxvr_bch_decide, ffxvr_fxf_frame, ffxvr_fxf_begin, ffxvr_fxf_end (battle-vis build 2: the battle camera's hide skipped while the mod draws a battle in VR, battle_cam_hide; the effect sprites aimed at the eyes, fx_face_eyes; after the review, before 69 was ever delivered: ffxvr_bch_decide(i, k, v, queue_bits, fx_cam), + ffxvr_fxf_camcopy, ffxvr_fxf_frame's hook | 16 and tenth value); 70: + ffxvr_late3d_set (late3d: a late 3D layer, Holy's target drawn alone after the post-processing, is not the UI pass; late_3d_layer); 71: ffxvr_odv_set(on, size, bar), + ffxvr_odb_patch, ffxvr_odg_text 7 (od-bar-art: the overdrive bar art from a local pack, the game's Swordplay bar's call-site patch); 72: ffxvr_odv_set(on, size, bar, dist, height), bar | 8 = od_bar_place 1 (od-bar-art round 4: the bar straight out in front, od_bar_dist, od_bar_height); 73: + ffxvr_perf_set, ffxvr_perf_text (perf-gpu: sr_skip_busy, the busy-GPU gate for the extra frames; the 5 s eye-2 test; XrHost::before_end); 74: ffxvr_gesture_set(enabled, tilt_gain, pan_gain, pan_accel) (grab-pan: gest_pan_gain, gest_pan_accel); 75: + ffxvr_wpnh_set, ffxvr_wpnh_status (weapon-hands: the weapon in the right controller, the armour model in the left, in first-person battles; carry::F_GRIP); 76: + ffxvr_odf_patch, ffxvr_odv_set's bar | 128 = od_fury_hide2d, ffxvr_odg_text 7 + the Fury window (fury-count: Fury's hit count by the countdown, the game's Fury window's call-site patch); 77: + ffxvr_res_patch (res-fix: the game's Esc-menu resolution label at 0x6FCCFD and the video page's apply at 0x6FF2C3, safe for a Resolution the display does not list; after the review, before 77 was ever delivered: its return carries the apply's state in the second byte); 78: + ffxvr_xipad_patch (xipad: the Quest controllers at startup with no PC controller: the main loop's input update call at 0x62F350 and 0x6240E0's IsXInputDevice call at 0x624167, so a virtual XInput pad object for slot 0 is added through the game's own 0x6240E0 when the game has none and the VR pad is live; ffxvr_ctl_text 3, its state)
+constexpr int FFXVR_ABI = 79;   // 2: + ffxvr_diag_keepalive, ffxvr_eye2_same_inputs; 3: + ffxvr_view_smooth_set, ffxvr_lowres_status, - ffxvr_anchor_set; 4: + ffxvr_xr_debug; 5: + ffxvr_draw_skip_ranges (ffxvr_draw_skip kept as a shim); 6: + ffxvr_diag7_set, ffxvr_diag_line, ffxvr_main_note, ffxvr_motion_cols; 7: + ffxvr_bb_resized; 8: ffxvr_bb_resized(w, h, phase); 9 (branch cursors, merged): + ffxvr_cursor_game, ffxvr_cursor_skip; 10 (C3, merged): + ffxvr_cursor_look, ffxvr_markers_kinds, ffxvr_cursor_atlas_dump (the branch numbered those 7 and 8); 11: + ffxvr_game_callers, ffxvr_va_stats (load diagnostics); 12: + ffxvr_haptics_set; 13: + ffxvr_va_watch, ffxvr_va_report; 14: + ffxvr_va_regions (HD cluster cache build); 15: + ffxvr_bt_set, ffxvr_bt_status (battle transition build); 16: ffxvr_bt_set's mode | 0x100 = a user view action; 17: + ffxvr_prof_set, ffxvr_prof_mark, ffxvr_prof_phase, ffxvr_prof_report, ffxvr_lock_release_set, ffxvr_lock_release_status (load lock build); 18: + ffxvr_dream_set, ffxvr_dream_status (dream overlay build); 19: + ffxvr_shadow_set, ffxvr_shadow_status (shadow camera build); 20: + ffxvr_uidepth_set, ffxvr_uidepth_status (adaptive UI panel build); 21: ffxvr_imgui_layer_set(on, force_show, min_draws, menu), + ffxvr_imgui_status (save UI build); 22: + ffxvr_haze_set, ffxvr_haze_status (heat haze build); 23: + ffxvr_load_info (loads build: the lock release on every load, the load: lines); 24: load_lock_release 0/1/2, ffxvr_load_info 60 values (holders per load kind), ffxvr_prof_mark bit 2 = the main thread's wait-all (loads review); 25: + ffxvr_sr_set, ffxvr_sr_gate, ffxvr_sr_status, ffxvr_turn_keys (stickrep: display-rate stick reprojection, the loading keepalive); 26: + ffxvr_log_config, ffxvr_build_info (release prep: the session log, diag_verbose, the version); 27: + ffxvr_pre_resolve, ffxvr_hands2_set, ffxvr_hands2_status, ffxvr_hands2_cal (VR hands v2, S1); 28: + ffxvr_hands2_pack, VrHandsCfg + rest_curl, scale (views used), ffxvr_hands2_status 17 values (VR hands v2, S2); 29: VrHandsPackDesc + stamp (88 B), ffxvr_hands2_status 21 values, + ffxvr_hands2_pack_error (VR hands v2, S3: user packs); 30: + ffxvr_hands2_tap_set, ffxvr_hands2_tap_status (VR hands: the tap gesture); 31: tap flags 8 / 16, ffxvr_hands2_tap_status 18 values (the grip-armed push); 32: + ffxvr_ride_set (chocobo riding: the rider / mount roots for the body hide); 33: + ffxvr_ride_stats, ffxvr_ride_set's cap is the fixed riding hide radius, the tap gate's game bit 32 = riding; 34: + ffxvr_shadow_guard_install, ffxvr_shadow_budget_set, ffxvr_shadow_pool_status (the ShadowManager pool guard and distance budget); 35: the budget in casters per pass, the pool status 7 values (review 2); 36: + ffxvr_slow_set, ffxvr_slow_status (the slow-GPU guard, od-guard); 37: + ffxvr_fp_self_set, ffxvr_fp_others_set (the body hide's nearest-root ownership on foot, the step margin capped and reset on a re-pick: NPCs vanishing in first-person cutscenes); 38: + ffxvr_cpu_report (cpu-lean: managed's per-frame Stopwatch sections and GC counts for the cpu: line), ffxvr_hands2_set returns whether the coming frame can draw the hands, ffxvr_fp_self_set whether it uses the other actors' roots, tap game bits 0x200 (nothing read) / 0x400 (only the battle bit); 39: ffxvr_fp_others_set(xyz, heads, n): the other actors' head sub-positions for the shared-anchor ties (npc-anchor: a draw tied with another actor's root is resolved by model identity); 40: + ffxvr_fp_ib_set (npc-anchor round 2: the exact owner of a matched draw by its index buffer and offset); 41: + ffxvr_fmv3d_set, ffxvr_fmv3d_text (fmv-relief S3: FMVs in 3D); 42: ffxvr_fmv3d_set(on, amount, flags, offset, range, pop, smooth) (the "3D movie" mapping); 43: + its edge band (the window rule: only pop-out is feathered); 44: + ffxvr_eye_jump_set, ffxvr_eye_event (eye jumps: the blink on a one-step eye move, the battle heading toward the enemies; 45: + ffxvr_move_gate_set, ffxvr_grip_set, ffxvr_imgui_pad_find, ffxvr_imgui_pad_set, ffxvr_imgui_xstate, ffxvr_imgui_xcaps, ffxvr_ctl_text (Quest-only controls: the walk gate, quick-squeeze grips, the ImGui feed, merged on top of 44); 46: + ffxvr_bt_tag_step, ffxvr_bt_tag_hold (battle tag: a swap hands the eyes on where the two cross); 47: + ffxvr_dmg_walk, ffxvr_dmg_queue, ffxvr_dmg_set, ffxvr_dmg_cfg, ffxvr_dmg_skip, ffxvr_dmg_status (3D damage numbers; 48: + ffxvr_odg_set, ffxvr_odg_text (overdrive gestures, roadmap 4.3, merged on top of 47); 49: + ffxvr_odv_set (overdrive visuals); 50: + ffxvr_dmg_anchor (the 0x794AB0 damage anchor port); 51: + ffxvr_fp_event (fix-eye: the first-person event hold) (merged on top of 50); 52: + ffxvr_odt_set, ffxvr_odt_practice, ffxvr_odg_set flag 32 (od_gest_auron = 2), ffxvr_odg_text 4 / 5 (strike the targets, Practice targets); 53: ffxvr_odt_set(pitch, dist, height, size, time_mult) (od_targets_time: the countdown's stretch); 54: ffxvr_odt_set(..., time_mult, spread) (od_targets_spread: the two spots); 55: ffxvr_odt_set(..., spread, art), ffxvr_odg_text 6 (od_targets_art: the local target art pack); 56: ffxvr_odt_set(..., art, badge), + ffxvr_odt_hide2d (arrows only with an optional letter badge; the game's Bushido row hidden during a targets window); 57: + ffxvr_odt_row_patch, ffxvr_odt_row_stat (the row's call-site patch and its diagnostics); 58: + ffxvr_panel_set, ffxvr_panel_state, ffxvr_panel_place (vr-menu S2: the F8 window's own panel fixed in the room, its grab and resize; XrHost copy_crop / clear_rect); 59: + ffxvr_panel_pointer (vr-menu S3: the laser pointer, ImGui's mouse from the controllers); 60: ffxvr_panel_pointer(mode, in, nin, out, n) (S3 review B1: ImGui's mouse handed back after pointing, vptr::Feed); 61: + ffxvr_menu_hold (vr-menu S4: the left menu button held opens / closes the F8 window); 62: ffxvr_menu_hold -> ffxvr_menu_chord(on) (S4 after the owner's test: Virtual Desktop takes the button's long press, so the left grip + the left menu button instead); 63: + ffxvr_sph_hands (the sphere-hands capture: the drawn hands' positions for the research log); 64: + ffxvr_sph_set, ffxvr_sph_status (sphere hands stages 1 + 2: the labels, the grab, the press sequence); 65: + ffxvr_wpn_probe, ffxvr_wpn_report, ffxvr_wpn_hands, ffxvr_wpn_phase (the weapon-hands capture: the weapon models' draws, the VR hands' frames and the battle motion classes for the research log); 66: + ffxvr_carry_set, ffxvr_carry_status (carry: a game model's own draws moved to a VR hand; the carried cloister sphere in the palm); 67: + ffxvr_sph_fast_set, ffxvr_sph_fast_exec (the fast sphere sequence: the game's exec-frames answer multiplied while a grab sequence of ours runs; the sphere in the palm through the sequence); 68: + ffxvr_fp_battle_due, ffxvr_fp_battle_set, ffxvr_bvis_frame, ffxvr_bvis_cmd, ffxvr_bvis_status (battle-vis: the battle research log, cmd: / vis: / fx: lines; the first-person battle body hide by the followed model's index-buffer keys; after the review, before 68 was ever delivered: ffxvr_fp_battle_set(q, n, gen, flags, roots, owners, n_roots, pick, who), the owners' table slots and "attached to the followed actor" flags; review round 2: flag 16 of that call, no shape change); 69: + ffxvr_bch_frame, ffxvr_bch_decide, ffxvr_fxf_frame, ffxvr_fxf_begin, ffxvr_fxf_end (battle-vis build 2: the battle camera's hide skipped while the mod draws a battle in VR, battle_cam_hide; the effect sprites aimed at the eyes, fx_face_eyes; after the review, before 69 was ever delivered: ffxvr_bch_decide(i, k, v, queue_bits, fx_cam), + ffxvr_fxf_camcopy, ffxvr_fxf_frame's hook | 16 and tenth value); 70: + ffxvr_late3d_set (late3d: a late 3D layer, Holy's target drawn alone after the post-processing, is not the UI pass; late_3d_layer); 71: ffxvr_odv_set(on, size, bar), + ffxvr_odb_patch, ffxvr_odg_text 7 (od-bar-art: the overdrive bar art from a local pack, the game's Swordplay bar's call-site patch); 72: ffxvr_odv_set(on, size, bar, dist, height), bar | 8 = od_bar_place 1 (od-bar-art round 4: the bar straight out in front, od_bar_dist, od_bar_height); 73: + ffxvr_perf_set, ffxvr_perf_text (perf-gpu: sr_skip_busy, the busy-GPU gate for the extra frames; the 5 s eye-2 test; XrHost::before_end); 74: ffxvr_gesture_set(enabled, tilt_gain, pan_gain, pan_accel) (grab-pan: gest_pan_gain, gest_pan_accel); 75: + ffxvr_wpnh_set, ffxvr_wpnh_status (weapon-hands: the weapon in the right controller, the armour model in the left, in first-person battles; carry::F_GRIP); 76: + ffxvr_odf_patch, ffxvr_odv_set's bar | 128 = od_fury_hide2d, ffxvr_odg_text 7 + the Fury window (fury-count: Fury's hit count by the countdown, the game's Fury window's call-site patch); 77: + ffxvr_res_patch (res-fix: the game's Esc-menu resolution label at 0x6FCCFD and the video page's apply at 0x6FF2C3, safe for a Resolution the display does not list; after the review, before 77 was ever delivered: its return carries the apply's state in the second byte); 78: + ffxvr_xipad_patch (xipad: the Quest controllers at startup with no PC controller: the main loop's input update call at 0x62F350 and 0x6240E0's IsXInputDevice call at 0x624167, so a virtual XInput pad object for slot 0 is added through the game's own 0x6240E0 when the game has none and the VR pad is live; ffxvr_ctl_text 3, its state; 79: + ffxvr_xipad_set (issue #4: vr_pad_first, the VR controllers swapped into the game's pad slot 0 when a DirectInput pad holds it; ffxvr_ctl_text 3 names the device in slot 0)
 extern "C" __declspec(dllexport) int ffxvr_abi() { return FFXVR_ABI; }
 
 /// Load diagnostics: the return addresses on the calling thread's stack that lie inside FFX.exe, outermost last, as Ghidra
@@ -16042,6 +16042,33 @@ extern "C" __declspec(dllexport) int ffxvr_xr_set(int on, float scale, int rotat
     if (g_xr_fails == 2 || g_xr_fails % 60 == 0) diag("xr: start failed %u times (last: %s); retrying every %d s without logging", g_xr_fails, xr_status(), g_xr_fails < 3 ? 2 : 5);
     return 0;
 }
+// -- issue #4 (15 Dec 2026): the game window not in front while in the headset (a diagnostic; above xipad's block, which
+// xipad_chk compiles freestanding: this one calls Windows) ---------------------------------------------------------------------
+// The game's keyboard and its DirectInput pads are DISCL_FOREGROUND (0x623FA0, 0x62429F: SetCooperativeLevel(g_hWnd, 6)): with
+// another window in front they read nothing (the keyboard's keys are cleared, 0x62D60E; a DirectInput pad's buffer reads as the
+// d-pad Up held, 0x62DB0A). In the headset nobody sees the desktop, so a click there (Virtual Desktop's desktop view, the
+// streamer, a console) takes the keyboard away unnoticed. From xipad's input stub (the game's main thread, xip_after); it looks
+// at most every 250 ms, only in the headset, and logs a hold of xip::k_hold_ms with the window's class and process name (never
+// its title), at most 6 times a session, and its end.
+static xip::Hold g_fg_hold = {};
+static uint32_t g_fg_last = 0;
+static void xip_fg_tick(uintptr_t base, uint32_t now) {
+    if (base == 0 || now - g_fg_last < 250u) return;
+    g_fg_last = now;
+    const HWND game = *reinterpret_cast<HWND const volatile*>(base + (xip::k_hwnd - xip::k_image));
+    const HWND fg = GetForegroundWindow();
+    const bool away = g_xr_active && game != nullptr && fg != game;
+    const int h = xip::hold_tick(g_fg_hold, away, now, xip::k_hold_ms, true, 6);
+    if (h == 1) {
+        char cls[64] = "none", proc[MAX_PATH + 24] = "no process"; DWORD pid = 0;
+        if (fg != nullptr) { if (GetClassNameA(fg, cls, static_cast<int>(sizeof(cls))) <= 0) snprintf(cls, sizeof(cls), "?"); GetWindowThreadProcessId(fg, &pid); }
+        if (pid != 0) pdh_proc_name(pid, proc, sizeof(proc));
+        diag("input: the game window has not been in front for %u s in the headset: the foreground window is %s (class \"%s\", %s%s); the game's keyboard and its DirectInput pads read nothing until the game window is in front again (click it on the desktop, or Alt+Tab to it); the VR controllers are not affected",
+             static_cast<unsigned>((now - g_fg_hold.since) / 1000u), fg == nullptr ? "none" : "another window", cls, proc, pid == GetCurrentProcessId() ? ": the game's own process" : "");
+    }
+    else if (h == 2) diag("input: the game window is in front again (after %u ms)", static_cast<unsigned>(now - g_fg_hold.since));
+}
+
 // -- xipad (11 Dec 2026; ABI 78): the Quest controllers at startup with no PC controller ------------------------------------------
 // The owner's report: after the game starts, the Quest controllers sometimes do nothing until a PC controller has been switched
 // on once. The game calls XInputGetState (and so xi_get_state_hook, which merges the VR pad into pad 0) only from the poll of an
@@ -16068,6 +16095,7 @@ static int g_xip_why = -1, g_xip_lines = 0;   // the last wait (xip::Why) and th
 constexpr int k_xip_lines = 8;
 static uint32_t g_xip_count = 0, g_xip_obj = 0, g_xip_slot = 0, g_xip_bind = 0;   // the XInput count when decided; our object, its slot, its binding index
 static uint8_t g_xip_inst[xip::k_inst_n];
+static volatile LONG g_xip_first = 1;   // issue #4 (ABI 79): ini vr_pad_first (ffxvr_xipad_set; default 1): our pad put at the game's pad slot 0
 /// Our object in the game's device list (an XInput pad object with our guidInstance in its copy of the instance), or 0; *slot its
 /// XInputGetState index, *bind its binding index (review m4: the pad objects ahead of it, as 0x626AA0 counts them: the game reads
 /// binding 0 only). Read safely, at most k_list_max nodes.
@@ -16118,7 +16146,9 @@ static void xip_tick() {
         diag("xipad: virtual pad \"%s\" added: the game made its XInput pad object 0x%08X for slot %u (XInput count %u -> %u), binding index %u; the VR controllers reach the game through its XInputGetState(%u) from its next poll (no PC controller needed)",
              xip::k_name, obj, slot, count, after, bind, slot);
         if (bind != 0)
-            diag("xipad: WARNING: %u pad object(s) come before ours in the game's device list (a DirectInput-only pad?): the game reads the first pad object only (0x626AA0's binding 0), so the VR controllers may not reach it; unplug that pad and restart the game", bind);
+            diag("xipad: WARNING: %u pad object(s) come before ours in the game's device list (a DirectInput-only pad?): the game reads the first pad object only (0x626AA0's binding 0), %s", bind,
+                 g_xip_first != 0 ? "so vr_pad_first=1 puts ours at the game's pad slot 0 once the game has bound it (an xipad: line says so)"
+                                  : "so the VR controllers may not reach it (vr_pad_first=0): unplug that pad and restart the game, or set vr_pad_first=1");
     }
     else {
         g_xip_result = -1;
@@ -16126,14 +16156,200 @@ static void xip_tick() {
              count, after, obj != 0 ? "found" : "not in the device list", slot);
     }
 }
+// -- issue #4 (15 Dec 2026; ABI 79): vr_pad_first and the input diagnostics (ffxvr_xipad.h has the rules and the addresses) -----
+// After each App_Frame (xip_after, from the input stub, the game's main thread): with our virtual pad made, the order every frame
+// (xip_order_tick: our pad swapped into the game's pad slot 0 when a DirectInput pad holds it, put back when the VR pad stops
+// being live); every 100 ms the device list when it or the slots changed (xip_list_log) and the slot-0 keyboard gate
+// (xip_gate_tick); the game window's place in the headset (xip_fg_tick, above the block). Reads through ffxvr_safe_read; the
+// only writes are order_apply's two interlocked slot stores.
+static xip::Order g_xip_ord = {};
+static bool g_xip_ord_off = false;          // a swap refused for good (slot 0 not a pad object, ours not an XInput pad): said once
+static int g_xip_ord_lines = 0;             // the order's lines logged (at most k_xip_ord_lines; the F8 row keeps counting)
+constexpr int k_xip_ord_lines = 8, k_xip_dumps = 12, k_xip_gate_lines = 6;
+static bool g_xip_diag_ran = false;
+static uint32_t g_xip_diag_at = 0;
+static uint32_t g_xip_sig[xip::k_pad_slots + 1] = {};   // the list's last node and the slots at the last device-list line
+static bool g_xip_sig_have = false;
+static int g_xip_dumps = 0;
+static xip::Hold g_xip_gate = {};
+static bool g_xip_gate_kbd = false;         // a key was held on keyboard 0 during this gate hold
+static char g_xip_s0[xip::k_name_n] = "";   // the game's pad slot 0 as last sampled: its product name and kind (F8)
+static int g_xip_s0_kind = -1;
+static char g_xip_other[xip::k_name_n] = ""; // the pad our swap moved out of slot 0
+static uint32_t xip_rd(uintptr_t a) { uint32_t v = 0; return ffxvr_safe_read(reinterpret_cast<const void*>(a), &v, 4) ? v : 0u; }
+/// The input mapper ([[0xCC9CD8] + 0x2B8]), or 0 (the app not made yet).
+static uintptr_t xip_mapper(uintptr_t b) {
+    const uint32_t app = *reinterpret_cast<const volatile uint32_t*>(b + (xip::k_app - xip::k_image));
+    return app != 0 ? xip_rd(app + xip::k_app_mapper) : 0u;
+}
+/// A device object's kind (xip::Kind) by its vtable, -1 unreadable.
+static int xip_kind(uintptr_t b, uint32_t obj) {
+    uint32_t vt = 0;
+    if (obj == 0 || !ffxvr_safe_read(reinterpret_cast<const void*>(static_cast<uintptr_t>(obj)), &vt, 4)) return -1;
+    return xip::kind_of(vt - static_cast<uint32_t>(b - xip::k_image));
+}
+/// A pad object's product name (its copy of the DIDEVICEINSTANCEA's tszProductName), cleaned.
+static void xip_name(uint32_t obj, char* out) {
+    uint8_t raw[xip::k_name_n] = {};
+    if (!ffxvr_safe_read(reinterpret_cast<const void*>(static_cast<uintptr_t>(obj) + xip::k_obj_name), raw, sizeof(raw))) raw[0] = 0;
+    xip::clean_name(raw, static_cast<int>(sizeof(raw)), out);
+}
+/// A bound pad object's state as the game reads it: the mapped buttons and the 4 axis mappings (value, threshold).
+static bool xip_view(uint32_t obj, xip::PadView& v) {
+    uint32_t mp[4] = {};
+    if (!ffxvr_safe_read(reinterpret_cast<const void*>(static_cast<uintptr_t>(obj) + xip::k_obj_btn), v.btn, 16)
+        || !ffxvr_safe_read(reinterpret_cast<const void*>(static_cast<uintptr_t>(obj) + xip::k_obj_axes), mp, sizeof(mp))) return false;
+    for (int i = 0; i < 4; ++i) {
+        float f[2] = {};
+        if (mp[i] == 0 || !ffxvr_safe_read(reinterpret_cast<const void*>(static_cast<uintptr_t>(mp[i]) + xip::k_map_thr), f, sizeof(f))) return false;
+        v.thr[i] = f[0]; v.ax[i] = f[1];
+    }
+    return true;
+}
+/// An axis as hundredths for a log line (no %f in the freestanding check's formatter): a NaN as 9999.
+static int xip_pct(float f) { return !(f == f) ? 9999 : f > 99.f ? 9900 : f < -99.f ? -9900 : static_cast<int>(f * 100.f); }
+/// The game's device list in its order, one line a device: kind, and for a pad its name, DirectInput type, VID / PID, XInput index
+/// and pad slot (the game reads slot 0 only). At most k_xip_dumps times a session.
+static void xip_list_log(uintptr_t b, const uint32_t* slots, bool changed) {
+    const uintptr_t s = b + (xip::k_list - xip::k_image);
+    g_xip_dumps++;
+    diag("input: the game's device list%s (in its order; the game binds its pads to pad slots in this order and reads pad slot 0 only)%s:", changed ? " changed" : "",
+         g_xip_dumps == k_xip_dumps ? " (the last such list this session)" : "");
+    uint32_t n = xip_rd(s);
+    for (int k = 0; k < xip::k_list_max && n != static_cast<uint32_t>(s) && n != 0; ++k) {
+        const uint32_t obj = n - 4u;
+        const int kind = xip_kind(b, obj);
+        if (kind < 0) { diag("input:   #%d unreadable (0x%08X)", k, obj); break; }
+        if (!xip::is_pad(kind)) diag("input:   #%d %s", k, xip::k_kind[kind]);
+        else {
+            char nm[xip::k_name_n]; xip_name(obj, nm);
+            const uint32_t dt = xip_rd(obj + xip::k_obj_devtype), vp = xip_rd(obj + xip::k_obj_vidpid);
+            const bool ours = g_xip_result == 1 && obj == g_xip_obj;
+            const int sl = xip::slot_of(slots, obj);
+            char where[48];
+            if (sl < 0) snprintf(where, sizeof(where), "not bound to a pad slot yet");
+            else snprintf(where, sizeof(where), "game pad slot %d%s", sl, sl == 0 ? " (the one the game reads)" : " (polled, not read)");
+            char xi[32] = "";
+            if (kind == xip::K_PAD_XI) snprintf(xi, sizeof(xi), ", XInput index %u", xip_rd(obj + xip::k_obj_slot));
+            char id[40] = "";
+            if (!ours) snprintf(id, sizeof(id), ", VID %04X PID %04X", vp & 0xFFFFu, vp >> 16);
+            diag("input:   #%d %s \"%s\"%s (DirectInput type 0x%02X%s%s), %s", k, xip::k_kind[kind], nm, ours ? " (the VR controllers' virtual pad)" : "", dt & 0xFFu, id, xi, where);
+        }
+        n = xip_rd(n);
+    }
+}
+/// The keyboard gate on the game's pad slot 0 (0x632E35): logged when it holds k_hold_ms while a key was pressed, or while the VR
+/// pad is live and slot 0 is not our pad (a device the player is not touching); its end too.
+static void xip_gate_tick(uintptr_t b, uintptr_t m, const uint32_t* slots, uint32_t now) {
+    const uint32_t s0 = slots[0];
+    xip::PadView v = {}; int g = 0;
+    if (s0 != 0 && xip::is_pad(xip_kind(b, s0)) && xip_view(s0, v)) g = xip::gate_bits(v);
+    if (g != 0 && !g_xip_gate_kbd) {
+        const uint32_t kb = xip_rd(m + xip::k_map_kbd);
+        uint8_t keys[0x100];
+        if (kb != 0 && ffxvr_safe_read(reinterpret_cast<const void*>(static_cast<uintptr_t>(kb) + xip::k_kbd_keys), keys, sizeof(keys)))
+            for (int i = 0; i < 0x100; ++i) if (keys[i] != 0) { g_xip_gate_kbd = true; break; }
+    }
+    const bool ours0 = g_xip_result == 1 && s0 == g_xip_obj;
+    const int h = xip::hold_tick(g_xip_gate, g != 0, now, xip::k_hold_ms, g_xip_gate_kbd || (!ours0 && vrpad_live()), static_cast<uint32_t>(k_xip_gate_lines));
+    if (h == 1) {
+        char nm[xip::k_name_n]; xip_name(s0, nm);
+        diag("input: the game's pad slot 0 (\"%s\", %s) has shown input for %u s (%s%s; left stick %d, %d hundredths): the game reads its main keyboard keys (the arrows, Enter, Esc...) only while pad 0 shows none%s",
+             nm, ours0 ? "the VR controllers" : xip::k_kind[xip_kind(b, s0) < 0 ? 0 : xip_kind(b, s0)], static_cast<unsigned>((now - g_xip_gate.since) / 1000u),
+             (g & 1) ? "a button held" : "", (g & 3) == 3 ? ", the left stick off-centre" : (g & 2) ? "the left stick off-centre" : "", xip_pct(v.ax[0]), xip_pct(v.ax[1]),
+             ours0 ? ", and a key was pressed meanwhile"
+                   : ": that device is not the VR controllers (vr_pad_first puts them first; else unplug or disable it, Check setup.cmd lists the game controllers)");
+    }
+    else if (h == 2) diag("input: the game's pad slot 0 shows no input again (after %u ms): the main keyboard keys work again", static_cast<unsigned>(now - g_xip_gate.since));
+    if (g == 0) g_xip_gate_kbd = false;
+}
+/// vr_pad_first: our pad swapped into the game's pad slot 0, or the game's order put back (xip::order_decide / order_apply). Returns
+/// whether it wrote the slots.
+static bool xip_order_tick(uintptr_t b, uintptr_t m, const uint32_t* slots, uint32_t now) {
+    const uint32_t ours = g_xip_obj;
+    const int at = xip::slot_of(slots, ours);
+    xip::PadView v = {};
+    const bool idle = at >= 0 && xip_view(ours, v) && xip::pad_idle(v);
+    const bool fury = *reinterpret_cast<const volatile uint32_t*>(b + (xip::k_async_on - xip::k_image)) != 0;
+    const xip::OrderIn in = { g_xip_first != 0, true, vrpad_live(), fury, idle, at, now };
+    const int act = xip::order_decide(g_xip_ord, in);
+    if (act == xip::O_NONE) return false;
+    const bool say = g_xip_ord_lines < k_xip_ord_lines;
+    if (say) g_xip_ord_lines++;
+    if (act == xip::O_LOST) {
+        if (say) diag("xipad: the game's pad slots changed under us (our pad is at slot %d, not 0): nothing written, the order is the game's", at);
+        return false;
+    }
+    volatile LONG* const sl = reinterpret_cast<volatile LONG*>(m + xip::k_map_pads);
+    auto cas = [sl](int i, uint32_t expect, uint32_t want) {
+        return static_cast<uint32_t>(InterlockedCompareExchange(sl + i, static_cast<LONG>(want), static_cast<LONG>(expect)));
+    };
+    if (act == xip::O_SWAP) {
+        const uint32_t other = slots[0];
+        const int ok = xip_kind(b, other), yk = xip_kind(b, ours);
+        if (!xip::is_pad(ok) || yk != xip::K_PAD_XI) {
+            g_xip_ord_off = true;
+            diag("xipad: VR pad first: NOT swapped, for good: the game's pad slot 0 holds 0x%08X (%s), our pad 0x%08X (%s), not the two pad objects expected",
+                 other, ok < 0 ? "unreadable" : xip::k_kind[ok], ours, yk < 0 ? "unreadable" : xip::k_kind[yk]);
+            return false;
+        }
+        char nm[xip::k_name_n]; xip_name(other, nm);
+        if (!xip::order_apply(g_xip_ord, act, at, ours, other, cas)) {
+            if (say) diag("xipad: VR pad first: not swapped (the slots changed while we wrote): tried again later");
+            return false;
+        }
+        for (int i = 0; i < xip::k_name_n; ++i) g_xip_other[i] = nm[i];
+        if (say) diag("xipad: VR pad first (vr_pad_first=1): the game's pad slot 0 is now the VR controllers' \"%s\" (object 0x%08X, was slot %d), and \"%s\" (%s, object 0x%08X) moved to slot %d: the game reads slot 0 only, so it ignores that device while the VR controllers are live",
+                      xip::k_name, ours, at, nm, xip::k_kind[ok], other, at);
+        return true;
+    }
+    const uint32_t other = g_xip_ord.other; const int to = g_xip_ord.at;
+    const char* why = g_xip_first == 0 ? "vr_pad_first=0" : "the VR controllers not live for 3 s";
+    if (!xip::order_apply(g_xip_ord, act, to, ours, other, cas)) {
+        if (say) diag("xipad: the game's pad order NOT put back (%s): the slots are not as we left them; nothing written", why);
+        return false;
+    }
+    if (say) diag("xipad: the game's pad order put back (%s): slot 0 is \"%s\" (object 0x%08X) again, the VR controllers' pad at slot %d", why, g_xip_other, other, to);
+    return true;
+}
+/// After each App_Frame (the input stub): the order and the diagnostics above.
+static void xip_after() {
+    const uintptr_t b = g_xip_base;
+    const uint32_t now = GetTickCount();
+    xip_fg_tick(b, now);
+    const bool due = !g_xip_diag_ran || now - g_xip_diag_at >= 100u;
+    const bool order = g_xip_result == 1 && !g_xip_ord_off;
+    if (!due && !order) return;
+    const uintptr_t m = xip_mapper(b);
+    uint32_t slots[xip::k_pad_slots];
+    if (m == 0 || !ffxvr_safe_read(reinterpret_cast<const void*>(m + xip::k_map_pads), slots, sizeof(slots))) return;
+    if (order && xip_order_tick(b, m, slots, now) && !ffxvr_safe_read(reinterpret_cast<const void*>(m + xip::k_map_pads), slots, sizeof(slots))) return;
+    if (!due) return;
+    g_xip_diag_ran = true; g_xip_diag_at = now;
+    uint32_t sig[xip::k_pad_slots + 1];
+    sig[0] = *reinterpret_cast<const volatile uint32_t*>(b + (xip::k_list + 4u - xip::k_image));
+    for (int i = 0; i < xip::k_pad_slots; ++i) sig[i + 1] = slots[i];
+    bool same = g_xip_sig_have;
+    for (int i = 0; same && i <= xip::k_pad_slots; ++i) same = sig[i] == g_xip_sig[i];
+    if (!same && slots[0] != 0 && g_xip_dumps < k_xip_dumps) {   // (from the first binding: an empty slot 0 is the game's start)
+        xip_list_log(b, slots, g_xip_sig_have);
+        for (int i = 0; i <= xip::k_pad_slots; ++i) g_xip_sig[i] = sig[i];
+        g_xip_sig_have = true;
+    }
+    const int k0 = slots[0] != 0 ? xip_kind(b, slots[0]) : -1;
+    if (xip::is_pad(k0)) xip_name(slots[0], g_xip_s0); else g_xip_s0[0] = 0;
+    g_xip_s0_kind = k0;
+    xip_gate_tick(b, m, slots, now);
+}
 /// The patched call at 0x62F350 (the game's main loop; the input update takes nothing and returns 0, or 9 when it failed, which
 /// the loop answers with WM_CLOSE; with the limiter probe on, its gt_frame_call calls this): the game's device-arrival flag read
 /// first (review m3: the update re-enumerates and clears it, and then every index is asked at once, fast for a while), the
-/// update, then xip_tick, the update's eax returned.
+/// update, then xip_tick, then (issue #4) xip_after, the update's eax returned.
 static int __cdecl xip_input_stub() {
     if (g_xip_ours && *reinterpret_cast<const volatile uint8_t*>(g_xip_base + (xip::k_arrival_flag - xip::k_image)) != 0) xip::arrival(g_xip_pr, GetTickCount());
     const int r = reinterpret_cast<int (__cdecl*)()>(g_xip_input_fn)();
     if (!g_xip_done) xip_tick();
+    xip_after();
     return r;
 }
 /// The patched call at 0x624167 (in 0x6240E0, the game's main thread; cdecl, the caller pops): IsXInputDevice(&guidProduct). Yes
@@ -16144,21 +16360,35 @@ static int __cdecl xip_isxi_stub(const uint8_t* guid_product) {
     return reinterpret_cast<uint8_t (__cdecl*)(const uint8_t*)>(g_xip_isxi_fn)(guid_product) != 0 ? 1 : 0;
 }
 /// F8 (Developer > Logging & status > Headset and controllers) and ffxvr_ctl_text 3: the slot-0 pad object's state. Returns the length.
-static int xip_text(char* out, int n) {
+static int xip_text_body(char* out, int n) {
     const int is = g_xip_input_state, xs = g_xip_isxi_state;
     if (is != 1 || xs != 1)
         return snprintf(out, static_cast<size_t>(n), "not patched (the input update call: %s (%d); the IsXInputDevice call: %s (%d)): the VR controllers need a PC controller switched on once when no pad is attached",
                         xip::state_text(is), is, xip::state_text(xs), xs);
     if (g_xip_result == 1) {
         const xip::Probes& p = g_xip_pr;
-        return snprintf(out, static_cast<size_t>(n), "%sthe virtual pad \"%s\" (object 0x%08X, slot %u, binding %u)%s; pad 0 asked %u times, %u polls and %u rumbles not passed to XInput (absent); pad 1-3 asks %u, skipped %u; device arrivals %u; IsXInputDevice calls %ld, ours %ld",
-                        g_xip_bind != 0 ? "WARNING: not the game's first pad object (a DirectInput-only pad ahead of it?): " : "", xip::k_name, g_xip_obj, g_xip_slot, g_xip_bind, g_xip_behind_gt ? ", behind the limiter probe" : "",
+        const xip::Order& o = g_xip_ord;
+        char first[160] = "";
+        if (o.swapped) snprintf(first, sizeof(first), "put first (vr_pad_first): slot 0 is ours, \"%s\" moved to slot %d; ", g_xip_other, o.at);
+        else if (g_xip_bind != 0) snprintf(first, sizeof(first), "WARNING: not the game's first pad object (a DirectInput-only pad ahead of it?)%s: ",
+                                           g_xip_ord_off ? ", the swap refused (ffxvr_diag.log)" : g_xip_first == 0 ? ", vr_pad_first=0" : ", put first once the VR controllers are live and idle, outside Lulu's Fury");
+        return snprintf(out, static_cast<size_t>(n), "%sthe virtual pad \"%s\" (object 0x%08X, slot %u, binding %u)%s; pad 0 asked %u times, %u polls and %u rumbles not passed to XInput (absent); pad 1-3 asks %u, skipped %u; device arrivals %u; IsXInputDevice calls %ld, ours %ld; swaps %u, put back %u",
+                        first, xip::k_name, g_xip_obj, g_xip_slot, g_xip_bind, g_xip_behind_gt ? ", behind the limiter probe" : "",
                         p.p[0].asks, p.p[0].skipped, p.p[0].set_skipped, p.p[1].asks + p.p[2].asks + p.p[3].asks, p.p[1].skipped + p.p[2].skipped + p.p[3].skipped + p.p[1].set_skipped + p.p[2].set_skipped + p.p[3].set_skipped,
-                        p.arrivals, static_cast<long>(g_xip_isxi_calls), static_cast<long>(g_xip_isxi_yes));
+                        p.arrivals, static_cast<long>(g_xip_isxi_calls), static_cast<long>(g_xip_isxi_yes), o.swaps, o.restores);
     }
     if (g_xip_result == 2) return snprintf(out, static_cast<size_t>(n), "the game's own (a pad was counted first: XInput count %u): the VR controllers are merged into it", g_xip_count);
     if (g_xip_result == -1) return snprintf(out, static_cast<size_t>(n), "none: the add failed (see ffxvr_diag.log's xipad: lines)");
     return snprintf(out, static_cast<size_t>(n), "none yet: %s", g_xip_why >= 0 && g_xip_why < xip::W_N ? xip::k_why[g_xip_why] : "the game's input update has not run yet");
+}
+/// issue #4: the body, then the device the game's pad slot 0 holds now (its product name and kind, sampled every 100 ms).
+static int xip_text(char* out, int n) {
+    int k = xip_text_body(out, n);
+    if (k < 0 || k >= n || g_xip_s0[0] == 0 || g_xip_s0_kind < 0) return k;
+    const bool ours = g_xip_result == 1 && g_xip_ord.swapped;
+    const int j = snprintf(out + k, static_cast<size_t>(n - k), " | slot 0 now: \"%s\" (%s)%s", g_xip_s0, xip::k_kind[g_xip_s0_kind],
+                           g_xip_s0_kind == xip::K_PAD_DI && !ours ? ": a DirectInput pad, the one the game reads" : "");
+    return j > 0 ? k + j : k;
 }
 static int xip_patch_ret() { return (g_xip_input_state & 0xFF) | ((g_xip_isxi_state & 0xFF) << 8); }
 /// xipad (ABI 78; managed, once at init, before the game's entry point runs): the input update's call at 0x62F350 to
@@ -16230,6 +16460,12 @@ extern "C" __declspec(dllexport) int ffxvr_xipad_patch() {
     diag("xipad: the input update call 0x62F350 (at 0x%08X, FFX.exe at 0x%08X)%s and 0x6240E0's IsXInputDevice call 0x624167 now call our stubs: with no XInput pad in the game's device list, a virtual one (\"%s\") is added for slot 0 once the VR controllers are live",
          static_cast<unsigned>(is), static_cast<unsigned>(base), g_xip_behind_gt ? " (through the limiter probe's frame call, which was there first)" : "", xip::k_name);
     return xip_patch_ret();
+}
+/// issue #4 (ABI 79; managed, every frame from push_all): flags bit 0 = vr_pad_first (the main thread's xip_order_tick reads it).
+/// Returns 1 while our pad is swapped into the game's pad slot 0, else 0.
+extern "C" __declspec(dllexport) int ffxvr_xipad_set(int flags) {
+    InterlockedExchange(&g_xip_first, (flags & 1) != 0 ? 1 : 0);
+    return g_xip_ord.swapped ? 1 : 0;
 }
 // -- res-fix (28 Nov 2026; ABI 77): the game's Esc-menu resolution label (crash-1440's root cause) -------------------------------
 // The title scene's init builds the Esc menu, and its video page's setup (0x6FCCA0) formats the current resolution's label with

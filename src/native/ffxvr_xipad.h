@@ -169,4 +169,138 @@ constexpr const char* state_text(int st) {
          : st == -7 ? "the limiter probe's frame call would not take our stub" : "unknown";
 }
 
+// -- issue #4 (15 Dec 2026; ABI 79): the VR controllers first, and the input diagnostics -------------------------------------------
+// The report: with a DirectInput game controller registered (a pad without Steam Input, vJoy, a SpaceMouse, a button box), the
+// VR controllers did nothing. Every device is one object in one list (k_list; mouse, keyboard, pads, touch, motion), appended
+// at the tail as made (0x6201E5), and the input mapper ([[0xCC9CD8] + 0x2B8], App_Frame's ecx at 0x62E385) binds pad slot i
+// (mapper +0x38 + 4i, 18 slots) to the list's i-th pad object, DirectInput (vtable 0xB3FF80) or XInput (0xB3FF9C) alike, once:
+// PInputMapper_attachPads 0x626AA0 fills only empty slots (0x626B0C) and runs every frame from 0x62E040 (from App_Frame
+// 0x62E340, our input stub's callee, and from the async poll 0x42F790 during Lulu's Fury window). The game reads slot 0 only
+// (Input_KeyDown 0x629CA0, getStickAxis 0x628470, consumePadButton 0x626960 index the slots afresh each call; the state they
+// read is the object's own: its mapped bytes +0x18.., its axis mappings +0x38..+0x44, its latch +0x28..; the mapper keeps none
+// per slot). So with a DirectInput pad made first at startup, our virtual pad (xipad's add) was binding 1, polled and never
+// read. vr_pad_first swaps the two slot pointers once both are bound (two aligned 4-byte stores on the main thread, in the
+// input stub after App_Frame): slot 0 ours, our old slot the other one. attachPads never rebinds a filled slot, later arrivals
+// take the next empty one, and nothing is removed before Input_Shutdown 0x625680, which deletes through the list (the slots'
+// order does not matter there). Not inside Lulu's Fury window (g_AsyncControllerOn 0x133C930: the async thread then runs
+// attachPads and reads slot 0; it is set and cleared by the battle code on the main thread, 0x891C7E / 0x891FD8, so the stub
+// waits k_quiet_ms after the flag was last seen on, longer than the async thread's pass), and only with our pad idle (no
+// button, every stick inside its threshold: no press appears or vanishes in the game's eyes at the swap). Put back when the VR
+// pad has not been live for k_restore_ms or vr_pad_first goes to 0 (the same gates). A real XInput pad counted at startup (no
+// virtual pad of ours) is left as it was.
+// The keyboard: the game reads its main keyboard bindings only while pad 0 shows no button and its left stick is exactly 0
+// after the 0.2 cross deadzone (0x632E35-0x632E5B; a NaN also skips them), so pad 0 held or off-centre blocks them (gate_bits).
+constexpr uint32_t k_app = 0xCC9CD8;          // g_PhyreApplication (the app object; 0 before it is made)
+constexpr uint32_t k_app_mapper = 0x2B8;      // app +0x2B8: the input mapper
+constexpr uint32_t k_map_pads = 0x38;         // mapper +0x38 + 4i: pad slot i (attachPads' binding i)
+constexpr int k_pad_slots = 18;               // 0x626B80: cmp ebx,0x12
+constexpr uint32_t k_map_kbd = 0x80;          // mapper +0x80: keyboard 0 (Input_KeyHeld 0x629D50; 7 keyboards)
+constexpr uint32_t k_kbd_keys = 0x18;         // a keyboard object's mapped keys, 0x100 bytes (KeyHeld: +0x18 + (id - 0x1C))
+constexpr uint32_t k_async_on = 0x133C930;    // g_AsyncControllerOn: Lulu's Fury window (the async input thread polls the pads)
+constexpr uint32_t k_hwnd = 0xCC9CE8;         // g_hWnd: the game's window (the keyboard's and DirectInput pads' cooperative level)
+constexpr uint32_t k_obj_btn = 0x18;          // a pad object's mapped buttons, ids 11..26 at +0x18 + (id - 11) (0x629CA0; 0x17-0x1A the d-pad)
+constexpr uint32_t k_obj_axes = 0x38;         // its 4 axis mappings' pointers (ids 1, 2, 4, 5: left X / Y, right X / Y; 0x626B13-0x626B58)
+constexpr uint32_t k_map_value = 0x1C, k_map_thr = 0x18;   // a mapping's value and threshold (floats; the threshold 0.2 from 0x626B5B)
+constexpr uint32_t k_obj_devtype = k_obj_inst + 0x24, k_obj_vidpid = k_obj_inst + 0x14, k_obj_name = k_obj_inst + 0x12C;   // the instance's copy
+constexpr uint32_t k_vt_mouse = 0xB3FC14, k_vt_kbd = 0xB3FC30, k_vt_touch = 0xB3FC4C, k_vt_motion = 0xB3FC6C;
+constexpr uint32_t k_quiet_ms = 500, k_restore_ms = 3000;   // the Fury flag off this long; the VR pad not live this long
+constexpr uint32_t k_hold_ms = 2000;          // the diagnostics' holds: logged when they last this long
+constexpr int k_name_n = 40;                  // a device's product name as logged (ANSI, printable only)
+
+/// A device object's kind by its vtable (vt_pref: the vtable as at the preferred base).
+enum Kind { K_OTHER = 0, K_MOUSE, K_KBD, K_TOUCH, K_MOTION, K_PAD_DI, K_PAD_XI, K_N };
+constexpr const char* k_kind[K_N] = { "device", "mouse", "keyboard", "touch", "motion", "DirectInput pad", "XInput pad" };
+inline int kind_of(uint32_t vt_pref) {
+    return vt_pref == k_vt_mouse ? K_MOUSE : vt_pref == k_vt_kbd ? K_KBD : vt_pref == k_vt_touch ? K_TOUCH : vt_pref == k_vt_motion ? K_MOTION
+         : vt_pref == k_xi_vtable_di ? K_PAD_DI : vt_pref == k_xi_vtable ? K_PAD_XI : K_OTHER;
+}
+inline bool is_pad(int kind) { return kind == K_PAD_DI || kind == K_PAD_XI; }
+/// A product name as logged: printable ASCII only (anything else '?'), at most k_name_n - 1 characters, never empty ("?").
+inline void clean_name(const uint8_t* in, int n_in, char* out) {
+    int k = 0;
+    for (int i = 0; i < n_in && k < k_name_n - 1 && in[i] != 0; ++i) out[k++] = (in[i] >= 32 && in[i] < 127 && in[i] != '"') ? static_cast<char>(in[i]) : '?';
+    if (k == 0) out[k++] = '?';
+    out[k] = 0;
+}
+
+/// A pad object as the game reads it: the 16 mapped button bytes and the 4 axis mappings' value and threshold.
+struct PadView { uint8_t btn[16]; float ax[4], thr[4]; };
+/// Off-centre as the game's cross deadzone sees it: not strictly inside (-thr, thr). A NaN is off-centre (0x632E5B's jp).
+inline bool off_centre(float v, float thr) { return !(v < thr && v > -thr); }
+/// The keyboard gate (0x632E35): 1 a mapped button byte set, 2 the left stick off-centre. Either blocks the main keyboard keys.
+inline int gate_bits(const PadView& p) {
+    int g = 0;
+    for (int i = 0; i < 16; ++i) if (p.btn[i] != 0) { g |= 1; break; }
+    if (off_centre(p.ax[0], p.thr[0]) || off_centre(p.ax[1], p.thr[1])) g |= 2;
+    return g;
+}
+/// No button and every stick inside its threshold: a swap now neither presses nor releases anything in the game's eyes.
+inline bool pad_idle(const PadView& p) {
+    if (gate_bits(p) != 0) return false;
+    return !off_centre(p.ax[2], p.thr[2]) && !off_centre(p.ax[3], p.thr[3]);
+}
+
+/// vr_pad_first: the decision, once a frame after App_Frame (the game's main thread). at: our object's pad slot now (-1 not bound).
+struct OrderIn { bool enabled, made, live, fury, idle; int at; uint32_t now; };
+struct Order {
+    bool swapped, dead, quiet_known;
+    int at;                     // while swapped: the slot the other pad went to (ours was there)
+    uint32_t other;             // while swapped: the other pad object (slot 0's before)
+    uint32_t quiet_since, dead_since, swaps, restores, lost, fury_waits;
+};
+enum OAct { O_NONE = 0, O_SWAP, O_RESTORE, O_LOST };
+/// O_SWAP: put ours at slot 0 (it is bound at `at` > 0); O_RESTORE: put the game's order back; O_LOST: the slots are not as we
+/// left them (never by the game's own code: nothing rebinds a filled slot), so we forget the swap and write nothing.
+inline int order_decide(Order& s, const OrderIn& in) {
+    if (in.fury || !s.quiet_known) { if (in.fury && s.quiet_known) s.fury_waits++; s.quiet_since = in.now; s.quiet_known = true; }
+    if (in.live) s.dead = false;
+    else if (!s.dead) { s.dead = true; s.dead_since = in.now; }
+    if (s.swapped && in.at != 0) { s.swapped = false; s.lost++; return O_LOST; }
+    if (in.fury || in.now - s.quiet_since < k_quiet_ms || !in.idle) return O_NONE;
+    if (!s.swapped) return in.enabled && in.made && in.live && in.at > 0 ? O_SWAP : O_NONE;
+    const bool back = !in.enabled || !in.made || (s.dead && in.now - s.dead_since >= k_restore_ms);
+    return back ? O_RESTORE : O_NONE;
+}
+/// The swap or the restore through cas(i, expect, want) (stores want at slot i only when it holds expect; returns what it held):
+/// the mapper's slots in the game (interlocked), a plain array in the tests. Each store checked; a half-made swap is undone.
+/// SWAP: slot 0 holds other, slot at holds ours. RESTORE: slot 0 holds ours, slot s.at holds s.other. Returns true when done.
+template <class Cas> inline bool order_apply(Order& s, int act, int at, uint32_t ours, uint32_t other, Cas&& cas) {
+    if (act == O_SWAP) {
+        if (s.swapped || at <= 0 || at >= k_pad_slots || other == 0 || ours == 0 || other == ours) return false;
+        if (cas(0, other, ours) != other) return false;
+        if (cas(at, ours, other) != ours) { cas(0, ours, other); return false; }
+        s.swapped = true; s.at = at; s.other = other; s.swaps++;
+        return true;
+    }
+    if (act == O_RESTORE) {
+        if (!s.swapped) return false;
+        s.swapped = false;
+        if (cas(0, ours, s.other) != ours) { s.lost++; return false; }
+        if (cas(s.at, s.other, ours) != s.other) { cas(0, s.other, ours); s.lost++; return false; }
+        s.restores++;
+        return true;
+    }
+    return false;
+}
+/// Our object's slot among the mapper's (-1: not bound yet).
+inline int slot_of(const uint32_t* slots, uint32_t obj) {
+    if (obj == 0) return -1;
+    for (int i = 0; i < k_pad_slots; ++i) if (slots[i] == obj) return i;
+    return -1;
+}
+
+/// A diagnostic hold (the keyboard gate, the game window not in front): 1 = log its start (on for `after` ms and report, the
+/// first time in this hold, while fewer than max lines were logged), 2 = log the end of a hold whose start was logged, 0 nothing.
+struct Hold { bool on, logged; uint32_t since, holds, lines; };
+inline int hold_tick(Hold& h, bool cond, uint32_t now, uint32_t after, bool report, uint32_t max_lines) {
+    if (!cond) {
+        const bool was = h.on && h.logged;
+        h.on = false; h.logged = false;
+        return was ? 2 : 0;
+    }
+    if (!h.on) { h.on = true; h.logged = false; h.since = now; h.holds++; }
+    if (!h.logged && report && now - h.since >= after && h.lines < max_lines) { h.logged = true; h.lines++; return 1; }
+    return 0;
+}
+
 }  // namespace xip

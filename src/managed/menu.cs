@@ -37,7 +37,7 @@ public sealed unsafe partial class FFXVRModule {
         "hands_stretch", "hands_swap", "hands_yaw", "hd_cluster_cache", "hide_cursor", "hide_pointers", "keepalive", "limiter_probe",
         "load_lock_release", "noimg_mode", "shadow_budget", "shadow_near", "slow_guard", "slow_guard_restart", "smooth_anchor", "sphere_carry_offset",
         "sr_skip_busy", "stick_overscan", "stick_reproject_margin_ms", "stick_reproject_predict", "timer_fix", "ui_adaptive_margin", "ui_adaptive_min",
-        "ui_hide", "vr_hands_debug", "weapon_grip_auron", "weapon_grip_kimahri", "weapon_grip_lulu", "weapon_grip_rikku", "weapon_grip_tidus",
+        "ui_hide", "vr_hands_debug", "vr_pad_first", "weapon_grip_auron", "weapon_grip_kimahri", "weapon_grip_lulu", "weapon_grip_rikku", "weapon_grip_tidus",
         "weapon_grip_wakka", "weapon_grip_yuna", "weapon_hands_od_sword",
     };
 
@@ -692,6 +692,7 @@ public sealed unsafe partial class FFXVRModule {
             ui_grey("walk gate: " + esc(qc_text(0)));
             ui_grey("grips: " + esc(qc_text(1)));
             ui_grey("game pad slot 0: " + esc(qc_text(3)));   // xipad (ABI 78): the pad object the Quest controllers reach the game through
+            qc_pad_first_ui();   // issue #4 (ABI 79): vr_pad_first (quest_ctl.cs)
             ui_grey(esc(imgui_pad_status()));
             ImGui.TreePop();
         }

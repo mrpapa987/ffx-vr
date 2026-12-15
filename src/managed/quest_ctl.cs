@@ -10,6 +10,7 @@ public sealed unsafe partial class FFXVRModule {
     private delegate* unmanaged[Cdecl]<int, int, void> _fn_move_gate_set;     // ABI 44
     private delegate* unmanaged[Cdecl]<int, int, int, int, void> _fn_grip_set;
     private delegate* unmanaged[Cdecl]<int, byte*, int, int> _fn_ctl_text;
+    private delegate* unmanaged[Cdecl]<int, int> _fn_xipad_set;    // ABI 79 (issue #4): vr_pad_first; returns 1 while the VR controllers hold the game's pad slot 0 by our swap
     private bool _move_walk_only = true;     // ini move_remap_walk_only (1): the remap only while walking; 0 = in every first-person view (the old behaviour, for an A/B)
     private int  _grip_lbrb = 1;             // ini grip_lbrb: 0 the grips are LB / RB at once (old), 1 a quick squeeze in battle and the seat / diorama, 2 everywhere
     private int  _grip_tap_ms = 300;         // ini grip_tap_ms (150..500): a quick squeeze is released within this
@@ -17,6 +18,8 @@ public sealed unsafe partial class FFXVRModule {
     private bool _vd_overlay_mask = true;    // ini vd_overlay_mask (1): both stick clicks send neither Back nor R3
     private int  _imgui_vrpad = 1;           // ini imgui_vrpad: 0 off, 1 the Quest controllers in Fahrenheit's save screen (default), 2 in all of ImGui
     private bool _imgui_vrpad_strict = false;   // ini imgui_vrpad_strict (0): 1 = refuse when the game's XInput import resolves into ImGui's DLL (at the install)
+    private bool _vr_pad_first = true;       // ini vr_pad_first (1; issue #4): the VR controllers' pad put at the game's pad slot 0 when a DirectInput game controller holds it (0: the game's order, for a pad without Steam Input to stay the pad in the headset)
+    private int  _xipad_swapped;             // native: 1 while our swap holds (the F8 row)
     private int  _qc_tap_game; private ulong _qc_tap_frame = ulong.MaxValue;   // hands2_tap_push's game bits and the frame they were read in (the choice box)
 
     /// <summary>The exports (load_native's req: a missing one is a mismatched pair).</summary>
@@ -24,10 +27,11 @@ public sealed unsafe partial class FFXVRModule {
         _fn_move_gate_set = (delegate* unmanaged[Cdecl]<int, int, void>)req("ffxvr_move_gate_set");
         _fn_grip_set = (delegate* unmanaged[Cdecl]<int, int, int, int, void>)req("ffxvr_grip_set");
         _fn_ctl_text = (delegate* unmanaged[Cdecl]<int, byte*, int, int>)req("ffxvr_ctl_text");
+        _fn_xipad_set = (delegate* unmanaged[Cdecl]<int, int>)req("ffxvr_xipad_set");   // ABI 79 (issue #4)
         imgui_pad_bind(req);
     }
     private void qc_clear() {
-        _fn_move_gate_set = null; _fn_grip_set = null; _fn_ctl_text = null;
+        _fn_move_gate_set = null; _fn_grip_set = null; _fn_ctl_text = null; _fn_xipad_set = null;
         imgui_pad_clear();
     }
     private bool qc_parse(string k, string v) {
@@ -39,6 +43,7 @@ public sealed unsafe partial class FFXVRModule {
             case "vd_overlay_mask":      pb(k, v, ref _vd_overlay_mask); return true;
             case "imgui_vrpad":          pe(k, v, ref _imgui_vrpad, 0, 1, 2); return true;
             case "imgui_vrpad_strict":   pb(k, v, ref _imgui_vrpad_strict); return true;
+            case "vr_pad_first":         pb(k, v, ref _vr_pad_first); return true;
             default: return false;
         }
     }
@@ -51,7 +56,8 @@ public sealed unsafe partial class FFXVRModule {
             $"grip_tap_press_ms={_grip_tap_press_ms.ToString(ci)}\n" +
             $"vd_overlay_mask={(_vd_overlay_mask ? 1 : 0)}\n" +
             $"imgui_vrpad={_imgui_vrpad.ToString(ci)}\n" +
-            $"imgui_vrpad_strict={(_imgui_vrpad_strict ? 1 : 0)}\n";
+            $"imgui_vrpad_strict={(_imgui_vrpad_strict ? 1 : 0)}\n" +
+            $"vr_pad_first={(_vr_pad_first ? 1 : 0)}\n";
     }
 
     /// <summary>The game bits for the walk gate and the grips (the tap gate's bits, ffxvr_gates.h GB_*). The battle bit every
@@ -75,6 +81,7 @@ public sealed unsafe partial class FFXVRModule {
     private void qc_push() {
         if (_fn_move_gate_set != null) _fn_move_gate_set(_move_walk_only ? 1 : 0, qc_game_bits());
         if (_fn_grip_set != null) _fn_grip_set(_grip_lbrb, _grip_tap_ms, _grip_tap_press_ms, _vd_overlay_mask ? 1 : 0);
+        if (_fn_xipad_set != null) _xipad_swapped = _fn_xipad_set(_vr_pad_first ? 1 : 0);   // issue #4: the main thread's order follows it at its next frame
         imgui_pad_push();
     }
     private string qc_text(int which) {
@@ -82,6 +89,14 @@ public sealed unsafe partial class FFXVRModule {
         byte* b = stackalloc byte[512];
         int n = _fn_ctl_text(which, b, 512);
         return n > 0 ? Marshal.PtrToStringAnsi((nint)b) ?? "" : "";
+    }
+    private const string k_vpf_tip = "When another game controller is registered (a pad without Steam Input, vJoy, a SpaceMouse, a button box...), the game binds the one it found first "
+                                   + "and reads only that one. On: the VR controllers are put first while they are live (the game's order comes back when they stop for 3 s). "
+                                   + "Off: the game's own order, for a pad you want to keep using in the headset. ffxvr_diag.log's xipad: and input: lines say what happened.";
+    /// <summary>issue #4: F8 > Developer > Logging & status > Headset and controllers, beside the "game pad slot 0" row.</summary>
+    private void qc_pad_first_ui() {
+        ui_check("vr_pad_first", "VR controllers first (the game's pad slot 0)##vpf", ref _vr_pad_first, UiTag.None, k_vpf_tip);
+        if (_xipad_swapped != 0) ui_same_note("(on: they hold slot 0 now)");
     }
     /// <summary>F8 > Controls > Moving, under "Walk where you look" (the gate's state: Developer > Logging & status).</summary>
     private void qc_walk_ui() {
