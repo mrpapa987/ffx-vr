@@ -693,6 +693,7 @@ public sealed unsafe partial class FFXVRModule {
             ui_grey("grips: " + esc(qc_text(1)));
             ui_grey("game pad slot 0: " + esc(qc_text(3)));   // xipad (ABI 78): the pad object the Quest controllers reach the game through
             qc_pad_first_ui();   // issue #4 (ABI 79): vr_pad_first (quest_ctl.cs)
+            ui_grey(esc(imgui_release_text()));   // issue #4: ImGui's capture and this mod's releases (vrpanel.cs)
             ui_grey(esc(imgui_pad_status()));
             ImGui.TreePop();
         }

@@ -2908,13 +2908,15 @@ public sealed unsafe partial class FFXVRModule : FhModule {   // partial: the bu
             }
             poll_gestures();
         }
+        _vrp_focused = _vrp_hovered = _flat_focused = _flat_hovered = _flat_drawn = false;   // issue #4: this frame's, set by whichever window draws
+        if (!_window_open) _flat_had_focus = false;   // (closed: its focus went with it)
         if (_window_open) {   // widgets, status and one-shot buttons only; a fault in there must not stop push_all
             _cpu_t_win0 = cpu_now();
             try { draw_window(); }
             catch (Exception e) { if (e.Message != _ui_fault_last) { _ui_fault_last = e.Message; _logger.Error($"overlay fault: {e}"); } }
             _cpu_t_win1 = cpu_now();
         }
-        if (_native_ready) { try { vrp_push(); vrp_pointer(); vrp_chord(); } catch (Exception e) { if (e.Message != _ui_fault_last) { _ui_fault_last = e.Message; _logger.Error($"menu panel fault: {e}"); } } }   // vr-menu S2: every frame, open or closed
+        if (_native_ready) { try { vrp_push(); vrp_pointer(); vrp_chord(); imgui_release_tick(); } catch (Exception e) { if (e.Message != _ui_fault_last) { _ui_fault_last = e.Message; _logger.Error($"menu panel fault: {e}"); } } }   // vr-menu S2: every frame, open or closed; issue #4: after the pointer, ImGui's capture
         if (_native_ready) { _cpu_t_push0 = cpu_now(); push_all(); _cpu_t_push1 = cpu_now(); }      // every setting, once per frame, open or closed
         settings_reload_check();   // R31/R33: a hand edit, every second of _now
         settings_save_tick();      // R21: debounced save
@@ -2926,13 +2928,31 @@ public sealed unsafe partial class FFXVRModule : FhModule {   // partial: the bu
     /// imgui.ini keeps the player's own.</summary>
     private void draw_window() {
         bool vr = vrp_use();   // vr-menu S2: in the headset, the panel's own window (vrpanel.cs)
-        if (vr != _vrp_last_use) { _vrp_last_use = vr; _menu_tab_restore = true; }   // the other window's tab bar starts on the remembered tab
-        if (vr) { draw_window_vr(); return; }
+        if (vr != _vrp_last_use) {
+            _vrp_last_use = vr; _menu_tab_restore = true;   // the other window's tab bar starts on the remembered tab
+            // issue #4: the panel takes over (Headset ticked in the flat window, which then has the focus): ImGui would hand the focus
+            // on to the topmost window, and a focused ImGui window makes Fahrenheit withhold the game's input. Dropped instead.
+            if (vr && _flat_had_focus && _imgui_vrpad != 2) {
+                ImGui.SetWindowFocus((byte*)null); _imr_unfocus++;
+                if (_imr_unfocus <= 4) d7_log("imgui: the headset's menu panel took over from the flat F8 window: its focus dropped (Fahrenheit withholds the game's input while an ImGui window has the focus)");
+            }
+        }
+        if (vr) { _flat_had_focus = false; draw_window_vr(); return; }
         float em = ImGui.GetFontSize();
         ImGui.SetNextWindowSize(new Vector2(30f * em, 34f * em), ImGuiCond.FirstUseEver);
-        try { if (ImGui.Begin("FFX VR", ref _window_open)) draw_window_body(); }
+        // issue #4: in the headset (the panel off or not ready) it appears without the focus too (vrpanel.cs, imgui_release_tick)
+        ImGuiWindowFlags nofocus = _xr_on && _imgui_vrpad != 2 ? ImGuiWindowFlags.NoFocusOnAppearing : ImGuiWindowFlags.None;
+        try {
+            if (ImGui.Begin("FFX VR", ref _window_open, nofocus)) {
+                _flat_drawn = true;
+                _flat_focused = _flat_had_focus = ImGui.IsWindowFocused(ImGuiFocusedFlags.RootAndChildWindows);
+                _flat_hovered = ImGui.IsWindowHovered(k_ours_hover);
+                draw_window_body();
+            }
+        }
         finally { ImGui.End(); }
     }
+    private bool _flat_had_focus;   // issue #4: the flat window had the focus at its last draw
     private bool _vrp_last_use;
     /// <summary>The F8 window's content, flat or in the headset's window.</summary>
     private void draw_window_body() {
