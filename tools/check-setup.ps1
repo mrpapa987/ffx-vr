@@ -10,13 +10,14 @@
 # and its Steam build; Fahrenheit (fahrenheit\bin\fhstage0.exe, its version, the usual extraction mistakes); the .NET 10 x86
 # runtime; the 32-bit OpenXR runtime and implicit API layers; the installed mod (files, version against this zip, the load
 # order, diagnostics left on); FFX-60fps (found or not, fps=, its dbghelp.dll loader); GameSetting.ini
-# (V-Sync, the resolution); the Virtual Desktop Streamer; and how the last run-ffx.ps1 run ended.
+# (V-Sync, the resolution); the Virtual Desktop Streamer; the PC's game controllers (GitHub #4: one that is not an Xbox-style
+# XInput pad may be the one the game reads); and how the last run-ffx.ps1 run ended.
 #
 #   -FromInstaller   (install-mod.ps1) a shorter header; the exit code is the number of FAIL lines (0 = none)
 #   -NoSave          do not write logs\setup-check-*.txt
 #   -DefineOnly      define the functions and return (the unit test dot-sources the script this way and replaces the
 #                    Windows-only ones: Test-CsAdmin, Get-CsRegValue, Get-CsRegValues, Get-CsProgramFilesX86, Get-CsDocuments,
-#                    Get-CsProcessNames, Get-CsDisplay; paths.ps1's Get-FfxvrDotnet86Registered)
+#                    Get-CsProcessNames, Get-CsDisplay, Get-CsGameControllers; paths.ps1's Get-FfxvrDotnet86Registered)
 #
 # Run with (from the ffx-vr-<version> folder), or double-click "Check setup.cmd":
 #   powershell -NoProfile -ExecutionPolicy Bypass -File .\tools\check-setup.ps1
@@ -65,6 +66,53 @@ function Get-CsDisplay {
         . ([scriptblock]::Create($fn.Extent.Text))
         return (Get-FfxvrDisplayModes)
     } catch { return $null }
+}
+
+# The PC's game controllers as the game sees them (GitHub #4): every present HID collection with a joystick, gamepad or
+# multi-axis usage (Generic Desktop 0x04 / 0x05 / 0x08: what DirectInput lists as a game controller, and the game takes as a pad);
+# XInput = "IG_" in its device id, the game's own test (FFX.exe asks WMI that, then makes an XInput pad object; any other becomes a
+# DirectInput pad). Name: the OEM name Windows keeps for its VID / PID, else the parent device's name, else its own. Returns
+# @(@{ Name; Id; XInput; Vid; Pid }) (empty: none), or $null when they cannot be listed (no Get-PnpDevice and no CIM). Read only.
+function Get-CsGameControllers {
+    $devs = $null
+    if (Get-Command Get-PnpDevice -ErrorAction SilentlyContinue) {
+        try { $devs = @(Get-PnpDevice -PresentOnly -Class HIDClass -ErrorAction Stop) } catch { $devs = $null }
+    }
+    if ($null -eq $devs) {   # Windows without the PnpDevice module: CIM's Win32_PnPEntity
+        try {
+            $devs = @(Get-CimInstance -ClassName Win32_PnPEntity -Filter "PNPClass='HIDClass'" -ErrorAction Stop | Where-Object { $_.Present -ne $false } |
+                      ForEach-Object { New-Object PSObject -Property @{ InstanceId = "$($_.PNPDeviceID)"; FriendlyName = "$($_.Name)"; CompatibleID = @($_.CompatibleID) } })
+        } catch { return $null }
+    }
+    $out = @()
+    foreach ($d in $devs) {
+        $id = "$($d.InstanceId)"
+        if (-not $id) { continue }
+        $compat = $null
+        if ($d.PSObject.Properties['CompatibleID']) { $compat = $d.CompatibleID }
+        if ($null -eq $compat) { try { $compat = (Get-PnpDeviceProperty -InstanceId $id -KeyName 'DEVPKEY_Device_CompatibleIds' -ErrorAction Stop).Data } catch { $compat = $null } }
+        $usage = @(@($compat) | Where-Object { "$_" -match '^HID_DEVICE_UP:0001_U:000[458]$' })
+        if ($usage.Count -eq 0) { continue }
+        $vid = if ($id -match '(?:VID_|VID&0002)([0-9A-Fa-f]{4})') { $Matches[1].ToUpperInvariant() } else { '' }   # (USB and Bluetooth forms)
+        $prd = if ($id -match 'PID[_&]([0-9A-Fa-f]{4})') { $Matches[1].ToUpperInvariant() } else { '' }
+        $name = ''
+        if ($vid -and $prd) {
+            foreach ($root in 'HKCU:\System\CurrentControlSet\Control\MediaProperties\PrivateProperties\Joystick\OEM', 'HKLM:\SYSTEM\CurrentControlSet\Control\MediaProperties\PrivateProperties\Joystick\OEM') {
+                $oem = $root + '\VID_' + $vid + '&PID_' + $prd
+                if (-not $name) { $name = "$(Get-CsRegValue $oem 'OEMName')".Trim() }
+            }
+        }
+        if (-not $name) {
+            try {
+                $par = (Get-PnpDeviceProperty -InstanceId $id -KeyName 'DEVPKEY_Device_Parent' -ErrorAction Stop).Data
+                if ($par) { $name = "$((Get-PnpDevice -InstanceId $par -ErrorAction Stop).FriendlyName)".Trim() }
+            } catch { $name = '' }
+        }
+        if (-not $name) { $name = "$($d.FriendlyName)".Trim() }
+        if (-not $name) { $name = 'unnamed' }
+        $out += New-Object PSObject -Property @{ Name = $name; Id = $id; XInput = ($id -match 'IG_'); Vid = $vid; Pid = $prd }
+    }
+    return ,$out
 }
 
 # ---------------------------------------------------------------- results
@@ -393,6 +441,23 @@ function Invoke-FfxvrSetupCheck {
     $procs = Get-CsProcessNames
     if ($procs -contains 'VirtualDesktop.Streamer') { Add-CsResult INFO 'Streamer' 'running' }
     else { Add-CsResult INFO 'Streamer' 'not running now (start it before the game for the headset)' }
+
+    # -------- game controllers (GitHub #4)
+    Write-CsSection 'Game controllers'
+    $pads = Get-CsGameControllers
+    if ($null -eq $pads) {
+        Add-CsResult INFO 'Game controllers' 'could not be listed here (no Get-PnpDevice or CIM): Control Panel > "Set up USB game controllers" (joy.cpl) lists them'
+    } elseif (@($pads).Count -eq 0) {
+        Add-CsResult INFO 'Game controllers' 'none attached (the VR controllers need none)'
+    } else {
+        foreach ($p in @($pads)) {
+            $ids = if ($p.Vid -and $p.Pid) { "VID_$($p.Vid) PID_$($p.Pid)" } else { 'no VID / PID' }
+            if ($p.XInput) { Add-CsResult INFO 'Game controller' "$($p.Name) ($ids): XInput, an Xbox-style pad (the game merges the VR controllers into it)" }
+            else {
+                Add-CsResult WARN 'Game controller' "$($p.Name) ($ids): not XInput: the game may read it instead of the VR controllers" 'FFX VR now puts the VR controllers first; if they still do not work, unplug or disable it (Device Manager) for a test' 'a pad without Steam Input, vJoy, a SpaceMouse, a button box or pedals can all count; joy.cpl shows whether it reports input at rest'
+            }
+        }
+    }
 
     # -------- the last run
     Write-CsSection 'Last run (run-ffx.ps1)'
