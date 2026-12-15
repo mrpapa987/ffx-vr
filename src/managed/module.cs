@@ -2908,7 +2908,7 @@ public sealed unsafe partial class FFXVRModule : FhModule {   // partial: the bu
             }
             poll_gestures();
         }
-        _vrp_focused = _vrp_hovered = _flat_focused = _flat_hovered = _flat_drawn = false;   // issue #4: this frame's, set by whichever window draws
+        _vrp_focused = _vrp_hovered = _flat_focused = _flat_hovered = _flat_drawn = _ours_popup = false;   // issue #4: this frame's, set by whichever window draws
         if (!_window_open) _flat_had_focus = false;   // (closed: its focus went with it)
         if (_window_open) {   // widgets, status and one-shot buttons only; a fault in there must not stop push_all
             _cpu_t_win0 = cpu_now();
@@ -2916,8 +2916,10 @@ public sealed unsafe partial class FFXVRModule : FhModule {   // partial: the bu
             catch (Exception e) { if (e.Message != _ui_fault_last) { _ui_fault_last = e.Message; _logger.Error($"overlay fault: {e}"); } }
             _cpu_t_win1 = cpu_now();
         }
-        if (_native_ready) { try { vrp_push(); vrp_pointer(); vrp_chord(); imgui_release_tick(); } catch (Exception e) { if (e.Message != _ui_fault_last) { _ui_fault_last = e.Message; _logger.Error($"menu panel fault: {e}"); } } }   // vr-menu S2: every frame, open or closed; issue #4: after the pointer, ImGui's capture
+        if (_native_ready) { try { vrp_push(); vrp_pointer(); vrp_chord(); } catch (Exception e) { if (e.Message != _ui_fault_last) { _ui_fault_last = e.Message; _logger.Error($"menu panel fault: {e}"); } } }   // vr-menu S2: every frame, open or closed
         if (_native_ready) { _cpu_t_push0 = cpu_now(); push_all(); _cpu_t_push1 = cpu_now(); }      // every setting, once per frame, open or closed
+        // issue #4: ImGui's capture, after the pointer and (review m3) after push_all, which reads this frame's save-screen state
+        if (_native_ready) { try { imgui_release_tick(); } catch (Exception e) { if (e.Message != _ui_fault_last) { _ui_fault_last = e.Message; _logger.Error($"menu panel fault: {e}"); } } }
         settings_reload_check();   // R31/R33: a hand edit, every second of _now
         settings_save_tick();      // R21: debounced save
         _cpu_t_end = cpu_now(); _cpu_done = true;
@@ -2941,12 +2943,12 @@ public sealed unsafe partial class FFXVRModule : FhModule {   // partial: the bu
         float em = ImGui.GetFontSize();
         ImGui.SetNextWindowSize(new Vector2(30f * em, 34f * em), ImGuiCond.FirstUseEver);
         // issue #4: in the headset (the panel off or not ready) it appears without the focus too (vrpanel.cs, imgui_release_tick)
-        ImGuiWindowFlags nofocus = _xr_on && _imgui_vrpad != 2 ? ImGuiWindowFlags.NoFocusOnAppearing : ImGuiWindowFlags.None;
+        ImGuiWindowFlags nofocus = im_no_focus_on_appearing(_xr_on && _imgui_vrpad != 2);
         try {
             if (ImGui.Begin("FFX VR", ref _window_open, nofocus)) {
                 _flat_drawn = true;
                 _flat_focused = _flat_had_focus = ImGui.IsWindowFocused(ImGuiFocusedFlags.RootAndChildWindows);
-                _flat_hovered = ImGui.IsWindowHovered(k_ours_hover);
+                _flat_hovered = im_this_window_hovered();
                 draw_window_body();
             }
         }

@@ -136,7 +136,7 @@ public sealed unsafe partial class FFXVRModule {
             // issue #4: no focus when it appears (ticking Headset, F8, the chord): a focused ImGui window makes Fahrenheit withhold the
             // game's whole input (imgui_release_tick); a click on it with the pointer focuses it as usual. With imgui_vrpad=2 the
             // controllers drive ImGui's navigation, which needs the focus: there it is focused as before.
-            ImGuiWindowFlags nofocus = _imgui_vrpad != 2 ? ImGuiWindowFlags.NoFocusOnAppearing : ImGuiWindowFlags.None;
+            ImGuiWindowFlags nofocus = im_no_focus_on_appearing(_imgui_vrpad != 2);
             if (ImGui.Begin("FFX VR###ffxvr_vr", ref _window_open, ImGuiWindowFlags.NoMove | ImGuiWindowFlags.NoResize | ImGuiWindowFlags.NoCollapse | ImGuiWindowFlags.NoSavedSettings
                             | ImGuiWindowFlags.NoDocking | ImGuiWindowFlags.NoTitleBar | ImGuiWindowFlags.NoBackground | ImGuiWindowFlags.NoScrollbar | nofocus)) {
                 Vector2 p = ImGui.GetWindowPos(), s = ImGui.GetWindowSize();
@@ -145,7 +145,7 @@ public sealed unsafe partial class FFXVRModule {
                 _vrp_wx0 = _vrp_x0; _vrp_wy0 = _vrp_y0; _vrp_wx1 = _vrp_x1; _vrp_wy1 = _vrp_y1;
                 draw_window_body();
                 _vrp_focused = ImGui.IsWindowFocused(ImGuiFocusedFlags.RootAndChildWindows);   // (popups it opened count: the popup hierarchy)
-                _vrp_hovered = ImGui.IsWindowHovered(k_ours_hover);   // issue #4: the OS cursor (or the pointer) over it or a popup it opened
+                _vrp_hovered = im_this_window_hovered();   // issue #4: the OS cursor (or the pointer) over it or a popup it opened
             }
         }
         finally { ImGui.End(); _vrp_drawing = false; ImGui.PopStyleVar(4); }
@@ -176,6 +176,7 @@ public sealed unsafe partial class FFXVRModule {
         bool pushed = vrp_popup_push();
         bool open = ImGui.BeginCombo(label, preview);
         vrp_popup_pop(pushed);
+        if (open) _ours_popup = true;   // issue #4 review M1: a combo list of ours is open this frame (the only popups the mod opens)
         return open;
     }
 
@@ -324,10 +325,14 @@ public sealed unsafe partial class FFXVRModule {
     // (NoFocusOnAppearing; draw_window drops the flat window's focus when the panel takes over), and in the headset, while this
     // menu is the reason and nobody is using it (the pointer off the panel, no text field, no item held), ImGui is told not to
     // capture for the next frame (SetNextFrameWantCaptureKeyboard / Mouse(false): ImGui's own override, applied at its next
-    // NewFrame, which is what Fahrenheit's hook reads). Never for Fahrenheit's own windows (F7, the save screen), a text field, the
-    // flat window outside the headset, or with imgui_vrpad=2 (the controllers drive ImGui's navigation there).
-    private const ImGuiHoveredFlags k_ours_hover = ImGuiHoveredFlags.RootAndChildWindows | ImGuiHoveredFlags.AllowWhenBlockedByPopup | ImGuiHoveredFlags.AllowWhenBlockedByActiveItem;
+    // NewFrame, which is what Fahrenheit's hook reads), and (review M1) its focus is dropped, so ImGui's keyboard navigation moves
+    // and presses nothing while the arrow keys and Enter drive the game; a laser click focuses the panel again. Never for
+    // Fahrenheit's own windows (F7, the save screen), a text field, the flat window outside the headset, while pointing at the
+    // panel, or with imgui_vrpad=2 (the controllers drive ImGui's navigation there). The ImGui calls used here for the first time
+    // are each in one wrapper (im_*, below; review m2).
     private bool _vrp_hovered, _flat_focused, _flat_hovered, _flat_drawn;   // this frame: the headset's window / the flat window focused, hovered, drawn
+    private bool _ours_popup;                   // this frame: a combo list of ours is open (vrp_begin_combo; review M1)
+    private int _imr_drops;                     // review M1: the focus dropped by a release (the keys then reach the game only)
     private int _imr_last;                      // what imgui_release_tick released last frame (1 keyboard, 2 mouse)
     private int _imr_n, _imr_lines;             // releases begun this session; their log lines (at most k_imr_lines)
     private double _imr_block_t = -1;           // since when ImGui has captured the game's input in the headset (-1: it does not)
@@ -335,16 +340,21 @@ public sealed unsafe partial class FFXVRModule {
     private int _imr_unfocus;                   // the flat window's focus dropped as the panel took over
     private const int k_imr_lines = 8, k_imr_block_lines = 6;
 
-    /// <summary>Which of ImGui's captures this mod releases for the next frame (1 keyboard, 2 mouse; 0 none). Pure (the i4 check
-    /// compiles it alone). headset: the VR session on; ours_drawn: one of this mod's F8 windows was drawn this frame; pointer_on:
-    /// the laser pointer is on the panel; vrpad_nav: imgui_vrpad=2; fh_ui: Fahrenheit's save screen or menu is open; the rest as
-    /// ImGui has it this frame (ours_*: this mod's window, or a popup it opened).</summary>
+    /// <summary>Which of ImGui's captures this mod releases for the next frame (1 keyboard, 2 mouse) and whether it drops ImGui's
+    /// focus now (4; review M1: with only the keyboard flag released, a still-focused window would also take the arrow keys and
+    /// Enter through ImGui's keyboard navigation, moving its highlight and pressing its items while the same keys drive the game;
+    /// with no window focused ImGui navigates nothing and does not want the keyboard at all). 0 none. Pure (the i4 check compiles
+    /// it alone). headset: the VR session on; ours_drawn: one of this mod's F8 windows was drawn this frame; pointer_on: the laser
+    /// pointer is on the panel; vrpad_nav: imgui_vrpad=2; fh_ui: Fahrenheit's save screen or menu is open; ours_popup: a combo
+    /// list of ours is open; the rest as ImGui has it this frame (ours_*: this mod's window, or a popup it opened). The focus is
+    /// dropped with our own combo list open too (pointing away dismisses it, as a click elsewhere would); never with someone
+    /// else's popup open or a text field active. A laser click focuses the panel again.</summary>
     internal static int imgui_release_decide(bool headset, bool ours_drawn, bool pointer_on, bool vrpad_nav, bool fh_ui, bool text_input, bool item_active,
-                                             bool ours_focused, bool ours_hovered, bool any_hovered, bool popup_open) {
+                                             bool ours_focused, bool ours_hovered, bool any_hovered, bool popup_open, bool ours_popup) {
         if (!headset || !ours_drawn || pointer_on || vrpad_nav || fh_ui || item_active) return 0;
         int r = 0;
-        if (ours_focused && !text_input) r |= 1;
-        if (ours_hovered || (popup_open && ours_focused && !any_hovered)) r |= 2;
+        if (ours_focused && !text_input && (!popup_open || ours_popup)) r |= 1 | 4;
+        if (ours_hovered || (ours_popup && !any_hovered)) r |= 2;
         return r;
     }
     /// <summary>Every frame after the windows and the pointer (render_imgui_inner): the release above, a line when one begins, and
@@ -355,18 +365,19 @@ public sealed unsafe partial class FFXVRModule {
         bool vr_win = vrp_use() && _vrp_drawn_last, flat_win = !vr_win && _flat_drawn;
         bool fh_ui = _save_st != 0 || _fh_menu_open, text = Convert.ToBoolean(io.WantTextInput), active = ImGui.IsAnyItemActive();
         bool ptr = vr_win && _vrp_ptr_active;
-        bool any_hov = ImGui.IsWindowHovered(ImGuiHoveredFlags.AnyWindow);
-        bool popup = ImGui.IsPopupOpen("", ImGuiPopupFlags.AnyPopupId | ImGuiPopupFlags.AnyPopupLevel);
+        bool any_hov = im_any_window_hovered();
+        bool popup = im_any_popup_open();
         bool foc = vr_win ? _vrp_focused : _flat_focused, hov = vr_win ? _vrp_hovered : _flat_hovered;
-        int r = imgui_release_decide(_xr_on, vr_win || flat_win, ptr, _imgui_vrpad == 2, fh_ui, text, active, foc, hov, any_hov, popup);
-        if ((r & 1) != 0) ImGui.SetNextFrameWantCaptureKeyboard(false);
-        if ((r & 2) != 0) ImGui.SetNextFrameWantCaptureMouse(false);
+        int r = imgui_release_decide(_xr_on, vr_win || flat_win, ptr, _imgui_vrpad == 2, fh_ui, text, active, foc, hov, any_hov, popup, _ours_popup);
+        if ((r & 1) != 0) im_release_keyboard_next_frame();
+        if ((r & 2) != 0) im_release_mouse_next_frame();
+        if ((r & 4) != 0) { ImGui.SetWindowFocus((byte*)null); _imr_drops++; }   // review M1: the keys then reach the game only
         bool wk = Convert.ToBoolean(io.WantCaptureKeyboard), wm = Convert.ToBoolean(io.WantCaptureMouse);   // this frame's (Fahrenheit reads them)
         if (r != 0 && (r & ~_imr_last) != 0) {
             _imr_n++;
             if (_imr_lines < k_imr_lines) {
                 _imr_lines++;
-                d7_log(I($"imgui: this mod's {(vr_win ? "headset panel" : "F8 window")} releases ImGui's {((r & 3) == 3 ? "keyboard and mouse" : (r & 1) != 0 ? "keyboard" : "mouse")} capture ({(foc ? "it has the focus" : "not focused")}{(hov ? ", the cursor over it" : "")}; the pointer off the panel, no text field): Fahrenheit passes the game its input (release #{_imr_n}{(_imr_lines == k_imr_lines ? "; further ones are only counted (F8 > Developer)" : "")})"));
+                d7_log(I($"imgui: this mod's {(vr_win ? "headset panel" : "F8 window")} releases ImGui's {((r & 3) == 3 ? "keyboard and mouse" : (r & 1) != 0 ? "keyboard" : "mouse")} capture{((r & 4) != 0 ? " and drops its focus (the arrow keys and Enter reach the game only; a laser click focuses it again)" : "")} ({(foc ? "it had the focus" : "not focused")}{(hov ? ", the cursor over it" : "")}{(_ours_popup ? ", its combo list open" : "")}; the pointer off the panel, no text field): Fahrenheit passes the game its input (release #{_imr_n}{(_imr_lines == k_imr_lines ? "; further ones are only counted (F8 > Developer)" : "")})"));
             }
         }
         _imr_last = r;
@@ -389,8 +400,24 @@ public sealed unsafe partial class FFXVRModule {
     /// <summary>F8 > Developer > Logging & status > Headset and controllers: ImGui's capture now and the mod's releases.</summary>
     private string imgui_release_text() {
         ImGuiIOPtr io = ImGui.GetIO();
-        return I($"ImGui capture: keyboard {(Convert.ToBoolean(io.WantCaptureKeyboard) ? 1 : 0)}, mouse {(Convert.ToBoolean(io.WantCaptureMouse) ? 1 : 0)} (Fahrenheit withholds the game's input while either is 1); this mod releases {(_imr_last == 0 ? "nothing now" : (_imr_last & 3) == 3 ? "both now" : (_imr_last & 1) != 0 ? "the keyboard now" : "the mouse now")}, {_imr_n} times this session; the flat window's focus dropped for the panel {_imr_unfocus} times");
+        return I($"ImGui capture: keyboard {(Convert.ToBoolean(io.WantCaptureKeyboard) ? 1 : 0)}, mouse {(Convert.ToBoolean(io.WantCaptureMouse) ? 1 : 0)} (Fahrenheit withholds the game's input while either is 1); this mod releases {(_imr_last == 0 ? "nothing now" : (_imr_last & 3) == 3 ? "both now" : (_imr_last & 1) != 0 ? "the keyboard now" : "the mouse now")}, {_imr_n} times this session; the focus dropped by a release {_imr_drops} times, for the panel taking over {_imr_unfocus} times");
     }
+
+    // -- review m2: the ImGui calls this mod uses for the first time, one small wrapper each, the Dear ImGui function named in its
+    //    comment. If the owner's build fails on one of these names (Hexa.NET.ImGui's spelling), the fix is here, in one place.
+    /// <summary>Dear ImGui: ImGui::SetNextFrameWantCaptureKeyboard(false).</summary>
+    private static void im_release_keyboard_next_frame() => ImGui.SetNextFrameWantCaptureKeyboard(false);
+    /// <summary>Dear ImGui: ImGui::SetNextFrameWantCaptureMouse(false).</summary>
+    private static void im_release_mouse_next_frame() => ImGui.SetNextFrameWantCaptureMouse(false);
+    /// <summary>Dear ImGui: ImGui::IsPopupOpen("", ImGuiPopupFlags_AnyPopupId | ImGuiPopupFlags_AnyPopupLevel): any popup open.</summary>
+    private static bool im_any_popup_open() => ImGui.IsPopupOpen("", ImGuiPopupFlags.AnyPopupId | ImGuiPopupFlags.AnyPopupLevel);
+    /// <summary>Dear ImGui: ImGui::IsWindowHovered(ImGuiHoveredFlags_AnyWindow): the cursor over any ImGui window.</summary>
+    private static bool im_any_window_hovered() => ImGui.IsWindowHovered(ImGuiHoveredFlags.AnyWindow);
+    /// <summary>Dear ImGui: ImGui::IsWindowHovered(ImGuiHoveredFlags_RootAndChildWindows | ImGuiHoveredFlags_AllowWhenBlockedByPopup |
+    /// ImGuiHoveredFlags_AllowWhenBlockedByActiveItem), inside a Begin: the current window, its children or a popup it opened.</summary>
+    private static bool im_this_window_hovered() => ImGui.IsWindowHovered(ImGuiHoveredFlags.RootAndChildWindows | ImGuiHoveredFlags.AllowWhenBlockedByPopup | ImGuiHoveredFlags.AllowWhenBlockedByActiveItem);
+    /// <summary>Dear ImGui: ImGuiWindowFlags_NoFocusOnAppearing when on, else no flag (0).</summary>
+    private static ImGuiWindowFlags im_no_focus_on_appearing(bool on) => on ? ImGuiWindowFlags.NoFocusOnAppearing : (ImGuiWindowFlags)0;
 
     /// <summary>F8 > Controls > Menu panel (in the headset).</summary>
     private void vrp_ui() {
