@@ -392,8 +392,8 @@ public sealed unsafe partial class FFXVRModule {
                 _imr_block_logged = true; _imr_block_lines++;
                 string who = foc ? (vr_win ? "this mod's headset panel" : "this mod's F8 window")
                            : (vr_win || flat_win) ? "not this mod's window (another ImGui window, Fahrenheit's?, or none)" : "not this mod's (its menu is closed): another ImGui window, Fahrenheit's?, or none";
-                d7_log(I($"imgui: ImGui has held the game's input for {_now - _imr_block_t:F1} s in the headset: WantCaptureKeyboard {(wk ? 1 : 0)}, WantCaptureMouse {(wm ? 1 : 0)}; the focus: {who}; the cursor over an ImGui window {(any_hov ? "yes" : "no")}{(hov ? " (this mod's)" : "")}; a popup open {(popup ? "yes" : "no")}; an item held {(active ? "yes" : "no")}; "
-                     + $"this mod releases {(r == 0 ? "nothing (not its window, or imgui_vrpad=2)" : (r & 3) == 3 ? "both" : (r & 1) != 0 ? "the keyboard" : "the mouse")}. Fahrenheit gives the game no input meanwhile (keyboard and controllers): close F8, or point the controller away from the panel and pull the trigger"));
+                d7_log(I($"imgui: ImGui has held the game's input for {_now - _imr_block_t:F1} s in the headset: WantCaptureKeyboard {(wk ? 1 : 0)}, WantCaptureMouse {(wm ? 1 : 0)}; the focus: {who}; the cursor over an ImGui window {(any_hov ? "yes" : "no")}{(hov ? " (this mod's)" : "")}; a popup open {(popup ? "yes" : "no")}; an item held {(active ? "yes" : "no")}; ")
+                     + I($"this mod releases {(r == 0 ? "nothing (not its window, or imgui_vrpad=2)" : (r & 3) == 3 ? "both" : (r & 1) != 0 ? "the keyboard" : "the mouse")}. Fahrenheit gives the game no input meanwhile (keyboard and controllers): close F8, or point the controller away from the panel and pull the trigger"));
             }
         }
     }
