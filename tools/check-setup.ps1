@@ -68,11 +68,16 @@ function Get-CsDisplay {
     } catch { return $null }
 }
 
-# The PC's game controllers as the game sees them (GitHub #4): every present HID collection with a joystick, gamepad or
-# multi-axis usage (Generic Desktop 0x04 / 0x05 / 0x08: what DirectInput lists as a game controller, and the game takes as a pad);
-# XInput = "IG_" in its device id, the game's own test (FFX.exe asks WMI that, then makes an XInput pad object; any other becomes a
-# DirectInput pad). Name: the OEM name Windows keeps for its VID / PID, else the parent device's name, else its own. Returns
-# @(@{ Name; Id; XInput; Vid; Pid }) (empty: none), or $null when they cannot be listed (no Get-PnpDevice and no CIM). Read only.
+# The PC's game controllers as the game sees them (GitHub #4): every present, working HID collection with a joystick, gamepad
+# or multi-axis usage (Generic Desktop 0x04 / 0x05 / 0x08: what DirectInput lists as a game controller, and the game takes as a
+# pad), and the driving and flight ones (Simulation Controls 0x01 / 0x02 / 0x09 / 0x0A at the top, or a joystick whose OEM entry
+# says yoke 0x10 or car controller 0x40: DirectInput types them 0x17 / 0x16, which FFX.exe never adds). XInput = "IG_" in its
+# device id, the game's own test (FFX.exe asks WMI that, then makes an XInput pad object; any other becomes a DirectInput pad).
+# One entry a device (its collections, by parent or by id, de-duplicated). Name: the OEM name Windows keeps for its VID / PID,
+# else the bus-reported description (the parent's, then its own), else the parent's name unless generic ("USB Input Device"),
+# else its own. Returns @(@{ Name; Id; Kind = xinput | dinput | sim; XInput; Vid; Pid }) (empty: none), or $null when they cannot
+# be listed (no Get-PnpDevice and no CIM). Read only. (Review m4: names, the Bluetooth LE id form, duplicates, disabled devices,
+# wheels and flight sticks.)
 function Get-CsGameControllers {
     $devs = $null
     if (Get-Command Get-PnpDevice -ErrorAction SilentlyContinue) {
@@ -80,37 +85,64 @@ function Get-CsGameControllers {
     }
     if ($null -eq $devs) {   # Windows without the PnpDevice module: CIM's Win32_PnPEntity
         try {
-            $devs = @(Get-CimInstance -ClassName Win32_PnPEntity -Filter "PNPClass='HIDClass'" -ErrorAction Stop | Where-Object { $_.Present -ne $false } |
-                      ForEach-Object { New-Object PSObject -Property @{ InstanceId = "$($_.PNPDeviceID)"; FriendlyName = "$($_.Name)"; CompatibleID = @($_.CompatibleID) } })
+            $devs = @(Get-CimInstance -ClassName Win32_PnPEntity -Filter "PNPClass='HIDClass'" -ErrorAction Stop |
+                      ForEach-Object { New-Object PSObject -Property @{ InstanceId = "$($_.PNPDeviceID)"; FriendlyName = "$($_.Name)"; CompatibleID = @($_.CompatibleID); Present = $_.Present; Status = "$($_.Status)" } })
         } catch { return $null }
     }
-    $out = @()
+    $generic = '^(USB Input Device|HID-compliant (game controller|device|vendor-defined device)|Bluetooth HID Device|Bluetooth Low Energy GATT compliant HID device)$'
+    $byKey = [ordered]@{}; $seen = @{}
     foreach ($d in $devs) {
         $id = "$($d.InstanceId)"
-        if (-not $id) { continue }
+        if (-not $id -or $seen.ContainsKey($id)) { continue }
+        $seen[$id] = 1
+        if ($d.PSObject.Properties['Present'] -and $d.Present -eq $false) { continue }                       # not present
+        if ($d.PSObject.Properties['Status'] -and "$($d.Status)" -and "$($d.Status)" -ne 'OK') { continue }   # disabled or not working: the game cannot open it
         $compat = $null
         if ($d.PSObject.Properties['CompatibleID']) { $compat = $d.CompatibleID }
         if ($null -eq $compat) { try { $compat = (Get-PnpDeviceProperty -InstanceId $id -KeyName 'DEVPKEY_Device_CompatibleIds' -ErrorAction Stop).Data } catch { $compat = $null } }
-        $usage = @(@($compat) | Where-Object { "$_" -match '^HID_DEVICE_UP:0001_U:000[458]$' })
-        if ($usage.Count -eq 0) { continue }
-        $vid = if ($id -match '(?:VID_|VID&0002)([0-9A-Fa-f]{4})') { $Matches[1].ToUpperInvariant() } else { '' }   # (USB and Bluetooth forms)
+        $pad = @(@($compat) | Where-Object { "$_" -match '^HID_DEVICE_UP:0001_U:000[458]$' }).Count -gt 0
+        $sim = @(@($compat) | Where-Object { "$_" -match '^HID_DEVICE_UP:0002_U:000[129A]$' }).Count -gt 0
+        if (-not $pad -and -not $sim) { continue }
+        $vid = if ($id -match '(?:VID_|VID&0002|VID&02)([0-9A-Fa-f]{4})') { $Matches[1].ToUpperInvariant() } else { '' }   # (USB, Bluetooth and Bluetooth LE forms)
         $prd = if ($id -match 'PID[_&]([0-9A-Fa-f]{4})') { $Matches[1].ToUpperInvariant() } else { '' }
         $name = ''
         if ($vid -and $prd) {
             foreach ($root in 'HKCU:\System\CurrentControlSet\Control\MediaProperties\PrivateProperties\Joystick\OEM', 'HKLM:\SYSTEM\CurrentControlSet\Control\MediaProperties\PrivateProperties\Joystick\OEM') {
                 $oem = $root + '\VID_' + $vid + '&PID_' + $prd
                 if (-not $name) { $name = "$(Get-CsRegValue $oem 'OEMName')".Trim() }
+                if (-not $sim) {   # the OEM entry's flags (JOYREGHWSETTINGS.dwFlags): JOY_HWS_ISYOKE 0x10, JOY_HWS_ISCARCTRL 0x40
+                    $od = @(Get-CsRegValue $oem 'OEMData')   # (a REG_BINARY comes back as its bytes; both flags are in the first one)
+                    if ($od.Count -ge 4 -and $null -ne $od[0]) { try { if (([int]$od[0] -band 0x50) -ne 0) { $sim = $true } } catch { } }
+                }
             }
         }
-        if (-not $name) {
-            try {
-                $par = (Get-PnpDeviceProperty -InstanceId $id -KeyName 'DEVPKEY_Device_Parent' -ErrorAction Stop).Data
-                if ($par) { $name = "$((Get-PnpDevice -InstanceId $par -ErrorAction Stop).FriendlyName)".Trim() }
-            } catch { $name = '' }
+        $par = $null
+        try { $par = "$((Get-PnpDeviceProperty -InstanceId $id -KeyName 'DEVPKEY_Device_Parent' -ErrorAction Stop).Data)" } catch { $par = $null }
+        foreach ($who in @($par, $id)) {
+            if ($name -or -not $who) { continue }
+            try { $name = "$((Get-PnpDeviceProperty -InstanceId $who -KeyName 'DEVPKEY_Device_BusReportedDeviceDesc' -ErrorAction Stop).Data)".Trim() } catch { $name = '' }
+            if ($name -match $generic) { $name = '' }
+        }
+        if (-not $name -and $par) {
+            try { $name = "$((Get-PnpDevice -InstanceId $par -ErrorAction Stop).FriendlyName)".Trim() } catch { $name = '' }
+            if ($name -match $generic) { $name = '' }
         }
         if (-not $name) { $name = "$($d.FriendlyName)".Trim() }
         if (-not $name) { $name = 'unnamed' }
-        $out += New-Object PSObject -Property @{ Name = $name; Id = $id; XInput = ($id -match 'IG_'); Vid = $vid; Pid = $prd }
+        $xi = $id -match 'IG_'
+        $key = if ($par) { $par } else { ($id -replace '&COL[0-9A-Fa-f]{2}', '') -replace '&[0-9A-Fa-f]{4}$', '' }   # one entry a device, not a collection
+        if ($byKey.Contains($key)) {
+            $e = $byKey[$key]
+            if ($xi) { $e.XInput = $true }
+            if ($sim) { $e.Sim = $true }
+            continue
+        }
+        $byKey[$key] = New-Object PSObject -Property @{ Name = $name; Id = $id; XInput = $xi; Sim = $sim; Vid = $vid; Pid = $prd }
+    }
+    $out = @()
+    foreach ($e in $byKey.Values) {
+        $kind = if ($e.XInput) { 'xinput' } elseif ($e.Sim) { 'sim' } else { 'dinput' }
+        $out += New-Object PSObject -Property @{ Name = $e.Name; Id = $e.Id; Kind = $kind; XInput = $e.XInput; Vid = $e.Vid; Pid = $e.Pid }
     }
     return ,$out
 }
@@ -452,9 +484,10 @@ function Invoke-FfxvrSetupCheck {
     } else {
         foreach ($p in @($pads)) {
             $ids = if ($p.Vid -and $p.Pid) { "VID_$($p.Vid) PID_$($p.Pid)" } else { 'no VID / PID' }
-            if ($p.XInput) { Add-CsResult INFO 'Game controller' "$($p.Name) ($ids): XInput, an Xbox-style pad (the game merges the VR controllers into it)" }
+            if ($p.Kind -eq 'xinput') { Add-CsResult INFO 'Game controller' "$($p.Name) ($ids): XInput, an Xbox-style pad (FFX VR merges the VR controllers into it, and puts it first if another controller is ahead of it)" }
+            elseif ($p.Kind -eq 'sim') { Add-CsResult INFO 'Game controller' "$($p.Name) ($ids): a wheel or flight controller: the game ignores these" }
             else {
-                Add-CsResult WARN 'Game controller' "$($p.Name) ($ids): not XInput: the game may read it instead of the VR controllers" 'FFX VR now puts the VR controllers first; if they still do not work, unplug or disable it (Device Manager) for a test' 'a pad without Steam Input, vJoy, a SpaceMouse, a button box or pedals can all count; joy.cpl shows whether it reports input at rest'
+                Add-CsResult WARN 'Game controller' "$($p.Name) ($ids): not XInput: the game may read it instead of the VR controllers" 'FFX VR now puts the VR controllers first while they are live (vr_pad_first, on by default); if they still do not work, unplug or disable it (Device Manager) for a test' 'a pad without Steam Input, vJoy, a SpaceMouse, a button box or pedals can all count; joy.cpl shows whether it reports input at rest'
             }
         }
     }
