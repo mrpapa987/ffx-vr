@@ -636,8 +636,11 @@ game's key repeat), `vd_overlay_mask` (1: also delays Back
 and R3 by 80 ms, so the chord is seen first), `imgui_vrpad` (1 = the Quest controllers in Fahrenheit's save screen; 0 =
 off, also not installed at the next launch; 2 = in every ImGui window, Start and Back too, so both grips + menu is
 Fahrenheit's soft reset, a game over in battle), `imgui_vrpad_strict` (0; 1 = do not install when the game's XInput
-import resolves into ImGui's XInput DLL). The save screen's line in `ffxvr_diag.log` starts
-with `imgui pad:`; quick squeezes log `grips:` lines.
+import resolves into ImGui's XInput DLL), `vr_pad_first` (1: when another game controller is registered, such as a pad
+without Steam Input, vJoy or a SpaceMouse, the VR controllers are put at the game's pad slot 0 while they are live; 0 = the
+game's own order, for a pad you want to keep as the game's pad in the headset; F8 > Developer > Logging & status > Headset
+and controllers). The save screen's line in `ffxvr_diag.log` starts
+with `imgui pad:`; quick squeezes log `grips:` lines; the pad order logs `xipad:` and `input:` lines.
 
 ### Cloister spheres with your hands (F8 > Hands)
 

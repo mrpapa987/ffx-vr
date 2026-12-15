@@ -8886,3 +8886,103 @@ checklist asks a tester with only the x64 runtime to try it. Asking needs an int
 -Force` from a terminal (Install.cmd passes `%*`; only a double-click cannot). Tests: the winget stand-in writes to stdout
 and a transcript checks that its line reached the console; new cases for exit 0x8A15002B with the x64 runtime present,
 exit 0 with nothing installed, a throwing Read-Host and `pwsh -NonInteractive` in a terminal.
+
+## GitHub #4: the VR controllers first, and the game's input while the menu has the focus (0.1.0-alpha.3, 15 Dec 2026; ABI 79)
+
+The report (0.1.0-alpha.2, alpha.1 alike): in the headset neither the VR controllers nor the keyboard reached the game; flat,
+the keyboard worked; F8's "game pad slot 0" said "WARNING: not the game's first pad object". Two independent causes, both
+fixed below, with the exe facts each fix stands on.
+
+### 1. A DirectInput pad ahead of ours: `vr_pad_first`
+
+Every input device is one object in one list (`g_PInputDeviceList`, sentinel 0xC30FA8; mouse, keyboard, pads, touch, motion),
+appended at the tail as made (`PInputDevicePad_ctor` 0x6201A0, 0x6201E5-0x6201F5). The startup enumeration (0x624350 ->
+0x623330) sends joystick (0x14), gamepad (0x15) and first-person (0x18) devices to 0x6240E0, which makes an XInput pad object
+(vtable 0xB3FF9C) when the WMI test says "IG_" and a DirectInput pad object (vtable 0xB3FF80, 0x62425D-0x62430C) otherwise;
+both copy the DIDEVICEINSTANCEA to +0x12C (type +0x150, guidProduct +0x140, product name +0x258). The input mapper
+(`[[0xCC9CD8] + 0x2B8]`, App_Frame's ecx at 0x62E385) binds pad slot i (+0x38 + 4i, 18 slots, 0x626B80) to the list's i-th
+type-2 object in `PInputMapper_attachPads` 0x626AA0, **only into an empty slot** (0x626B0C `cmpl $0,(%edi); jne`), setting
+that object's four axis mappings (its +0x38..+0x44 -> its +0x6C.., ids 1, 2, 4, 5, threshold 0.2 from 0xB412C4). It runs
+every frame from 0x62E040 (from App_Frame 0x62E340 and, in Lulu's Fury window only, the async poll 0x42F790). The game reads
+pad **0** only: `Input_KeyDown` 0x629CA0, `getStickAxis` 0x628470 and `consumePadButton` 0x626960 index the slots afresh on
+every call and read the object's own state (mapped bytes +0x18 + (id - 11), the axis mappings, the latch at +0x28); the
+mapper keeps nothing per slot. A DirectInput pad made at startup therefore owns slot 0, and xipad's virtual pad (made later,
+when the VR pad is live) became binding 1: polled every frame, never read.
+
+The fix (`ffxvr_xipad.h` "issue #4", the xipad block's `xip_order_tick`; no new code-site patch): after each App_Frame, in
+`xip_input_stub` (the game's main thread), with our virtual pad made and `vr_pad_first` on (ini, default 1; F8 > Developer >
+Logging & status > Headset and controllers), once attachPads has bound ours at slot k > 0, the two slot pointers are swapped:
+slot 0 = ours, slot k = the pad that held slot 0. Two interlocked compare-exchanges (`xip::order_apply`): each store checks the
+slot still holds what was read, a half-made swap is undone, and both objects are checked by their vtables first (slot 0 a pad
+object, ours an XInput pad; otherwise refused for good, said once). Gates (`xip::order_decide`): outside Lulu's Fury window
+(`g_AsyncControllerOn` 0x133C930, set at 0x891C7E and cleared at 0x891FD8 by the battle code; the stub waits 500 ms after it
+was last seen on, longer than the async thread's 16 ms pass), and only with our pad idle (no mapped button, every stick
+inside its threshold: no press appears or vanishes in the game's eyes at the swap). Why it holds: attachPads never rebinds a
+filled slot, later arrivals take the next empty one, both objects keep their own axis mappings and latch, and nothing is
+removed before `Input_Shutdown` 0x625680, which deletes through the list (the slots' order does not matter there, so no
+restore at shutdown). The order is put back (the same gates) when the VR pad has not been live for 3 s (a short drop does
+nothing) or `vr_pad_first` goes to 0, and swapped again when they come back. If the slots ever change under us (not the
+game's own code), the swap is forgotten and nothing is written (`O_LOST`). A real XInput pad counted at startup (no virtual
+pad of ours) is left exactly as before; alpha.1's case (a DirectInput pad and no XInput object) is the same as the tester's:
+xipad adds ours at binding 1 and the swap puts it first. The cost: while the VR controllers hold slot 0, the DirectInput pad is
+polled but not read (hence the switch). Log: `xipad: VR pad first (vr_pad_first=1): the game's pad slot 0 is now ...` with both
+devices' names, `xipad: the game's pad order put back (...)`, at most 8 such lines; F8's row says "put first" and counts.
+
+### 2. Fahrenheit's ImGui input hold, with the F8 window focused in the headset
+
+Fahrenheit 1.0.0-alpha12's `h_pinput` (its hook of `Phyre_PFramework_PInput_Update` 0x625770) returns 0 without calling the
+update while `io.WantCaptureKeyboard || io.WantCaptureMouse` (or its own input lock); it sets `NavEnableKeyboard`, so any
+focused ImGui window sets WantCaptureKeyboard, and the OS cursor over an ImGui window (or a popup open, or a mouse button held
+that began on one) sets WantCaptureMouse. Skipping 0x625770 skips every device's poll: keyboard, mouse, DirectInput and
+XInput pads, so the VR controllers' merge too. The documented flow put the focus there: F8 open at start, **Headset** clicked
+in it, then the headset's window `"FFX VR###ffxvr_vr"` (34 x 34 em at the desktop's right edge) appearing focused; only closing
+F8, an off-panel trigger pull or a desktop click outside ImGui gave it back. Flat, the player clicks the game and it works.
+
+The fix (managed, `vrpanel.cs` / `module.cs`): the headset's window has `NoFocusOnAppearing` (so has the flat window while the
+headset is on); when the panel takes over from the flat window that had the focus, `SetWindowFocus(null)`; and every frame
+in the headset, after the windows and the pointer, `imgui_release_decide` (pure; scratch `i4_chk` compiles it alone and runs
+every input): with this mod's window drawn, the pointer off the panel, no item held, not `imgui_vrpad=2` (the controllers
+drive ImGui's navigation there) and neither Fahrenheit's save screen nor its menu open, the keyboard is released
+(`SetNextFrameWantCaptureKeyboard(false)`) when our window has the focus and no text field is active, the mouse
+(`SetNextFrameWantCaptureMouse(false)`) when our window (or a popup it opened) is under the cursor, or our popup is open with
+the cursor over no window. That is ImGui's own override, applied at its next NewFrame, which is what Fahrenheit's hook reads
+on the main thread. Never in flat play (F8 on the desktop behaves as before: clicking into it types into its fields), never for
+Fahrenheit's F7 window or save screen, never while typing. The off-panel trigger pull (S3) stays as a backstop. Log: `imgui:
+this mod's headset panel releases ImGui's keyboard capture ...` when a release begins (at most 8 lines, then counted on F8's
+"ImGui capture" row), `imgui: the headset's menu panel took over from the flat F8 window: its focus dropped`.
+
+### 3. Diagnostics (`ffxvr_diag.log`, all rate-limited)
+
+- `input: the game's device list ...`: every object in list order (kind by vtable; a pad's name, DirectInput type, VID / PID,
+  XInput index and pad slot, "the one the game reads" for slot 0), at the first binding and whenever the list or the slots
+  change, at most 12 times a session (sampled every 100 ms in the input stub).
+- `input: the game's pad slot 0 (...) has shown input for N s ...`: the keyboard gate. 0x632A30 reads the main keyboard
+  bindings only while no pad-0 button bit is set and pad 0's left stick is exactly 0 after the 0.2 cross deadzone
+  (0x632E3B `test ebx; jne`, then `fucom` against 0 with `jp` at 0x632E4E / 0x632E5B; a NaN also skips them), so a held or
+  off-centre slot-0 device (an unacquired DirectInput pad reads as d-pad Up held, 0x62DB0A) blocks them. Logged when it
+  lasts 2 s while a key was pressed (keyboard 0, mapper +0x80, its keys +0x18..) or while the VR pad is live and slot 0 is not
+  ours; its end too; at most 6.
+- `input: the game window has not been in front for N s in the headset: ...`: the foreground window's class and process
+  name (never its title) when it is not the game's window (`g_hWnd` 0xCC9CE8: the keyboard and the DirectInput pads are
+  DISCL_FOREGROUND), checked every 250 ms in the headset; its end; at most 6. (`xip_fg_tick`, above the xipad block: it calls
+  Windows.)
+- `imgui: ImGui has held the game's input for N s in the headset: ...`: WantCaptureKeyboard / Mouse, whose focus (this mod's
+  window or another: ImGui's public API does not name the focused window, and the mod reads no ImGui internals), the cursor,
+  popups, an item held, and what the mod releases; not while pointing, typing or in Fahrenheit's screens; at most 6.
+- F8 > Developer > Logging & status > Headset and controllers: "game pad slot 0: ... | slot 0 now: "<name>" (<kind>)", the
+  "VR controllers first" checkbox, and "ImGui capture: keyboard N, mouse N ...".
+
+`Check setup.cmd` (`tools/check-setup.ps1`, `[Game controllers]`, read only): every present HID collection with a Generic
+Desktop joystick (0x04), gamepad (0x05) or multi-axis (0x08) usage, by its compatible IDs (`Get-PnpDevice -PresentOnly -Class
+HIDClass` and `DEVPKEY_Device_CompatibleIds`; CIM's `Win32_PnPEntity` when the PnpDevice module is missing; an INFO line when
+neither can be used), named by the OEM name Windows keeps for its VID / PID, else its parent device, else itself; "IG_" in its
+id is XInput (INFO), anything else a WARN: "not XInput: the game may read it instead of the VR controllers", fix "FFX VR now
+puts the VR controllers first; if they still do not work, unplug or disable it (Device Manager) for a test".
+
+Tests: xipad_chk (`xipad_test`: the decision over every input and its time gates, the swap and the restore on a mock of the 18
+slots through a plain compare-exchange, the refusals, the holds, the kinds, the gate, and the exe's facts above as bytes;
+`xipad32`: the glue cut verbatim runs with the game's own attachPads machine code binding a mock mapper: the tester's case
+swapped, the binder every frame not rebinding, a later arrival at slot 2, the Fury window holding a restore, a short drop,
+`vr_pad_first` off and on, the slots changed under us, our pad held, a keyboard object in slot 0 refused, the keyboard-gate
+line, a real XInput pad at startup untouched, ours first untouched), setup_chk (4 new cases, two of them running the real
+listing on stand-ins of Get-PnpDevice / CIM), i4_chk (the managed rule). Not tested: the game itself, MSVC, Windows.

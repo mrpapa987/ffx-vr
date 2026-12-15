@@ -5,6 +5,28 @@ All notable changes for players. Versions follow [Semantic Versioning](https://s
 
 ## 0.1.0-alpha.3 - unreleased
 
+### Fixed
+
+- **The VR controllers did nothing when another game controller was registered on the PC** (GitHub #4), even one that is
+  not a gamepad: a PlayStation or Nintendo pad without Steam Input, vJoy, a SpaceMouse, a button box or pedals. The game
+  binds the controller it finds first and reads only that one, so the VR controllers came second and were ignored (the F8
+  warning "not the game's first pad object"). Now the VR controllers are put first while they are live; the game's own
+  order comes back when they stop for 3 s. To keep a real pad as the game's pad in the headset, untick F8 > Developer >
+  Logging & status > Headset and controllers > "VR controllers first" (`vr_pad_first`, default 1). With an Xbox-style
+  (XInput) pad attached at startup nothing changes: the VR controllers are merged into it as before.
+- **The keyboard and the controllers locked while the headset's menu panel had the focus** (GitHub #4): ticking
+  **Headset** in F8, or opening the panel, left the F8 window with the keyboard focus, and Fahrenheit then gives the game
+  no input at all (keyboard, mouse and controllers) until F8 is closed. The panel now opens without taking the focus, the
+  flat window's focus is dropped when the panel takes over, and in the headset the menu no longer holds the game's input
+  while you are not pointing at it (typing into a text field and Fahrenheit's own screens work as before). Flat play is
+  unchanged.
+- `Check setup.cmd` lists the PC's game controllers and warns about each one that is not an Xbox-style (XInput) pad: the
+  game may read it instead of the VR controllers. Information only, as before; it changes nothing.
+- New lines in `ffxvr_diag.log` for such reports: the game's device list in its order (`input:`), the swap (`xipad:`),
+  the game's pad slot 0 holding the main keyboard keys for over 2 s (`input:`), the game window not in front for over
+  2 s in the headset (`input:`), and ImGui holding the game's input for over 2 s in the headset (`imgui:`). F8 >
+  Developer > Logging & status > Headset and controllers names the device in the game's pad slot 0.
+
 ### Overdrives
 
 - **Swing your own sword in Swordplay and Bushido** (with "Weapon in your hand" and "also in Swordplay and Bushido" on,

@@ -107,6 +107,12 @@ Try each, and note any that does nothing or does the wrong thing:
 - **First person**: your own body is hidden, your shadow stays. Walking goes where you look.
 - A menu (the game's main menu, a shop, dialogue): on a panel in front of you, readable.
 - A save sphere: Fahrenheit's save / load screen works with the left stick, A / B, and the grips page the list.
+- **Keyboard and controllers with the menu open (GitHub #4)**: with the F8 panel open in the headset, point away from
+  it and walk with the left stick, then press the arrow keys and Enter on the keyboard: both should move the game. Close
+  F8, untick **Headset** in it, tick it again: the keyboard and the controllers should still work at once. If either
+  does nothing, F8 > Developer > Logging & status > Headset and controllers shows "game pad slot 0" (the device the game
+  reads) and "ImGui capture": copy both lines into your report, and say what `Check setup.cmd` lists under
+  `[Game controllers]`.
 - **SteamVR (experimental: the Steam Frame confirmed working by a tester; the Valve Index untested, testers welcome)**: with a Steam Frame or Valve Index
   controllers, check that both sticks, both triggers and grips, and the face buttons work. The Quest layout carries
   over: on the Steam Frame the left d-pad's down is X and its up, left and right are Y, the right A is A and the right
