@@ -124,8 +124,7 @@ function Find-FfxvrGame {
 }
 
 # What fh.dll in $bin is: Version, Commit (from its ProductVersion '1.0.0+<commit>'; the alphas had '1.0.0-alphaNN+<commit>'),
-# Tested (that commit is $FfxvrFhCommit; with no commit in the string: a signed fh.dll whose version is $FfxvrFhVersion),
-# Signed (a Valid Authenticode signature: the official release zip is signed by its maintainer; a source
+# Tested (that commit is $FfxvrFhCommit), Signed (a Valid Authenticode signature: the official release zip is signed by its maintainer; a source
 # build is not signed at all) and a one-line Text. Any other signature status (e.g. UnknownError on a PC that could not
 # fetch the signer's root) is shown as it is, not as a source build. $null if there is no fh.dll.
 function Get-FfxvrFhInfo([string]$bin) {
@@ -143,7 +142,7 @@ function Get-FfxvrFhInfo([string]$bin) {
     [pscustomobject]@{
         Version = "$v".Trim()
         Commit  = $c
-        Tested  = [bool](($c -and ($c -like ($FfxvrFhCommit.Substring(0, 7) + '*'))) -or (-not $c -and $sig -and "$v".Trim() -eq $FfxvrFhVersion))
+        Tested  = [bool]($c -and ($c -like ($FfxvrFhCommit.Substring(0, 7) + '*')))
         Signed  = [bool]$sig
         Text    = "$("$v".Trim()) ($short, $kind)"
     }
