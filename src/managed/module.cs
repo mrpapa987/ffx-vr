@@ -217,7 +217,7 @@ public sealed unsafe partial class FFXVRModule : FhModule {   // partial: the bu
     private float _our_px = k_fh_font_px;                         // FH-2: this frame's pushed size, computed before the push
     private uint _save_st;        // cpu-lean: this frame's save_screen_state(), read once in push_all
     private bool _fh_menu_open;   // latched: set at OPEN (2: Fahrenheit draws the menu, from a full-screen black), cleared at CLOSED (0)
-    /// <summary>Fahrenheit's save-screen state word (FhSavePal is internal; FhSavePal.pal_addr_screen_state, FFX: 0x8CB994, a DWORD in
+    /// <summary>Fahrenheit's save-screen state word (not public: FhSaves._pal_addr_screen_state in 1.0.0, FhSavePal before; FFX: 0x8CB994, a DWORD in
     /// FFX.exe's .data, VA 0xCCB994): 0 closed, 1 opening, 2 open, 3 / 4 unnamed. A guarded read (native, VirtualQuery first):
     /// an access violation is fatal under Fahrenheit's stage-0 debugger even inside a try.</summary>
     private uint save_screen_state() {

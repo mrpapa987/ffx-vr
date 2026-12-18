@@ -3261,8 +3261,10 @@ static void ws_selftest() {
          pass ? (g_keep_off ? "; the kept exe runs OFF for the session: " : "; image page: ") : "", pass ? g_keep_why : "");
 }
 
-/// Every page of [p, p+len) is committed and readable (no guard / no-access). The stage-0 debugger makes an
-/// access violation fatal even inside __try, so this check, not SEH, is what keeps a stale pointer harmless.
+/// Every page of [p, p+len) is committed and readable (no guard / no-access). Fahrenheit's stage 0 is a debugger: it sees
+/// an access violation first, even one inside __try, writes a crash dump and a crash log (the game may stall 20-60 s while
+/// it fetches symbols), then passes it on (DBG_EXCEPTION_NOT_HANDLED), so the __except still runs and the game goes on.
+/// A fault is never free, so this check, not SEH, is what keeps a stale pointer harmless; the __try is the last resort.
 /// (cpu-lean: the loop is cpu::range_check, ffxvr_cpu.h, the same test; on the render thread it is timed and counted, and a
 /// range inside a page run of FFX.exe's image already seen readable this frame is answered from the region cache: the exe is
 /// never unloaded and its sections never decommitted, so such a run cannot be freed between the query and the read.)
@@ -3390,8 +3392,10 @@ static bool ot_readable(const void* p, size_t len, DWORD tid) {
 /// Copies `len` bytes from game memory. Returns 1 on success, 0 if the range
 /// is not readable (stale battle pointers, an uninitialised actor table at
 /// start-up). The pages are checked with VirtualQuery first: Fahrenheit's
-/// stage-0 is a debugger and an access violation is fatal under it even
-/// inside __try, so faulting on purpose is not an option. (vq-lean: on the
+/// stage 0 is a debugger and sees an access violation first, even inside
+/// __try: it writes a crash dump and a crash log (the game may stall 20-60 s
+/// fetching symbols), then passes it on, so the __except below still runs and
+/// the game goes on. Faulting on purpose is not an option. (vq-lean: on the
 /// render thread with fast_reads on, safe_read_fast. lean2: the other threads
 /// check with ot_readable, the working-set check first with fast_reads on.)
 extern "C" __declspec(dllexport) __declspec(noinline) int ffxvr_safe_read(const void* src, void* dst, unsigned len) {   // (noinline: _ReturnAddress names the caller, review N6)
@@ -19260,7 +19264,8 @@ extern "C" __declspec(dllexport) int ffxvr_hook_calls() {
 //    loader lock, the CRT lock, Phyre's lock, a driver lock or g_mutex). All other work (classification, the module table,
 //    formatting, the log write) runs with nothing suspended, into fixed static buffers. Memory is read with RPM (stacks)
 //    or plain reads of ranges checked once with range_readable (FFX.exe's .text, the lock object): Fahrenheit's stage-0
-//    debugger makes any access violation fatal, even inside __try.
+//    debugger sees any access violation first, even inside __try, and writes a dump and a crash log for it (the game may
+//    stall while it fetches symbols) before the program's own handler runs.
 // 2. The lock release (ini load_lock_release, live; saved; managed ffxvr_lock_release_set every frame), always around our
 //    xrWaitFrame and nothing else (LL-1: a release around the game's Present call would leave the immediate context
 //    unserialised against the main thread's lock holders: removed). Load phases (ffxvr_prof_phase: 1 battle entry, 2 battle
@@ -20002,7 +20007,8 @@ extern "C" __declspec(dllexport) int ffxvr_load_info(int* out, int n) {
 //    the extra first, so that slot is not lost; c_est is the 90th percentile of a Present list's start-to-Present time.
 //
 // Memory reads: the call site and its neighbours (range_readable first), the game's lock object (ril_init checked it),
-// the PEvent's handle (the same read as the game's 0x4302A0). Fahrenheit's stage-0 debugger makes any fault fatal.
+// the PEvent's handle (the same read as the game's 0x4302A0). Fahrenheit's stage-0 debugger dumps any fault (a crash dump,
+// a crash log, maybe a stall), even one our code would handle.
 // ---------------------------------------------------------------------------
 
 static float g_sr_margin_ms = 2.5f, g_sr_inject_deg = 0.f;
