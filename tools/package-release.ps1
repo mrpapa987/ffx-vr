@@ -88,14 +88,12 @@ $natDll = Join-Path $proj 'src\native\bin\Win32\Release\ffxvr_native.dll'
 if (-not (Test-Path $natDll)) { Fail "ffxvr_native.dll not found at $natDll. Build first." }
 
 # The managed output: the newest ffxvr.dll with a manifest beside it, never a Debug build (one
-# from Visual Studio can be newer). The Debug test runs on the path below src\managed.
+# from Visual Studio can be newer), and only a build for $FfxvrTfm: an older build for Fahrenheit alpha12 is never packed
+# (tools\paths.ps1 Get-FfxvrManagedBuilds, shared with build-mod; the Debug test runs on the path below src\managed).
 $srcMgd = Join-Path $proj 'src\managed'
-$mgd = @(Get-ChildItem -LiteralPath $srcMgd -Recurse -File -Filter "$modId.dll" -ErrorAction SilentlyContinue |
-         Where-Object { $r = $_.FullName.Substring($srcMgd.Length)
-                        $r -match '\\(bin|artifacts)\\' -and $r -notmatch '\\(debug|dbg)(_[^\\]*)?\\' -and
-                        (Test-Path -LiteralPath (Join-Path $_.DirectoryName "$modId.manifest.json")) } |
+$mgd = @(Get-FfxvrManagedBuilds $srcMgd $modId | Where-Object { Test-Path -LiteralPath (Join-Path $_.DirectoryName "$modId.manifest.json") } |
          Sort-Object LastWriteTime -Descending)
-if ($mgd.Count -eq 0) { Fail "no Release $modId.dll with a manifest under src\managed. Build first." }
+if ($mgd.Count -eq 0) { Fail "no Release $modId.dll with a manifest under src\managed (in a \$FfxvrTfm\ folder). Build first." }
 $mgdDir = $mgd[0].DirectoryName
 Write-Host "Mod files from: $mgdDir"
 if ($mgd.Count -gt 1) { Write-Host ('  (also found, older: ' + (($mgd | Select-Object -Skip 1 | ForEach-Object { $_.DirectoryName }) -join '; ') + ')') }
@@ -225,6 +223,8 @@ foreach ($f in $FmvTools) {
 foreach ($f in @(Get-ChildItem -LiteralPath $root -Recurse -File)) {
     $rel = $f.FullName.Substring($root.Length + 1)
     if ($f.Name -eq 'PRIVATE-do-not-share.txt' -or $f.Name -like '*.private.glb') { Fail "$rel is marked private" }
+    # Fahrenheit.Sdk 1.0 packs a .nupkg / .snupkg on every build: never part of the player zip.
+    if (@('.nupkg', '.snupkg') -contains $f.Extension.ToLowerInvariant()) { Fail "${rel}: a NuGet package from the build does not belong in the zip" }
     if ($f.Extension -eq '.glb' -and -not $f.FullName.StartsWith($handsDst + [IO.Path]::DirectorySeparatorChar, [StringComparison]::OrdinalIgnoreCase)) { Fail "${rel}: a .glb outside mod\$modId\hands\" }
     # FMV depth (tools\paths.ps1 $FfxvrFmvDepthDir) is made on a player's PC from the game's videos and must never ship:
     # no .fvd, no fmvdepth\ folder (the depth or its previews), no video. The converter's own files are the one exception:

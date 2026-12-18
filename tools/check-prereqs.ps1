@@ -28,7 +28,7 @@ Add-Line ('  Build: ' + [System.Environment]::OSVersion.Version)
 
 # ---------------------------------------------------------------- .NET
 Add-Line ''
-Add-Line '[.NET SDKs]  (need a 10.x entry)'
+Add-Line '[.NET SDKs]  (need an 11.x entry: Fahrenheit 1.0 builds for .NET 11; winget install Microsoft.DotNet.SDK.11)'
 if (Get-Command dotnet -ErrorAction SilentlyContinue) {
     $sdks = & dotnet --list-sdks 2>&1
     if ($sdks) { $sdks | ForEach-Object { Add-Line "  $_" } } else { Add-Line '  none reported' }
@@ -37,7 +37,7 @@ if (Get-Command dotnet -ErrorAction SilentlyContinue) {
 }
 
 Add-Line ''
-Add-Line '[.NET runtimes, x86]  (the Fahrenheit mod is a 32-bit managed plugin)'
+Add-Line '[.NET runtimes, x86]  (need an 11.x entry: the Fahrenheit mod is a 32-bit managed plugin)'
 $dotnet86 = Join-Path ${env:ProgramFiles(x86)} 'dotnet\dotnet.exe'
 if (Test-Path $dotnet86) {
     $rts = & $dotnet86 --list-runtimes 2>&1 | Where-Object { $_ -match 'Microsoft\.NETCore\.App' }

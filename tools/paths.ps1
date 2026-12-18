@@ -23,7 +23,7 @@ $FfxvrFhVersion    = '1.0.0'
 $FfxvrFhCommit     = '4892fc6cb28402ca23b23b4f81d9cb02cdcc544b'   # tag v1.0.0
 # The .NET that this Fahrenheit.Sdk builds for (its Sdk.props TargetFramework). build-mod needs this SDK, and build-mod and
 # package-release take the managed output only from a ...\<FfxvrTfm>\ folder, so an old build for another Fahrenheit
-# (bin\Release\net10.0\) is never deployed or packed. The two must agree (tests\pins.py checks).
+# (alpha12 built for the .NET before) is never deployed or packed. The two must agree (tests\pins.py checks).
 $FfxvrDotnetMajor  = 11
 $FfxvrTfm          = 'net11.0'
 $FfxvrGameOverride = $null
@@ -147,6 +147,18 @@ function Get-FfxvrFhInfo([string]$bin) {
         Signed  = [bool]$sig
         Text    = "$("$v".Trim()) ($short, $kind)"
     }
+}
+
+# The managed build's outputs under $SrcMgd (src\managed), for build-mod and package-release: each <ModId>.dll of a
+# Release build for $FfxvrTfm (below $SrcMgd: a \bin\ or \artifacts\ folder and a \<FfxvrTfm>\ folder; never a Debug
+# one, which Visual Studio can make newer), the folders with a manifest first, then the newest. Only the DLL is matched,
+# so the .nupkg / .snupkg that Fahrenheit.Sdk 1.0 packs on every build are never picked up. An empty result when none.
+function Get-FfxvrManagedBuilds([string]$SrcMgd, [string]$ModId) {
+    $tfm = '*\' + $FfxvrTfm + '\*'
+    @(Get-ChildItem -LiteralPath $SrcMgd -Recurse -File -Filter "$ModId.dll" -ErrorAction SilentlyContinue |
+      Where-Object { $r = $_.FullName.Substring($SrcMgd.Length)
+                     $r -match '\\(bin|artifacts)\\' -and $r -notmatch '\\(debug|dbg)(_[^\\]*)?\\' -and $r -like $tfm } |
+      Sort-Object @{ e = { Test-Path -LiteralPath (Join-Path $_.DirectoryName "$ModId.manifest.json") } }, LastWriteTime -Descending)
 }
 
 # A PE file's machine type (0x14C x86, 0x8664 x64, 0xAA64 ARM64), or $null when it is not readable as one.

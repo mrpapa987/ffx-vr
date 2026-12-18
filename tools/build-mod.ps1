@@ -51,7 +51,15 @@ if (-not $NoDeploy -and (Get-FfxvrGameProcess).Count -gt 0) {
 # so an old ffxvr.dll would be deployed as if it were new.
 if (-not (Get-Command dotnet -ErrorAction SilentlyContinue)) {
     Log ''
-    Log 'ERROR: dotnet (the .NET 10 SDK) is not on PATH. Install it: winget install Microsoft.DotNet.SDK.10'
+    Log "ERROR: dotnet (the .NET $FfxvrDotnetMajor SDK) is not on PATH. Install it: winget install Microsoft.DotNet.SDK.$FfxvrDotnetMajor"
+    exit 1
+}
+# Fahrenheit.Sdk builds for $FfxvrTfm (tools\paths.ps1): an older SDK alone fails late with NETSDK1045, so say it here.
+$sdks = @(& dotnet --list-sdks 2>$null | ForEach-Object { "$_".Trim() } | Where-Object { $_ })
+if (-not ($sdks | Where-Object { $_ -match ('^' + $FfxvrDotnetMajor + '\.') })) {
+    Log ''
+    Log "ERROR: no .NET $FfxvrDotnetMajor SDK found (Fahrenheit.Sdk $FfxvrFhVersion builds for $FfxvrTfm). Install it: winget install Microsoft.DotNet.SDK.$FfxvrDotnetMajor"
+    if ($sdks.Count -gt 0) { Log ('  dotnet --list-sdks: ' + ($sdks -join '; ')) } else { Log '  dotnet --list-sdks listed none.' }
     exit 1
 }
 # The SDK version the project builds against, and the release tools\paths.ps1 says FFX VR is tested with.
@@ -224,16 +232,14 @@ foreach ($id in 'fahrenheit.sdk', 'fahrenheit') {
     else { Log "WARNING: no record of $id $fhVer in _ext\nuget (NUGET_PACKAGES set? nuget.config missing?): source not checked" }
 }
 
-# Never a Debug build (one from Visual Studio can be newer than this Release build). The test runs
-# on the path below src\managed, so a clone under e.g. C:\debug\ still works.
-$dll = Get-ChildItem -LiteralPath $srcMgd -Recurse -File -Filter "$modId.dll" -ErrorAction SilentlyContinue |
-       Where-Object { $r = $_.FullName.Substring($srcMgd.Length); $r -match '\\(bin|artifacts)\\' -and $r -notmatch '\\(debug|dbg)(_[^\\]*)?\\' } |
-       Sort-Object @{ e = { Test-Path -LiteralPath (Join-Path $_.DirectoryName "$modId.manifest.json") } }, LastWriteTime -Descending |
-       Select-Object -First 1
+# Never a Debug build (one from Visual Studio can be newer than this Release build), and only a build for $FfxvrTfm (an
+# older build for Fahrenheit alpha12 and its .NET is never deployed). The tests run on the path below src\managed, so a
+# clone under e.g. C:\debug\ still works (tools\paths.ps1 Get-FfxvrManagedBuilds, shared with package-release).
+$dll = Get-FfxvrManagedBuilds $srcMgd $modId | Select-Object -First 1
 
 if (-not $dll) {
     Log ''
-    Log "ERROR: built $modId.dll not found under $srcMgd"
+    Log "ERROR: built $modId.dll not found under $srcMgd (a Release build in a \$FfxvrTfm\ folder)"
     exit 1
 }
 
@@ -274,7 +280,9 @@ try {
         } | Remove-Item -Force -ErrorAction Stop
     }
     New-Item -ItemType Directory -Force -Path $dest -ErrorAction Stop | Out-Null
-    Get-ChildItem -LiteralPath $outDir | Copy-Item -Destination $dest -Recurse -Force -ErrorAction Stop
+    # (never a NuGet package: Fahrenheit.Sdk 1.0 packs one on every build; it is not part of the mod)
+    Get-ChildItem -LiteralPath $outDir | Where-Object { @('.nupkg', '.snupkg') -notcontains $_.Extension.ToLowerInvariant() } |
+        Copy-Item -Destination $dest -Recurse -Force -ErrorAction Stop
     Copy-Item -LiteralPath $natDll          -Destination $dest -Force -ErrorAction Stop
     Copy-Item -LiteralPath $oxrDll.FullName -Destination $dest -Force -ErrorAction Stop
     # VR hands: the shipped hand packs -> <mod>\hands\<name>\ (their files replaced). A pack folder of the user's own is

@@ -2,12 +2,14 @@
 #
 # Builds Fahrenheit from source (the managed components and the native stage0/stage1 loaders), by
 # default at the release FFX VR is tested with ($FfxvrFhCommit in tools\paths.ps1, tag
-# v1.0.0-alpha12). Players and most developers don't need this: install the official release zip
+# v1.0.0). Players and most developers don't need this: install the official release zip
 # with  tools\install-fahrenheit.ps1 -Zip <zip>  (INSTALL-ALPHA step 4). Use this for another
 # commit (-Commit, -Latest), or when the release zip is not an option.
 #
-# Requires: Visual Studio Build Tools 2026 with the C++ workload, and vcpkg
-# integration enabled once via:   vcpkg integrate install
+# Requires: Visual Studio Build Tools 2026 with the C++ workload, the .NET 11 SDK (Fahrenheit 1.0
+# targets net11.0: winget install Microsoft.DotNet.SDK.11), and vcpkg integration enabled once via:
+#   vcpkg integrate install
+# (The loader list and the MSB3030 quirk below were written against alpha12; not yet re-checked on 1.0.0.)
 #
 # This script does NOT touch the game folder. It builds and reports only.
 # Log is written as UTF-8 to logs\ in this repository.
@@ -15,7 +17,7 @@
 # Run with:
 #   powershell -ExecutionPolicy Bypass -File .\tools\build-fahrenheit-full.ps1     (from the repository folder)
 #   ... -Latest            build the newest main instead of the tested release (untested with FFX VR)
-#   ... -Commit <hash|tag> build a specific commit or tag, e.g. -Commit v1.0.0-alpha12
+#   ... -Commit <hash|tag> build a specific commit or tag, e.g. -Commit v1.0.0
 # Then tools\install-fahrenheit.ps1 copies the result into the game folder.
 
 param(
