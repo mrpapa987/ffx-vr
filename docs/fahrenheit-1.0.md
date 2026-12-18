@@ -35,6 +35,8 @@ Upstream: **.NET 11 in both x86 and x64**, and the **Visual C++ Redistributable 
       `Microsoft.DotNet.Runtime.11` with `--architecture x86` and `--architecture x64`, and
       `Microsoft.VCRedist.2015+.x86` / `Microsoft.VCRedist.2015+.x64`.
 - [ ] `tools/check-setup.ps1`: the same checks (read-only), each FAIL with its fix ("Install.cmd can install it for you").
+- [ ] The version policy (`paths.ps1` `Get-FfxvrFhInfo`'s Tested, check-setup's Version row): any signed 1.0.x, and an
+      `fh.dll` whose version string carries no commit; today only the exact tested commit counts as tested (Phase 2).
 - [ ] Docs: README-zip sections 1 and 2 and the quick start, `docs/setup.md`, TESTING.md (`docs/tester-checklist.md`),
       README.md, the CHANGELOG.
 - [ ] Replace every ".NET 10" mention. As of this writing: `CHANGELOG.md` (history: leave the old entries),
@@ -65,10 +67,13 @@ Upstream now says: extract Fahrenheit **anywhere** and run `fhstage0.exe <path t
 - [ ] The runtime now loads after other mods (upstream #414): re-test our hooks (the import hook, the call-site patches,
       xipad's chain, the limiter probe) and the `loadorder` line.
 - [x] #414 also means our init hooks are applied before Fahrenheit's, and Fahrenheit stops at the first one that fails, so
-      one failure of ours would leave Fahrenheit's own hooks out. The hook guard (`src/managed/hook_guard.cs`) checks each
-      target's first bytes before queueing it, and at the first frame that each one starts with a jump (a red line in F8
-      if not) (Phase 1). Most targets have no exact prologue on record yet: the launch log's `hook guard:` line lists their
-      first bytes, to pin them later.
+      one failure of ours would leave Fahrenheit's own hooks out, its D3D11 set-up and so its overlay (F7, F8) included.
+      The hook guard (`src/managed/hook_guard.cs`) checks each target's first bytes before queueing it: against the
+      prologue in `docs/exe-analysis.md` section 26 where there is one; otherwise it refuses only a ret (C3 / C2) and
+      warns about a jump or int3 already there. About 4 s after init a timer thread (not the overlay, which may never
+      come up) checks that each target starts with a jump, once more 8 s later if not, and names any that does not in the
+      FFX VR log and `ffxvr_diag.log`; the F8 red line is only a second signal (Phase 1). Most targets have no exact
+      prologue on record yet: the launch log's `hook guard:` line lists their first bytes, to pin them later.
 
 ## Changed contracts to re-check
 

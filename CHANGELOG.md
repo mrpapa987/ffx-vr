@@ -19,10 +19,12 @@ in progress: the install and Check setup changes for Fahrenheit 1.0 come next.
 ### Fixed
 
 - **A hook that fails could stop Fahrenheit's own hooks.** Fahrenheit 1.0 starts its own runtime after the mods and stops
-  installing hooks at the first one that fails, so a failed hook of FFX VR's could leave Fahrenheit's saves and file
-  loading without theirs. Before each hook is set up at launch, FFX VR now checks that the game function still starts as
-  expected; if not, that hook is skipped, its feature is off for the session, and the log says which. After launch it
-  checks that every hook went in; if one did not, the F8 window shows a red line naming it.
+  installing hooks at the first one that fails, so a failed hook of FFX VR's could leave Fahrenheit's saves, file
+  loading and even its overlay without theirs. Before each hook is set up at launch, FFX VR now checks the start of the
+  game function: where the expected bytes are known and differ, or where the function is too short to hook, that hook is
+  skipped, its feature is off for the session, and the log says which. A few seconds after launch it checks that every
+  hook went in, and if one did not, it names it in `ffxvr_diag.log` and the FFX VR log (then look at Fahrenheit's
+  `core.log` too). If the F8 window can still open, it also shows a red line.
 
 ## 0.1.0-alpha.3 - unreleased
 

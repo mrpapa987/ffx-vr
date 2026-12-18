@@ -120,8 +120,38 @@ check('build-mod deploy skips .nupkg / .snupkg', re.search(r"'\.nupkg',\s*'\.snu
 hg = read('src/managed/hook_guard.cs') if os.path.isfile(os.path.join(ROOT, 'src/managed/hook_guard.cs')) else ''
 check('hook guard: init queue helpers check prologues (diag7, load_diag) and stickrep shares the test',
       'hook_prologue_ok(' in read('src/managed/diag7.cs') and 'hook_prologue_ok(' in read('src/managed/load_diag.cs')
-      and 'prologue_matches(' in read('src/managed/stickrep.cs') and 'hook_guard_check' in read('src/managed/module.cs')
-      and '_hg_missing' in read('src/managed/menu.cs') and 'void hook_guard_check' in hg)
+      and 'prologue_matches(' in read('src/managed/stickrep.cs') and 'hook_guard_init_done' in read('src/managed/module.cs')
+      and '_hg_missing' in read('src/managed/menu.cs'))
+check('hook guard: the after-commit check runs on a timer, not from the overlay',
+      re.search(r'new\s+System\.Threading\.Timer\(\s*_\s*=>\s*hook_guard_tick\(\)', hg) is not None
+      and 'hook_guard_tick' not in read('src/managed/module.cs'))
+
+# The pinned prologues (hook_guard.cs k_pro_*, each with the target's VA in its comment) against the hook table in
+# docs/exe-analysis.md section 26 (its rows: | 0x<VA> name | ... | <hex bytes, "xx" for a relocated address> | ...).
+sec = re.search(r'^## 26\..*?(?=^## 27\.)', read('docs/exe-analysis.md'), re.S | re.M)
+doc = {}
+for row in (sec.group(0).splitlines() if sec else []):
+    cells = [c.strip() for c in row.strip().strip('|').split('|')]
+    if len(cells) >= 4 and re.match(r'0x[0-9A-F]{6}\b', cells[0]):
+        toks = []
+        for t in cells[3].split():
+            if not re.fullmatch(r'[0-9A-F]{2}', t):
+                break
+            toks.append(t)
+        doc[cells[0].split()[0].upper().replace('0X', '0x')] = ' '.join(toks)
+pins = {}
+for m in re.finditer(r'byte\[\]\s+(k_pro_\w+)\s*=\s*\{([^}]*)\};\s*//\s*(0x[0-9A-Fa-f]{6})', hg):
+    pins[m.group(1)] = (m.group(3).upper().replace('0X', '0x'), ' '.join(f'{int(x, 16):02X}' for x in re.findall(r'0x([0-9A-Fa-f]{2})', m.group(2))))
+bad = [f'{k} {va}: {b} vs section 26 {doc.get(va)}' for k, (va, b) in sorted(pins.items()) if doc.get(va) != b]
+check('hook guard: the pinned prologues equal docs/exe-analysis.md section 26', len(pins) == 4 and not bad,
+      '; '.join(bad) or ', '.join(f'{k} {va} {b}' for k, (va, b) in sorted(pins.items())))
+
+m = re.search(r'return\s*!\(([^;]*)\);\s*//\s*no pin:', hg)
+refused = sorted(set(re.findall(r'0x([0-9A-F]{2})', m.group(1)))) if m else None
+check('hook guard: a target with no pinned prologue (load_diag) is refused only for a ret (C3 / C2)',
+      refused == ['C2', 'C3'] and 'hook_prologue_ok("load diagnostics", name, addr, null)' in read('src/managed/load_diag.cs'),
+      f'refused first bytes {refused}')
+check('name_is (unused) is gone', re.search(r'\bbool\s+name_is\s*\(', read('src/managed/module.cs')) is None)
 
 print()
 print('Phase 2: the player\'s tools and the docs (TODO until the next phase; never a failure)')
