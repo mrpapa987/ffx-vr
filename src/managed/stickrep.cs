@@ -63,7 +63,7 @@ public sealed unsafe partial class FFXVRModule {
         if (!_native_ok || _fn_safe_read == null || _fn_sr_gate == null) { _sr_status = "off (the native helper did not load)"; _logger.Info("stick reprojection: " + _sr_status); return; }
         new FhCallLocation("FFX.exe", ksr_flush).try_resolve(out _asr_flush);
         new FhCallLocation("FFX.exe", ksr_kick).try_resolve(out _asr_kick);
-        // The prologues, against FFX.exe (guarded reads: Fahrenheit's stage-0 debugger makes a fault fatal). Another mod's hook
+        // The prologues, against FFX.exe (guarded reads: Fahrenheit's stage-0 debugger dumps any fault, even a handled one). Another mod's hook
         // (or another game build) refuses both: the extra frames then stay off, which is the old behaviour.
         bool pf = sr_prologue(_asr_flush, ksr_flush_bytes), pk = sr_prologue(_asr_kick, ksr_kick_bytes);
         if (!pf || !pk) {

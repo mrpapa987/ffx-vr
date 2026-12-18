@@ -5329,9 +5329,10 @@ SF1-SF3, N1-N4, N6-N8) and review 2 (od-guard-review2.md: SF1, SF2, N1-N4).
     sends the three settings alone (`ffxvr_cpu_report(v, -3)`; natives before vq-lean ignore n <= 0) right after the native
     loads in init, before any frame reads, and on any frame whose report is not sent, so `fast_reads=0` holds from the
     first read and does not depend on render_imgui finishing. An older ffxvr.dll never sends it: the old path.
-  - **Why not SEH.** Under alpha12's stage 0 an access violation is fatal even inside `__try` (section 2 of
-    exe-analysis.md); upstream's #388 passes first-chance exceptions on but writes a minidump and two stack walks for each
-    one above 0xC0000000 first. A vectored handler comes after the debugger too. Faulting on purpose stays out.
+  - **Why not SEH.** Stage 0 (alpha12 and 1.0.0 alike) sees an access violation first, even inside `__try`: it writes a
+    minidump, a crash log and two stack walks (the game may stall 20-60 s fetching symbols), then passes it on, so the
+    `__except` still runs and the game goes on (corrected 18 Dec 2026, with section 2 of exe-analysis.md: both called it
+    fatal; #388 only changes codes outside stage 0's crash filter). A vectored handler comes after the debugger too. Faulting on purpose stays out.
   - **Why the cache alone was not enough.** The main and loader threads run while our hook does (load lock, `va:` lines at
     zone changes and battle starts and ends), so a block can be freed in the middle of our frame; a kept run copied with
     memcpy would then fault. The kernel's copy is what makes a stale entry harmless. It is also stronger than the old path

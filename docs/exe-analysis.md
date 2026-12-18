@@ -33,8 +33,10 @@ gva. A full-text dump (2.8 M lines) with `grep` is faster than any tool for
 
 ## 2. Constraints that shape every runtime experiment
 
-- **Fahrenheit stage 0 is a debugger.** Any access violation in the process
-  is fatal even inside `__try` (SEH never gets it), and hardware breakpoints /
+- **Fahrenheit stage 0 is a debugger.** It sees any access violation in the
+  process first, even inside `__try`: a crash dump, a crash log and maybe a
+  20-60 s stall fetching symbols, then it passes it on, so the `__except` still
+  runs (corrected 18 Dec 2026: this said "fatal"), and hardware breakpoints /
   single-step exceptions never reach a vectored handler of ours. So: never
   probe memory by faulting; `VirtualQuery` first (`ffxvr_safe_read`; or a
   copy by the kernel, ReadProcessMemory, which fails without a fault: vq-lean's
