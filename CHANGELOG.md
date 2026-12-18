@@ -3,6 +3,27 @@
 All notable changes for players. Versions follow [Semantic Versioning](https://semver.org/); the
 `-alpha.N` releases are tested on one setup only (Quest 3, Virtual Desktop VDXR, RTX 3080 Ti).
 
+## 0.2.0-alpha.1 - unreleased
+
+Moves FFX VR to **Fahrenheit 1.0.0** and **.NET 11**. It will not run on Fahrenheit 1.0.0-alpha12; 0.1.0-alpha.2 stays the
+last release for that. It also brings everything listed under 0.1.0-alpha.3 below, which is not released on its own. Work
+in progress: the install and Check setup changes for Fahrenheit 1.0 come next.
+
+### Changed
+
+- Built against Fahrenheit 1.0.0 (`Fahrenheit.Sdk` 1.0.0, commit 4892fc6). Building the mod needs the .NET 11 SDK
+  (`winget install Microsoft.DotNet.SDK.11`); `tools\build-mod.ps1` says so when it is missing.
+- The build tools only deploy or pack a build for .NET 11, never an older one left in `bin\`, and never the NuGet
+  packages that Fahrenheit's SDK now writes on every build.
+
+### Fixed
+
+- **A hook that fails could stop Fahrenheit's own hooks.** Fahrenheit 1.0 starts its own runtime after the mods and stops
+  installing hooks at the first one that fails, so a failed hook of FFX VR's could leave Fahrenheit's saves and file
+  loading without theirs. Before each hook is set up at launch, FFX VR now checks that the game function still starts as
+  expected; if not, that hook is skipped, its feature is off for the session, and the log says which. After launch it
+  checks that every hook went in; if one did not, the F8 window shows a red line naming it.
+
 ## 0.1.0-alpha.3 - unreleased
 
 ### Fixed

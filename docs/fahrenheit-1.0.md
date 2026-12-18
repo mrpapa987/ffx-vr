@@ -6,12 +6,22 @@ when Fahrenheit's next release comes out. Upstream docs (paths in
 `docs/guides/guide-compat.md`, `docs/guides/guide-error-reporting.md`, `docs/design/settings.md`, `docs/design/install-structure.md`.
 Re-read them at the release: what is below is what they said on 12 Dec 2026.
 
+**18 Dec 2026: Fahrenheit 1.0.0 is out (tag `v1.0.0`, commit 4892fc6). Branch `fh-1.0` does the move in phases. Phase 1
+(the build) is ticked below; `python3 tests/pins.py` checks it and lists what Phase 2 (the player's tools and the docs)
+still has to change.**
+
 ## The build
 
-- [ ] `src/managed/ffxvr.csproj`: `Sdk="Fahrenheit.Sdk/<new version>"`.
-- [ ] `tools/paths.ps1`: `$FfxvrFhVersion` and `$FfxvrFhCommit` (the tag's commit); `tools/build-mod.ps1` checks the csproj
-      against `$FfxvrFhVersion`, and `package-release.ps1` too.
-- [ ] The .NET 11 SDK on the build PC (`docs/setup.md`'s toolchain table: today .NET SDK 10.0.201).
+- [x] `src/managed/ffxvr.csproj`: `Sdk="Fahrenheit.Sdk/1.0.0"`, version 0.2.0-alpha.1 (Phase 1).
+- [x] `tools/paths.ps1`: `$FfxvrFhVersion = '1.0.0'` and `$FfxvrFhCommit` (4892fc6..., tag v1.0.0); `tools/build-mod.ps1`
+      checks the csproj against `$FfxvrFhVersion`, and `package-release.ps1` too (Phase 1).
+- [x] The .NET 11 SDK on the build PC: `build-mod.ps1` stops without one (`winget install Microsoft.DotNet.SDK.11`), and
+      `check-prereqs.ps1` asks for 11.x (Phase 1).
+- [ ] `docs/setup.md`'s toolchain table still says .NET SDK 10.0.201 (Phase 2).
+- [x] Fahrenheit.Sdk 1.0.0 builds for net11.0 and packs a `.nupkg` / `.snupkg` on every build (#382): build-mod and
+      package-release take the managed output only from a `\net11.0\` folder (`Get-FfxvrManagedBuilds` in `paths.ps1`), and
+      never deploy or ship a NuGet package (Phase 1).
+- [x] `Actor.chr_name` is `byte*` in 1.0.0 (it was `char*`): our name helpers take `byte*` (Phase 1).
 - [ ] The zip README's `{FAHRENHEIT_RELEASE}` / `{FAHRENHEIT_COMMIT}` come from `paths.ps1`: check the download file name in
       section 2 (`fahrenheit_release_<release>.zip`) still matches upstream's asset name.
 
@@ -54,21 +64,31 @@ Upstream now says: extract Fahrenheit **anywhere** and run `fhstage0.exe <path t
 
 - [ ] The runtime now loads after other mods (upstream #414): re-test our hooks (the import hook, the call-site patches,
       xipad's chain, the limiter probe) and the `loadorder` line.
+- [x] #414 also means our init hooks are applied before Fahrenheit's, and Fahrenheit stops at the first one that fails, so
+      one failure of ours would leave Fahrenheit's own hooks out. The hook guard (`src/managed/hook_guard.cs`) checks each
+      target's first bytes before queueing it, and at the first frame that each one starts with a jump (a red line in F8
+      if not) (Phase 1). Most targets have no exact prologue on record yet: the launch log's `hook guard:` line lists their
+      first bytes, to pin them later.
 
 ## Changed contracts to re-check
 
-- [ ] Texture loading (#379), if we use it (the HD texture pack goes through Fahrenheit's file serving).
-- [ ] The printf hook signatures.
-- [ ] FhCall table changes.
-- [ ] `FhEncoding.decode` (unchanged as of 12 Dec 2026).
-- [ ] The save screen's state is internal to Fahrenheit (`FhSaves.pal_state_screen` in `src/core/save_pal.cs`; it was
-      `FhSavePal` before #374): we only read its address (0x8CB994), which is unchanged.
+- [x] Texture loading (#379): we use none of it (our hands and target art go through the native side).
+- [x] The printf hook signatures: we hook none of them.
+- [x] FhCall table changes: we call and hook none of its entries (our own delegates and addresses).
+- [x] `FhEncoding.decode`: the same signature in 1.0.0 (only the battle research log calls it).
+- [x] The save screen's state is internal to Fahrenheit (`FhSaves` in `src/core/save_pal.cs`; it was `FhSavePal` before
+      #374): we only read its address (0x8CB994), which is unchanged in 1.0.0.
+- [x] Other API we use, compared between the two tags: `Globals`, `Btl.battle_state`, `BtlWindow`'s fields, `Chr`'s fields,
+      `FhUtil`, `FhCallHandle` / `FhCallLocation`, `FhModule`, `FhModContext.Paths`, `FhLoad`, the manifest flags: unchanged.
+      `BtlWindowType`'s names are now upper case (`MAIN`, ...): only a developer log line shows them.
 - [ ] The ffx-rust symbol map is unaffected (the same FFX.exe).
 
 ## Crash handling and logs
 
-- [ ] Noncontinuable exceptions now stop the game (#388): our guarded reads (`ffxvr_safe_read`, the SEH blocks) must stay
-      continuable.
+- [x] Noncontinuable exceptions now stop the game (#388): #388 only changes what stage 0 returns for codes outside its
+      crash filter; an access violation is inside it (a dump and a crash log, then passed on, as in alpha12), so our
+      guarded reads behave as before. The native comments that called such a fault "fatal even inside __try" are corrected
+      (Phase 1).
 - [ ] **Upstream's rule for modders** (`docs/guides/guide-error-reporting.md`, "For modders"): "**Never** install your own
       exception handlers (SEH/VEH), or devise separate/alternate error reporting systems." FFX VR installs no vectored
       handler and no unhandled-exception filter, but `src/native/ffxvr_native.cpp` has **6** frame-based
