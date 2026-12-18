@@ -373,7 +373,8 @@ public sealed unsafe partial class FFXVRModule {
 
         // warnings, only when present
         if (_detour_status != "installed") ui_warn($"Draw detours: {_detour_status}. Stereo, cursor hiding and the UI panel may not work; core.log has the details.", k_red);
-        if (_hg_missing.Length > 0) ui_warn(_hg_missing, k_red);   // hook guard (#414): a hook queued at init is not in after Fahrenheit's commit
+        string hgm = System.Threading.Volatile.Read(ref _hg_missing);   // hook guard (#414): a hook queued at init is not in after Fahrenheit's commit (set by its timer thread)
+        if (hgm.Length > 0) ui_warn(hgm, k_red);
         if (_ini_note.Length > 0) ui_warn(_ini_note, k_amber);   // R30 / B8-12, for the session
         if (_xr_drop_image)   // a test toggle that blacks out the headset after 30 frames: always visible while it is on
             ui_warn("TEST ON: the eye image is being dropped (Developer > Camera & stereo > Headset tests). The headset holds the last frame, then goes black. Untick it to resume.", k_red);

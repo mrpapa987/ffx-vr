@@ -380,7 +380,7 @@ public sealed unsafe partial class FFXVRModule : FhModule {   // partial: the bu
         sr_init();      // stickrep (stickrep.cs): the flush gate's two hooks, queued last of all ours (Fahrenheit's commit stops at the first failing insertion)
         dmg3d_init();   // 3D damage numbers (dmg3d.cs): the hop table; the queue draw's hook only with dmg3d_hide2d=1, after all the others
         odt_row_init(); // strike the targets (od_gest.cs): the game's Bushido row's hook only with od_targets_hide2d=1, last
-        hook_guard_init_done();   // hook guard (#414, hook_guard.cs): one line with the first bytes each hook above was checked against
+        hook_guard_init_done();   // hook guard (#414, hook_guard.cs): the first bytes each hook above was checked against; the after-commit check (a timer, 4 s)
         return true;
     }
 
@@ -2884,7 +2884,6 @@ public sealed unsafe partial class FFXVRModule : FhModule {   // partial: the bu
         sr_resolve();      // stickrep: the same, for the flush gate's two detours
         dmg3d_resolve();   // 3D damage numbers: the same, for the queue draw's detour (dmg3d_hide2d)
         odt_row_resolve(); // strike the targets: the same, for the Bushido row's detour (od_targets_hide2d)
-        hook_guard_check(); // hook guard (#414): once, does every target queued at init start with a jump (Fahrenheit's commit got past it)?
         try_install_hooks();
         if (_native_ready) draw_markers();
         if (_native_ready && _diag_actors) actors_auto_log();   // LD2-8: diag_actors (default 0)

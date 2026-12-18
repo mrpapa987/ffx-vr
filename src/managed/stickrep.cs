@@ -81,7 +81,7 @@ public sealed unsafe partial class FFXVRModule {
         _sr_hooks_ok = ok == 2;
         _sr_status = $"flush gate hooks: {a}, {b} (queued last of all; native waits for the kick hook's first call)";
     }
-    private bool sr_prologue(nint addr, byte[] want) => prologue_matches(addr, want, out _);   // the hook guard's test (hook_guard.cs)
+    private bool sr_prologue(nint addr, byte[] want) => prologue_matches(addr, want, out _, out _);   // the hook guard's test (hook_guard.cs)
     /// <summary>Render thread, with diag7_resolve / ld_resolve before try_install_hooks: both originals, once (B7-1).</summary>
     private void sr_resolve() {
         if (!_sr_queued || _sr_resolved_rt) return;
