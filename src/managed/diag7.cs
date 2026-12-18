@@ -89,9 +89,10 @@ public sealed unsafe partial class FFXVRModule {
         _h7_rsz = h7_rsz; new FhCallLocation("FFX.exe", k7_rsz).try_resolve(out _a7_rsz);
         if (want_cur) { _h7_tgt = h7_tgt; _h7_turn = h7_turn; new FhCallLocation("FFX.exe", k7_tgt).try_resolve(out _a7_tgt); new FhCallLocation("FFX.exe", k7_turn).try_resolve(out _a7_turn); }
         if (want_join) { _h7_join = h7_join; new FhCallLocation("FFX.exe", k7_join).try_resolve(out _a7_join); }
-        string one(string name, nint addr, Func<bool> f) {
+        string one(string name, nint addr, byte[] want, Func<bool> f) {
             if (addr == 0) { _logger.Error($"build 7 diagnostics: hook {name}: FFX.exe not found"); return name + " NOT RESOLVED"; }
-            try { bool ok = f(); if (ok) _d7_last_ok = true; _logger.Info($"build 7 diagnostics: hook {name} {(ok ? "queued" : "REFUSED")}"); return name + (ok ? " queued" : " REFUSED"); }
+            if (!hook_prologue_ok("build 7 diagnostics", name, addr, want)) return name + " NOT QUEUED (its first bytes differ; see the log)";   // hook guard (#414)
+            try { bool ok = f(); if (ok) { _d7_last_ok = true; hook_queued(name, addr); } _logger.Info($"build 7 diagnostics: hook {name} {(ok ? "queued" : "REFUSED")}"); return name + (ok ? " queued" : " REFUSED"); }
             catch (Exception e) { _logger.Error($"build 7 diagnostics: hook {name}: {e}"); return name + " FAILED (" + e.GetType().Name + ")"; }
         }
         // The join is queued last of these four: Fahrenheit applies queued hooks in order, and the join is the one the main thread
@@ -101,11 +102,11 @@ public sealed unsafe partial class FFXVRModule {
         // status text and core.log show it.)
         string a = "target pointer off (cursor_source=legacy and diag_build7=0 at launch)", b = "turn pointer off (the same)", c = "job join not hooked";
         if (want_cur) {
-            _d7_last_ok = false; a = one("target pointer 0x49C870", _a7_tgt, () => new FhCallHandle<d7_void>(new FhCallLocation((void*)_a7_tgt)).hook(this, _h7_tgt!)); _h7_tgt_ok = _d7_last_ok;
-            _d7_last_ok = false; b = one("turn pointer 0x492590", _a7_turn, () => new FhCallHandle<d7_turn>(new FhCallLocation((void*)_a7_turn)).hook(this, _h7_turn!)); _h7_turn_ok = _d7_last_ok;
+            _d7_last_ok = false; a = one("target pointer 0x49C870", _a7_tgt, k_pro_tgt, () => new FhCallHandle<d7_void>(new FhCallLocation((void*)_a7_tgt)).hook(this, _h7_tgt!)); _h7_tgt_ok = _d7_last_ok;
+            _d7_last_ok = false; b = one("turn pointer 0x492590", _a7_turn, k_pro_turn, () => new FhCallHandle<d7_turn>(new FhCallLocation((void*)_a7_turn)).hook(this, _h7_turn!)); _h7_turn_ok = _d7_last_ok;
         }
-        string d = one("backbuffer resize 0x199210", _a7_rsz, () => new FhCallHandle<d7_resize>(new FhCallLocation((void*)_a7_rsz)).hook(this, _h7_rsz!));
-        if (want_join) { _d7_last_ok = false; c = one("job join 0x644B30", _a7_join, () => new FhCallHandle<d7_void>(new FhCallLocation((void*)_a7_join)).hook(this, _h7_join!)); _h7_join_ok = _d7_last_ok; }   // the smooth anchor needs it; queued last
+        string d = one("backbuffer resize 0x199210", _a7_rsz, k_pro_rsz, () => new FhCallHandle<d7_resize>(new FhCallLocation((void*)_a7_rsz)).hook(this, _h7_rsz!));
+        if (want_join) { _d7_last_ok = false; c = one("job join 0x644B30", _a7_join, k_pro_join, () => new FhCallHandle<d7_void>(new FhCallLocation((void*)_a7_join)).hook(this, _h7_join!)); _h7_join_ok = _d7_last_ok; }   // the smooth anchor needs it; queued last
         _d7_status = $"{(_diag7 ? "logging on" : "logging off (diag_build7=0)")}; hooks: {a}, {b}, {d}, {c}. \"queued\" is not \"installed\": Fahrenheit applies them after init (a MinHook failure is in core.log; a success is logged only at Debug level). The proof is each hook's \"called for the first time\" line in ffxvr_diag.log with diag_build7=1 (the target and turn pointers only in a battle)";
     }
 

@@ -112,6 +112,7 @@ public sealed unsafe partial class FFXVRModule {
         if (_a_dmg_draw == 0) { _dmg_hook_status = "not hooked: FFX.exe not found"; return; }
         try {
             _dmg_hook_ok = new FhCallHandle<d7_void>(new FhCallLocation((void*)_a_dmg_draw)).hook(this, _h_dmg_draw!);
+            if (_dmg_hook_ok) hook_queued("queue draw 0x893290", _a_dmg_draw);   // hook guard (#414): checked at the first frame (its bytes were checked above)
             _dmg_hook_status = _dmg_hook_ok ? "queue draw 0x893290 queued (\"queued\" is not \"installed\": the readout's call count proves it in a battle)" : "the queue draw hook was REFUSED (another mod hooks 0x893290?): the flat numbers stay";
         }
         catch (Exception e) { _dmg_hook_status = $"the queue draw hook FAILED ({e.GetType().Name}): the flat numbers stay"; }

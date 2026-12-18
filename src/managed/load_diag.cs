@@ -161,7 +161,8 @@ public sealed unsafe partial class FFXVRModule {
         string one(string name, nint addr, Func<bool> f) {
             all++;
             if (addr == 0) { _logger.Error($"load diagnostics: hook {name}: FFX.exe not found"); return name + " NOT RESOLVED"; }
-            try { bool r = f(); if (r) ok++; _logger.Info($"load diagnostics: hook {name} {(r ? "queued" : "REFUSED")}"); return name + (r ? " queued" : " REFUSED"); }
+            if (!hook_prologue_ok("load diagnostics", name, addr, null)) return name + " NOT QUEUED (its first bytes look patched; see the log)";   // hook guard (#414): no exact prologue recorded for these
+            try { bool r = f(); if (r) { ok++; hook_queued(name, addr); } _logger.Info($"load diagnostics: hook {name} {(r ? "queued" : "REFUSED")}"); return name + (r ? " queued" : " REFUSED"); }
             catch (Exception e) { _logger.Error($"load diagnostics: hook {name}: {e}"); return name + " FAILED (" + e.GetType().Name + ")"; }
         }
         string s = string.Join(", ", new[] {

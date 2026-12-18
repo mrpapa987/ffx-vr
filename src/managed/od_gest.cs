@@ -122,7 +122,7 @@ public sealed unsafe partial class FFXVRModule {
         try {
             _odt_row_hook_ok = new FhCallHandle<d7_void>(new FhCallLocation((void*)_a_odt_row)).hook(this, _h_odt_row!);
             _odt_row_status = _odt_row_hook_ok ? "the Bushido row 0x892740 queued (its calls in a battle prove it)" : "the Bushido row hook was REFUSED (another mod hooks 0x892740?): the game's row stays";
-            if (_odt_row_hook_ok) _odt_row_install = 1;
+            if (_odt_row_hook_ok) { _odt_row_install = 1; hook_queued("Bushido row 0x892740", _a_odt_row); }   // hook guard (#414): checked at the first frame too
         }
         catch (Exception e) { _odt_row_status = $"the Bushido row hook FAILED ({e.GetType().Name}): the game's row stays"; }
         _logger.Info("odt: " + _odt_row_status);

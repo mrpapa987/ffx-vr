@@ -72,22 +72,16 @@ public sealed unsafe partial class FFXVRModule {
         }
         _hsr_flush = hsr_flush; _hsr_kick = hsr_kick;
         int ok = 0;
-        string one(string name, Func<bool> f) {
-            try { bool r = f(); if (r) ok++; _logger.Info($"stick reprojection: hook {name} {(r ? "queued" : "REFUSED")}"); return name + (r ? " queued" : " REFUSED"); }
+        string one(string name, nint addr, Func<bool> f) {
+            try { bool r = f(); if (r) { ok++; hook_queued(name, addr); } _logger.Info($"stick reprojection: hook {name} {(r ? "queued" : "REFUSED")}"); return name + (r ? " queued" : " REFUSED"); }
             catch (Exception e) { _logger.Error($"stick reprojection: hook {name}: {e}"); return name + " FAILED (" + e.GetType().Name + ")"; }
         }
-        string a = one("full flush 0x615EA0", () => new FhCallHandle<dsr_flush>(new FhCallLocation((void*)_asr_flush)).hook(this, _hsr_flush!));
-        string b = one("kick 0x615210", () => new FhCallHandle<dsr_kick>(new FhCallLocation((void*)_asr_kick)).hook(this, _hsr_kick!));
+        string a = one("full flush 0x615EA0", _asr_flush, () => new FhCallHandle<dsr_flush>(new FhCallLocation((void*)_asr_flush)).hook(this, _hsr_flush!));
+        string b = one("kick 0x615210", _asr_kick, () => new FhCallHandle<dsr_kick>(new FhCallLocation((void*)_asr_kick)).hook(this, _hsr_kick!));
         _sr_hooks_ok = ok == 2;
         _sr_status = $"flush gate hooks: {a}, {b} (queued last of all; native waits for the kick hook's first call)";
     }
-    private bool sr_prologue(nint addr, byte[] want) {
-        if (addr == 0 || _fn_safe_read == null || want.Length > 16) return false;
-        byte* b = stackalloc byte[16];
-        if (_fn_safe_read((void*)addr, b, (uint)want.Length) == 0) return false;
-        for (int i = 0; i < want.Length; i++) if (b[i] != want[i]) return false;
-        return true;
-    }
+    private bool sr_prologue(nint addr, byte[] want) => prologue_matches(addr, want, out _);   // the hook guard's test (hook_guard.cs)
     /// <summary>Render thread, with diag7_resolve / ld_resolve before try_install_hooks: both originals, once (B7-1).</summary>
     private void sr_resolve() {
         if (!_sr_queued || _sr_resolved_rt) return;
