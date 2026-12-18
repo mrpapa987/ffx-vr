@@ -23,7 +23,7 @@ $FfxvrFhVersion    = '1.0.0'
 $FfxvrFhCommit     = '4892fc6cb28402ca23b23b4f81d9cb02cdcc544b'   # tag v1.0.0
 # The .NET that this Fahrenheit.Sdk builds for (its Sdk.props TargetFramework). build-mod needs this SDK, and build-mod and
 # package-release take the managed output only from a ...\<FfxvrTfm>\ folder, so an old build for another Fahrenheit
-# (alpha12 built for the .NET before) is never deployed or packed. The two must agree (tests\pins.py checks).
+# (an older Fahrenheit built for the .NET before) is never deployed or packed. The two must agree (tests\pins.py checks).
 $FfxvrDotnetMajor  = 11
 $FfxvrTfm          = 'net11.0'
 $FfxvrGameOverride = $null
