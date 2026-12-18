@@ -2153,15 +2153,8 @@ public sealed unsafe partial class FFXVRModule : FhModule {   // partial: the bu
         return ok;
     }
 
-    /// <summary>R22: does the actor name at p equal `want`? One 16-byte guarded read (byte by byte only if that fails: the
-    /// name can end a region), no allocation. actor_name stays for logs and the UI.</summary>
-    private bool name_is(byte* p, string want) {
-        if (p == null || want.Length == 0 || want.Length > 15 || _fn_safe_read == null) return false;
-        byte* b = stackalloc byte[16];
-        if (_fn_safe_read(p, b, 16) == 0)
-            for (int i = 0; i < 16; i++) { if (_fn_safe_read(p + i, b + i, 1) == 0) return false; if (b[i] == 0) break; }
-        return RideLogic.NameMatch(new ReadOnlySpan<byte>(b, 16), want);   // a NUL before the end mismatches
-    }
+    // (R22's name_is, the single-name test, is gone since fh-1.0: nothing called it. name_rank below does its read and test
+    // (RideLogic.NameMatch's rule) for a whole list; actor_name stays for logs and the UI.)
     // cpu-lean (e): the follow pick's name test, once per slot. fp_name_rank = the first fp_actor name the slot's model name
     // matches (name_is's test for each, in order), -1 none, from one read of the name; kept per slot while the slot's name
     // pointer, chr_id and the list are the same (the name is the model's: a slot showing another model has another chr_id),
