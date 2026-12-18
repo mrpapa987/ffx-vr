@@ -46,7 +46,7 @@ public sealed unsafe partial class FFXVRModule {
     /// Review round 2: a set of up to FpMark.k_n objects (R2-S1: two failing objects no longer take turns in one mark), each re-read
     /// by itself every 30 frames wherever its actors stand and cleared on a whole read, and expired after k_expire_s (R2-S2: a
     /// transient failure of the real Tidus no longer sticks while the eye sits on a model parked away). The rule is FpMark (pure).
-    private void fp_chain_mark(int slot, nint h, bool failed, bool followed, char* name) {
+    private void fp_chain_mark(int slot, nint h, bool failed, bool followed, byte* name) {
         if (FpMark.Walked(ref _fp_marks, (long)h, failed, followed, _now) && _ib_bad_lines < 20) {
             _ib_bad_lines++;
             _logger.Info(I($"first person: actor {slot} '{actor_name(name)}''s model chain (+0x830 0x{(ulong)h:X}) did not read whole: every actor on that object ranks after every listed model whose chain reads (a stale or rebuilt model; finding 1; re-read every 30 frames) on map {map_name()}") + (_ib_bad_lines == 20 ? " (no more of these lines this session)" : ""));
@@ -173,7 +173,7 @@ public sealed unsafe partial class FFXVRModule {
             _logger.Info(m); d7_log(m);
         }
         if (_fpcap.episode && off && _eye_share_frame == _frames && _eye_share_slot >= 0) {   // the actor on his root during the episode (the nearest seen)
-            if (_eye_share_slot != _fpcap_share_slot) { _fpcap_share_slot = _eye_share_slot; _fpcap_share = I($"actor {_eye_share_slot} '{actor_name((char*)_eye_share_name)}' (chr_id 0x{_eye_share_id:X}, {chr_kind(_eye_share_id)})"); _fpcap_share_dmin = _eye_share_d; }
+            if (_eye_share_slot != _fpcap_share_slot) { _fpcap_share_slot = _eye_share_slot; _fpcap_share = I($"actor {_eye_share_slot} '{actor_name((byte*)_eye_share_name)}' (chr_id 0x{_eye_share_id:X}, {chr_kind(_eye_share_id)})"); _fpcap_share_dmin = _eye_share_d; }
             else if (_eye_share_d < _fpcap_share_dmin) _fpcap_share_dmin = _eye_share_d;
         }
     }

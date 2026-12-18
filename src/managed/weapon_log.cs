@@ -273,7 +273,7 @@ public sealed unsafe partial class FFXVRModule {
         if (a == null) sb.Append(I($"actor 0x{*(uint*)c:X8} {(*(uint*)c == 0 ? "none" : "not readable")}"));
         else {
             Vector3 pos = wpn_v3(a + 0x0C), root = wpn_v3(a + 0x200);
-            sb.Append(I($"actor #{slot} '{actor_name(*(char**)(a + 4))}' id 0x{*(ushort*)a:X4} pos {wpn_p(pos)} drawn root {wpn_p(root)} rot {*(float*)(a + 0x158):F2} hide +0x180 0x{a[0x180]:X2} alpha +0x354 {*(float*)(a + 0x354):F2} | actor motion +0x72C 0x{*(uint*)(a + 0x72C):X8} +0x730 {*(int*)(a + 0x730)} flags +0x194 0x{*(uint*)(a + 0x194):X8}"));
+            sb.Append(I($"actor #{slot} '{actor_name(*(byte**)(a + 4))}' id 0x{*(ushort*)a:X4} pos {wpn_p(pos)} drawn root {wpn_p(root)} rot {*(float*)(a + 0x158):F2} hide +0x180 0x{a[0x180]:X2} alpha +0x354 {*(float*)(a + 0x354):F2} | actor motion +0x72C 0x{*(uint*)(a + 0x72C):X8} +0x730 {*(int*)(a + 0x730)} flags +0x194 0x{*(uint*)(a + 0x194):X8}"));
             if (hd.ok1) sb.Append(I($" | R hand {Vector3.Distance(hd.p1, root):F1} from the root"));
         }
         sb.Append(I($" | motion +0x3F0 0x{c[0x3F0]:X2} ({wpn_phase_text(c[0x3F0], c[0x3F1])}) idle +0x3F1 0x{c[0x3F1]:X2} set +0x20 {c[0x20]} num +0x4BB {c[0x4BB]} attack type +0x408 {c[0x408]} return +0x409 {c[0x409]}"));
@@ -291,7 +291,7 @@ public sealed unsafe partial class FFXVRModule {
         nint par = (nint)(*(uint*)(w + 0x19C)); int ps = wpn_slot(actors, par), bone = *(int*)(w + 0x1A0);
         nint model = (nint)(*(uint*)(w + 0x830)); byte mv = 0xFF; if (model > 0x10000 && model < 0x7FFF0000) read((byte*)model + 0x14, out mv);
         Vector3 root = wpn_v3(w + 0x200);
-        sb.Append(I($"actor {(slot >= 0 ? I($"#{slot}") : I($"0x{(ulong)ptr:X8} (outside the 48 slots)"))} '{actor_name(*(char**)(w + 4))}' id 0x{*(ushort*)w:X4} | parent +0x19C {(par == 0 ? "-" : ps >= 0 ? I($"#{ps}") : "ext")} bone +0x1A0 {bone} offset +0x1A4 ({*(float*)(w + 0x1A4):F2},{*(float*)(w + 0x1A8):F2},{*(float*)(w + 0x1AC):F2}) scale +0x1B4 {*(float*)(w + 0x1B4):F3} +0x1B8 {*(int*)(w + 0x1B8)}"));
+        sb.Append(I($"actor {(slot >= 0 ? I($"#{slot}") : I($"0x{(ulong)ptr:X8} (outside the 48 slots)"))} '{actor_name(*(byte**)(w + 4))}' id 0x{*(ushort*)w:X4} | parent +0x19C {(par == 0 ? "-" : ps >= 0 ? I($"#{ps}") : "ext")} bone +0x1A0 {bone} offset +0x1A4 ({*(float*)(w + 0x1A4):F2},{*(float*)(w + 0x1A8):F2},{*(float*)(w + 0x1AC):F2}) scale +0x1B4 {*(float*)(w + 0x1B4):F3} +0x1B8 {*(int*)(w + 0x1B8)}"));
         sb.Append(I($" | hide +0x180 0x{w[0x180]:X2} alpha +0x354 {*(float*)(w + 0x354):F2} override +0x10C 0x{*(uint*)(w + 0x10C):X} flags +0x194 0x{*(uint*)(w + 0x194):X8} +0x198 0x{*(uint*)(w + 0x198):X8} | model +0x830 0x{(ulong)model:X} vis {mv:X2} res +0x1C4 0x{*(uint*)(w + 0x1C4):X8} motion +0x72C 0x{*(uint*)(w + 0x72C):X8}"));
         sb.Append(I($" | pos +0x0C {wpn_p(wpn_v3(w + 0x0C))} scale +0x5C {*(float*)(w + 0x5C):F3} root +0x1D0 {wpn_m(w + 0x1D0)}"));
         // the owner's bone and sub-position against the weapon's root (the attach rule 0x832760 / 0x8350F0, read back)
@@ -308,12 +308,12 @@ public sealed unsafe partial class FFXVRModule {
         }
         sb.Append(I($" | from the hands' palms: R {wpn_d(hd.ok1, hd.p1, root)} L {wpn_d(hd.ok0, hd.p0, root)}"));
         L(sb.ToString());
-        if (slot >= 0) wpn_keys(L, slot, model, *(char**)(w + 4), arm);
+        if (slot >= 0) wpn_keys(L, slot, model, *(byte**)(w + 4), arm);
     }
 
     /// <summary>A weapon model's index-buffer keys (IbChain: what the body hide matches draws by): read and logged once per battle,
     /// slot and model object; arm adds them to the next probe.</summary>
-    private void wpn_keys(Action<string> L, int slot, nint model, char* name, bool arm) {
+    private void wpn_keys(Action<string> L, int slot, nint model, byte* name, bool arm) {
         if (model == 0) return;
         long id = ((long)slot << 40) ^ (long)model;
         if (!_wpn_keys.TryGetValue(id, out uint[]? keys)) {

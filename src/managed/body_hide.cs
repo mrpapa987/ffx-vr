@@ -86,12 +86,12 @@ public sealed unsafe partial class FFXVRModule {
             if (EyeLogic.Step(ref _eye_disp, h, other >= 0) && _eye_lines < 40) {
                 _eye_lines++;
                 float d = EyeLogic.BodyOffset(new ReadOnlySpan<Vector4>((byte*)pp + 0x524, 26), root);
-                _logger.Info(I($"eye: {(_eye_disp.on ? "from the drawn head: another actor's root is on" : "back to the root: no other actor's root on")} '{actor_name(p.chr_name)}''s root for {EyeLogic.k_frames} frames{(_eye_disp.on && other >= 0 ? $" (actor {other} '{actor_name((char*)other_name)}', chr_id 0x{other_id:X})" : "")}, his head sub-position {h:F1} units from it horizontally (the nearest of his sub-positions {d:F1}) on map {map_name()}") + (_eye_lines == 40 ? " (no more of these lines this session)" : ""));
+                _logger.Info(I($"eye: {(_eye_disp.on ? "from the drawn head: another actor's root is on" : "back to the root: no other actor's root on")} '{actor_name(p.chr_name)}''s root for {EyeLogic.k_frames} frames{(_eye_disp.on && other >= 0 ? $" (actor {other} '{actor_name((byte*)other_name)}', chr_id 0x{other_id:X})" : "")}, his head sub-position {h:F1} units from it horizontally (the nearest of his sub-positions {d:F1}) on map {map_name()}") + (_eye_lines == 40 ? " (no more of these lines this session)" : ""));
             }
             if (dec) {
                 if (_eye_dec_n == 0 || other != _eye_dec_slot) {   // a new run, or another actor took the root: the run's actor is the latest
                     if (_eye_dec_n > 0 && other != _eye_dec_slot) eye_decline_end();
-                    _eye_dec_slot = other; _eye_dec_id = other_id; _eye_dec_name = actor_name((char*)other_name); _eye_dec_who = actor_name(p.chr_name); _eye_dec_max = 0f; _eye_dec_far = 0f; _eye_dec_far_k = -1;
+                    _eye_dec_slot = other; _eye_dec_id = other_id; _eye_dec_name = actor_name((byte*)other_name); _eye_dec_who = actor_name(p.chr_name); _eye_dec_max = 0f; _eye_dec_far = 0f; _eye_dec_far_k = -1;
                 }
                 _eye_dec_n++; _eye_dec_last = h; if (h > _eye_dec_max) _eye_dec_max = h;
                 // the drawn body's farthest sub-position from the root (the head pick of c001 is a helper over the root: this says

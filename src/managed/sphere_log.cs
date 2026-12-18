@@ -402,7 +402,7 @@ public sealed unsafe partial class FFXVRModule {
         }
     }
     /// <summary>An object actor's model index-buffer keys (what body_hide matches draws by): once per map, slot and model object.</summary>
-    private void sph_keys_line(Action<string> L, int slot, nint model, char* name) {
+    private void sph_keys_line(Action<string> L, int slot, nint model, byte* name) {
         if (model == 0 || _fn_safe_read == null) return;
         long key = ((long)slot << 40) ^ (long)model;
         if (_sph_keys_logged.Contains(key) || _sph_keys_logged.Count > 200) return;

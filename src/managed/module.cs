@@ -2154,11 +2154,11 @@ public sealed unsafe partial class FFXVRModule : FhModule {   // partial: the bu
 
     /// <summary>R22: does the actor name at p equal `want`? One 16-byte guarded read (byte by byte only if that fails: the
     /// name can end a region), no allocation. actor_name stays for logs and the UI.</summary>
-    private bool name_is(char* p, string want) {
+    private bool name_is(byte* p, string want) {
         if (p == null || want.Length == 0 || want.Length > 15 || _fn_safe_read == null) return false;
         byte* b = stackalloc byte[16];
         if (_fn_safe_read(p, b, 16) == 0)
-            for (int i = 0; i < 16; i++) { if (_fn_safe_read((byte*)p + i, b + i, 1) == 0) return false; if (b[i] == 0) break; }
+            for (int i = 0; i < 16; i++) { if (_fn_safe_read(p + i, b + i, 1) == 0) return false; if (b[i] == 0) break; }
         return RideLogic.NameMatch(new ReadOnlySpan<byte>(b, 16), want);   // a NUL before the end mismatches
     }
     // cpu-lean (e): the follow pick's name test, once per slot. fp_name_rank = the first fp_actor name the slot's model name
@@ -2168,7 +2168,7 @@ public sealed unsafe partial class FFXVRModule : FhModule {   // partial: the bu
     // as name_is did).
     private readonly nint[] _fpn_ptr = new nint[48]; private readonly int[] _fpn_id = new int[48], _fpn_rank = new int[48];
     private string[] _fpn_names; private bool _fpn_frame_clear;
-    private int fp_name_rank(int i, char* p, int chr_id, string[] names) {
+    private int fp_name_rank(int i, byte* p, int chr_id, string[] names) {
         if (_fpn_frame_clear || !ReferenceEquals(names, _fpn_names)) { Array.Clear(_fpn_ptr, 0, _fpn_ptr.Length); _fpn_names = names; _fpn_frame_clear = false; }
         if (p != null && _fpn_ptr[i] == (nint)p && _fpn_id[i] == chr_id) return _fpn_rank[i];
         int r = name_rank(p, names, out bool ok);
@@ -2177,20 +2177,20 @@ public sealed unsafe partial class FFXVRModule : FhModule {   // partial: the bu
     }
     /// <summary>name_is for every name of the list at once: the same read (16 bytes, byte by byte if that fails), the same test.
     /// ok = false when the name could not be read (then no name matches, as with name_is).</summary>
-    private int name_rank(char* p, string[] names, out bool ok) {
+    private int name_rank(byte* p, string[] names, out bool ok) {
         ok = false;
         if (p == null || _fn_safe_read == null) return -1;
         if (names.Length == 0) { ok = true; return -1; }   // (name_is was not called at all: nothing to read)
         byte* b = stackalloc byte[16];
         if (_fn_safe_read(p, b, 16) == 0)
-            for (int i = 0; i < 16; i++) { if (_fn_safe_read((byte*)p + i, b + i, 1) == 0) return -1; if (b[i] == 0) break; }
+            for (int i = 0; i < 16; i++) { if (_fn_safe_read(p + i, b + i, 1) == 0) return -1; if (b[i] == 0) break; }
         ok = true;
         return RideLogic.NameRank(new ReadOnlySpan<byte>(b, 16), names);
     }
-    private string actor_name(char* p) {
+    private string actor_name(byte* p) {   // Actor.chr_name is byte* from Fahrenheit 1.0.0 (char* before): the name's bytes
         if (p == null) return "";
         var sb = new System.Text.StringBuilder();
-        for (int i = 0; i < 24; i++) { byte b = 0; if (_fn_safe_read == null || _fn_safe_read(((byte*)p) + i, &b, 1) == 0 || b == 0) break; if (b >= 32 && b < 127) sb.Append((char)b); }
+        for (int i = 0; i < 24; i++) { byte b = 0; if (_fn_safe_read == null || _fn_safe_read(p + i, &b, 1) == 0 || b == 0) break; if (b >= 32 && b < 127) sb.Append((char)b); }
         return sb.ToString();
     }
 
