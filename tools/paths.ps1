@@ -19,8 +19,13 @@
 $FfxvrRepo         = Split-Path -Parent $PSScriptRoot
 $FfxvrGameName     = 'FINAL FANTASY FFX&FFX-2 HD Remaster'
 # The Fahrenheit release FFX VR is tested with. ffxvr.csproj's Sdk="Fahrenheit.Sdk/<version>" must match (build-mod checks).
-$FfxvrFhVersion    = '1.0.0-alpha12'
-$FfxvrFhCommit     = '7e85839b2efb67124d1760598c9f220cb559a41a'   # tag v1.0.0-alpha12
+$FfxvrFhVersion    = '1.0.0'
+$FfxvrFhCommit     = '4892fc6cb28402ca23b23b4f81d9cb02cdcc544b'   # tag v1.0.0
+# The .NET that this Fahrenheit.Sdk builds for (its Sdk.props TargetFramework). build-mod needs this SDK, and build-mod and
+# package-release take the managed output only from a ...\<FfxvrTfm>\ folder, so an old build for another Fahrenheit
+# (bin\Release\net10.0\) is never deployed or packed. The two must agree (tests\pins.py checks).
+$FfxvrDotnetMajor  = 11
+$FfxvrTfm          = 'net11.0'
 $FfxvrGameOverride = $null
 $ffxvrLocal = Join-Path $PSScriptRoot 'paths.local.ps1'
 if (Test-Path -LiteralPath $ffxvrLocal) { . $ffxvrLocal }
@@ -118,8 +123,9 @@ function Find-FfxvrGame {
     return $null
 }
 
-# What fh.dll in $bin is: Version, Commit (from its ProductVersion '1.0.0-alphaNN+<commit>'), Tested (that commit is
-# $FfxvrFhCommit), Signed (a Valid Authenticode signature: the official release zip is signed by its maintainer; a source
+# What fh.dll in $bin is: Version, Commit (from its ProductVersion '1.0.0+<commit>'; the alphas had '1.0.0-alphaNN+<commit>'),
+# Tested (that commit is $FfxvrFhCommit; with no commit in the string: a signed fh.dll whose version is $FfxvrFhVersion),
+# Signed (a Valid Authenticode signature: the official release zip is signed by its maintainer; a source
 # build is not signed at all) and a one-line Text. Any other signature status (e.g. UnknownError on a PC that could not
 # fetch the signer's root) is shown as it is, not as a source build. $null if there is no fh.dll.
 function Get-FfxvrFhInfo([string]$bin) {
@@ -137,7 +143,7 @@ function Get-FfxvrFhInfo([string]$bin) {
     [pscustomobject]@{
         Version = "$v".Trim()
         Commit  = $c
-        Tested  = [bool]($c -and ($c -like ($FfxvrFhCommit.Substring(0, 7) + '*')))
+        Tested  = [bool](($c -and ($c -like ($FfxvrFhCommit.Substring(0, 7) + '*'))) -or (-not $c -and $sig -and "$v".Trim() -eq $FfxvrFhVersion))
         Signed  = [bool]$sig
         Text    = "$("$v".Trim()) ($short, $kind)"
     }
