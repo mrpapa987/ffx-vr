@@ -241,6 +241,9 @@ inline bool scene_hides(bool enabled_now, int word) { return enabled_now && word
 /// The limit plates (review N-G2, round 5's N-T2 again): shown in the intro (states 1-2, while the game's intro plays and our bar
 /// is not up yet), hidden in 3-4, and in 5-10 only while our bar is still drawn (bar_up: its fade).
 inline bool plates_hide(bool enabled_now, int word, bool bar_up) { return enabled_now && (word == 3 || word == 4 || (word >= 5 && word <= 10 && bar_up)); }
+/// The limit plates in Auron's Bushido window (od-sword2 round 4): shown in his intro (states 1-2), hidden from state 3 to the
+/// window's end (5-10 are the third of a second after the close: hidden too, so the bands do not flash back).
+inline bool plates_hide_auron(bool enabled_now, int word) { return enabled_now && word >= 3 && word <= 10; }
 /// The value a hidden scene's slot reads for its one draw (review N-G3): TOSeqDraw draws only 2 and 3, and the scene start's search
 /// takes 0 as a free slot, so neither.
 constexpr uint16_t k_seq_mark = 0x7FFF;

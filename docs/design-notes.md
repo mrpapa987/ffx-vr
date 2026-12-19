@@ -9171,6 +9171,26 @@ a sword that changes its angle when a window opens reads as broken.
 
 **What happened for Auron: not settled** (corrected 19 Dec, after the owner's test of this branch at 13:41).
 
+> **Round 4 (19 Dec, the owner's 14:54 run with the censuses): the leading explanation is the limit plates. Not confirmed
+> in the headset.** The mid-window census of Auron's Bushido (game frame 8093) shows the 3D frame in order: his 12 body
+> draws hidden, his sword's 3 draws moved to the grip (0.31 m from the eye, on screen at (0.71 -0.53)), no other draw
+> with his body's or his sword's textures, and the scene pass the same as the frame before the window but for three
+> product-only effect draws. All eight targets were cut "by the right blade". What Auron's frame has and Tidus's has not
+> is the UI pass's first draw: untextured black, the full width, solid from the top and bottom edges to 436 of 540 and
+> fading out by 228 of 540 (the game's overdrive bands; `TODrawLimitBG` 0x8A1CE0, the limit plates, which the stub at
+> 0x89B3B8 already skips in Tidus's and Lulu's windows). The UI pass is shown on the panel, composited over the 3D image
+> whatever the scene's depth, so a sword held below or above the middle band is under black, while our targets and trail
+> are drawn over the panel: "thin line or streaks only". At the census's moment the hand was in the fade (about a
+> quarter dark), so this is an inference from one frame, not a measurement of what he saw; and it does not explain "the
+> sword on Auron's body".
+>
+> *What round 4 changed:* `odb_bg_stub` skips the plates in Auron's states 3-10 too, while his row's hide is on
+> (`odb::plates_hide_auron`; shown in his intro, states 1-2; the Developer force switch covers his states 3-4 as well).
+> The `odt:` window line counts them ("the limit plates ...: calls N (skipped N)"). With the mid-window census the
+> Measure button's pictures are taken as well (`measure_auto`): `od_<who>_b<battle>_h<hold>_img_*.bmp` beside the logs,
+> quarter size: the scene as each eye got it and the game's final image with its UI. They show whether the sword is in
+> the picture and what lies over it.
+
 *What this section said first, and why it was wrong.* It said nothing refused him and that the 13 Dec turn alone had put his
 sword on the old line. The owner then tested the build without the turn: Tidus's Swordplay is right; in Auron's Bushido
 window his right hand holds "thin line or streaks only" (the targets' trail) and the sword is "on Auron's body, not my

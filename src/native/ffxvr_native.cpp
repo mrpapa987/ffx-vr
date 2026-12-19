@@ -582,6 +582,7 @@ uint32_t g_snap_frame = 0;                            // frame the snapshot was 
 // preview (sources 1, 2) and Measure ask for them; snapshots unused for 600 frames are freed in sweep_caches.
 uint32_t g_snap_until = 0;                            // snapshots wanted while g_frames < this (only ever raised: snap_request)
 bool     g_measure_pending = false; uint32_t g_measure_deadline = 0;   // Measure waits for a fresh snapshot (end of begin_frame)
+wchar_t  g_measure_tag[48] = L"";   // od-sword2 round 4: a prefix for the next Measure's image names (an automatic one; empty: the button's names)
 static inline bool snap_wanted() { return g_frames < g_snap_until || g_measure_pending; }
 static inline void snap_request(uint32_t frames) { const uint32_t u = g_frames + frames; if (u > g_snap_until) g_snap_until = u; }
 bool g_debug_red = false;              // experiment: clear a depth-bound twin to red on its first eye-2 draw of the frame
@@ -5607,6 +5608,14 @@ extern uint32_t g_vp_draws_frame;
 static void ui_census_geometry();   // census helper, defined below ffxvr_on_draw's neighbours
 static void ui_pass_begin();        // the UI pass opener, defined with the clear hooks
 static void measure_now();          // the Measure report, defined with ffxvr_measure (run deferred from begin_frame)
+/// od-sword2 round 4: an automatic Measure whose images are named od_<who>_b<battle>_h<hold>_img_*.bmp (the Measure button's own
+/// deferred path: written at the end of a begin_frame within five frames). False: one was already waiting.
+static bool measure_auto(const wchar_t* who, int battle, unsigned hold) {
+    if (g_measure_pending) return false;
+    _snwprintf_s(g_measure_tag, _TRUNCATE, L"od_%ls_b%d_h%u_", who, battle, hold);
+    g_measure_deadline = g_frames + 5; snap_request(5); g_measure_pending = true;
+    return true;
+}
 static void snap_release();         // frees the four scene-snapshot objects, defined above snapshot_scene
 static void opaque_release(int slot);   // frees one preview copy (g_opaque), defined with opaque_copy
 
@@ -6810,6 +6819,7 @@ static volatile LONG g_odb_sc[2][2] = {};
 static const volatile int16_t* g_odb_word = nullptr;   // 0x133D734 (rebased: Tidus's state), set with the patch
 static uintptr_t g_odb_site = 0;                       // 0x89B416 (rebased) once patched
 static volatile LONG g_odb_bg_calls = 0, g_odb_bg_hidden = 0;
+static volatile LONG g_odt_bg_hidden = 0;                 // od-sword2 round 4: the limit plates skipped under Auron's rule (his Bushido window)
 static int g_odb_bg_state = 0;                         // the plates' patch: 0 not asked, 1 patched, -2 the call not found as expected, -3 VirtualProtect
 static uintptr_t g_odb_bg_fn = 0, g_odb_bg_site = 0;   // 0x8A1CE0 and its call site (rebased)
 static odb::Win g_odb_win;                             // render thread: this Swordplay window as the hide saw it (ffxvr_odbar.h)
@@ -6847,6 +6857,12 @@ static uint32_t __cdecl odb_bg_stub() {
     InterlockedIncrement(&g_odb_bg_calls);
     const int16_t w = g_odb_word != nullptr ? *g_odb_word : 0;
     if (odb::plates_hide(InterlockedCompareExchange(&g_odb_enable, 0, 0) != 0, w, InterlockedCompareExchange(&g_odb_barup, 0, 0) != 0) || ((w == 3 || w == 4) && InterlockedCompareExchange(&g_odb_force, 0, 0))) { InterlockedIncrement(&g_odb_bg_hidden); return 0; }   // (review N-G2: shown in the intro)
+    // od-sword2 round 4: Auron's Bushido too. TODrawLimitBG's black bands lie over the top and bottom of the view on the UI panel,
+    // which is composited over the 3D image whatever its depth: the real sword in the hand was under them, and only our own
+    // targets and trail (drawn over the panel) showed. Skipped in his states 3-10 while his row's hide is on (the row's own
+    // facts: g_odt_enable, or the Present's answer g_odt_hide2d), as for Tidus and Lulu; shown in his intro (1-2).
+    const int16_t aw = g_odt_word != nullptr ? *g_odt_word : 0;   // (FFX.exe's own data: always mapped)
+    if (odb::plates_hide_auron(InterlockedCompareExchange(&g_odt_enable, 0, 0) != 0 || InterlockedCompareExchange(&g_odt_hide2d, 0, 0) != 0, aw) || ((aw == 3 || aw == 4) && InterlockedCompareExchange(&g_odb_force, 0, 0))) { InterlockedIncrement(&g_odt_bg_hidden); return 0; }
     return reinterpret_cast<uint32_t(__cdecl*)()>(g_odb_bg_fn)();
 }
 /// Round 6: the battle UI's scene draws (the game's main thread, from 0x89B3C3 and 0x89B513; cdecl(i, layer, flag) as TOSeqDraw,
@@ -6921,6 +6937,7 @@ static void odt_win_snap() {
     g_odt_win.snap[2] = static_cast<uint32_t>(InterlockedCompareExchange(&g_odt_sc[1][0], 0, 0)); g_odt_win.snap[3] = static_cast<uint32_t>(InterlockedCompareExchange(&g_odt_sc[1][1], 0, 0));
     g_odt_win.snap[4] = static_cast<uint32_t>(InterlockedCompareExchange(&g_odb_patch_calls, 0, 0));
     g_odt_win.snap[8] = static_cast<uint32_t>(InterlockedCompareExchange(&g_odb_seq_calls, 0, 0)); g_odt_win.snap[9] = static_cast<uint32_t>(InterlockedCompareExchange(&g_odb_seq_hid[1], 0, 0));
+    g_odt_win.snap[10] = static_cast<uint32_t>(InterlockedCompareExchange(&g_odb_bg_calls, 0, 0)); g_odt_win.snap[11] = static_cast<uint32_t>(InterlockedCompareExchange(&g_odt_bg_hidden, 0, 0));   // od-sword2 round 4: the limit plates
 }
 /// Round 6 (case C): 0x89B360's entry, `cmp dword [0x133C948], 0` (83 3D, the relocated address, 00) then `je` (0F 84): 1 as in this
 /// exe, 0 something else (a hook replacing the battle UI: the patches inside it would never run), -1 unreadable.
@@ -6976,11 +6993,12 @@ static void odt_win_line(double t) {
     if (k == 0) snprintf(why, sizeof(why), "none");
     diag("odt: frame %u: Bushido window %.1f s (Auron's states 1-10)%s: call site 0x89B411 %s | stub calls in states 3/4 %u (skipped %u), in other states %u (skipped %u) | "
          "Presents shown/hidden: states 1-2 %u/%u, 3 %u/%u, 4 %u/%u, 5-10 %u/%u, stale %u | shown in 3/4 because: %s | the Swordplay bar's stub (0x89B416, the drawer after it) calls %u | "
-         "the bauro scenes left out of %u of %u scene draws (%s) | battle UI entry %s | a UI pass captured in %u of %u Presents -> %s%s",
+         "the bauro scenes left out of %u of %u scene draws (%s) | the limit plates (the black bands, 0x8A1CE0): %s, calls %u (skipped %u) | battle UI entry %s | a UI pass captured in %u of %u Presents -> %s%s",
          g_frames, t - w.t0, forced ? " FORCED HIDE (Developer)" : "", site > 0 ? "calls our stub" : site == 0 ? "REWRITTEN (no longer our stub)" : "not patched",
          c34 + k34, k34, co + ko, ko, w.pres[0][0], w.pres[0][1], w.pres[1][0], w.pres[1][1], w.pres[2][0], w.pres[2][1], w.pres[3][0], w.pres[3][1], w.unread, why,
          odb_since(&g_odb_patch_calls, w.snap[4]), odb_since(&g_odb_seq_hid[1], w.snap[9]), odb_since(&g_odb_seq_calls, w.snap[8]),
-         g_odb_seq_state != 1 ? "not patched" : InterlockedCompareExchange(&g_odb_scene_on, 0, 0) ? "on" : "off", odb_entry_name(odb_entry_now()), w.ui_pass, w.presents, g_odt_verdict,
+         g_odb_seq_state != 1 ? "not patched" : InterlockedCompareExchange(&g_odb_scene_on, 0, 0) ? "on" : "off",
+         g_odb_bg_state == 1 ? "patched" : "not patched", odb_since(&g_odb_bg_calls, w.snap[10]), odb_since(&g_odt_bg_hidden, w.snap[11]), odb_entry_name(odb_entry_now()), w.ui_pass, w.presents, g_odt_verdict,
          ++g_odb_win_lines == 60 ? " (60 window lines this session: no more)" : "");
 }
 static const char* odb_patch_name(int st) {
@@ -10974,13 +10992,17 @@ static void measure_now() {
     else diag("    scene: could not compare (snapshots %s/%s)", g_snap_game ? "yes" : "no", g_snap_tex ? "yes" : "no");
     {
         auto bt = g_backbuffer ? g_twins.find(g_backbuffer) : g_twins.end();
-        dump_bmp(g_snap_game, L"img_scene_eye1.bmp");
-        dump_bmp(g_snap_tex,  L"img_scene_eye2.bmp");
-        dump_bmp(g_backbuffer, L"img_final_game.bmp");
-        if (bt != g_twins.end()) dump_bmp(bt->second.tex, L"img_final_eye2.bmp");
-        dump_bmp(g_backbuffer, L"img_final_game_alpha.bmp", true);
-        if (bt != g_twins.end()) dump_bmp(bt->second.tex, L"img_final_eye2_alpha.bmp", true);
-        dump_bmp(g_snap_tex, L"img_scene_eye2_alpha.bmp", true);
+        wchar_t n[7][96];   // (od-sword2 round 4: an automatic Measure's names carry its tag, so two of them do not overwrite each other)
+        static const wchar_t* const base[7] = { L"img_scene_eye1.bmp", L"img_scene_eye2.bmp", L"img_final_game.bmp", L"img_final_eye2.bmp", L"img_final_game_alpha.bmp", L"img_final_eye2_alpha.bmp", L"img_scene_eye2_alpha.bmp" };
+        for (int i = 0; i < 7; ++i) _snwprintf_s(n[i], _TRUNCATE, L"%ls%ls", g_measure_tag, base[i]);
+        g_measure_tag[0] = 0;
+        dump_bmp(g_snap_game, n[0]);
+        dump_bmp(g_snap_tex,  n[1]);
+        dump_bmp(g_backbuffer, n[2]);
+        if (bt != g_twins.end()) dump_bmp(bt->second.tex, n[3]);
+        dump_bmp(g_backbuffer, n[4], true);
+        if (bt != g_twins.end()) dump_bmp(bt->second.tex, n[5], true);
+        dump_bmp(g_snap_tex, n[6], true);
     }
 }
 /// The Measure button. Snapshots are on demand (R3): with a fresh one (from the frame just finished) it measures at
@@ -15549,10 +15571,15 @@ static void wpnh_census(const WpnhHold& hl, bool window) {
     snprintf(why, sizeof(why), "weapon hands: %s's overdrive hold, battle %d: %s", hl.chr == 0 ? "Tidus" : hl.chr == 2 ? "Auron" : "?", hl.battle,
              window ? "in the window (the frame of the mid-window line)" : "its first frame (before the window)");
     const bool ok = frame_arm_auto(why, 1);
+    // od-sword2 round 4: with the mid-window census, the pictures of that moment (quarter size, beside the logs): the scene as each
+    // eye got it and the game's final image with its UI, named od_<who>_b<battle>_h<hold>_img_*.bmp. The Measure button's own path
+    // (ffxvr_measure): asked for here, written at the end of a begin_frame within five frames.
+    const bool pics = window && measure_auto(hl.chr == 0 ? L"tidus" : hl.chr == 2 ? L"auron" : L"x", hl.battle, g_wpnh_census_holds[k]);
     if (g_wpnh_lines < 200) {
         g_wpnh_lines++;
         diag("wpnh: battle %d: overdrive hold (%s): frame census %s: %s (hold %u of %u with a census this session for him)", hl.battle, hl.chr == 0 ? "Tidus" : hl.chr == 2 ? "Auron" : "?",
              window ? "in the window" : "at its start", ok ? "asked for: the draws of the frame after the next Present go to ffxvr_frame_auto.log" : "NOT taken (another census was waiting)", g_wpnh_census_holds[k], k_wpnh_census_holds);
+        if (pics) diag("wpnh: battle %d: overdrive hold (%s): pictures of the window asked for: od_%s_b%d_h%u_img_*.bmp beside this log (quarter size: the scene as each eye got it, the game's final image with its UI)", hl.battle, hl.chr == 0 ? "Tidus" : hl.chr == 2 ? "Auron" : "?", hl.chr == 0 ? "tidus" : hl.chr == 2 ? "auron" : "x", hl.battle, g_wpnh_census_holds[k]);
     }
 }
 static double wpnh_now() { LARGE_INTEGER q; QueryPerformanceCounter(&q); return g_qpf.QuadPart ? static_cast<double>(q.QuadPart) / static_cast<double>(g_qpf.QuadPart) : 0.0; }

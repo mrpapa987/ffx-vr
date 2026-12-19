@@ -86,6 +86,8 @@ static ID3D11Texture2D* ps_tex(UINT) { return &g_tex_obj; }
 static float g_hb_eye[3], g_hb_Rn[9]; static uint32_t g_hb_cam_frame = 0xFFFFFFFFu;
 // the automatic frame census (ffxvr_native.cpp frame_arm_auto), stood in for: what was asked, and at which push
 static int g_census_n = 0, g_census_refuse = 0; static char g_census_why[8][128]; static uint32_t g_census_frame[8];
+static int g_pics = 0;   // the window's pictures (ffxvr_native.cpp measure_auto), stood in for: how many were asked for
+static bool measure_auto(const wchar_t*, int, unsigned) { g_pics++; return true; }
 static bool frame_arm_auto(const char* reason, int prio = 2) {
     (void)prio;
     if (g_census_refuse) return false;
