@@ -7,8 +7,13 @@ when Fahrenheit's next release comes out. Upstream docs (paths in
 Re-read them at the release: what is below is what they said on 12 Dec 2026.
 
 **18 Dec 2026: Fahrenheit 1.0.0 is out (tag `v1.0.0`, commit 4892fc6). Branch `fh-1.0` does the move in phases. Phase 1
-(the build) is ticked below; `python3 tests/pins.py` checks it and lists what Phase 2 (the player's tools and the docs)
-still has to change.**
+(the build) and Phase 2 (install, launch, prerequisites, crash logs, the docs; 19 Dec 2026) are ticked below;
+`python3 tests/pins.py` checks both. What is left: the owner's tests ("Verify after the move"), the list in "Deferred"
+and the questions in "Questions for upstream". The decisions and their reasons: `docs/design-notes.md`, "Fahrenheit
+1.0.0: install, launch, prerequisites, crash logs"; what the tools expect: `docs/setup.md`.**
+
+**Decided: no more releases for the alphas.** 0.2.x needs Fahrenheit 1.0.x. 0.1.0-alpha.2 is the last release for
+1.0.0-alpha12.
 
 ## The build
 
@@ -17,31 +22,43 @@ still has to change.**
       checks the csproj against `$FfxvrFhVersion`, and `package-release.ps1` too (Phase 1).
 - [x] The .NET 11 SDK on the build PC: `build-mod.ps1` stops without one (`winget install Microsoft.DotNet.SDK.11`), and
       `check-prereqs.ps1` asks for 11.x (Phase 1).
-- [ ] `docs/setup.md`'s toolchain table still says .NET SDK 10.0.201 (Phase 2).
+- [x] `docs/setup.md`'s toolchain table: .NET SDK and runtime 11.0.x, the Visual C++ Redistributable (Phase 2; the exact
+      builds on the owner's PC are not recorded there).
 - [x] Fahrenheit.Sdk 1.0.0 builds for net11.0 and packs a `.nupkg` / `.snupkg` on every build (#382): build-mod and
       package-release take the managed output only from a `\net11.0\` folder (`Get-FfxvrManagedBuilds` in `paths.ps1`), and
       never deploy or ship a NuGet package (Phase 1).
 - [x] `Actor.chr_name` is `byte*` in 1.0.0 (it was `char*`): our name helpers take `byte*` (Phase 1).
-- [ ] The zip README's `{FAHRENHEIT_RELEASE}` / `{FAHRENHEIT_COMMIT}` come from `paths.ps1`: check the download file name in
-      section 2 (`fahrenheit_release_<release>.zip`) still matches upstream's asset name.
+- [x] The zip README's `{FAHRENHEIT_RELEASE}` / `{FAHRENHEIT_COMMIT}` come from `paths.ps1`. The download file name
+      changed: it is `fahrenheit_release_windows_v1.0.0.zip` (`$FfxvrFhZip`; README-zip section 2 says
+      `fahrenheit_release_windows_{FAHRENHEIT_RELEASE}.zip`; `tests/pins.py` checks every doc that names it) (Phase 2).
 
 ## The runtime requirements (guide-install)
 
 Upstream: **.NET 11 in both x86 and x64**, and the **Visual C++ Redistributable in both x86 and x64**.
 
-- [ ] `packaging/install-mod.ps1`: the detection (`Get-FfxvrDotnet86` in `paths.ps1` looks for a 32-bit `10.*` runtime; add
-      11 x86 and x64, and the VC++ x86 and x64 redistributables) and the Install.cmd offer (the callout and the "Install it
-      now? [y/N]" prompt, `-InstallDotNet`): one winget line each, checked against winget at the time, likely
-      `Microsoft.DotNet.Runtime.11` with `--architecture x86` and `--architecture x64`, and
-      `Microsoft.VCRedist.2015+.x86` / `Microsoft.VCRedist.2015+.x64`.
-- [ ] `tools/check-setup.ps1`: the same checks (read-only), each FAIL with its fix ("Install.cmd can install it for you").
-- [ ] The version policy (`paths.ps1` `Get-FfxvrFhInfo`'s Tested, check-setup's Version row): any signed 1.0.x, and an
-      `fh.dll` whose version string carries no commit; today only the exact tested commit counts as tested (Phase 2).
-- [ ] Docs: README-zip sections 1 and 2 and the quick start, `docs/setup.md`, TESTING.md (`docs/tester-checklist.md`),
-      README.md, the CHANGELOG.
-- [ ] Replace every ".NET 10" mention. As of this writing: `CHANGELOG.md` (history: leave the old entries),
-      `INSTALL-ALPHA.md`, `README.md`, `docs/design-notes.md` (history), `docs/setup.md`, `docs/tester-checklist.md`,
-      `packaging/README-zip.md`, `packaging/install-mod.ps1`, `tools/build-mod.ps1`, `tools/check-setup.ps1`, `tools/paths.ps1`
+- [x] `packaging/install-mod.ps1`: the detection (`Get-FfxvrPrereqs` in `paths.ps1`: `Get-FfxvrDotnet` for the 11.x
+      runtime in x86 and x64, `Get-FfxvrVcRedist` for the Visual C++ Redistributable in x86 and x64, lowest version
+      `$FfxvrVcMin` = 14.52.37029, read from the registry values Fahrenheit's mod manager reads) and the Install.cmd
+      offer: one prompt that lists everything missing ("Install them now? [y/N]", `-InstallPrereqs`, with
+      `-InstallDotNet` kept as its alias), one winget line each: `Microsoft.DotNet.Runtime.11` with `--architecture x86`
+      and `--architecture x64`, `Microsoft.VCRedist.2015+.x86` and `Microsoft.VCRedist.2015+.x64`. A missing x86 one
+      stops the install; a missing x64 one is a warning (Phase 2). **Not checked against winget itself** (no network
+      where this was written): the owner checks the four ids with `winget show` before the release, and that winget's
+      Visual C++ package is 14.52.37029 or later.
+- [x] `tools/check-setup.ps1`: the same checks (read-only): x86 a FAIL with its fix ("Install.cmd can install it for
+      you"), x64 a WARN (Phase 2).
+- [x] The version policy (`paths.ps1` `Get-FfxvrFhVerdict`, used by `Get-FfxvrFhInfo`, install-mod and check-setup): any
+      1.0.x passes, with or without a commit in the version string (the exact tested commit is "tested"); any
+      `1.0.0-alpha*` and anything below 1.0.0 is a FAIL with the update steps; 1.1 and later is a WARN. The signature is
+      shown, not judged (Phase 2).
+- [x] Docs: README-zip sections 1, 2, 4, 5 and 7 and the quick start, `docs/setup.md`, TESTING.md
+      (`docs/tester-checklist.md`), README.md, INSTALL-ALPHA.md, `docs/release.md`, the release and bug-report templates,
+      the CHANGELOG (0.1.0-alpha.3's entry merged into 0.2.0-alpha.1) (Phase 2).
+- [x] Replace every ".NET 10" mention (Phase 2; `tests/pins.py` lists the files it checks and the few sentences that may
+      still name the old Fahrenheit: those about updating from it, and history). The list as it was on 13 Dec 2026:
+      `CHANGELOG.md` (history: leave the old entries), `INSTALL-ALPHA.md`, `README.md`, `docs/design-notes.md`
+      (history), `docs/setup.md`, `docs/tester-checklist.md`, `packaging/README-zip.md`, `packaging/install-mod.ps1`,
+      `tools/build-mod.ps1`, `tools/check-setup.ps1`, `tools/paths.ps1`
       (`grep -rn "NET 10\|Runtime\.10\|dotnet/10" --include=*.md --include=*.ps1 .`). The tests that pin them: scratch
       `setup_chk` (case.ps1, e2e.ps1, dotnet.ps1).
 
@@ -50,17 +67,27 @@ Upstream: **.NET 11 in both x86 and x64**, and the **Visual C++ Redistributable 
 Upstream now says: extract Fahrenheit **anywhere** and run `fhstage0.exe <path to FFX.exe>`; mods go in Fahrenheit's own
 `mods` folder with its `loadorder`.
 
-- [ ] Support both that and today's `<game>\fahrenheit\` in `tools/paths.ps1` (a finder for the Fahrenheit folder, an
-      override like `$FfxvrGameOverride`), `packaging/install-mod.ps1` (where `mods\ffxvr\` goes), `tools/check-setup.ps1`
-      (its Fahrenheit section and the "wrong place" FAILs), `tools/run-ffx.ps1` and `Play.cmd` (the game's path as an
-      argument), and the docs (README-zip section 2, setup.md).
-- [ ] The private folders keep their rules wherever the mod folder is: `fmvdepth\`, the player's own `hands\<pack>\`.
+- [x] Support both that and today's `<game>\fahrenheit\`: `tools/paths.ps1` has one finder every script uses
+      (`Find-FfxvrFh` / `Get-FfxvrFh`: `FFXVR_FH_DIR`, then `$FfxvrFhOverride` in `tools\paths.local.ps1`, then
+      `<game>\fahrenheit`; an override without `bin\fhstage0.exe` is an error, never a silent fall back).
+      `packaging/install-mod.ps1`, `tools/check-setup.ps1` (its Fahrenheit section; the "wrong place" FAILs for the
+      default place), `tools/run-ffx.ps1` (the game's full path as stage 0's argument; logs from the found folder) and
+      the other tools (build-mod, check-prereqs, install-fahrenheit, install-texture-pack, the save tools, set-logging,
+      import-hands, convert-fmv-depth, package-release's art lookup) use it. `<game>\fahrenheit\` stays the default
+      and the only place the docs describe step by step (README-zip section 2 has a short "another folder" note)
+      (Phase 2). Not tested yet with an override: on the owner's list below.
+- [x] The private folders keep their rules wherever the mod folder is: `fmvdepth\`, the player's own `hands\<pack>\`
+      (install-mod works from the mod folder it found; run-ffx's "never collect fmvdepth" prefix follows the found
+      Fahrenheit folder) (Phase 2).
 
 ## Fahrenheit's new launcher and mod manager
 
-- [ ] `fhmodmgr` and the Start launcher (it warns about a missing .NET). Decide: does `Play.cmd` start the game through
-      them, or keep `run-ffx.ps1` (it collects our logs)? Does `install-mod.ps1` still edit `loadorder`, or hand the mod to
-      the manager?
+- [x] `fhmodmgr` and the Start launcher (it warns about a missing .NET). Decided: `Play.cmd` keeps `run-ffx.ps1` (it
+      collects our logs and has `-Desktop`), and `install-mod.ps1` keeps writing `ffxvr` into `mods\loadorder` (1.0.0's
+      zip brings no such file: the installer makes it). The manager is documented as an alternative that is not the
+      tested path. It rewrites `loadorder` when Play is pressed in it, from the list it read at its start, so
+      install-mod (and build-mod, install-texture-pack) refuse while `fhmodmgr.exe` runs, check-setup WARNs when it is
+      open and FAILs when `ffxvr` is missing from `loadorder` (Phase 2).
 
 ## Load order and hooks
 
@@ -109,22 +136,46 @@ Upstream now says: extract Fahrenheit **anywhere** and run `fhstage0.exe <path t
       Decide, or ask upstream, whether a frame-based `__try` around a read (or that one write) counts as "your own
       exception handler". If it does, replace each with an access that checks the pages first (`VirtualQuery`, as
       `ffxvr_safe_read` already does before its copy; `module.cs` describes those reads) and never faults on purpose.
-- [ ] Stage 0's error logs and upstream's guide-error-reporting: point TESTING.md and `check-setup.ps1` at them (where they
-      are written, what to send).
+- [x] Stage 0's error logs and upstream's guide-error-reporting: `<fahrenheit>\crash\<time>.log` and `.dmp`, written for a
+      crash and also for a first-chance access violation or C++ exception that was then handled. README-zip section 7,
+      TESTING.md, README.md, INSTALL-ALPHA.md and the bug-report template say what they are, that one can appear without
+      a crash, that they contain the Windows user name (look before posting; a `.dmp` only privately). `run-ffx.ps1`
+      copies this run's `crash\*.log` (never a `.dmp`) into the run's log folder; `check-setup.ps1` names the newest one
+      (INFO) and reads the newest `core.log` and our module log for hook failures (FAIL) (Phase 2).
 
 ## Compatibility notes to adopt (guide-compat)
 
-- [ ] Special K needs `--extdbg`; RivaTuner (RTSS) needs Detours hooking; Malwarebytes' AMSI can block the runtime; never
-      as administrator (we already say so). Consider `check-setup.ps1` INFO / WARN lines for RTSS and Special K.
+- [x] RivaTuner (RTSS) needs Detours hooking; Special K: `UseCrashHandler` off (guide-compat at 1.0.0; it no longer says
+      `--extdbg`); never as administrator (we already say so). `check-setup.ps1` prints an INFO line for each when its
+      process runs: "if you have problems, close it and try again", with upstream's setting (Phase 2). Malwarebytes'
+      AMSI: not in 1.0.0's guide-compat; no check.
 
 ## Keys and settings
 
-- [ ] **F7 is Fahrenheit's settings screen**, and FFX-60fps also uses F7: say so in our controls notes (README-zip
-      Controls, setup.md; F8 stays ours).
+- [x] **F7 is Fahrenheit's settings screen**, and FFX-60fps also uses F7: said in README-zip (Controls), README.md,
+      INSTALL-ALPHA.md, setup.md, TESTING.md and the release template; F8 stays ours (Phase 2). F7 in the headset is
+      untested: on the owner's list below.
 - [ ] Opportunity: Fahrenheit's game-styled settings UI (`FhSettingProvider` with the FFX-styled renderer,
-      `docs/design/settings.md`) for the "simple player settings page" backlog item.
+      `docs/design/settings.md`) for the "simple player settings page" backlog item. Deferred (below).
 
 ## Verify after the move
+
+The owner built Phase 1 and ran it in the headset on Fahrenheit 1.0.0 (18 Dec 2026): every init hook went in and the
+game runs. Phase 2's scripts were written without PowerShell at hand (read, and checked by `tests/pins.py`'s static
+checks): **they have not run yet.** First, for Phase 2:
+
+- [ ] `Check setup.cmd` on the PC as it is: the Fahrenheit folder and version (PASS), the four ".NET and Visual C++"
+      rows, "Hooks" (PASS, with "all N of its start-up hooks are in"), "Crash logs", "Other tools".
+- [ ] `Install.cmd` with everything there: installs, `'ffxvr' already in mods\loadorder`. With Fahrenheit's mod manager
+      open: refuses. With `-NonInteractive` and something missing: no question, nothing installed.
+- [ ] `Install.cmd` on a Fahrenheit alpha (a copy): stops with the update steps and changes nothing.
+- [ ] The offer, if a PC without one of the four can be had (or a test PC): the list, `y`, winget's messages, the
+      second look. `winget show` for the four ids.
+- [ ] `Play.cmd`: the game starts (the game's full path as the argument), the logs are collected under
+      `fahrenheit\...` as before, and a run with a crash log copies its `.log` and no `.dmp`.
+- [ ] Fahrenheit in a folder of its own with `FFXVR_FH_DIR` (optional): Install, Check setup, Play.
+- [ ] The mod manager once (optional): Mods > Install Mod with `ffxvr.manifest.json`, Play from the manager.
+- [ ] F7 with the headset on: where Fahrenheit's settings screen shows.
 
 - [ ] Build (`tools/build-mod.ps1`), package (`tools/package-release.ps1`), install from the zip on a PC with only the new
       requirements, `Check setup.cmd` all PASS.
@@ -137,3 +188,54 @@ Upstream now says: extract Fahrenheit **anywhere** and run `fhstage0.exe <path t
 - [ ] A forced crash (developer) reaches upstream's error log and ours.
 - [ ] Every scratch suite chain (`resfix_chk/run_all.sh --suites`, `odsword_chk`, `extras_chk`, `setup_chk`, `xipad_chk`,
       `xrbind_chk`), with the pins for ".NET 10" and the Fahrenheit version updated.
+
+## Deferred (0.2.x or later)
+
+Not part of the move. Each waits for a reason given here.
+
+- **An F7 settings page for FFX VR** (Fahrenheit's settings API, `FhSettingProvider`), and F7 placed on the virtual
+  screen in the headset. In 1.0.0 a mod cannot write its own setting values (the setter is internal) and cannot see
+  when the F7 screen is open (its open / close events are internal); the choice types changed on upstream's main right
+  after 1.0.0 (#456). Until then F8 stays the one place for our settings.
+- **Removing `fh_dpi_fix`** (the ini key and its Developer row). It does nothing on 1.0: Fahrenheit turns ImGui's DPI
+  scaling off itself (#376).
+- **Replacing the two guarded reads that can really fault, then dropping all six `__try` blocks.** `guarded_read_xy` and
+  `guarded_read_floats` read CPU pointers of mapped D3D11 buffers that the driver may have unmapped; the other four
+  read memory that is checked first or never unmapped. Move the two onto the copy that goes through the kernel
+  (`fr_kernel_copy`), then remove the six blocks with no new crash path. Under stage 0 a fault inside them writes a
+  crash log and a dump before our handler runs, so the blocks hide nothing from upstream's reporting.
+- **Shipping `ffxvr.pdb`.** Upstream's distribution guide lists it for crash analysis. Only with path mapping in the
+  build (no local paths, no user name in the pdb or the DLL), and a pin for that.
+- **`_NO_DEBUG_HEAP=1` for the game.** Stage 0 starts the game as a debugger, which turns the Windows debug heap on.
+  Upstream fixed that on its main in #457, after 1.0.0; it arrives with the next 1.0.x. Not set by `run-ffx.ps1`
+  meanwhile, so the performance numbers stay comparable.
+- **A standalone mod zip for Fahrenheit's mod manager** (`ffxvr-<version>.zip` with the mod folder alone). Today the
+  manager can take `mod\ffxvr\ffxvr.manifest.json` from the player zip.
+- **Linux / Proton.** Upstream documents it; we do not test it. The tools are Windows PowerShell.
+- Also: finding Fahrenheit automatically outside the game folder (today: one override); starting through `fhstart`;
+  retiring `import-steam-saves.ps1` and `install-texture-pack.ps1` in favour of the manager's own "Transfer Saves from
+  Vanilla" and "Import Legacy EFL Mod"; exact prologue pins for the load hooks (their first bytes are recorded in
+  `docs/exe-analysis.md` section 26; by decision they are not pinned); comments in the code that say "0.1.0-alpha.3"
+  for work that first ships in 0.2.0-alpha.1.
+
+## Questions for upstream
+
+To ask in Fahrenheit's #mod-help (its error-reporting guide prefers that to GitHub issues), as facts and questions:
+
+1. **Frame-based `__try`.** The guide says never to install your own exception handlers (SEH/VEH). FFX VR installs no
+   vectored handler and no unhandled-exception filter, but has six frame-based `__try` / `__except` blocks around reads
+   that are checked first (and one interlocked write). Stage 0 sees the first-chance exception before them anyway. Does
+   such a block count? (We plan to remove them either way: "Deferred".)
+2. **Our own last-words logging.** The managed unhandled-exception and first-chance log lines and the native CRT
+   handlers write to our own log. A fail-fast exit (0xC0000409) reaches stage 0 only as a second-chance event, which it
+   skips, so it leaves no crash log: ours is then the only trace. Does that count as an "alternate error reporting
+   system"? Could stage 0 log second-chance fail-fasts?
+3. **The commit stops at the first hook that fails** (`chain_finalize`), and since #414 every mod's hooks are applied
+   before the runtime's own. One failing hook of any mod then leaves the runtime's hooks out (saves, file loading, the
+   overlay), and `boot()` does not look at the result. Reported as a fact; we guard our side (the hook guard).
+4. **The settings API.** A public way for a mod to set its own setting's value (or a two-way binding), public open /
+   close events (or an `is_open`) for the F7 screen, and a way to open it from a mod or a pad.
+5. **The Visual C++ check in the mod manager** compares major, minor and build one by one, so a later 14.60 with a
+   build number below 37029 would be reported as too old. (We compare them as one version.)
+6. **A mod's own log and config paths.** `FhModulePaths` is internal: is there a public way for a mod to put its own
+   files into `logs\<session>\` and `config\`?
