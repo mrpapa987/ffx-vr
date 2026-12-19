@@ -436,6 +436,9 @@ function Invoke-FfxvrSetupCheck {
     # inserting ..." and "Late insertion rejected. (<address>, <name>)"; from 1.0 it applies every mod's hooks before its own
     # and stops at the first that fails. FFX VR's hook guard (src\managed\hook_guard.cs) logs "hook <name> NOT queued: ..."
     # and "hook guard: after Fahrenheit's commit these hook targets do not start with a jump (the hook is not in): ...".
+    # These logs are the LAST RUN's: each line says so, with its time. Run by the installer (-FromInstaller) they are
+    # WARN, not FAIL: only a new run can clear them, so they do not count against the install (the exit code is the
+    # number of FAIL lines).
     Write-CsSection 'Fahrenheit logs'
     if ($fh) {
         $core = @(Get-ChildItem -LiteralPath (Join-Path $fh 'logs') -Directory -ErrorAction SilentlyContinue |
@@ -444,15 +447,16 @@ function Invoke-FfxvrSetupCheck {
         if ($core.Count -eq 0) { Add-CsResult INFO 'Hooks' 'no Fahrenheit session log yet (logs\<session>\core.log is written when the game runs through Fahrenheit 1.0)' }
         else {
             $sess = $core[0].Directory
-            $when = "session $($sess.Name), $($core[0].LastWriteTime.ToString('yyyy-MM-dd HH:mm'))"
+            $run = "$($core[0].LastWriteTime.ToString('yyyy-MM-dd HH:mm')), session $($sess.Name)"
             $bad = 0
+            $hl = 'FAIL'; if ($FromInstaller) { $hl = 'WARN' }
             $t = ''; try { $t = Read-CsLatin1 $core[0].FullName } catch { }
             $mh = [regex]::Matches($t, '(MH_(?:Create|Enable|Remove)Hook\(\) failed[^\r\n]*|Late insertion rejected[^\r\n]*)')
             if ($mh.Count -gt 0) {
                 $bad++
                 $first = $mh[0].Value.Trim(); if ($first.Length -gt 160) { $first = $first.Substring(0, 160) + '...' }
                 $more = if ($mh.Count -gt 1) { " (and $($mh.Count - 1) more)" } else { '' }
-                Add-CsResult FAIL 'Hooks' "Fahrenheit could not install a hook into the game ($when): `"$first`"$more" 'close other programs that change the game (to test: FFX-60fps moved out of the game folder, RivaTuner, Special K), start the game again with Play.cmd, and send this output and that run''s logs with a bug report' 'Fahrenheit stops at the first hook that fails, so some of its own (saves, file loading, its F7 and F8 windows) and FFX VR''s may be missing'
+                Add-CsResult $hl 'Hooks' "Fahrenheit could not install a hook into the game, in the last run's log ($run): `"$first`"$more" 'close other programs that change the game (to test: FFX-60fps moved out of the game folder, RivaTuner, Special K), start the game again with Play.cmd, and send this output and that run''s logs with a bug report' 'Fahrenheit stops at the first hook that fails, so some of its own (saves, file loading, its F7 and F8 windows) and FFX VR''s may be missing'
             }
             $t2 = ''
             foreach ($ml in @(Get-ChildItem -LiteralPath $sess.FullName -File -Filter 'FFXVR*.log' -ErrorAction SilentlyContinue)) { try { $t2 += (Read-CsLatin1 $ml.FullName) + "`n" } catch { } }
@@ -460,17 +464,18 @@ function Invoke-FfxvrSetupCheck {
             if ($nq.Count -gt 0) {
                 $bad++
                 $names = @($nq | ForEach-Object { "$($_.Groups[1].Value) (first bytes $($_.Groups[2].Value))" } | Sort-Object -Unique) -join '; '
-                Add-CsResult FAIL 'Hooks' "FFX VR did not install its hook on $names ($when): the game's code there is not what it expects, so that feature is off" 'another program has changed the game''s code (FFX-60fps? to test, move it out of the game folder), or the game was updated: send this output and that run''s logs with a bug report'
+                Add-CsResult $hl 'Hooks' "FFX VR did not install its hook on $names, in the last run's log ($run): the game's code there is not what it expects, so that feature is off" 'another program has changed the game''s code (FFX-60fps? to test, move it out of the game folder), or the game was updated: send this output and that run''s logs with a bug report'
             }
             $ni = [regex]::Match($t2, 'do not start with a jump \(the hook is not in\): ([^\r\n]*?)\. Fahrenheit stops')
             if ($ni.Success) {
                 $bad++
-                Add-CsResult FAIL 'Hooks' "these hooks of FFX VR were not installed ($when): $($ni.Groups[1].Value)" 'start the game again with Play.cmd; if it says so again, send this output and that run''s logs with a bug report' 'some of Fahrenheit''s own hooks (saves, file loading) may be missing too'
+                Add-CsResult $hl 'Hooks' "these hooks of FFX VR were not installed, in the last run's log ($run): $($ni.Groups[1].Value)" 'start the game again with Play.cmd; if it says so again, send this output and that run''s logs with a bug report' 'some of Fahrenheit''s own hooks (saves, file loading) may be missing too'
             }
+            if ($bad -gt 0 -and $FromInstaller) { Write-CsLine '        note: that is the log of a run before this install, so it is a WARN here and does not count against the install. Start the game with Play.cmd, then Check setup.cmd reads the new run''s log' }
             if ($bad -eq 0) {
                 $all = [regex]::Match($t2, 'hook guard: all (\d+) hook targets')
-                if ($all.Success) { Add-CsResult PASS 'Hooks' "no hook failures ($when); FFX VR's own check: all $($all.Groups[1].Value) of its start-up hooks are in" }
-                else { Add-CsResult PASS 'Hooks' "no hook failures in Fahrenheit's core.log ($when)" }
+                if ($all.Success) { Add-CsResult PASS 'Hooks' "no hook failures in the last run's log ($run); FFX VR's own check: all $($all.Groups[1].Value) of its start-up hooks are in" }
+                else { Add-CsResult PASS 'Hooks' "no hook failures in the last run's log ($run; Fahrenheit's core.log)" }
             }
         }
         # Fahrenheit's crash logs (1.0): crash\<time>.log and .dmp, for a crash and also for an error that was handled.
@@ -558,11 +563,18 @@ function Invoke-FfxvrSetupCheck {
         $other++
         Add-CsResult INFO 'RivaTuner (RTSS)' 'running (RivaTuner Statistics Server; MSI Afterburner''s overlay is this too). It hooks the same Direct3D calls as Fahrenheit' '' 'if you have problems (no F7 or F8 window, no save screen), close it and try again. Fahrenheit''s compatibility guide: turn on "Use Microsoft Detours API hooking" in its Setup > General > Compatibility properties'
     }
-    if (@($procs | Where-Object { $_ -like 'SKIF*' }).Count -gt 0) {
+    # Special K: its own program running (SKIF), or its DLL under its own name next to FFX.exe. A Special K DLL placed in
+    # the game folder under another name (dxgi.dll, d3d11.dll: a "local" install) is not told apart from other tools'
+    # DLLs of that name here, and the line says so.
+    $sk = @()
+    if (@($procs | Where-Object { $_ -like 'SKIF*' }).Count -gt 0) { $sk += 'running (SKIF)' }
+    if ($game -and (Test-Path -LiteralPath (Join-Path $game 'SpecialK32.dll'))) { $sk += 'SpecialK32.dll is in the game folder' }
+    if ($sk.Count -gt 0) {
         $other++
-        Add-CsResult INFO 'Special K' 'running (SKIF). It hooks the same Direct3D calls as Fahrenheit' '' 'if you have problems (crashes, crash logs without a crash), close it and try again. Fahrenheit''s compatibility guide: turn UseCrashHandler off for the game in Special K'
+        Add-CsResult INFO 'Special K' (($sk -join '; ') + '. It hooks the same Direct3D calls as Fahrenheit') '' 'if you have problems (crashes, crash logs without a crash), close it (or take it out of the game folder) and try again. Fahrenheit''s compatibility guide: turn UseCrashHandler off for the game in Special K'
     }
-    if ($other -eq 0) { Add-CsResult INFO 'Other tools' 'RivaTuner (RTSS) and Special K are not running' }
+    if ($other -eq 0) { Add-CsResult INFO 'Other tools' 'RivaTuner (RTSS) and Special K: not found running (a Special K DLL in the game folder under another name, such as dxgi.dll or d3d11.dll, is not detected by this check)' }
+    elseif ($sk.Count -eq 0) { Add-CsResult INFO 'Special K' 'not found running (a Special K DLL in the game folder under another name, such as dxgi.dll or d3d11.dll, is not detected by this check)' }
 
     # -------- game controllers (GitHub #4)
     Write-CsSection 'Game controllers'

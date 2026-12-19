@@ -46,7 +46,9 @@ configuration (16 October 2026, on a source build of Fahrenheit) is in "History"
 - **Logs.** Fahrenheit 1.0 writes `<fahrenheit>\logs\<session>\core.log` and one log a module (ours:
   `FFXVR.FFXVRModule.log`). `check-setup.ps1` reads the newest session for a hook that could not be installed:
   Fahrenheit's `MH_CreateHook() failed`, `MH_EnableHook() failed`, `MH_RemoveHook() failed` and `Late insertion
-  rejected` lines, and our own `NOT queued` and `hook guard:` lines. Each is a FAIL.
+  rejected` lines, and our own `NOT queued` and `hook guard:` lines. Each is a FAIL that says it is from the last run's
+  log, with its time. At the end of `Install.cmd` the same lines are WARN: only a new run can clear them, so they do not
+  count against the install.
 - **Other tools.** RivaTuner (RTSS) and Special K hook the same Direct3D calls. `check-setup.ps1` prints an INFO line
   when one is running: if you have problems, close it and try again.
 

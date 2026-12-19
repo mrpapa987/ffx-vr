@@ -730,15 +730,18 @@ check('check-setup: .NET and Visual C++ x86 FAIL, x64 WARN (Get-FfxvrPrereqs)',
 check('check-setup: WARN while fhmodmgr runs; INFO for RTSS, Special K and the newest crash log',
       "if ($procs -contains 'fhmodmgr') { Add-CsResult WARN 'Mod manager'" in cs and "Add-CsResult INFO 'RivaTuner (RTSS)'" in cs
       and "Add-CsResult INFO 'Special K'" in cs and "Add-CsResult INFO 'Crash logs'" in cs
-      and cs.count('if you have problems') == 2 and 'your user name' in cs)
+      and cs.count('if you have problems') == 2 and 'your user name' in cs
+      and cs.count('under another name, such as dxgi.dll or d3d11.dll, is not detected by this check') == 2
+      and "Join-Path $game 'SpecialK32.dll'" in cs and re.search(r'^exit \$c\.FAIL\s*$', cs, re.M) is not None)
 # The log lines it looks for are the ones our hook guard writes (src/managed/hook_guard.cs) and Fahrenheit 1.0.0 writes
 # (its src/core/handles.cs: "MH_CreateHook() failed for", "MH_EnableHook() failed for", "MH_RemoveHook() failed while
 # inserting", "Late insertion rejected.").
-check('check-setup: hook failures in Fahrenheit\'s core.log and our module log are FAILs, and its patterns are hook_guard.cs\'s lines',
+check('check-setup: hook failures in the last run\'s logs are FAILs (WARN when the installer runs it: they do not count against an install), and its patterns are hook_guard.cs\'s lines',
       r"'(MH_(?:Create|Enable|Remove)Hook\(\) failed[^\r\n]*|Late insertion rejected[^\r\n]*)'" in cs
       and r"'hook ([^\r\n]*?) NOT queued: its first bytes are ([^\r\n,]*)'" in cs
       and r"'do not start with a jump \(the hook is not in\): ([^\r\n]*?)\. Fahrenheit stops'" in cs
-      and r"'hook guard: all (\d+) hook targets'" in cs and cs.count("Add-CsResult FAIL 'Hooks'") == 3
+      and r"'hook guard: all (\d+) hook targets'" in cs and cs.count("Add-CsResult $hl 'Hooks'") == 3
+      and "$hl = 'FAIL'; if ($FromInstaller) { $hl = 'WARN' }" in cs and cs.count("in the last run's log ($run") == 5
       and 'hook {name} NOT queued: its first bytes are {got}, ' in hg
       and 'do not start with a jump (the hook is not in): {list}. Fahrenheit stops' in hg
       and 'hook guard: all {_hg_queued.Count} hook targets' in hg
