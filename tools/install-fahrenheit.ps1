@@ -15,8 +15,8 @@
 # import of fhstage0.exe that neither the release zip nor a build without Debugging Tools for
 # Windows carries; the system's own 32-bit copy works). Prints the installed Fahrenheit version,
 # its commit, and whether it is the signed official release.
-# Refuses while the game (or Fahrenheit's stage 0) runs: its files in bin\ are locked then, and
-# the old bin\ would be left half deleted.
+# Refuses while the game, Fahrenheit's stage 0 or Fahrenheit's mod manager (bin\fhmodmgr.exe) runs: its files in
+# bin\ are locked then, and the old bin\ would be left half deleted.
 #
 # Run with:
 #   powershell -ExecutionPolicy Bypass -File .\tools\install-fahrenheit.ps1 -Zip <path to the zip>
@@ -34,7 +34,7 @@ $tmp  = $null           # the zip's extraction folder; always removed (finally r
 
 try {
     if ($Zip) {
-        Assert-FfxvrGameClosed 'Fahrenheit''s files'       # before extracting: nothing to undo then
+        Assert-FfxvrGameClosed 'Fahrenheit''s files' $FfxvrModExes   # before extracting: nothing to undo then (the mod manager runs from bin\ too)
         if (-not (Test-Path -LiteralPath $Zip -PathType Leaf)) { Write-Host "ERROR: no such file: $Zip"; exit 1 }
         $Zip = (Resolve-Path -LiteralPath $Zip).ProviderPath   # a plain path, also for a UNC share
         Unblock-File -LiteralPath $Zip -ErrorAction SilentlyContinue   # a downloaded zip carries the internet mark onto every file
@@ -60,7 +60,7 @@ try {
         }
     }
 
-    Assert-FfxvrGameClosed 'Fahrenheit''s files'
+    Assert-FfxvrGameClosed 'Fahrenheit''s files' $FfxvrModExes
     Assert-FfxvrWritable $dst                 # probes the nearest existing parent while bin\ doesn't exist yet
 
     Write-Host "Installing Fahrenheit into $fh"

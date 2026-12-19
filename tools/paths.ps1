@@ -490,8 +490,9 @@ function Assert-FfxvrGameClosed([string]$What = 'its files', [string[]]$Names = 
         if ($g -contains 'fhstage0' -and $g -notcontains 'FFX') { Write-Host '  If the game already closed, end fhstage0.exe in Task Manager.' }
     }
     if ($n -contains 'fhmodmgr') {
-        Write-Host 'Fahrenheit''s mod manager is open (fhmodmgr.exe). Close it first: when you press Play in it, it writes the load'
-        Write-Host 'order again from the list it read when it started, and would overwrite the change made here. Nothing was changed.'
+        Write-Host 'Fahrenheit''s mod manager is open (fhmodmgr.exe). Close it first: it runs from Fahrenheit''s bin folder, and when you'
+        Write-Host 'press Play in it, it writes the load order again from the list it read when it started (a change made here would'
+        Write-Host 'be lost). Nothing was changed.'
     }
     exit 1
 }

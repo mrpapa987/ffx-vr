@@ -706,6 +706,10 @@ check('Get-FfxvrLoadOrder compares trimmed, writes back exactly the id, and keep
                                 'if ("$l" -cne $Id) { $changed = $true }', '$out.Add($Id)', 'foreach ($l in $Lines)'))
       and "$_.Trim() -eq 'ffxvr'" in read('tools/check-setup.ps1'))
 
+check('install-fahrenheit (it empties bin\\): both of its "is it closed" checks include Fahrenheit\'s mod manager',
+      read('tools/install-fahrenheit.ps1').count("Assert-FfxvrGameClosed 'Fahrenheit''s files' $FfxvrModExes") == 2
+      and len(re.findall(r'Assert-FfxvrGameClosed', read('tools/install-fahrenheit.ps1'))) == 2)
+
 # ---- tools/run-ffx.ps1 (Play.cmd)
 rf = read('tools/run-ffx.ps1')
 rf_code = ps_code(rf, ('code', 'sq', 'dq'))
