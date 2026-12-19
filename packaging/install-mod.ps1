@@ -1,14 +1,20 @@
 # install-mod.ps1 - ships in the FFX VR release zip (as tools\install-mod.ps1).
 #
-# Copies mod\ffxvr\ from the zip into <game>\fahrenheit\mods\ffxvr\ and adds 'ffxvr' to
-# Fahrenheit's load order. Your settings (ffxvr.ini) and anything else in that folder are kept,
+# Copies mod\ffxvr\ from the zip into Fahrenheit's mods folder (<game>\fahrenheit\mods\ffxvr\; a Fahrenheit kept somewhere
+# else is named with FFXVR_FH_DIR or $FfxvrFhOverride, tools\paths.ps1) and adds 'ffxvr' to Fahrenheit's load order
+# (mods\loadorder; made here when Fahrenheit's zip brought none). Your settings (ffxvr.ini) and anything else in that folder are kept,
 # so installing a newer zip over an older one is safe. The shipped hand packs (hands\generic-glove\,
 # hands\generic\) are replaced; a hand pack folder of your own under hands\ is never touched. Neither is fmvdepth\ (FMV depth
 # made on your PC by convert-fmv-depth.ps1, private): not even -Uninstall -Purge deletes it. The optional target art
 # (ffxvr-target-art-<version>.zip extracted into the same folder as this zip: mod\ffxvr\art\targets\ and art\odbar\) is copied
 # when it is there; an installed art\ folder is never deleted by an install whose zip has none (only -Uninstall -Purge deletes it).
-# It also checks what the mod needs at run time and says what is missing; it does not install when Fahrenheit or the .NET 10
-# x86 runtime is missing (the mod could not load), and ends with tools\check-setup.ps1's full list (Check setup.cmd).
+# It also checks what the mod needs at run time and says what is missing. It does not install when Fahrenheit is missing or
+# older than 1.0.0 (an alpha: it prints the update steps), or when an x86 prerequisite is missing (the .NET 11 x86 runtime,
+# the Visual C++ Redistributable x86 14.52.37029 or later: the mod could not load). The x64 ones (.NET 11 x64, Visual C++
+# x64) are only a warning: only Fahrenheit's own launcher and mod manager need them. Everything missing of the four is
+# offered for install with winget in one prompt. It does not run while the game, Fahrenheit's stage 0 or Fahrenheit's mod
+# manager (fhmodmgr.exe: it would overwrite the load order) is running. It never deletes or changes Fahrenheit's own files.
+# It ends with tools\check-setup.ps1's full list (Check setup.cmd).
 #
 #   -Uninstall     remove the mod's files and its load-order line (ffxvr.ini, logs and your own hand packs are kept, and listed)
 #   -Purge         with -Uninstall: also delete the whole mod folder (settings, logs, captures, your own hand packs, named
@@ -19,22 +25,25 @@
 #   -DeleteLogs    delete the mod's own old logs, dumps and captures from the mod folder (ffxvr_*.log,
 #                  ffxvr_cbdump_*.txt, img_*.bmp, seq_*.bmp, ui_atlas_*.dds, battle_atlas.dds, ffxvr_bones_*.bin: the
 #                  list is $FfxvrLogPatterns in paths.ps1), listing each with its size. Settings and other files are kept.
-#   -Force         install even though Fahrenheit or the .NET 10 x86 runtime was not found
-#   -InstallDotNet when the .NET 10 x86 runtime is missing, install it with winget without asking (yes up front, for scripted
-#                  use). Without it the script asks first ("Install it now? [y/N]", default No), and only in an interactive
-#                  console: with its input redirected it never installs, it prints the command instead.
+#   -Force         install even though a check above says no (Fahrenheit not found or too old, an x86 prerequisite missing)
+#   -InstallPrereqs  when prerequisites are missing, install them with winget without asking (yes up front, for scripted
+#                  use; -InstallDotNet, its name before 0.2.0, still works). Without it the script asks first ("Install
+#                  them now? [y/N]", default No), and only in an interactive console: with its input redirected or under
+#                  -NonInteractive it never asks and never installs, it prints the commands instead.
 #
 # Run with (from the ffx-vr-<version> folder, the one with README.md and tools\ in it), or double-click Install.cmd there:
 #   powershell -ExecutionPolicy Bypass -File .\tools\install-mod.ps1
 
-param([switch]$Uninstall, [switch]$Purge, [switch]$ResetLogging, [switch]$DeleteLogs, [switch]$Force, [switch]$InstallDotNet)
+param([switch]$Uninstall, [switch]$Purge, [switch]$ResetLogging, [switch]$DeleteLogs, [switch]$Force,
+      [Alias('InstallDotNet')][switch]$InstallPrereqs)
 
 $ErrorActionPreference = 'Stop'
 . (Join-Path $PSScriptRoot 'paths.ps1')
 $game  = Get-FfxvrGame
 $modId = 'ffxvr'
 $src   = Join-Path $FfxvrRepo "mod\$modId"
-$fh    = Join-Path $game 'fahrenheit'
+$fh    = Get-FfxvrFh $game   # FFXVR_FH_DIR, $FfxvrFhOverride (tools\paths.local.ps1), else <game>\fahrenheit; a wrong override stops here
+$fhAt  = Find-FfxvrFh $game
 $mods  = Join-Path $fh 'mods'
 $dest  = Join-Path $mods $modId
 $lo    = Join-Path $mods 'loadorder'
@@ -42,9 +51,12 @@ $files = @('ffxvr.dll', 'ffxvr.deps.json', 'ffxvr.runtimeconfig.json', 'ffxvr.ma
            'ffxvr_native.dll', 'openxr_loader.dll')
 
 Write-Host "Game folder: $game"
+if ($fhAt.Override) { Write-Host "Fahrenheit:  $fh (from $($fhAt.Source))" }
 Write-Host ''
 
-Assert-FfxvrGameClosed 'the mod''s DLLs'
+# Not while the game runs (its DLLs are in use), and not while Fahrenheit's mod manager is open (it would write the load
+# order again from its own list at Play, and drop the line added or removed here).
+Assert-FfxvrGameClosed 'the mod''s DLLs' $FfxvrModExes
 if ($Purge -and -not $Uninstall) { Write-Host '-Purge goes with -Uninstall. Nothing was changed.'; exit 1 }
 
 # The mod's logs, dumps and captures in its folder (tools\paths.ps1 $FfxvrLogPatterns), largest first.
@@ -158,7 +170,7 @@ if ($Uninstall) {
     $left = @(if (Test-Path -LiteralPath $dest) { Get-ChildItem -LiteralPath $dest -Recurse -File -ErrorAction SilentlyContinue | Where-Object { -not (Test-InDepth $_.FullName) } })
     if ($left.Count -eq 0 -and -not $depthNote) {
         if (Test-Path -LiteralPath $dest) { Remove-Item -LiteralPath $dest -Force -Recurse -ErrorAction SilentlyContinue }
-        Write-Host 'Done. Nothing of FFX VR is left in the game folder.'
+        Write-Host "Done. Nothing of FFX VR is left in $mods."
     } elseif ($left.Count -eq 0) {
         Write-Host "Done. Left in ${dest}: $depthNote"
     } else {
@@ -174,37 +186,45 @@ if ($Uninstall) {
 $problems = 0
 Write-Host '[checks]'
 
-$fhOk = (Test-Path -LiteralPath (Join-Path $fh 'bin\fhstage0.exe')) -and (Test-Path -LiteralPath (Join-Path $fh 'bin\fhstage1.dll'))
+# Fahrenheit: there (bin\fhstage0.exe and fhstage1.dll), and 1.0.0 or a later 1.0.x (paths.ps1 Get-FfxvrFhVerdict). An alpha
+# (FFX VR up to 0.1.0-alpha.2 ran on 1.0.0-alpha12) stops the install with the update steps: this script never deletes or
+# replaces Fahrenheit's files itself.
+$fhOk = (Test-FfxvrFh $fh) -and (Test-Path -LiteralPath (Join-Path $fh 'bin\fhstage1.dll'))
+$fhOld = $false
 if ($fhOk) {
-    Write-Host '  Fahrenheit         : found'
-    # Its version: '1.0.0-alphaNN (<commit>, official release | built from source)'. alpha11 and older predate
-    # the game's 1 October 2026 patch; that floor is a fact about the game and never moves, so it is a literal.
+    Write-Host "  Fahrenheit         : found ($fh)"
     $i = Get-FfxvrFhInfo (Join-Path $fh 'bin')
-    if ($i -and $i.Version -match '^1\.0\.0-alpha(\d+)$' -and [int]$Matches[1] -lt 12) {
-        Write-Host "  Fahrenheit version : $($i.Text) - too old: it does not work with the current game."
-        Write-Host "                       Install release v$FfxvrFhVersion (README.md, section 2)."
+    if ($i -and $i.Verdict -eq 'old') {
+        $fhOld = $true
+        Write-Host "  Fahrenheit version : $($i.Text) - too old: this FFX VR needs Fahrenheit $FfxvrFhVersion (or a later 1.0.x)."
+        Write-Host '                       To update it (your saves, settings and mods are kept):'
+        foreach ($l in @(Get-FfxvrFhUpdateSteps $fh)) { Write-Host "                         $l" }
         $problems++
     } elseif ($i) {
-        $note = if (-not $i.Tested) { " (FFX VR is tested with release v$FfxvrFhVersion)" } else { '' }
+        $note = ''
+        if ($i.Verdict -eq 'supported') { $note = " (a 1.0.x build; FFX VR is tested with release v$FfxvrFhVersion)" }
+        elseif ($i.Verdict -ne 'tested') { $note = " (untested: FFX VR is tested with release v$FfxvrFhVersion)" }
         Write-Host "  Fahrenheit version : $($i.Text)$note"
+    } else {
+        Write-Host "  Fahrenheit version : not readable (no fh.dll in $fh\bin): extract the whole $FfxvrFhZip again."
     }
 } else {
     Write-Host "  Fahrenheit         : NOT FOUND (expected $fh\bin\fhstage0.exe)"
-    Write-Host '                       FFX VR is a Fahrenheit mod. See "Fahrenheit" in README.md.'
+    Write-Host "                       FFX VR is a Fahrenheit mod. Download $FfxvrFhZip from"
+    Write-Host "                       $FfxvrFhUrl (under Assets)"
+    Write-Host "                       and extract it into $fh\ so that its bin folder becomes $fh\bin (README.md, section 2)."
     $problems++
 }
 
-# The .NET 10 x86 runtime: found, or offered for install with winget (0.1.0-alpha.3). Nothing is installed without a yes: the
-# callout says what, from where and how, then "Install it now? [y/N]" (default No), asked only in an interactive console;
-# -InstallDotNet is the yes up front; with the input redirected, PowerShell started with -NonInteractive or a host with no
-# console, it never asks and never installs (it prints the command instead). winget runs the .NET installer (Windows' own UAC
-# prompt, if any); this script asks for no elevation itself. winget's own output is shown (piped to the console: inside this
-# function it would otherwise become the function's return value and never be printed). (Fahrenheit 1.0 will need .NET 11 x86 and x64 and the Visual C++
-# Redistributable: they go here too then, docs\fahrenheit-1.0.md.)
-$DotnetWingetId = 'Microsoft.DotNet.Runtime.10'
-$DotnetWingetArgs = @('install', '--id', $DotnetWingetId, '--architecture', 'x86', '-e', '--source', 'winget')
-$DotnetAccept = @('--accept-package-agreements', '--accept-source-agreements')
-$DotnetUrl = 'https://dotnet.microsoft.com/download/dotnet/10.0'
+# What Fahrenheit 1.0 needs installed (paths.ps1 Get-FfxvrPrereqs): the .NET 11 runtime and the Visual C++ Redistributable,
+# each in x86 and x64. Found, or offered for install with winget: ONE prompt lists everything that is missing or too old.
+# Nothing is installed without a yes: the callout says what, from where and how, then "Install them now? [y/N]" (default
+# No), asked only in an interactive console; -InstallPrereqs is the yes up front; with the input redirected, PowerShell
+# started with -NonInteractive or a host with no console, it never asks and never installs (it prints the commands
+# instead). winget runs Microsoft's installers (Windows' own UAC prompt, if any); this script asks for no elevation itself.
+# winget's own output is shown (piped to the console: inside this function it would otherwise become the function's return
+# value and never be printed).
+$WingetAccept = @('--accept-package-agreements', '--accept-source-agreements')
 # Asking is possible only in an interactive console: not with the input redirected, not under -NonInteractive (Read-Host
 # throws there; any abbreviation, -noni ...), not in a host with no console (remoting, a runspace's default host).
 function Test-InstallConsole {
@@ -215,75 +235,91 @@ function Test-InstallConsole {
         return $true
     } catch { return $false }
 }
-$script:DotnetWingetRc = $null   # winget's exit code, once it ran
-# True when winget ran (the caller looks again); false when nothing was installed (the reason printed).
-function Request-DotnetInstall {
+function Write-PrereqLines($List, [string]$After = '') {
+    foreach ($q in @($List)) {
+        $t = $q.Found
+        if ($q.State -ne 'ok' -and $After) { $t = "still $t $After" } elseif ($After) { $t = "$t (installed just now)" }
+        if ($q.State -ne 'ok' -and -not $q.Required) { $t += " - only Fahrenheit's own launcher and mod manager need it" }
+        Write-Host ('  {0,-19}: {1}' -f $q.Short, $t)
+    }
+}
+$script:WingetRc = @{}   # each package's winget exit code, once it ran (by Key)
+# $Missing: the prerequisites to offer. True when winget ran (the caller looks again); false when nothing was installed (the
+# reason printed).
+function Request-PrereqInstall($Missing) {
     Write-Host ''
     if (-not (Get-Command winget -ErrorAction SilentlyContinue)) {
         Write-Host '  winget (the Windows package manager) is not available on this PC (an older Windows 10 without App Installer),'
-        Write-Host '  so it cannot be installed from here. Download it yourself:'
-        Write-Host "    $DotnetUrl  : `".NET Runtime`", Windows x86"
+        Write-Host '  so nothing can be installed from here. Download what is missing yourself:'
+        foreach ($q in @($Missing)) { Write-Host "    $($q.Name): $($q.Url)  : $($q.Pick)" }
         return $false
     }
     Write-Host '  ----------------------------------------------------------------------------------------------------------'
-    Write-Host '  The .NET 10 x86 runtime is missing. Fahrenheit runs its mods (FFX VR too) on it. It can be installed now:'
-    Write-Host '    What:   Microsoft .NET 10 Runtime (x86, 32-bit; the game is 32-bit, so the x64 one alone is not enough)'
+    Write-Host '  Fahrenheit needs the following, and it is missing or too old on this PC. It can be installed now:'
+    foreach ($q in @($Missing)) {
+        $why = 'only Fahrenheit''s own launcher and mod manager need the x64 one; Play.cmd works without it'
+        if ($q.Required) { $why = 'needed: the game is 32-bit, so Fahrenheit and its mods (FFX VR too) load through the x86 one' }
+        Write-Host "    What:   Microsoft $($q.Name)"
+        Write-Host "            ($why)"
+        Write-Host ('    How:    winget ' + ((@($q.Winget) + $WingetAccept) -join ' '))
+    }
     Write-Host '    From:   Microsoft, through winget, the Windows package manager'
-    Write-Host ('    How:    winget ' + (($DotnetWingetArgs + $DotnetAccept) -join ' '))
-    Write-Host '            (the two --accept switches accept the package''s licence and winget''s source terms for you, only'
+    Write-Host '            (the two --accept switches accept each package''s licence and winget''s source terms for you, only'
     Write-Host '            because you say yes here)'
-    Write-Host '    Size:   about 30 MB to download, about 70 MB installed; a minute or two'
-    Write-Host '    Windows may ask for permission (a UAC prompt): that is the .NET installer.'
+    Write-Host '    Size:   each is a download of about 15 to 30 MB; a minute or two each'
+    Write-Host '    Windows may ask for permission (a UAC prompt) for each: that is Microsoft''s installer.'
     Write-Host '  ----------------------------------------------------------------------------------------------------------'
-    if ($InstallDotNet) { Write-Host '  -InstallDotNet: yes, installing.' }
+    if ($InstallPrereqs) { Write-Host '  -InstallPrereqs: yes, installing.' }
     elseif (-not (Test-InstallConsole)) {
         Write-Host '  No console to ask in (the input is redirected, or PowerShell runs -NonInteractive): nothing is installed. Run the'
-        Write-Host '  command above yourself (without the --accept switches it asks you), or pass -InstallDotNet.'
+        Write-Host '  commands above yourself (without the --accept switches they ask you), or pass -InstallPrereqs.'
         return $false
     } else {
         $a = ''
-        try { $a = Read-Host '  Install it now? [y/N]' } catch { $a = '' }   # (a host that cannot ask: No)
+        $ask = if (@($Missing).Count -eq 1) { '  Install it now? [y/N]' } else { '  Install them now? [y/N]' }
+        try { $a = Read-Host $ask } catch { $a = '' }   # (a host that cannot ask: No)
         if ("$a".Trim() -notmatch '^(?i)(y|yes)$') { Write-Host '  Not installed (you said no).'; return $false }
     }
-    Write-Host ''
-    Write-Host '  Running winget (its own messages follow):'
-    $global:LASTEXITCODE = $null
-    & winget @DotnetWingetArgs @DotnetAccept | Out-Host   # (stderr goes to the console by itself; no 2>&1: under Stop, PS 5.1 would throw on its first line)
-    $wrc = $LASTEXITCODE
-    $script:DotnetWingetRc = $wrc
-    Write-Host ''
-    if ($null -eq $wrc) { Write-Host '  winget finished (no exit code).' }
-    elseif ($wrc -eq 0) { Write-Host '  winget finished (exit code 0: success).' }
-    else { Write-Host ('  winget finished with exit code {0} (0x{1:X8}; look that number up if its message above is unclear).' -f $wrc, ([int]$wrc)) }
+    foreach ($q in @($Missing)) {
+        Write-Host ''
+        Write-Host "  Running winget for $($q.Name) (its own messages follow):"
+        $wa = @($q.Winget) + $WingetAccept
+        $global:LASTEXITCODE = $null
+        & winget @wa | Out-Host   # (stderr goes to the console by itself; no 2>&1: under Stop, PS 5.1 would throw on its first line)
+        $wrc = $LASTEXITCODE
+        $script:WingetRc[$q.Key] = $wrc
+        Write-Host ''
+        if ($null -eq $wrc) { Write-Host '  winget finished (no exit code).' }
+        elseif ($wrc -eq 0) { Write-Host '  winget finished (exit code 0: success).' }
+        else { Write-Host ('  winget finished with exit code {0} (0x{1:X8}; look that number up if its message above is unclear).' -f $wrc, ([int]$wrc)) }
+    }
     return $true
 }
-$rt = Get-FfxvrDotnet86   # (paths.ps1: Program Files (x86), DOTNET_ROOT(x86) / DOTNET_ROOT, the registered x86 location; check-setup.ps1 looks the same way)
-if ($null -eq $rt) { $rt = @() }
-if ($rt.Count -gt 0) {
-    Write-Host ('  .NET 10 x86 runtime: ' + ($rt -join ', '))
-} else {
-    Write-Host '  .NET 10 x86 runtime: NOT FOUND'
-    Write-Host '                       (looked in Program Files (x86)\dotnet, DOTNET_ROOT(x86), DOTNET_ROOT and the registered x86 location)'
-    if (Request-DotnetInstall) {
-        $rt = Get-FfxvrDotnet86; if ($null -eq $rt) { $rt = @() }
-        if ($rt.Count -gt 0) { Write-Host ('  .NET 10 x86 runtime: ' + ($rt -join ', ') + ' (installed just now)') }
-        else {
-            if ($script:DotnetWingetRc -eq 0) { Write-Host '  .NET 10 x86 runtime: still NOT FOUND, although winget reported success.' }
-            else { Write-Host '  .NET 10 x86 runtime: still NOT FOUND after winget.' }
-            # winget matches installed apps by their Apps & Features entries: with the 64-bit .NET 10 runtime installed it may take
-            # that for this package and install nothing ("no applicable upgrade" / already installed).
-            $pf64 = if ($env:ProgramW6432) { $env:ProgramW6432 } else { $env:ProgramFiles }
-            $x64 = @(if ($pf64) { Get-ChildItem -LiteralPath (Join-Path $pf64 'dotnet\shared\Microsoft.NETCore.App') -Directory -Filter '10.*' -ErrorAction SilentlyContinue })
-            if ($x64.Count -gt 0) {
-                Write-Host ('                       The 64-bit .NET 10 runtime is installed (' + (($x64 | ForEach-Object { $_.Name }) -join ', ') + '): winget may')
-                Write-Host '                       have taken it for this package and installed nothing. The game needs the 32-bit one too.'
+$pre = @(Get-FfxvrPrereqs)   # (paths.ps1; check-setup.ps1 looks the same way)
+Write-PrereqLines $pre
+$missing = @($pre | Where-Object { $_.State -ne 'ok' })
+if ($missing.Count -gt 0) {
+    if (@($missing | Where-Object { $_.Key -like 'dotnet-*' }).Count -gt 0) {
+        Write-Host '                       (.NET: looked in Program Files\dotnet, Program Files (x86)\dotnet, the DOTNET_ROOT variables and the registered locations)'
+    }
+    if (Request-PrereqInstall $missing) {
+        $was = @($missing | ForEach-Object { $_.Key })
+        $pre = @(Get-FfxvrPrereqs)
+        Write-Host ''
+        Write-PrereqLines @($pre | Where-Object { $was -contains $_.Key }) 'after winget'
+        foreach ($q in @($pre | Where-Object { $was -contains $_.Key -and $_.State -ne 'ok' })) {
+            # winget matches installed apps by their Apps & Features entries: it may take the other architecture's package for
+            # this one and install nothing ("no applicable upgrade" / already installed), or its catalogue may be behind.
+            if ($script:WingetRc[$q.Key] -eq 0) {
+                Write-Host "                       $($q.Short): winget reported success, but the check still does not pass (winget may have taken the"
+                Write-Host '                       other architecture''s package for this one, or its package is older than what is needed).'
             }
-            Write-Host '                       Download the x86 installer yourself and run it:'
-            Write-Host "                       $DotnetUrl  : `".NET Runtime`", Windows x86"
+            Write-Host "                       Download it yourself and run it: $($q.Url)  : $($q.Pick)"
         }
     }
-    if ($rt.Count -eq 0) { $problems++ }
 }
+$blockers = @($pre | Where-Object { $_.Required -and $_.State -ne 'ok' })
+$problems += $blockers.Count
 
 $rt32 = (Get-ItemProperty 'HKLM:\SOFTWARE\WOW6432Node\Khronos\OpenXR\1' -Name ActiveRuntime -ErrorAction SilentlyContinue).ActiveRuntime
 if (-not $rt32) {
@@ -304,14 +340,16 @@ if (Test-Path -LiteralPath (Join-Path $game 'fps60_ffx.dll')) {
 }
 Write-Host ''
 
-# 0.1.0-alpha.2 (GitHub #3): without Fahrenheit or the .NET 10 x86 runtime the mod cannot load, so nothing is installed until
-# they are there (the fix is printed above; -Force installs anyway).
-if ((-not $fhOk -or $rt.Count -eq 0) -and -not $Force) {
-    if (-not $fhOk) { Write-Host 'Not installed: Fahrenheit has to be in place first (README.md, section 2).' }
-    if ($rt.Count -eq 0) {
-        Write-Host 'Not installed: the .NET 10 x86 runtime is missing. Install it (in a terminal:'
-        Write-Host ('  winget ' + ($DotnetWingetArgs -join ' '))
-        Write-Host "  or from $DotnetUrl : `".NET Runtime`", Windows x86), then run this again (Install.cmd offers to install it for you)."
+# 0.1.0-alpha.2 (GitHub #3): without Fahrenheit or an x86 prerequisite the mod cannot load, so nothing is installed until
+# they are there (the fix is printed above; -Force installs anyway). 0.2.0: the same for a Fahrenheit older than 1.0.0.
+if ((-not $fhOk -or $fhOld -or $blockers.Count -gt 0) -and -not $Force) {
+    if (-not $fhOk) { Write-Host "Not installed: Fahrenheit $FfxvrFhVersion has to be in place first (above; README.md, section 2)." }
+    if ($fhOld) { Write-Host "Not installed: Fahrenheit has to be updated to $FfxvrFhVersion first (the steps are above; README.md, section 2)." }
+    foreach ($q in $blockers) {
+        $what = if ($q.State -eq 'old') { 'too old' } else { 'missing' }
+        Write-Host "Not installed: the $($q.Name) is $what. Install it (in a terminal:"
+        Write-Host ('  winget ' + (@($q.Winget) -join ' '))
+        Write-Host "  or from $($q.Url) : $($q.Pick)), then run this again (Install.cmd offers to install it for you)."
     }
     Write-Host 'If you are sure it is there (installed somewhere this check does not look), install anyway: open a terminal in'
     Write-Host 'this folder and run (a double-click cannot pass the switch):'
@@ -370,6 +408,8 @@ foreach ($art in @(@('targets', 'the Bushido targets', 'the mod draws plain targ
 }
 
 # ---------------------------------------------------------------- loadorder
+# One mod id a line. Fahrenheit 1.0's zip brings no mods\loadorder: it is made here then. (Fahrenheit's mod manager writes
+# the same file when Play is pressed in it; a mod in mods\ that is in this file shows as enabled there.)
 $lines = @()
 if (Test-Path -LiteralPath $lo) { $lines = @(Get-Content -LiteralPath $lo | Where-Object { $_.Trim() -ne '' }) }
 if ($lines -notcontains $modId) {
