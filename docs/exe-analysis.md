@@ -658,6 +658,39 @@ Rules (H):
 - No FFX-60fps row touches 0x89C870, 0x892590, 0xA44B30 or 0x599210. Its nearest patches are 0x89C9F5 and
   0x89B1D0.
 
+**First bytes measured at launch (Fahrenheit 1.0.0, December 2026).** Read from a real launch log on the Steam exe: the
+hook guard's line "hook guard: N init hooks queued; first bytes before queueing: ..." (`src/managed/hook_guard.cs`), which
+lists the first 8 bytes of every init hook target before any hook is in. The first four agree with the prologues in the
+table above (those are the pinned ones, `k_pro_*`). The other twelve had no bytes on record until now. They are **recorded
+here only, not pinned**: for a target without a pin the hook guard refuses only a ret (C3 / C2), by decision, so a
+harmless difference does not switch a feature off. The log names the first four by their FhUtil offset and the load
+hooks by their address in the image; both are given. Where an instruction holds an absolute address, its upper two
+bytes change with the address the exe is loaded at (written `xx` in a pin); they are shown as that launch had them and
+named in the last column.
+
+| Hook (its name in the log) | Target | FhUtil | First 8 bytes at that launch | Reading |
+|---|---|---|---|---|
+| target pointer | 0x89C870 | 0x49C870 | 55 8B EC 83 EC 0C 83 3D | pinned (6 bytes); then `cmp dword [abs], imm8` |
+| turn pointer | 0x892590 | 0x492590 | 55 8B EC 83 EC 28 A1 D8 | pinned (6 bytes); then `mov eax, [abs]` |
+| backbuffer resize | 0x599210 | 0x199210 | 55 8B EC 83 EC 0C 57 8B | pinned (6 bytes) |
+| job join | 0xA44B30 | 0x644B30 | 8B 0D E4 ED 89 01 6A 00 | pinned (2 bytes); `mov ecx, [0xCDEDE4]`: `89 01` is the relocated half |
+| teardown | 0x781590 | 0x381590 | 80 3D E0 A8 CE 01 00 0F | `cmp byte [0x112A8E0], 0`: `CE 01` is the relocated half |
+| map load | 0x909A20 | 0x509A20 | 55 8B EC 83 EC 24 A1 D8 | `sub esp, 0x24`; `mov eax, [abs]` |
+| map free | 0x909EA0 | 0x509EA0 | 6A 00 6A 00 E8 D7 59 D2 | `push 0; push 0; call rel32` |
+| map build | 0x908000 | 0x508000 | 83 3D D0 4E 4F 02 00 0F | `cmp dword [0x1934ED0], 0`: `4F 02` is the relocated half |
+| chr flush | 0x840030 | 0x440030 | 53 56 57 BF 98 2F EC 01 | `push ebx; push esi; push edi; mov edi, 0x1302F98`: `EC 01` is the relocated half |
+| wait-all | 0x76C490 | 0x36C490 | 55 8B EC E8 58 63 ED FF | `push ebp; mov ebp, esp; call rel32` |
+| chr model | 0x829EF0 | 0x429EF0 | 55 8B EC 83 EC 74 A1 D8 | `sub esp, 0x74`; `mov eax, [abs]` |
+| chr motion | 0x82A4C0 | 0x42A4C0 | 55 8B EC 83 EC 64 A1 D8 | `sub esp, 0x64`; `mov eax, [abs]` |
+| loadPCluster | 0x69B940 | 0x29B940 | 55 8B EC 81 EC 0C 01 00 | `sub esp, 0x10C`; Fahrenheit's file loader hooks it too |
+| open | 0x5766D0 | 0x1766D0 | 55 8B EC 6A FF 68 13 2A | `push -1; push abs` (an exception-handler frame) |
+| read | 0x608090 | 0x208090 | 55 8B EC 51 8B 41 04 85 | `push ecx; mov eax, [ecx+4]; test` |
+| GPU create | 0x441620 | 0x041620 | 55 8B EC 83 EC 38 53 8B | `sub esp, 0x38; push ebx` |
+
+That launch had the exe loaded 0xBC0000 above its preferred base (0x400000), which is where the relocated halves come
+from: 0x0189EDE4 - 0xBC0000 = 0xCDEDE4, the job join's operand in the table above. All of these hooks went in at that
+launch on Fahrenheit 1.0.0 (the owner's run: every init hook installed, the game ran in the headset).
+
 ## 27. ShadowManager: the character shadow atlas (25 Oct 2026, static + frame census)
 
 FFX HD's character shadows are not a cascaded or scene shadow map. Each

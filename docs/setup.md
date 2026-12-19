@@ -1,9 +1,59 @@
 # Working setup
 
-The configuration verified working on 16 October 2026: game launches through
-Fahrenheit, F7 overlay opens, 15 modules initialized, zero hook failures.
+**Since 18 December 2026: Fahrenheit 1.0.0 and .NET 11.** FFX VR 0.2.0 and later need Fahrenheit 1.0.x. The first
+configuration (16 October 2026, on a source build of Fahrenheit) is in "History" at the end of this section.
 
-## The problem this documents
+## Fahrenheit 1.0.0: what the tools expect
+
+- **The release.** `fahrenheit_release_windows_v1.0.0.zip` from Fahrenheit's releases page (tag `v1.0.0`, commit
+  4892fc6). It holds `bin\`, `fhstart.exe` (its launcher) and `legal\`. It holds no `mods\loadorder`: our installer
+  makes that file. `tools/paths.ps1` names the tested release (`$FfxvrFhVersion`, `$FfxvrFhCommit`, `$FfxvrFhZip`).
+  `tools/install-fahrenheit.ps1 -Zip <zip>` installs it (INSTALL-ALPHA step 4). The mod builds against `Fahrenheit.Sdk`
+  and `Fahrenheit` 1.0.0 from nuget.org (`src/managed/nuget.config`).
+- **Where it goes.** `<game>\fahrenheit\`, as before: the only place we test and describe. Fahrenheit 1.0 can run from
+  any folder, so the tools accept one override: the environment variable `FFXVR_FH_DIR`, or
+  `$FfxvrFhOverride = '<folder>'` in `tools\paths.local.ps1` (not in git). `Get-FfxvrFh` in `tools/paths.ps1` is the one
+  function every script uses. An override without `bin\fhstage0.exe` in it is an error; there is no silent fall back.
+- **How it is started.** `run-ffx.ps1` runs `fhstage0.exe "<full path to FFX.exe>"` (a relative path only worked from
+  `<game>\fahrenheit\bin`).
+- **What it needs installed.** The .NET 11 runtime and the Visual C++ Redistributable (14.52.37029 or later), each in x86
+  and x64. Only the x86 ones are loaded into the game. The x64 ones are needed only by `fhstart.exe` and
+  `fhmodmgr.exe`. So a missing x86 one stops `Install.cmd` and is a FAIL in `Check setup.cmd`; a missing x64 one is a
+  warning. The detection reads what Fahrenheit's own mod manager reads (its `src/modmgr/src/ui/checks.cs`):
+  - .NET: `InstallLocation` under `HKLM\SOFTWARE\dotnet\Setup\InstalledVersions\x86` (or `\x64`), in the registry's
+    32-bit view. We then look for `shared\Microsoft.NETCore.App\11.*` there, in Program Files and in `DOTNET_ROOT`.
+  - Visual C++: `Installed`, `Major`, `Minor`, `Bld` under `HKLM\SOFTWARE\Microsoft\VisualStudio\14.0\VC\Runtimes\X86`
+    (32-bit view) and `\X64` (64-bit view). We compare major.minor.build as one version against 14.52.37029. The
+    manager compares the three numbers one by one, so for a later 14.60 with a small build number it would say "too
+    old" where we say "ok". We did not copy that.
+- **The version policy** (`Get-FfxvrFhVerdict`): 1.0.x passes (the exact tested commit is "tested"); any
+  `1.0.0-alpha*` fails with the update steps; 1.1 and later is a warning (untested).
+- **Updating from 1.0.0-alpha12** (FFX VR 0.1.0-alpha.2 and older): delete `<game>\fahrenheit\bin`, extract the 1.0.0
+  zip into `<game>\fahrenheit\`, run the new `Install.cmd`, then `Check setup.cmd`, then `Play.cmd`. Saves, settings
+  and mods are kept (they are in the folders next to `bin`). `Install.cmd` deletes nothing of Fahrenheit's.
+- **Fahrenheit's mod manager** (`bin\fhmodmgr.exe`, opened by `fhstart.exe`). It lists the mods in `mods\` and takes
+  those named in `mods\loadorder` as enabled. When Play is pressed in it, it writes `loadorder` again from the list it
+  read when it started. So `Install.cmd` (and `build-mod.ps1`, `install-texture-pack.ps1`) refuse to run while it is
+  open. It can install FFX VR itself (*Mods > Install Mod*, pick `ffxvr.manifest.json`): that copies the mod folder,
+  without our checks. Not the tested path. `Play.cmd` stays the way to start VR: it collects the logs.
+- **Keys.** F7 opens Fahrenheit's settings screen (FFX-60fps uses F7 for its own menu too). F8 is FFX VR's.
+- **Crash logs.** Stage 0 writes `<fahrenheit>\crash\<time>.log` and `.dmp`: for a crash, and also for any access
+  violation or C++ exception that was then handled (the game can look frozen for 20 to 60 seconds while symbols are
+  fetched). So a crash log can appear without a crash. A fail-fast exit (0xC0000409) is not captured. The files name
+  Windows user folders: a `.log` is looked at before it is posted publicly, a `.dmp` is sent only privately.
+  `run-ffx.ps1` copies that run's `crash\*.log` into the run's gamelogs folder and never a `.dmp`.
+  `check-setup.ps1` names the newest one.
+- **Logs.** Fahrenheit 1.0 writes `<fahrenheit>\logs\<session>\core.log` and one log a module (ours:
+  `FFXVR.FFXVRModule.log`). `check-setup.ps1` reads the newest session for a hook that could not be installed:
+  Fahrenheit's `MH_CreateHook() failed`, `MH_EnableHook() failed`, `MH_RemoveHook() failed` and `Late insertion
+  rejected` lines, and our own `NOT queued` and `hook guard:` lines. Each is a FAIL.
+- **Other tools.** RivaTuner (RTSS) and Special K hook the same Direct3D calls. `check-setup.ps1` prints an INFO line
+  when one is running: if you have problems, close it and try again.
+
+### History: the October 2026 game patch and the Fahrenheit alphas
+
+The configuration first verified working on 16 October 2026: game launches through
+Fahrenheit, F7 overlay opens, 15 modules initialized, zero hook failures.
 
 Square Enix patched FFX on Steam on **1 October 2026**. Fahrenheit hardcodes
 addresses into the game executable, and calls the post-patch executables the
@@ -17,14 +67,10 @@ Mixing alpha11's native loaders with freshly built managed code **also fails** �
 worse, in fact, dying during module load with no error log. Commits #306 and #342
 changed the native loaders, so both halves must come from the same commit.
 
-**Since 30 October 2026: use the official release v1.0.0-alpha12** (tag 7e85839,
-20 October), the first release with P4 support. `tools/install-fahrenheit.ps1 -Zip
-<zip>` installs it (INSTALL-ALPHA step 4); the mod restores `Fahrenheit.Sdk` and
-`Fahrenheit` 1.0.0-alpha12 from nuget.org (`src/managed/nuget.config`). Until then
-the mod was built against a source build of commit ecb6702, which carries the same
-version string; `tools/paths.ps1` (`$FfxvrFhVersion`, `$FfxvrFhCommit`) is now the
-one place that names the tested release. Why not main, and what to check before
-alpha13: `docs/design-notes.md`, the Fahrenheit port section.
+From 30 October to 18 December 2026 the mod ran on the official release v1.0.0-alpha12 (tag 7e85839,
+20 October), the first release with P4 support, and on .NET 10. FFX VR 0.1.0-alpha.2 is the last release for it.
+Until 30 October the mod was built against a source build of commit ecb6702, which carries the same
+version string. Why not main then: `docs/design-notes.md`, the Fahrenheit port section.
 
 ## Required
 
@@ -34,8 +80,10 @@ alpha13: `docs/design-notes.md`, the Fahrenheit port section.
 | → Desktop development with C++ | | required for stage0/stage1 |
 | → .NET desktop build tools | | required for a full build |
 | → vcpkg component | | only for building Fahrenheit from source; then run `vcpkg integrate install` once |
-| .NET SDK | 10.0.201 | 64-bit SDK is fine |
-| .NET runtime, **x86** | 10.0.13 | separate install; the mod is a 32-bit managed plugin |
+| .NET SDK | 11.0.x | 64-bit SDK is fine; `build-mod.ps1` stops without an 11.x one |
+| .NET runtime, **x86** | 11.0.x | separate install; the mod is a 32-bit managed plugin |
+| .NET runtime, x64 | 11.0.x | only for Fahrenheit's launcher and mod manager |
+| Visual C++ Redistributable, **x86** (and x64) | 14.52.37029 or later | Fahrenheit 1.0's stage 0 and stage 1 need it; x64 only for its launcher and mod manager |
 | Git | 2.43 | |
 | PowerShell 7 | 7.6.7 | |
 | Virtual Desktop Streamer | | **the** runtime: its VDXR provides the active 32-bit OpenXR runtime (the only one in use since SteamVR problems). SteamVR: experimental (Steam Frame and Valve Index controller bindings from 0.1.0-alpha.2, `src/native/ffxvr_xrbind.h`; the Steam Frame confirmed working by a tester, the Valve Index untested, testers welcome) |
@@ -46,7 +94,7 @@ highest version with the C++ workload.
 ## Known build quirks (Fahrenheit source build only)
 
 **`dbghelp.dll` is not copied by the build.** `Fahrenheit.Stage0.vcxproj` tries to
-copy `dbghelp.dll`, `symsrv.dll` and (from alpha12, #369) `dbgcore.dll` from
+copy `dbghelp.dll`, `symsrv.dll` and (since #369) `dbgcore.dll` from
 `Windows Kits\10\Debuggers\x86\`, which only exists if Debugging Tools for Windows
 is installed. The build reports `MSB3030` errors and exits 1, but `fhstage0.exe`
 itself links fine; `build-fahrenheit-full.ps1` recognises exactly these errors.
@@ -87,11 +135,11 @@ re-maps the addresses again.
 | `tools/check-prereqs.ps1` | Reports toolchain, OpenXR runtime registration, Steam paths |
 | `tools/check-setup.ps1` | The player's setup check (in the release zip; `Check setup.cmd`): read-only, a PASS / WARN / FAIL list with a fix per problem, saved to `logs\setup-check-*.txt`; install-mod.ps1 runs it at the end |
 | `tools/build-fahrenheit-full.ps1` | Optional source build: clones if needed, checks out the tested release (`-Commit` for another, `-Latest` for main), full msbuild build, reports native artifacts |
-| `tools/install-fahrenheit.ps1` | `-Zip <zip>`: installs the official release zip; without it, copies the source build. Into `<game>\fahrenheit\bin` (cleared first; config/mods/saves untouched), adds dbghelp.dll if missing, prints the version, commit and signature it installed |
-| `packaging/install-mod.ps1` | The player's installer (in the release zip as `tools\install-mod.ps1`; `Install.cmd`). From 0.1.0-alpha.3 a missing .NET 10 x86 runtime is offered: a callout (what: Microsoft .NET 10 Runtime, x86; from: Microsoft through winget; the exact command `winget install --id Microsoft.DotNet.Runtime.10 --architecture x86 -e --source winget --accept-package-agreements --accept-source-agreements`; size; the UAC prompt), then "Install it now? [y/N]" (default No) in an interactive console only; `-InstallDotNet` says yes up front; with the input redirected, under `-NonInteractive`, or without winget, it installs nothing and prints the command and https://dotnet.microsoft.com/download/dotnet/10.0. winget's own output is shown, then its exit code (decimal and hex). After winget it looks again and goes on only when the runtime is found; if not, it says so (naming an installed 64-bit runtime as the likely reason) and gives the download page. `check-setup.ps1` stays read-only (its FAIL line says Install.cmd can install it) |
+| `tools/install-fahrenheit.ps1` | A developer's tool. `-Zip <zip>`: installs the official release zip; without it, copies the source build. Into `<game>\fahrenheit\bin` (cleared first; config/mods/saves untouched; from a zip also `fhstart.exe` and `legal\`), adds dbghelp.dll if missing, prints the version, commit and signature it installed |
+| `packaging/install-mod.ps1` | The player's installer (in the release zip as `tools\install-mod.ps1`; `Install.cmd`). It checks Fahrenheit (found, 1.0.x) and the four prerequisites (.NET 11 x86 and x64, Visual C++ x86 and x64). Everything missing is offered in one callout (what; from Microsoft through winget; each exact command, e.g. `winget install --id Microsoft.DotNet.Runtime.11 --architecture x86 -e --source winget --accept-package-agreements --accept-source-agreements`; size; the UAC prompt), then "Install them now? [y/N]" (default No) in an interactive console only; `-InstallPrereqs` says yes up front; with the input redirected, under `-NonInteractive`, or without winget, it installs nothing and prints the commands and the download pages. winget's own output is shown, then its exit code (decimal and hex). After winget it looks again. A missing x86 part, a missing Fahrenheit or an alpha Fahrenheit stops the install (`-Force` overrides); a missing x64 part is a warning. It refuses while `FFX.exe`, `fhstage0.exe` or `fhmodmgr.exe` runs. It deletes nothing of Fahrenheit's. `check-setup.ps1` stays read-only (its FAIL line says Install.cmd can install it) |
 | `tools/package-release.ps1` | Builds (`build-mod.ps1 -NoDeploy`) and packs the player zip into `dist\` with its README and installer; see `docs/release.md` §1 |
-| `tools/paths.ps1` | Shared by all scripts: repository root, game folder (env var / local file / Steam) |
-| `tools/run-ffx.ps1` | Launches via Fahrenheit, captures console and game-side logs |
+| `tools/paths.ps1` | Shared by all scripts: repository root, game folder (env var / local file / Steam), Fahrenheit's folder (env var / local file / `<game>\fahrenheit`), the .NET and Visual C++ detection, the Fahrenheit version policy |
+| `tools/run-ffx.ps1` | Launches via Fahrenheit (the game's full path as the argument), captures console and game-side logs, and that run's Fahrenheit crash logs (`.log` only) |
 | `tools/convert-fmv-depth.ps1` | (Experimental) Makes FMV depth (`fmvdepth\*.fvd`) from your own game copy on your GPU; see "FMV depth" below |
 
 The old managed-only `tools/build-fahrenheit.ps1` was deleted on 30 October 2026:
@@ -720,7 +768,7 @@ check that the files are being served.
 ## FMV depth (the converter, stage S1; 3 Nov 2026) - experimental
 
 **Experimental.** (Written at stage S1; the owner has since run the converter on his PC (0.1 took 22 minutes for the US
-list) and tuned the relief screen's defaults in the headset (below). From 0.1.0-alpha.3 it is in the player zip.)
+list) and tuned the relief screen's defaults in the headset (below). From 0.2.0-alpha.1 it is in the player zip.)
 
 `tools\convert-fmv-depth.ps1` makes 8-bit relative depth for every frame of the game's FMVs, for a later
 "relief screen" (FMVs shown with depth in VR). It runs **on your own PC, against your own copy**: each video is
@@ -746,7 +794,7 @@ The folder holds `PRIVATE-do-not-share.txt`; `package-release.ps1` fails on any 
 `install-mod.ps1` never deletes it (not even `-Uninstall -Purge`, which keeps it and says so); `build-mod.ps1` and
 `run-ffx.ps1` leave it alone; `.gitignore` covers `*.fvd`, the previews and every folder named `fmvdepth` (except
 `tools/fmvdepth/`, the converter's source); the converter refuses to write inside a git checkout or the game's `data\`
-folder (junctions resolved). From 0.1.0-alpha.3 the converter is in the player zip (`tools\convert-fmv-depth.ps1` and
+folder (junctions resolved). From 0.2.0-alpha.1 the converter is in the player zip (`tools\convert-fmv-depth.ps1` and
 `tools\fmvdepth\`'s .py files, by name; never its tests, never any depth), with **`Make 3D movies.cmd`** at the zip's root:
 it lists what it needs, asks for a quick preview (`-Preview`) or the whole list, runs the converter and says what to tick
 next. Its README (section 6, "3D movies") is the players' version of this section. `Check setup.cmd` reports how many

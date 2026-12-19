@@ -9013,3 +9013,80 @@ swapped, the binder every frame not rebinding, a later arrival at slot 2, the Fu
 `vr_pad_first` off and on, the slots changed under us, our pad held, a keyboard object in slot 0 refused, the keyboard-gate
 line, a real XInput pad at startup untouched, ours first untouched), setup_chk (4 new cases, two of them running the real
 listing on stand-ins of Get-PnpDevice / CIM), i4_chk (the managed rule). Not tested: the game itself, MSVC, Windows.
+
+## Fahrenheit 1.0.0: install, launch, prerequisites, crash logs (branch `fh-1.0`, Phase 2, 19 Dec 2026; no change in the mod's code)
+
+Phase 1 (the build, the hook guard) is in [docs/fahrenheit-1.0.md](fahrenheit-1.0.md). This is what the player's tools and
+the docs do about Fahrenheit 1.0.0, and why. The facts about Fahrenheit were read in its source at tag `v1.0.0` (LGPL: facts
+only, no code copied).
+
+**No more releases for the alphas.** 0.2.x needs Fahrenheit 1.0.x; 0.1.0-alpha.2 was the last release for 1.0.0-alpha12.
+One build cannot serve both (.NET 10 and .NET 11, and `Actor.chr_name` changed its type). The sections above that say
+"0.1.0-alpha.3" (13 to 15 Dec 2026) describe work that was never released under that number: it first ships in
+0.2.0-alpha.1, and the CHANGELOG lists it there.
+
+**Where Fahrenheit is.** `<game>\fahrenheit\` stays the default and the only place the docs describe: testers update in
+place, and one layout means one support path. Fahrenheit 1.0 runs from any folder (its base is the parent of `bin`), so
+`tools/paths.ps1` has one finder, `Find-FfxvrFh` / `Get-FfxvrFh`, that every script uses: `FFXVR_FH_DIR`, then
+`$FfxvrFhOverride` in `tools\paths.local.ps1`, then `<game>\fahrenheit`. An override that has no `bin\fhstage0.exe` is an
+error, not a fall back: a typo must not send an install into the other Fahrenheit. No automatic search, no prompt, no
+reading of the mod manager's own config: deferred. For the override to work, `run-ffx.ps1` passes the game's full path
+to `fhstage0.exe` (it passed `..\..\FFX.exe`, which only resolves from `<game>\fahrenheit\bin`), and collects logs from
+the found folder; in the collected folder Fahrenheit's files stay under `fahrenheit\` wherever Fahrenheit is.
+
+**Prerequisites: the x86 ones block, the x64 ones warn.** Fahrenheit's guide asks for the .NET 11 runtime and the Visual
+C++ Redistributable in x86 and x64. Only the x86 ones are loaded into the game (stage 0, stage 1 and the .NET host are
+32-bit). The x64 ones are needed only by `fhstart.exe` and `fhmodmgr.exe`, which `Play.cmd` does not use. So `Install.cmd`
+stops on a missing x86 one and only warns about an x64 one, and `Check setup.cmd` says FAIL and WARN the same way. Both
+are offered in **one** prompt that lists everything missing with its winget command; nothing is installed without a `y`
+(or `-InstallPrereqs`, the yes up front; `-InstallDotNet` is kept as its alias), and never without a console to ask in.
+
+**Detection reads what Fahrenheit's mod manager reads** (its `src/modmgr/src/ui/checks.cs`), so the two agree:
+`InstallLocation` under `HKLM\SOFTWARE\dotnet\Setup\InstalledVersions\X86` / `X64` (32-bit registry view) for .NET, and
+`Installed`, `Major`, `Minor`, `Bld` under `HKLM\SOFTWARE\Microsoft\VisualStudio\14.0\VC\Runtimes\X86` (32-bit view) /
+`X64` (64-bit view) for Visual C++, lowest version 14.52.37029 (its MSVC 19.52.37029). Two differences, on purpose. For
+.NET we look for a `shared\Microsoft.NETCore.App\11.*` folder (in Program Files and `DOTNET_ROOT` too) instead of asking
+hostfxr, which a PowerShell script cannot do for the other architecture. For Visual C++ we compare major.minor.build as
+one version; the manager compares the three numbers one by one, so a later 14.60 with a build number below 37029 would
+fail there and passes here. `$FfxvrVcMin` in `paths.ps1` is the one place for the number; `tests/pins.py` checks the docs
+against it and runs a table of cases through a Python copy of the comparison (the same table is in a comment next to the
+PowerShell function).
+
+**The version policy** (`Get-FfxvrFhVerdict`). Upstream's support guide: hotfix releases (1.0.N) never break mods. So any
+`1.0.N` is supported, with or without `+commit`; the pinned commit is "tested"; `1.0.0-alpha*` and anything below 1.0.0 is
+a FAIL with the update steps; 1.1 and later is a WARN (an API level change: some mods may break). The same table of cases
+is in `paths.ps1` and `tests/pins.py`.
+
+**Install.cmd deletes nothing of Fahrenheit's.** On an alpha it prints the steps (delete `bin`, extract the 1.0.0 zip, run
+it again) and stops. Deleting `bin` for the player would be a delete in a folder we do not own, built from a path we worked
+out: not worth it.
+
+**The load order and the mod manager.** We keep writing our line into `mods\loadorder` (1.0.0's zip brings no such file;
+the installer makes it; Fahrenheit boots without one but then loads no mod). The manager takes the mods named there as
+enabled, and when Play is pressed it writes the file again from the list it read when it started (its
+`src/modmgr/src/manager.cs`, `ui/menu.cs`). An open manager would so drop a mod installed meanwhile: `Install.cmd`,
+`build-mod.ps1` and `install-texture-pack.ps1` refuse while `fhmodmgr.exe` runs, and `Check setup.cmd` fails when `ffxvr`
+is missing from the file. The manager can install the mod from `ffxvr.manifest.json`; documented as an alternative, not
+tested, and not how VR is started: `Play.cmd` stays, because it collects the logs and has `-Desktop`.
+
+**Crash logs.** Stage 0 writes `crash\<time>.log` and `.dmp` for every first-chance access violation or C++ exception,
+handled or not (as in the alphas, which wrote the dump only), and can hold the game for 20 to 60 s while symbols download.
+A fail-fast exit (0xC0000409) is not captured. The files name Windows user folders. So: `run-ffx.ps1` copies only this
+run's `crash\*.log` (newer than the launch) and never a `.dmp`; every doc says that one can appear without a crash, to
+look before posting, and to send a `.dmp` only privately; `Check setup.cmd` names the newest as INFO.
+
+**Hook failures in the logs.** With #414 our hooks are applied before Fahrenheit's and it stops at the first that fails
+(the hook guard section of `fahrenheit-1.0.md`). `Check setup.cmd` reads the newest `logs\<session>\core.log` for
+Fahrenheit's four messages (`MH_CreateHook() failed for`, `MH_EnableHook() failed for`, `MH_RemoveHook() failed while
+inserting`, `Late insertion rejected.`: its `src/core/handles.cs`) and our module log for the hook guard's two (`NOT
+queued`, `do not start with a jump`). Each is a FAIL with one sentence.
+
+**Unpinned hook targets stay unpinned.** The hook guard refuses a target without a recorded prologue only for a ret
+(C3 / C2). The first bytes of those targets, read from a real launch log on the Steam exe, are now recorded in
+`exe-analysis.md` section 26, as a record only: an exact-byte pin on each would turn any harmless difference into a
+feature switched off.
+
+**RTSS and Special K.** INFO lines when they run ("if you have problems, close it and try again"), not WARN: both work for
+many players, and Fahrenheit's compatibility guide gives a setting for each.
+
+**Not done here (deferred):** the list is in `fahrenheit-1.0.md`, "Deferred".

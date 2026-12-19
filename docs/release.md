@@ -18,7 +18,7 @@ building anything:
                                 (powershell -NoProfile -ExecutionPolicy Bypass -File "%~dp0tools\..."; pause at
                                 the end; a double-clicked .ps1 opens in Notepad)
       Make 3D movies.cmd, Make my hands.cmd
-                                the same way (0.1.0-alpha.3), each passing the script's exit code through: tools/
+                                the same way (0.2.0-alpha.1), each passing the script's exit code through: tools/
                                 convert-fmv-depth.ps1 (it lists what the converter needs, then Y all / P a quick
                                 -Preview / N) and tools/import-hands.ps1 (a .obj dropped on it, or asked for, and a pack
                                 name, default mine; the keep-it-private warning)
@@ -36,23 +36,27 @@ building anything:
         hands/generic-glove/, hands/generic/   our generic hand packs (hand.json, right.glb; MIT). A fresh install
                                 draws generic-glove: VR hands are on by default since 0.1.0-alpha.1
       tools/
-        install-mod.ps1         from packaging/: checks Fahrenheit, .NET x86, the 32-bit
-                                OpenXR runtime and FFX-60fps (installs nothing without Fahrenheit or
-                                .NET x86 unless -Force); copies mod/ffxvr into
+        install-mod.ps1         from packaging/: checks Fahrenheit (1.0.x), .NET 11 and the Visual C++
+                                Redistributable (x86 and x64), the 32-bit OpenXR runtime and FFX-60fps; offers
+                                to install a missing .NET or Visual C++ part with winget (it asks first);
+                                installs nothing without Fahrenheit 1.0.x or the x86 parts unless -Force, or
+                                while the game or Fahrenheit's mod manager runs; copies mod/ffxvr into
                                 <game>\fahrenheit\mods\ffxvr (keeps the ini), unblocks the
                                 files, adds the loadorder line, warns about diagnostics left on in a
                                 kept ini, ends with check-setup.ps1's list; -Uninstall [-Purge],
                                 -ResetLogging, -DeleteLogs
         check-setup.ps1         the read-only setup check (Check setup.cmd): PASS / WARN / FAIL with a fix
                                 per problem, saved to logs/setup-check-<date>.txt
-        paths.ps1               the same game finder the repo uses (env var, paths.local.ps1, Steam)
+        paths.ps1               the same game finder the repo uses (env var, paths.local.ps1, Steam), the
+                                Fahrenheit finder (env var, paths.local.ps1, <game>\fahrenheit), the .NET and
+                                Visual C++ detection
         run-ffx.ps1, game-settings.ps1, desktop-res.ps1, import-steam-saves.ps1,
         export-save-to-steam.ps1, install-texture-pack.ps1,
         set-logging.ps1                                      (they only need paths.ps1;
                                                               desktop-res.ps1 nothing)
         import-hands.ps1, hands/{import-hands,objio,handlib,preview-pack}.py   VR hands: a pack from a player's own model
         convert-fmv-depth.ps1, fmvdepth/{convert,vbf,fvd,depthproc,window,media,vda_model,preview,fvd_stats}.py
-                                the FMV depth converter (0.1.0-alpha.3; our code, MIT, copied by name: never
+                                the FMV depth converter (0.2.0-alpha.1; our code, MIT, copied by name: never
                                 tools/fmvdepth/tests or FORMAT.md). It downloads Video-Depth-Anything's code and
                                 Small weights (Apache-2.0) and PyTorch on the player's PC at its first run; the
                                 depth it writes (<game>\fahrenheit\mods\ffxvr\fmvdepth\) is private and never packed:
@@ -95,11 +99,12 @@ labels, `.bak`, the target art packs (a separate optional zip, above); Fahrenhei
 README sends players to them). The README puts the HD texture pack last, as an optional
 "later" step: most players won't start with it.
 
-Fahrenheit for zip players (resolved, Oct 2026): the official release v1.0.0-alpha12 works with
-the 1 Oct 2026 game patch, so players download its zip from the Fahrenheit releases page and
+Fahrenheit for zip players: players download the official release zip
+(`fahrenheit_release_windows_v1.0.0.zip`) from the Fahrenheit releases page and
 extract it into `<game>\fahrenheit\` (README-zip section 2); nobody has to build Fahrenheit. The
 README names the tested release and commit from `tools/paths.ps1` (`{FAHRENHEIT_RELEASE}`,
-`{FAHRENHEIT_COMMIT}`), and `install-mod.ps1` shows the version it finds. Bundling a Fahrenheit
+`{FAHRENHEIT_COMMIT}`; its zip name is `fahrenheit_release_windows_{FAHRENHEIT_RELEASE}.zip`, which
+`tests/pins.py` checks), and `install-mod.ps1` shows the version it finds. Bundling a Fahrenheit
 build would still be allowed for the LGPL code but not for its assets folder (section 2).
 
 The source release is the repo itself at the tag. The repo must stay free
@@ -146,19 +151,26 @@ mod contains no game assets and that the game must be bought.
 
 ## 4. The Fahrenheit dependency
 
-**Moving to Fahrenheit 1.0 (.NET 11 x86 and x64, the Visual C++ Redistributable, Fahrenheit installed anywhere, its
-launcher and mod manager):** the checklist is [docs/fahrenheit-1.0.md](fahrenheit-1.0.md).
+**Fahrenheit 1.0 (.NET 11 x86 and x64, the Visual C++ Redistributable, Fahrenheit installed anywhere, its
+launcher and mod manager):** the checklist of the move is [docs/fahrenheit-1.0.md](fahrenheit-1.0.md); what the tools
+expect is in [docs/setup.md](setup.md), "Fahrenheit 1.0.0: what the tools expect".
 
-Built and tested against the official Fahrenheit release **v1.0.0-alpha12** (commit 7e85839;
+Built and tested against the official Fahrenheit release **v1.0.0** (commit 4892fc6;
 the version and commit live in `tools/paths.ps1`, `ffxvr.csproj`'s SDK version must equal it,
-build-mod checks). The SDK and the `fahrenheit` package come from nuget.org only
-(`src/managed/nuget.config`, into `_ext/nuget`), and build-mod logs where each came from. Until
-alpha13, our module turns Fahrenheit's ImGui DPI font scaling off itself (FH-1, design-notes
-"Fahrenheit port"). Options, then and now:
-1. Build against an official release and state its version: done (alpha12).
+build-mod checks). 0.2.x needs Fahrenheit 1.0.x: upstream says its hotfix releases (1.0.N) stay compatible, so the
+tools accept any 1.0.x and name the tested one. There are no more releases for the alphas of Fahrenheit:
+FFX VR 0.1.0-alpha.2 was the last for 1.0.0-alpha12. The SDK and the `fahrenheit` package come from nuget.org only
+(`src/managed/nuget.config`, into `_ext/nuget`), and build-mod logs where each came from. Our
+module's own switch for Fahrenheit's ImGui DPI font scaling (FH-1, design-notes "Fahrenheit port") does nothing on
+1.0, which turns that scaling off itself; removing it is on the deferred list. Options, then and now:
+1. Build against an official release and state its version: done (1.0.0).
 2. Pin a main commit and have users build Fahrenheit (`tools/build-fahrenheit-full.ps1`): now only
-   the route for trying alpha13-dev code before its release.
+   the route for trying unreleased Fahrenheit code.
 3. Not an option: bundling our own Fahrenheit build (assets clause above).
+
+A version that moves to a new Fahrenheit carries the update steps in its CHANGELOG entry ("**Updating from ...**"),
+which becomes the release notes: delete `fahrenheit\bin`, extract the new Fahrenheit zip, run the new `Install.cmd`,
+`Check setup.cmd`, `Play.cmd`; saves, settings and mods are kept.
 
 Also record the exact FFX-60fps commit the mod was tested with, and the
 game version (Steam build id).
@@ -258,7 +270,9 @@ release. You still do steps 1 (the version and the CHANGELOG entry), 2 (the chec
 
 1. **Version.** Set `<Version>` in `src/managed/ffxvr.csproj` (e.g. `0.1.0-alpha.2`); move the CHANGELOG entry from
    "unreleased" to the date. Commit. Nothing else holds the version.
-2. **Checks.** Section 5's printf greps print nothing but the known hits; `git status` is clean; `git ls-files` has nothing
+2. **Checks.** `python3 tests/pins.py` exits 0 (it needs only Python 3: the versions, the Fahrenheit zip name, the
+   prerequisites and the docs agree, and every tools `.ps1` passes its static checks). Section 5's printf greps print
+   nothing but the known hits; `git status` is clean; `git ls-files` has nothing
    new that should not be public (no art, no game data, no personal paths); the docs' relative links and image paths
    resolve; every F8 label the docs quote is in the code.
 3. **Build and try it** on the game PC (`tools\build-mod.ps1`).
