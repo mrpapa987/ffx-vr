@@ -9153,7 +9153,10 @@ a sword that changes its angle when a window opens reads as broken.
    places it. It is built from the very grip values the draw gets, so it cannot drift from the picture. The length is the
    grip's blade value (the 7th number; under 5 cm the built-in 100 / 120 cm). Auron's targets (`odt`, `hand_blade`,
    `sword_geo`) are swept by that line from 6 cm past the root to the tip; Tidus's swing (`odg`) is measured at the point
-   50 cm out along it (`swing_s`; the thresholds stay twice the hand's). The blade pitch setting does not apply to the
+   60 cm out along it (`ods::k_swing_m`, `swing_s`; the thresholds stay twice the hand's). 60, not the 13 Dec build's 50:
+   that point was 50 cm along the pointing ray, whose origin lay 9 cm ahead of the weapon's root in the owner's log ("tip
+   91 cm" for a 100 cm blade), so 59 cm from the root. At 50 cm from the root a wrist flick would read 10 to 15 % slower
+   against thresholds set for the old point. The blade pitch setting does not apply to the
    sword. With one line there is no "aim pose or grip" source any more (`blade_src`, `sword_src` removed).
 3. *Everything that follows the line follows the new one:* the targets' right trail (root to tip), Tidus's trail (the tip),
    the swing's burst (the swing point), the `odt:` / `odg:` lines' words, F8's state line. The right glowing blade's body
@@ -9202,17 +9205,22 @@ a sword that changes its angle when a window opens reads as broken.
   line would leave the sword sideways from the hilt (or run backwards out of the pommel): targets would be cut by empty air
   beside the blade, and the trails would not sweep along it. F8 > Developer > Weapons > "Show the line the hits are
   measured on" (this session only; the push's `F_LINE`) draws it as a thin pink line to hold against the blade.
+- **One model each.** All of this was measured on the swords equipped in that log: Tidus's w006 (model id 0x4006) and
+  Auron's w022 (0x4016). Another sword of theirs could be authored with another frame (as w006 differs from its bone),
+  and then its grip and its blade axis would both be off for that sword. Nothing here detects that. The `overdrive hold`
+  log line names the weapon's model id and actor so a report can be tied to the sword held, and the pink line shows it.
 - Yuna's and Kimahri's seeds are bones too and were not checked against their draws (neither was followed in that log).
   They have no overdrive sword; their grips are tuned by eye.
 
 **`weapon_hands_od_sword`** (F8 > Developer > Weapons, default 1). On: the hits are measured on the sword as drawn. Off
 (0): the sword is held and drawn the same, Tidus's swing is measured at the hand and Auron's targets are cut by the
-settings' blade line (the grip's -Z, its reach and pitch), whose body stays hidden under the sword. That is stage 2b as it
-was before od-sword and the code path that did not change; showing the glowing blade beside the sword for 0 would have
-been a new behaviour to test.
+settings' blade line (the grip's -Z, its reach and pitch), whose body stays hidden under the sword. Its faint cyan trail
+is still drawn, so with 0 a swing shows a trail sweeping along that undrawn line beside the sword (and Tidus's trail
+follows the hand). That is stage 2b as it was before od-sword and the code path that did not change; showing the glowing
+blade beside the sword for 0 would have been a new behaviour to test.
 
 **Logs.** One new line per hold of the latch, with `diag_weapon` or `diag_battle`: `wpnh: battle N: overdrive hold
-(Auron): latched F frames (S s), a window opened: yes | the sword drawn in the hand in M of them (NOT moved in K: why),
+(Auron, weapon model 0x4016, actor #16): latched F frames (S s), a window opened: yes | the sword drawn in the hand in M of them (NOT moved in K: why),
 weight min W | hits measured on the sword in H frames: Auron's sword as drawn: model +x from (...) cm along (...), grip
 frame, D deg off its -Z; tip L cm (...), A deg off the pointing ray | ended: ...`. M below F with a reason is carry not
 moving the draws; H at 0 with the setting on is the line not usable. The `odt:` and `odg:` window lines carry the same
@@ -9225,16 +9233,19 @@ is a new bit an older DLL ignores.
 the axis table against the seeds; `line_of` against the grip matrix's own picture of the model on 2000 random grips, and
 under a pose; the weapon-hands rule through a Bushido and a Swordplay (weight 1 throughout, one window counted, "the
 overdrive window ended"); a practice round cut by the drawn blade and not by the old line, and the reverse with the
-setting off; the end's fade; the Developer line; Tidus's trail point. `glue_check.py` cuts `ffxvr_wpnh_set` and the four
-readers of the line out of `ffxvr_native.cpp`, compiles them behind stand-ins and runs a Bushido through them: the matrix
-carry gets is the tuned grip's on every frame, the line is live only in the hold, one hold line is written. (It is the
+setting off; the end's fade; the Developer line; Tidus's trail point. The axis table and the seeds are also held against
+hand-written measurements that do not come from the code (each weapon bone in its hand bone, and the draw's frame in
+the bone: a quarter turn about z for w006, none for w022). `glue_check.py` cuts `ffxvr_wpnh_set` and the four
+readers of the line out of `ffxvr_native.cpp`, compiles them behind stand-ins and runs a Bushido, a Swordplay and a
+Bushido with `weapon_hands_od_sword` 0 through them: the matrix carry gets is the tuned grip's on every frame, the line is
+live only in the hold (never with 0, where the right blade stays hidden all the same), one hold line is written. (It is the
 only compile those lines get here: the whole file needs MSVC.) `tests/pins.py` pins that the turn is gone and that the
 two seed tables and the push flags agree.
 
 **To check in the headset** (first person, `diag_weapon` on):
 1. *Tidus, Swordplay* (tick "Tidus: swing for Swordplay"): look at the sword before the overdrive. When the bar appears and
    when it goes the sword must not move in the hand at all. A swing and a flick of the wrist each press once; the white
-   trail leaves the sword's tip and the burst sits half a metre up the blade.
+   trail leaves the sword's tip and the burst sits 60 cm up the blade.
 2. *Auron, Bushido* (strike the targets): the sword stays as in the battle through the leap and the window, with no
    glowing blade in the right hand (the left keeps its gold one). Cut plates with the middle of the blade and with its
    outer third: both cut. The faint trail sweeps along the blade.

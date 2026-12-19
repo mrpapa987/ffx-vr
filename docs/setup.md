@@ -605,11 +605,12 @@ glowing blade is not (its trail follows the sword's tip); the game takes it back
 0.35 s). **Swing your sword** (`weapon_hands_od_sword`, default 1; od-sword, 13 Dec 2026, as changed on 19 Dec): through that hold the sword
 keeps its grip, exactly as in the rest of the battle (nothing changes its angle when the bar or the targets appear), and
 that sword, from the weapon's root along its blade out to its tip, is what swings for Swordplay
-(measured 50 cm out along it, so a flick of the wrist counts; a slow turn to look at it, half a second or slower, does not) and what cuts Bushido's
+(measured 60 cm out along it, so a flick of the wrist counts; a slow turn to look at it, half a second or slower, does not) and what cuts Bushido's
 targets (the left hand keeps its glowing blade; the blade pitch does not apply to the sword). The tip is the grip's blade value (the 7th number of
 `weapon_grip_<name>`: the tip's distance from the weapon's root, 100 cm for Tidus and 120 cm for Auron by default). With
 it off the sword is held the same, Tidus's swing is measured at the hand and Auron's targets are cut by the old glowing
-blade's line (straight out of the grip, its reach and pitch), which is not drawn under the sword. "Show the line the hits
+blade's line (straight out of the grip, its reach and pitch), which is not drawn under the sword (its faint cyan trail
+still sweeps along that line when you swing). "Show the line the hits
 are measured on" (this session only) draws the measured line, thin and pink: it should lie on the blade. The VR hands
 need not be on (`vr_hands` 0 works too; battles show none). Each
 character's grip (where the weapon sits in the controller) is a guess for now, tuned in F8 > Developer > Weapons for the
@@ -1043,7 +1044,7 @@ offers smooth turning), `hide_list`, `markers_game_art`, `hands_cal`, `hands_px_
 | `weapon_hands` | 1 | "Weapon in your hand (first person)" |
 | `weapon_hands_armour` | 1 | "armour model in the left hand" |
 | `weapon_hands_od` | 1 | "also in Swordplay and Bushido" |
-| `weapon_hands_od_sword` | 1 | F8 > Developer > Weapons, "Swordplay and Bushido hits are measured on the real sword": the sword keeps its grip in those windows either way; 1: the swing and the strikes are measured on it as drawn, from the weapon's root along its blade out to its tip (the grip's blade value); 0: Tidus's swing is measured at the hand and Auron's targets are cut by the old glowing blade's line, not drawn under the sword (Practice targets keep the glowing blade). It replaces `weapon_hands_od_tip`, which is now ignored |
+| `weapon_hands_od_sword` | 1 | F8 > Developer > Weapons, "Swordplay and Bushido hits are measured on the real sword": the sword keeps its grip in those windows either way; 1: the swing and the strikes are measured on it as drawn, from the weapon's root along its blade out to its tip (the grip's blade value); 0: Tidus's swing is measured at the hand and Auron's targets are cut by the old glowing blade's line, not drawn under the sword but for its faint trail (Practice targets keep the glowing blade). It replaces `weapon_hands_od_tip`, which is now ignored |
 | `weapon_grip_<name>` | per character | F8 > Developer > Weapons: x, y, z (cm), a, b, c (degrees), blade (cm); `<name>` is tidus, yuna, auron, kimahri, wakka, lulu or rikku |
 | `armour_grip_<name>` | 0, -7.5, 13, 0, 0, 0 | F8 > Developer > Weapons: x, y, z (cm), a, b, c (degrees) |
 

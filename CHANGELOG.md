@@ -122,7 +122,7 @@ Your `ffxvr.ini` is kept.
   keeps its glowing blade. F8 > Developer > Weapons > "Swordplay and Bushido hits are measured on the real sword"
   (`weapon_hands_od_sword`, on by default; it replaces the old developer option `weapon_hands_od_tip`): unticked, the
   sword is still in your hand, but Tidus's swing is measured at the hand and Auron's targets are cut by the old glowing
-  blade's line, which is not drawn. "Show the line the hits are measured on" beside it draws that line. The `odg:`
+  blade's line, which is not drawn (only its faint trail). "Show the line the hits are measured on" beside it draws that line. The `odg:`
   (Swordplay), `odt:` (Bushido) and `wpnh:` lines in `ffxvr_diag.log` say what was used, and the `odt:` line is no longer
   cut short.
 - **Tidus's sword in your hand, the built-in grip:** it was a quarter turn off, so the sword did not lie along the fist
