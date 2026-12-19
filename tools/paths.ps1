@@ -145,6 +145,13 @@ function Test-FfxvrFh([string]$dir) {
     try { return (Test-Path -LiteralPath ([IO.Path]::Combine($dir, 'bin', 'fhstage0.exe'))) } catch { return $false }
 }
 
+# Is $p a full path: a drive letter, a colon and a slash ('D:\Games\Fahrenheit'), or a share ('\\server\share\x')? '\foo'
+# and 'C:foo' are "rooted" to .NET too, but mean a folder on the current drive, or below that drive's current folder:
+# not what an override may be. (tools\selftest-paths.ps1 has the cases.)
+function Test-FfxvrFullPath([string]$p) {
+    return [bool]("$p" -match '^[A-Za-z]:[\\/]' -or "$p" -match '^[\\/][\\/][^\\/]')
+}
+
 # Where Fahrenheit is, for the game folder $Game (may be empty: then only an override can answer). Never exits, never
 # writes. Returns an object:
 #   Dir       the folder: the override's (as a full path), else <game>\fahrenheit; $null with no override and no game
@@ -152,8 +159,9 @@ function Test-FfxvrFh([string]$dir) {
 #             '$FfxvrFhOverride in tools\paths.local.ps1' or 'the game folder'
 #   Override  $true when FFXVR_FH_DIR or $FfxvrFhOverride named it (FFXVR_FH_DIR wins when both are set)
 #   Found     bin\fhstage0.exe is in it
-#   Error     '' or, for an override that is not a full path or has no bin\fhstage0.exe, the sentence that says so. There is
-#             no fall back to <game>\fahrenheit then: the tools stop (Get-FfxvrFh) or report it (check-setup).
+#   Error     '' or, for an override that is not a full path (Test-FfxvrFullPath) or has no bin\fhstage0.exe, the sentence
+#             that says so. There is no fall back to <game>\fahrenheit then: the tools stop (Get-FfxvrFh) or report it
+#             (check-setup).
 function Find-FfxvrFh([string]$Game) {
     $dir = ''; $src = ''
     if ($env:FFXVR_FH_DIR)    { $dir = "$($env:FFXVR_FH_DIR)"; $src = 'the environment variable FFXVR_FH_DIR' }
@@ -161,7 +169,7 @@ function Find-FfxvrFh([string]$Game) {
     if ($src) {
         $dir = $dir.Trim().Trim('"')
         $full = $null; $err = ''
-        try { if ([IO.Path]::IsPathRooted($dir)) { $full = [IO.Path]::GetFullPath($dir) } } catch { $full = $null }
+        if (Test-FfxvrFullPath $dir) { try { $full = [IO.Path]::GetFullPath($dir) } catch { $full = $null } }
         if (-not $full) { $err = "$src is '$dir', which is not a full path (such as D:\Games\Fahrenheit)." }
         else {
             if ($full.Length -gt 3) { $full = $full.TrimEnd('\', '/') }   # ('D:\' must stay 'D:\')

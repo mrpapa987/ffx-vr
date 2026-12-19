@@ -483,6 +483,15 @@ check('paths.ps1 defines the Fahrenheit finder (FFXVR_FH_DIR, $FfxvrFhOverride, 
       all(s in paths for s in ('function Find-FfxvrFh(', 'function Get-FfxvrFh(', 'function Test-FfxvrFh(', '$env:FFXVR_FH_DIR',
                                "$FfxvrFhOverride   = $null", "[IO.Path]::Combine($Game, 'fahrenheit')"))
       and re.search(r"function Get-FfxvrFh\([^)]*\)\s*\{[^}]*?if \(\$f\.Error\) \{[\s\S]{0,700}?exit 1", paths) is not None)
+# An override must be a full path: drive letter, colon, slash; or a share. The two patterns are read from the PowerShell
+# source and run over these cases (the same cases are in tools/selftest-paths.ps1).
+FULLPATH_CASES = [('D:\\Games\\Fahrenheit', True), ('d:/Games/Fahrenheit', True), ('\\\\server\\share\\fh', True), ('C:\\', True),
+                  ('\\foo', False), ('C:foo', False), ('foo', False), ('..\\fahrenheit', False), ('', False), ('C:', False)]
+m = re.search(r"function Test-FfxvrFullPath\(\[string\]\$p\) \{\s*return \[bool\]\(\"\$p\" -match '([^']+)' -or \"\$p\" -match '([^']+)'\)\s*\}", paths)
+bad = [f'{c!r}' for c, want in FULLPATH_CASES if bool(re.search(m.group(1), c) or re.search(m.group(2), c)) != want] if m else ['Test-FfxvrFullPath not found']
+check(f'an override must be a full path (drive:\\ or \\\\share), over {len(FULLPATH_CASES)} cases; Find-FfxvrFh uses that test',
+      not bad and 'if (Test-FfxvrFullPath $dir) { try { $full = [IO.Path]::GetFullPath($dir) } catch { $full = $null } }' in paths
+      and 'IsPathRooted' not in paths, ', '.join(bad) or 'ok')
 check('.gitignore keeps tools/paths.local.ps1 out of git', re.search(r'^tools/paths\.local\.ps1$', read('.gitignore'), re.M) is not None)
 check('paths.ps1 reads the registry keys Fahrenheit\'s mod manager reads (.NET InstallLocation, VC Runtimes)',
       r'SOFTWARE\dotnet\Setup\InstalledVersions\$Arch' in paths and r'SOFTWARE\Microsoft\VisualStudio\14.0\VC\Runtimes\$Arch' in paths
