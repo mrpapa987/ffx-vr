@@ -218,6 +218,9 @@ In first person, with VR hands on (F8 > Hands > "Grab spheres with your hands (C
   - The game's own Swordplay bar is hidden from the intro to the result ("Hide the game's Swordplay bar", on by default).
     Once the intro has played, its background plates and frame scene go too ("and the window's frame scene").
     Only the game's timer and the intro and result animations stay.
+  - With "Weapon in your hand" on (first person): in Swordplay and in Bushido's strike the targets the sword stays in your
+    right hand exactly as in the rest of the battle (its angle must not change when the bar or the targets appear), and it
+    is that sword, along its blade, that swings and cuts.
   - Auron's Bushido with "strike the targets": the game's Bushido row and, after the intro, its frame scene are hidden
     ("Hide the game's Bushido row").
   - Can you time a swing by it? Untick the swing: the game's own bar must be back.

@@ -114,15 +114,20 @@ Your `ffxvr.ini` is kept.
 
 - **Swing your own sword in Swordplay and Bushido** (with "Weapon in your hand" and "also in Swordplay and Bushido" on,
   F8 > Battle > Weapons): during Tidus's Swordplay (with "Tidus: swing for Swordplay" on) and Auron's Bushido (with
-  "strike the targets") the sword in your right hand now points straight out along the line the glowing blade used
-  (Tidus: the controller's pointing ray; Auron: the grip's line tilted by the blade pitch), and that sword is what counts:
-  Tidus's swing is measured on the sword, so a flick of the wrist works as well as a swing of the arm (a slow turn to
-  look at the sword, half a second or slower, does not count), and Auron's targets are cut by the sword out to its tip (about 1.2 m), even on a
-  very fast swing. The glowing blade's trail follows the sword's tip. The left hand keeps its glowing blade. Outside those
-  windows the weapon sits in your hand as before. To go back to the glowing blade's 45 cm reach, untick F8 > Developer >
-  Weapons > "Swordplay and Bushido use the real sword" (`weapon_hands_od_sword`, which replaces the old developer option
-  `weapon_hands_od_tip`). The `odg:` (Swordplay) and `odt:` (Bushido) lines in `ffxvr_diag.log` now say which one was
-  used, and the `odt:` line is no longer cut short.
+  "strike the targets") the sword stays in your right hand exactly as you hold it in the rest of the battle: its angle
+  does not change when the bar or the targets appear. That sword is what counts, from the hand along its blade out to its
+  tip: Tidus's swing is measured on the sword, so a flick of the wrist works as well as a swing of the arm (a slow turn to
+  look at the sword, half a second or slower, does not count), and Auron's targets are cut by the blade (about 1.2 m), even
+  on a very fast swing. The glowing blade of the right hand is not drawn; its trail follows the sword. The left hand
+  keeps its glowing blade. F8 > Developer > Weapons > "Swordplay and Bushido hits are measured on the real sword"
+  (`weapon_hands_od_sword`, on by default; it replaces the old developer option `weapon_hands_od_tip`): unticked, the
+  sword is still in your hand, but Tidus's swing is measured at the hand and Auron's targets are cut by the old glowing
+  blade's line, which is not drawn. "Show the line the hits are measured on" beside it draws that line. The `odg:`
+  (Swordplay), `odt:` (Bushido) and `wpnh:` lines in `ffxvr_diag.log` say what was used, and the `odt:` line is no longer
+  cut short.
+- **Tidus's sword in your hand, the built-in grip:** it was a quarter turn off, so the sword did not lie along the fist
+  until you tuned it in F8 > Developer > Weapons. A `weapon_grip_tidus` line that still holds the old built-in numbers
+  is read as the new ones; a grip you tuned is kept.
 
 ### Easier extras
 
