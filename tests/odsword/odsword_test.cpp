@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MIT
 // odsword_test.cpp -- the real sword in the overdrive windows (ffxvr_odsword.h, od-sword2, 19 Dec 2026) and what it rests on in
-// ffxvr_wpnh.h, ffxvr_odtarget.h and ffxvr_odvis.h. Pure headers only: g++ on Linux, no Windows, no game. Run: tests/odsword/run.sh
+// ffxvr_wpnh.h, ffxvr_odtarget.h and ffxvr_odvis.h; and the still of Auron's Bushido window (ffxvr_odstill.h). Pure headers only: g++
+// on Linux, no Windows, no game. Run: tests/odsword/run.sh
 #include <cmath>
 #include <cstdio>
 #include <cstdlib>
@@ -9,6 +10,7 @@
 
 #include "ffxvr_carry.h"
 #include "ffxvr_odsword.h"
+#include "ffxvr_odstill.h"
 #include "ffxvr_odtarget.h"
 
 using odg::V3; using odg::v3; using odg::dot; using odg::len;
@@ -333,6 +335,214 @@ static void test_carry() {
           "an inverse view that is not a camera's, or a published eye that is not finite: no difference is claimed (0, 0)");
 }
 
+// -- the still of Auron's Bushido window (ffxvr_odstill.h) -------------------------------------------------------------------------
+// Four frames of the owner's two frame censuses of 19 Dec 2026 (ffxvr_frame_auto.log, the 14:54 and the 15:08 sessions), as the
+// D3D hooks saw them from one Present to the next, written down as events. The two sessions have the same textures in the same
+// roles (other addresses), so one table names them; the events were taken from the census lines in order (the mod's own clears
+// and the 2D UI's draws are not in them; a target bound twice in a row is written once).
+//   >x    x bound as the only target, no depth       >x+  with depth       >x*  two targets, with depth       >-  none
+//   cx    x colour-cleared                           vxy  y resolved into x
+//   dN    N draws whose slot-0 texture is not a rendered image (a model's texture, none)     d1:x  one draw, slot 0 = x
+//   wx    (not in a census: the tests' own) something copies into x
+struct StillTex { char id; uint32_t w, h, samples; };
+static const StillTex k_still_tex[] = {
+    { 'a', 2560, 1440, 1 },   // the backbuffer
+    { 'b', 4096, 4096, 1 }, { 'c', 4096, 4096, 1 },   // the shadow atlases
+    { 'd', 2560, 1440, 8 },   // the scene target
+    { 'e', 2560, 1440, 1 },   // what the scene target is resolved into: the live scene
+    { 'f', 2560, 1440, 8 }, { 'g', 2560, 1440, 1 },   // the scene pass's second target and its resolve
+    { 'h', 2560, 1440, 1 }, { 'i', 2560, 1440, 8 },   // a post texture of another format; the scene's depth
+    { 'j', 2560, 1440, 1 }, { 'k', 2560, 1440, 1 }, { 'r', 2560, 1440, 1 },   // the full-size post textures
+    { 'l', 1280, 720, 1 }, { 'm', 1280, 720, 1 }, { 'n', 640, 360, 1 }, { 'o', 640, 360, 1 }, { 'p', 320, 180, 1 }, { 'q', 320, 180, 1 },   // the bloom chain
+    { 's', 2560, 1440, 1 },   // the still: sampled in Auron's window only, written nowhere in the frame
+};
+static const char* const k_still_frame[4] = {
+    // 15:08, Auron's overdrive hold, its first frame (before the window)
+    ">a >a+ ca >b d1 d1 d1 d1 d1 d61 >c d1 d1 d1 d1 d1 d1:b d1:b d1:b d1:b d1:b >b d1:c d1:c d1:c d1:c d1:c >d+ cd ved >f+ cf vgf >d* d146 ved vgf >h d1:i "
+    ">j d1:h >k d1:j >j d1:k >k d1:j >j d1:k >k d1:j >d cd d1:k ved >d+ ved >k d1:e >l d1:k >m d1:l >n d1:m >o d1:n >p d1:o >q d1:p >p d1:q >q d1:p >n "
+    "d1:o >o d1:n >l d1:m >d d1:l ved >d+ ved d32 ved >j cj d1:e >l cl d1:j >n cn d1:l >o d1:n >n d1:o >r d1:e >d cd d1:r ved >k+ ck d1:e >j+ cj d1:k >k "
+    "d1:e >d cd d1:k ved >k d1:e >d cd d1:k ved >d+ ved >a+ d1:e >- ",
+    // 15:08, Auron's Bushido, in the window (his state 4)
+    ">a >a+ ca >b d1 d1 d1 d1 d28 >c d1 d1 d1 d1 d1:b d1:b d1:b d1:b >b d1:c d1:c d1:c d1:c >d+ cd ved >f+ cf vgf >d* d146 ved vgf >h d1:i >j d1:h >k d1:j "
+    ">j d1:k >k d1:j >j d1:k >k d1:j >d cd d1:k ved >d+ ved >k d1:e >l d1:k >m d1:l >n d1:m >o d1:n >p d1:o >q d1:p >p d1:q >q d1:p >n d1:o >o d1:n >l "
+    "d1:m >d d1:l ved >d+ ved d49 ved >d cd d1:s ved >j cj d1:e >l cl d1:j >n cn d1:l >o d1:n >n d1:o >r d1:e >d cd d1:r ved >k+ ck d1:e >j+ cj d1:k >k "
+    "d1:e >d cd d1:k ved >k d1:e >d cd d1:k ved d1 ved >d+ ved >a+ d1:e >- ",
+    // 14:54, Tidus's Swordplay, in the window (his state 4)
+    ">a >a+ ca >b d1 d1 d1 d1 d1 d57 >c d1 d1 d1 d1 d1 d1:b d1:b d1:b d1:b d1:b >b d1:c d1:c d1:c d1:c d1:c >d+ cd ved >f+ cf vgf >d* d142 ved vgf >h d1:i "
+    ">j d1:h >k d1:j >j d1:k >k d1:j >j d1:k >k d1:j >d cd d1:k ved >d+ ved >k d1:e >l d1:k >m d1:l >n d1:m >o d1:n >p d1:o >q d1:p >p d1:q >q d1:p >n "
+    "d1:o >o d1:n >l d1:m >d d1:l ved >d+ ved d15 ved >j cj d1:e >l cl d1:j >n cn d1:l >o d1:n >n d1:o >r d1:e >d cd d1:r ved >k+ ck d1:e >j+ cj d1:k >k "
+    "d1:e >d cd d1:k ved >k d1:e >d cd d1:k ved d1 ved >d+ ved >a+ d1:e >- >- ",
+    // 14:54, Auron's Bushido, in the window (his state 4)
+    ">a >a+ ca >b d1 d1 d1 d1 d45 >c d1 d1 d1 d1 d1:b d1:b d1:b d1:b >b d1:c d1:c d1:c d1:c >d+ cd ved >f+ cf vgf >d* d143 ved vgf >h d1:i >j d1:h >k d1:j "
+    ">j d1:k >k d1:j >j d1:k >k d1:j >d cd d1:k ved >d+ ved >k d1:e >l d1:k >m d1:l >n d1:m >o d1:n >p d1:o >q d1:p >p d1:q >q d1:p >n d1:o >o d1:n >l "
+    "d1:m >d d1:l ved >d+ ved d9 ved >d cd d1:s ved >j cj d1:e >l cl d1:j >n cn d1:l >o d1:n >n d1:o >r d1:e >d cd d1:r ved >k+ ck d1:e >j+ cj d1:k >k "
+    "d1:e >d cd d1:k ved >k d1:e >d cd d1:k ved d1 ved >d+ ved >a+ d1:e >- ",
+};
+static const StillTex* still_tex(char id) { for (const StillTex& t : k_still_tex) if (t.id == id) return &t; return nullptr; }
+/// What one replay found. flat: the single draws into the scene target without depth (the post chain's, and the still's).
+struct StillRun {
+    int draws = 0, flat = 0, cand = 0, freeze = 0, freeze_draw = -1, other_freeze = 0, flat_safe = 0; char freeze_tex = 0; bool bad = false;
+    int why[odst::M_N] = {};
+};
+/// Replays a frame through odst::Track and odst::judge the way the glue calls them (ffxvr_native.cpp: the resolve, clear and copy
+/// hooks note what they see; the draw hook notes its target, asks judge, and after a copy notes the still as written). The
+/// scene target is found as the mod finds it: the target with the most depth-bound draws so far this frame. pre: tokens put
+/// before the frame's own (the tests' "wx").
+static StillRun still_replay(const char* frame, bool on, const char* pre = "") {
+    StillRun r; odst::Track trk; trk.begin();
+    const StillTex* rt = nullptr; bool depth = false; unsigned rt_n = 0;
+    uint32_t per[128] = {}; const StillTex* scene = nullptr; uint32_t scene_draws = 0;
+    for (int part = 0; part < 2; ++part) {
+        for (const char* p = part == 0 ? pre : frame; *p; ) {
+            if (*p == ' ') { ++p; continue; }
+            const char k = *p++;
+            if (k == '>') {
+                if (*p == '-') { ++p; rt = nullptr; rt_n = 0; depth = false; continue; }
+                rt = still_tex(*p++); depth = false; rt_n = 1;
+                if (*p == '+') { ++p; depth = true; } else if (*p == '*') { ++p; depth = true; rt_n = 2; }
+                if (rt == nullptr) r.bad = true;
+            }
+            else if (k == 'c') { const StillTex* t = still_tex(*p++); if (t == nullptr) { r.bad = true; continue; } trk.clear(t, t == scene); }
+            else if (k == 'v') {
+                const StillTex* d = still_tex(*p++); const StillTex* s = still_tex(*p++); if (d == nullptr || s == nullptr) { r.bad = true; continue; }
+                trk.resolve(d, s == scene && scene_draws >= odst::k_scene_draws, r.draws);
+            }
+            else if (k == 'w') { const StillTex* t = still_tex(*p++); if (t == nullptr) { r.bad = true; continue; } trk.write(t); }
+            else if (k == 'd') {
+                int n = 0; while (*p >= '0' && *p <= '9') n = n * 10 + (*p++ - '0');
+                const StillTex* s0 = nullptr; if (*p == ':') { ++p; s0 = still_tex(*p++); if (s0 == nullptr) r.bad = true; }
+                for (int i = 0; i < n; ++i) {
+                    odst::Pass ps; ps.on = on; ps.rt_n = rt_n; ps.depth = depth; ps.rt0 = rt; ps.rt_w = rt ? rt->w : 0; ps.rt_h = rt ? rt->h : 0;
+                    ps.scene = scene; ps.scene_draws = scene_draws; ps.draw = r.draws;
+                    odst::Input in; if (s0) { in.tex = s0; in.w = s0->w; in.h = s0->h; in.samples = s0->samples; in.rendered = true; }
+                    trk.write(rt);
+                    const bool flat = rt != nullptr && rt == scene && !depth && rt_n == 1;
+                    if (flat) {
+                        r.flat++;
+                        // ... and its input alone, were the pass a candidate (the gate on, cleared, straight after the resolve): only the still's would pass
+                        odst::Pass fp = ps; fp.on = true; odst::Track ft = trk; ft.cleared = true; ft.live_draw = fp.draw; if (ft.live == nullptr) ft.live = still_tex('e');
+                        const int fv = odst::judge(fp, ft, in);
+                        if (fv != odst::M_FREEZE) r.flat_safe++; else if (s0 == nullptr || s0->id != 's') r.other_freeze++;
+                    }
+                    if (odst::candidate(ps, trk)) r.cand++;
+                    const int v = odst::judge(ps, trk, in);
+                    r.why[v]++;
+                    if (v == odst::M_FREEZE) { r.freeze++; r.freeze_draw = r.draws; r.freeze_tex = s0 ? s0->id : 0; if (!flat) r.other_freeze++; trk.write(s0); }
+                    if (depth && rt != nullptr) { const uint32_t c = ++per[static_cast<unsigned char>(rt->id) & 127]; if (c > scene_draws) { scene_draws = c; scene = rt; } }
+                    r.draws++;
+                }
+            }
+            else r.bad = true;
+        }
+    }
+    return r;
+}
+static void test_still() {
+    char w[320];
+    static const char* const name[4] = { "15:08 Auron, the hold's first frame (before the window)", "15:08 Auron's Bushido window", "14:54 Tidus's Swordplay window", "14:54 Auron's Bushido window" };
+    static const int flat_want[4] = { 5, 7, 6, 7 }, still_draw[4] = { -1, 260, -1, 234 };
+    for (int f = 0; f < 4; ++f) {
+        const StillRun r = still_replay(k_still_frame[f], true);
+        const bool has = still_draw[f] >= 0;
+        printf("      %s: %d draws, %d single draws into the scene target without depth, %d of them a candidate pass, the still's draw %d (slot 0 '%c')\n", name[f], r.draws, r.flat, r.cand, r.freeze_draw, r.freeze_tex ? r.freeze_tex : '-');
+        snprintf(w, sizeof(w), "%s, the gate on: %s", name[f], has ? "the still's draw is recognised, once, by its texture 's' at the census's draw" : "nothing is recognised (the frame has no such step)");
+        check(!r.bad && r.flat == flat_want[f] && r.freeze == (has ? 1 : 0) && r.freeze_draw == still_draw[f] && r.freeze_tex == (has ? 's' : 0) && r.cand == r.freeze && r.other_freeze == 0, w);
+        snprintf(w, sizeof(w), "%s: each of the other %d draws into the scene target is refused twice over: not such a pass, and its input would not do either", name[f], r.flat - r.freeze);
+        check(r.flat_safe == r.flat - r.freeze && r.why[odst::M_PASS] == r.draws - r.freeze, w);
+        const StillRun off = still_replay(k_still_frame[f], false);
+        snprintf(w, sizeof(w), "%s, the gate off (outside Auron's window, or the setting off): nothing is recognised", name[f]);
+        check(!off.bad && off.freeze == 0 && off.cand == 0 && off.why[odst::M_PASS] == off.draws, w);
+    }
+    {   // the frame in which the game itself writes the picture (a copy into it, or a draw: both are "written this frame"): left alone
+        const StillRun r = still_replay(k_still_frame[1], true, "ws ");
+        check(!r.bad && r.freeze == 0 && r.cand == 1 && r.why[odst::M_WRITTEN] == 1, "a frame in which something wrote the still before its draw (the game taking the picture): left alone, counted as written this frame");
+    }
+    // the rule's parts, one at a time, on the still's pass of the 15:08 window frame
+    const StillTex* S = still_tex('s'); const StillTex* D = still_tex('d'); const StillTex* E = still_tex('e'); const StillTex* K = still_tex('k'); const StillTex* L = still_tex('l');
+    odst::Track t; t.begin(); t.write(K); t.resolve(E, true, 260); t.clear(D, true);
+    odst::Pass p; p.on = true; p.rt_n = 1; p.rt0 = D; p.rt_w = 2560; p.rt_h = 1440; p.scene = D; p.scene_draws = 195; p.draw = 260;
+    odst::Input in; in.tex = S; in.w = 2560; in.h = 1440; in.samples = 1; in.rendered = true;
+    check(odst::candidate(p, t) && odst::judge(p, t, in) == odst::M_FREEZE, "the still's pass: the gate, one target without depth that is the scene target, resolved then cleared with no draw between, a stale full-size image in slot 0");
+    {
+        odst::Pass q = p; q.on = false;            const bool a = odst::judge(q, t, in) == odst::M_PASS;
+        q = p; q.depth = true;                     const bool b = odst::judge(q, t, in) == odst::M_PASS;
+        q = p; q.rt_n = 2;                         const bool c = odst::judge(q, t, in) == odst::M_PASS;
+        q = p; q.rt0 = K;                          const bool d = odst::judge(q, t, in) == odst::M_PASS;
+        q = p; q.scene_draws = 59;                 const bool e = odst::judge(q, t, in) == odst::M_PASS;
+        q = p; q.overlay = true;                   const bool f = odst::judge(q, t, in) == odst::M_PASS;
+        q = p; q.draw = 261;                       const bool g = odst::judge(q, t, in) == odst::M_PASS;   // a draw came between the resolve and this one
+        odst::Track u = t; u.cleared = false;      const bool h = odst::judge(p, u, in) == odst::M_PASS;   // drawn over the scene, not instead of it
+        u = t; u.live = nullptr;                   const bool i = odst::judge(p, u, in) == odst::M_PASS;   // the scene target was not resolved this frame
+        check(a && b && c && d && e && f && g && h && i, "not that pass: the gate off, a depth view, two targets, another target, before the scene pass (59 draws), the overlay phase, a draw since the resolve, no clear, no resolve");
+    }
+    {
+        odst::Input x;                              const bool a = odst::judge(p, t, x) == odst::M_NONE;
+        x = in; x.w = 1280; x.h = 720; x.tex = L;   const bool b = odst::judge(p, t, x) == odst::M_SHAPE;
+        x = in; x.samples = 8;                      const bool c = odst::judge(p, t, x) == odst::M_SHAPE;
+        x = in; x.rendered = false;                 const bool d = odst::judge(p, t, x) == odst::M_PLAIN;
+        x = in; x.tex = E;                          const bool e = odst::judge(p, t, x) == odst::M_LIVE;
+        x = in; x.tex = K;                          const bool f = odst::judge(p, t, x) == odst::M_WRITTEN;
+        x = in; x.tex = D;                          const bool g = odst::judge(p, t, x) == odst::M_WRITTEN;
+        odst::Track u = t; u.full = true;           const bool h = odst::judge(p, u, in) == odst::M_FULL;
+        check(a && b && c && d && e && f && g && h, "not that input: no texture, half size, multisampled, a plain texture, the resolve's own destination, a texture drawn into this frame, the target itself, the written list full");
+    }
+    {   // the frame's list: every write once, the last one by one compare, full when it cannot hold another
+        odst::Track u; u.begin(); int dummy[odst::k_wrote_max + 2];
+        for (int rep = 0; rep < 3; ++rep) for (int i = 0; i < odst::k_wrote_max; ++i) u.write(&dummy[i]);
+        const bool a = u.nwrote == odst::k_wrote_max && !u.full && u.written(&dummy[0]) && u.written(&dummy[odst::k_wrote_max - 1]) && !u.written(&dummy[odst::k_wrote_max]);
+        u.write(&dummy[odst::k_wrote_max]); const bool b = u.full && u.nwrote == odst::k_wrote_max;
+        u.begin(); const bool c = !u.full && u.nwrote == 0 && u.live == nullptr && !u.cleared && !u.written(&dummy[0]);
+        u.write(nullptr); u.clear(&dummy[1], true); const bool d = u.nwrote == 1 && !u.cleared;   // a clear before any resolve replaces nothing
+        u.resolve(&dummy[2], false, 7); const bool e = u.live == nullptr && u.written(&dummy[2]);   // another target's resolve
+        u.resolve(&dummy[3], true, 9); u.clear(&dummy[1], false); const bool g = u.live == &dummy[3] && u.live_draw == 9 && !u.cleared;
+        u.clear(&dummy[1], true); const bool h = u.cleared; u.resolve(&dummy[3], true, 12); const bool i = !u.cleared && u.live_draw == 12;
+        check(a && b && c && d && e && g && h && i, "the frame's tracking: each written texture once, full at its limit, begin() empties it; the scene's last resolve, cleared only by a clear of the scene target after it");
+    }
+    // the gate and Auron's state as the Presents read it
+    {
+        bool ok = true;
+        for (int s = -1; s <= 12; ++s) ok = ok && odst::gate(true, true, true, true, s) == (s >= 1 && s <= 10);
+        ok = ok && !odst::gate(false, true, true, true, 4) && !odst::gate(true, false, true, true, 4) && !odst::gate(true, true, false, true, 4) && !odst::gate(true, true, true, false, 4);
+        check(ok, "the gate: Auron's states 1-10 only, with the setting, a battle, the headset's 3D view and the gestures with Auron's on; any one missing: off");
+        odst::State st; const int a = st.step(true, 4), b = st.step(false, 0), c = st.step(false, 0), d = st.step(false, 0), e = st.step(false, 0), f = st.step(true, 5), g = st.step(true, 0), h = st.step(false, 9);
+        check(a == 4 && b == 4 && c == 4 && d == 4 && e == 0 && f == 5 && g == 0 && h == 0, "Auron's state: a fresh read as it is, kept through three Presents without one, then none; a failed read never opens a window");
+        check(odst::bucket(1) == 0 && odst::bucket(2) == 0 && odst::bucket(3) == 1 && odst::bucket(4) == 2 && odst::bucket(5) == 3 && odst::bucket(10) == 3, "the log's state groups: 1-2, 3, 4, 5-10");
+    }
+    // the copy: only between two single-sample textures of one size and format, into one the GPU may write
+    {
+        const odst::Tex full = { 2560, 1440, 1, 28, true };
+        odst::Tex x = full;
+        const bool a = odst::copy_ok(full, full) == odst::C_OK;
+        x = full; x.w = 1280; x.h = 720; const bool b = odst::copy_ok(x, full) == odst::C_SIZE && odst::copy_ok(full, x) == odst::C_SIZE;
+        x = full; x.samples = 8;         const bool c = odst::copy_ok(x, full) == odst::C_MSAA && odst::copy_ok(full, x) == odst::C_MSAA;
+        x = full; x.fmt = 29;            const bool d = odst::copy_ok(x, full) == odst::C_FORMAT && odst::copy_ok(full, x) == odst::C_FORMAT;
+        x = full; x.gpu_write = false;   const bool e = odst::copy_ok(x, full) == odst::C_USAGE && odst::copy_ok(full, x) == odst::C_OK;
+        const bool f = odst::copy_ok(odst::Tex(), odst::Tex()) == odst::C_SIZE;
+        check(a && b && c && d && e && f, "the copy: allowed between two 2560x1440 single-sample textures of format 28; refused for another size, a multisampled one, another format, a still the GPU may not write");
+    }
+    // the window's log line
+    {
+        char l[600]; odst::Stats s;
+        odst::line(l, sizeof(l), s, false); const bool a = std::strstr(l, "od_bushido_live 0") != nullptr;
+        odst::line(l, sizeof(l), s, true);  const bool b = std::strstr(l, "not looked for") != nullptr;
+        for (int i = 0; i < 15; ++i) s.gate_on(i < 3 ? 1 : 2);
+        for (int i = 0; i < 3; ++i) s.gate_on(3);
+        for (uint32_t i = 0; i < 454; ++i) { s.gate_on(4); s.replaced(1000u + i, 4, true); }
+        s.replaced(1453u, 4, true);   // a second copy in one frame: one frame all the same
+        for (int i = 0; i < 30; ++i) s.gate_on(5 + i % 6);
+        odst::line(l, sizeof(l), s, true); printf("      %s\n", l);
+        const bool c = std::strcmp(l, "replaced by the live scene in 454 of 502 frames (states 1-2 0/15, 3 0/3, 4 454/454, 5-10 0/30); matched but not copied 0") == 0 && s.copies == 455;
+        odst::Stats u; u.gate_on(4); u.gate_on(4); u.gate_on(4); u.replaced(7u, 4, false); u.refused[odst::C_FORMAT] = 2; u.cand = 4; u.miss[odst::M_WRITTEN] = 1;
+        odst::line(l, sizeof(l), u, true); printf("      %s\n", l);
+        const bool d = std::strcmp(l, "replaced by the live scene in 1 of 3 frames (states 1-2 0/0, 3 0/0, 4 1/3, 5-10 0/0), eye 2 from eye 1's image in 1; matched but not copied 2 (another format 2); "
+                                      "other full-screen draws over the cleared scene right after its resolve 1 (input written this frame 1)") == 0;
+        odst::Stats v; v.gate_on(4);
+        odst::line(l, sizeof(l), v, true); const bool e = std::strstr(l, "replaced by the live scene in 0 of 1 frames") != nullptr && std::strstr(l, "NOT recognised") != nullptr;
+        char tiny[8]; const int n = odst::line(tiny, sizeof(tiny), s, true); const bool f = std::strlen(tiny) == 7 && n >= 7;
+        check(a && b && c && d && e && f, "the window line's part: off, not looked for, the frames replaced by state group, refusals and near misses by reason, \"NOT recognised\" when nothing was; never past its buffer");
+    }
+}
+
 int main() {
     test_axes();
     test_measured();
@@ -342,6 +552,7 @@ int main() {
     test_targets();
     test_odv();
     test_carry();
+    test_still();
     printf("%d checks, %d failed\n", g_n, g_fail);
     return g_fail ? 1 : 0;
 }
