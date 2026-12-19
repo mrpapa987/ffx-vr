@@ -255,7 +255,7 @@ function Write-PrereqLines($List, [string]$After = '') {
     }
 }
 $script:WingetRc = @{}    # each package's winget exit code, once it ran (by Key; $null: it gave none)
-$script:WingetErr = @{}   # each package's error text when winget could not be started at all (by Key)
+$script:WingetErr = @{}   # each package's error text when the winget call itself stopped with an error (by Key)
 # $Missing: the prerequisites to offer. True when winget ran (the caller looks again); false when nothing was installed (the
 # reason printed).
 function Request-PrereqInstall($Missing) {
@@ -312,7 +312,7 @@ function Request-PrereqInstall($Missing) {
         $script:WingetRc[$q.Key] = $wrc
         $script:WingetErr[$q.Key] = $werr
         Write-Host ''
-        if ($werr) { Write-Host "  winget could not be started: $werr" }
+        if ($werr) { Write-Host "  winget stopped with an error: $werr" }   # (it could not be started, or the call failed part-way)
         elseif ($null -eq $wrc) { Write-Host '  winget finished (no exit code).' }
         elseif ($wrc -eq 0) { Write-Host '  winget finished (exit code 0: success).' }
         else { Write-Host ('  winget finished with exit code {0} (0x{1:X8}; look that number up if its message above is unclear).' -f $wrc, ([int]$wrc)) }
@@ -345,7 +345,7 @@ if ($missing.Count -gt 0) {
             $manual = "$($q.Url)  : $($q.Pick)"
             if ($q.State -ne 'ok') {
                 $why = "winget ended with exit code $rc"
-                if ($err) { $why = 'winget could not be started' }
+                if ($err) { $why = 'winget stopped with an error' }
                 elseif ($null -eq $rc) { $why = 'winget gave no exit code' }
                 elseif ($rc -eq 0) { $why = 'winget reported success, but it is still not there (winget may have taken the other architecture''s package or the SDK for it, or its package is older than what is needed)' }
                 Write-Host "  $($q.Short): NOT installed: $why. Download it yourself and run it: $manual"

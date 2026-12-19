@@ -662,7 +662,9 @@ check('install-mod: one prompt for everything missing; winget only after a yes; 
 check('install-mod: winget runs in a try (a winget that cannot start does not end the script), its output read as UTF-8 and the console\'s encoding put back',
       re.search(r'try \{\s*& winget @wa \| Out-Host\s*\$wrc = \$LASTEXITCODE\s*\} catch \{[^\n]*\} finally \{[^\n]*\[Console\]::OutputEncoding = \$enc\b', rq) is not None
       and 'try { $enc = [Console]::OutputEncoding; [Console]::OutputEncoding = $FfxvrUtf8 } catch { $enc = $null }' in rq
-      and '$script:WingetErr[$q.Key] = $werr' in rq and re.search(r'(?m)(^|[;{])\s*(exit|throw)\b', ps_code(rq)) is None)
+      and '$script:WingetErr[$q.Key] = $werr' in rq and 'Write-Host "  winget stopped with an error: $werr"' in rq
+      and "$why = 'winget stopped with an error'" in im and 'could not be started' not in ps_code(im, ('sq', 'dq'))
+      and re.search(r'(?m)(^|[;{])\s*(exit|throw)\b', ps_code(rq)) is None)
 check('install-mod: a part whose state is unknown is not offered; each part winget did not bring gets one line with its own download page',
       "$missing = @($pre | Where-Object { $_.State -eq 'missing' -or $_.State -eq 'old' })" in im
       and "foreach ($q in @($pre | Where-Object { $_.State -eq 'unknown' }))" in im
