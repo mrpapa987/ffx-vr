@@ -4,9 +4,11 @@
 
     python3 tests/pins.py
 
-Prints one line per check. Phase 1 checks (the build) print PASS or FAIL; the script exits 1 if any fails.
-Phase 2 checks (the player's tools and the docs) print TODO while they still name the old Fahrenheit or .NET,
-and DONE once they no longer do; they never fail the run. Reads files only: no PowerShell, no compiler, no network.
+Prints one line per check, PASS or FAIL, and exits 1 if any fails. Phase 1: the build. Phase 2: the player's tools
+(install, launch, prerequisites, crash logs) and the docs. Reads files only: no PowerShell, no compiler, no network.
+What it cannot do is run the scripts: the PowerShell checks are static (quotes and brackets pair up, no PowerShell 7
+only syntax, plain ASCII), and the version policy and the Visual C++ comparison are checked through Python copies of the
+two functions against the case tables written next to them in tools/paths.ps1.
 """
 import os
 import re
@@ -153,28 +155,569 @@ check('hook guard: a target with no pinned prologue (load_diag) is refused only 
       f'refused first bytes {refused}')
 check('name_is (unused) is gone', re.search(r'\bbool\s+name_is\s*\(', read('src/managed/module.cs')) is None)
 
+# ---------------------------------------------------------------------------------------------------------------------
+# Phase 2: install, launch, prerequisites, crash logs, the docs
+# ---------------------------------------------------------------------------------------------------------------------
 print()
-print('Phase 2: the player\'s tools and the docs (TODO until the next phase; never a failure)')
-old_fh = [r'\.NET 10\b', r'Runtime\.10\b', r'dotnet/10\b', r'SDK\.10\b', r'alpha12', r'7e85839', r"-Filter '10\.\*'", r'\| 10\.0\.\d+ \|']
-phase2 = ['packaging/install-mod.ps1', 'packaging/README-zip.md', 'tools/check-setup.ps1', 'tools/run-ffx.ps1',
-          'tools/paths.ps1', 'tools/install-fahrenheit.ps1', 'README.md', 'INSTALL-ALPHA.md', 'docs/setup.md',
-          'docs/tester-checklist.md', 'docs/release.md', '.github/release-template.md', '.github/ISSUE_TEMPLATE/bug_report.yml']
-for rel in phase2:
-    if not os.path.isfile(os.path.join(ROOT, rel)):
+print('Phase 2: the player\'s tools and the docs')
+
+vc_min = ps_string(paths, 'FfxvrVcMin')
+zip_name = f'fahrenheit_release_windows_v{fh_ver}.zip'
+
+
+def glob_rel(folder, suffix):
+    return sorted(f'{folder}/{fn}' for fn in os.listdir(os.path.join(ROOT, folder)) if fn.endswith(suffix))
+
+
+ps_files = glob_rel('tools', '.ps1') + glob_rel('packaging', '.ps1')
+cmd_files = glob_rel('packaging', '.cmd') + glob_rel('tools', '.cmd')
+# The player's docs and the templates: what a player or tester reads for this release. History is elsewhere and is not
+# scanned: CHANGELOG.md's older entries, docs/design-notes.md, docs/exe-analysis.md, docs/fahrenheit-1.0.md (the move's own
+# checklist), the research and review folders.
+player_docs = ['README.md', 'INSTALL-ALPHA.md', 'packaging/README-zip.md', 'docs/setup.md', 'docs/tester-checklist.md',
+               'docs/release.md', 'THIRD-PARTY-NOTICES', '.github/release-template.md'] + glob_rel('.github/ISSUE_TEMPLATE', '.yml')
+# tools/build-fahrenheit-full.ps1 (the optional source build of Fahrenheit) is left out of the old-name scan: two of its
+# comments say which Fahrenheit its file list was written against.
+old_scan = [f for f in ps_files if f != 'tools/build-fahrenheit-full.ps1'] + cmd_files + player_docs
+
+# ---- the PowerShell lexer (static checks only; no PowerShell runs here)
+PS_OPEN = {'(': ')', '{': '}', '[': ']'}
+PS_CLOSE = {')': '(', '}': '{', ']': '['}
+
+
+class PsError(Exception):
+    pass
+
+
+def ps_segments(text):
+    """PowerShell source as (kind, start, end) spans: 'code', 'comment', 'sq' (single-quoted strings and here-strings)
+    and 'dq' (the literal parts of double-quoted strings; a $( ... ) inside one is lexed as code again). Raises PsError
+    for a string or comment that is not closed, a string that runs over more than 3 lines (a missing quote), or
+    brackets that do not pair up."""
+    segs = []
+    n = len(text)
+    stack = []
+
+    def line_of(pos):
+        return text.count('\n', 0, pos) + 1
+
+    def code(i, in_sub):
+        depth0 = len(stack)
+        start = i
+        while i < n:
+            c = text[i]
+            if c == '`' and i + 1 < n:
+                i += 2
+                continue
+            if c == '<' and text.startswith('<#', i):
+                segs.append(('code', start, i))
+                j = text.find('#>', i + 2)
+                if j < 0:
+                    raise PsError(f'line {line_of(i)}: block comment not closed')
+                segs.append(('comment', i, j + 2))
+                i = start = j + 2
+                continue
+            if c == '#' and (i == 0 or text[i - 1] in ' \t\r\n;({'):
+                segs.append(('code', start, i))
+                j = text.find('\n', i)
+                j = n if j < 0 else j
+                segs.append(('comment', i, j))
+                i = start = j
+                continue
+            if c == '@' and i + 1 < n and text[i + 1] in '\'"' and re.match(r'[ \t]*\r?\n', text[i + 2:i + 200] + '\n'):
+                q = text[i + 1]
+                m = re.compile(r'\n' + q + '@').search(text, i + 2)
+                if not m:
+                    raise PsError(f'line {line_of(i)}: here-string not closed')
+                segs.append(('code', start, i))
+                segs.append(('sq', i, m.end()))
+                i = start = m.end()
+                continue
+            if c == "'":
+                segs.append(('code', start, i))
+                j = i + 1
+                while True:
+                    k = text.find("'", j)
+                    if k < 0:
+                        raise PsError(f'line {line_of(i)}: single-quoted string not closed')
+                    if text.startswith("''", k):
+                        j = k + 2
+                        continue
+                    break
+                if text.count('\n', i, k) > 3:
+                    raise PsError(f'line {line_of(i)}: single-quoted string runs over {text.count(chr(10), i, k)} lines')
+                segs.append(('sq', i, k + 1))
+                i = start = k + 1
+                continue
+            if c == '"':
+                segs.append(('code', start, i))
+                i = start = dq(i)
+                continue
+            if c in PS_OPEN:
+                stack.append((c, i))
+            elif c in PS_CLOSE:
+                if in_sub and c == ')' and len(stack) == depth0:
+                    segs.append(('code', start, i))
+                    return i
+                if not stack or stack[-1][0] != PS_CLOSE[c]:
+                    raise PsError(f"line {line_of(i)}: '{c}' does not close " +
+                                  (f"'{stack[-1][0]}' of line {line_of(stack[-1][1])}" if stack else 'anything'))
+                stack.pop()
+            i += 1
+        if in_sub:
+            raise PsError(f'line {line_of(start)}: $( inside a string not closed')
+        segs.append(('code', start, n))
+        return n
+
+    def dq(i):
+        open_at = i
+        i += 1
+        start = open_at
+        while i < n:
+            c = text[i]
+            if c == '`' and i + 1 < n:
+                i += 2
+                continue
+            if c == '"':
+                if text.startswith('""', i):
+                    i += 2
+                    continue
+                segs.append(('dq', start, i + 1))
+                if text.count('\n', open_at, i) > 3:
+                    raise PsError(f'line {line_of(open_at)}: double-quoted string runs over {text.count(chr(10), open_at, i)} lines')
+                return i + 1
+            if c == '$' and text.startswith('$(', i):
+                segs.append(('dq', start, i))
+                j = code(i + 2, True)
+                i = start = j + 1
+                continue
+            i += 1
+        raise PsError(f'line {line_of(open_at)}: double-quoted string not closed')
+
+    code(0, False)
+    if stack:
+        c, pos = stack[-1]
+        raise PsError(f"line {line_of(pos)}: '{c}' is never closed")
+    return [s for s in segs if s[2] > s[1]]
+
+
+def ps_code(text, kinds=('code',)):
+    """text with every span that is not of one of kinds blanked out (line numbers kept)."""
+    out = [' ' if ch != '\n' else '\n' for ch in text]
+    for kind, a, b in ps_segments(text):
+        if kind in kinds:
+            out[a:b] = text[a:b]
+    return ''.join(out)
+
+
+# Windows PowerShell 5.1 has none of these: pipeline chains, null-coalescing, null-conditional, ForEach-Object -Parallel,
+# ConvertFrom-Json -AsHashtable, Join-String, and $IsWindows / $IsLinux / $IsMacOS (PowerShell 6+).
+PS7_ONLY = [(r'&&', '&&'), (r'\|\|', '||'), (r'\?\?=', '??='), (r'\?\?', '??'), (r'[\w\)\]\}]\?\.', '?.'), (r'[\w\)\]\}]\?\[', '?['),
+            (r'(?i)-Parallel\b', '-Parallel'), (r'(?i)-AsHashtable\b', '-AsHashtable'), (r'(?i)\bJoin-String\b', 'Join-String'),
+            (r'(?i)\$Is(Windows|Linux|MacOS|CoreCLR)\b', '$IsWindows')]
+# "$name: text" in a double-quoted string (or in code) is read as a drive- or scope-qualified variable and is a parse
+# error or an empty value. These qualifiers are real ones; "$x::Member" (a static member) is fine too.
+PS_QUALIFIERS = {'env', 'script', 'global', 'local', 'private', 'using', 'function', 'variable', 'alias'}
+
+syntax, tokens, colons, nonascii = [], [], [], []
+for rel in ps_files:
+    t = read(rel)
+    for n, ln in enumerate(t.splitlines(), 1):
+        if re.search(r'[^\x09\x20-\x7E]', ln):
+            nonascii.append(f'{rel}:{n}')
+    try:
+        code_only = ps_code(t)
+        live = ps_code(t, ('code', 'dq'))
+    except PsError as e:
+        syntax.append(f'{rel}: {e}')
         continue
-    h = hits(rel, old_fh)
-    if h:
-        lines = sorted({n for n, _ in h})
-        shown = ', '.join(str(n) for n in lines[:8]) + (' ...' if len(lines) > 8 else '')
-        line('TODO', f'{rel} still names the old Fahrenheit / .NET', f'{len(lines)} lines ({shown})')
-    else:
-        line('DONE', f'{rel} names no old Fahrenheit / .NET')
+    for n, ln in enumerate(code_only.splitlines(), 1):
+        for pat, name in PS7_ONLY:
+            if re.search(pat, ln):
+                tokens.append(f'{rel}:{n} {name}')
+    for n, ln in enumerate(live.splitlines(), 1):
+        for m in re.finditer(r'\$([A-Za-z_]\w*):(?!:)', ln):
+            if m.group(1).lower() not in PS_QUALIFIERS:
+                colons.append(f'{rel}:{n} ${m.group(1)}:')
+check(f'every .ps1 ({len(ps_files)}): quotes, comments and brackets pair up', not syntax, '; '.join(syntax) or 'ok')
+check('no .ps1 uses a PowerShell 7 only token outside strings and comments (&&, ||, ??, ?., -Parallel, ...)', not tokens,
+      ', '.join(tokens) or 'none')
+check('no .ps1 has "$name:" that is not a scope or drive (use ${name}:)', not colons, ', '.join(colons) or 'none')
+check('every .ps1 is plain ASCII (Windows PowerShell 5.1 reads a file without BOM as ANSI)', not nonascii,
+      ', '.join(nonascii[:8]) or 'none')
+
+bad = []
+for rel in cmd_files:
+    t = read(rel)
+    if re.search(r'[^\x09\x0A\x0D\x20-\x7E]', t):
+        bad.append(f'{rel}: not ASCII')
+    for m in re.finditer(r'-File\s+(\S+)', t):
+        arg = m.group(1)
+        mm = re.fullmatch(r'"%~dp0(?:tools\\)?([\w.-]+\.ps1)"', arg)
+        if not mm:
+            bad.append(f'{rel}: -File {arg} is not a quoted "%~dp0...ps1" path')
+        elif not any(os.path.isfile(os.path.join(ROOT, d, mm.group(1))) for d in ('tools', 'packaging')):
+            bad.append(f'{rel}: {mm.group(1)} does not exist')
+check('the .cmd launchers are ASCII and start an existing script by a quoted "%~dp0" path', not bad, '; '.join(bad) or 'ok')
+
+# ---- no old Fahrenheit / .NET names left in the player's tools and docs
+# The patterns: the .NET before (10), the Fahrenheit alphas (1.0.0-alphaNN, alpha11 / alpha12 / alpha13: no dot, unlike our
+# own 0.1.0-alpha.2), their commit and zip name, and the old detection's filter.
+OLD_NET = [r'\.NET 10\b', r'Runtime\.10\b', r'SDK\.10\b', r'dotnet/10\b', r'\bnet10\.0\b', r"-Filter '10\.\*'", r'\| 10\.0\.\d+ \|']
+OLD_FH = [r'1\.0\.0-alpha\d+', r'\balpha1\d\b', r'7e85839', r'fahrenheit_release_v']
+# The only places that may still name them:
+#  (1) Markdown under a heading whose title starts with "History" (to the next heading of the same or a higher level);
+#  (2) for the Fahrenheit alphas only: a line that also names 0.1.0-alpha.2, our last release for them (the sentences about
+#      what that release ran on, and about updating from it);
+#  (3) for the Fahrenheit alphas only: a row of the version-policy case table in tools/paths.ps1 that ends in "old".
+CASE_ROW_OLD = re.compile(r"^#\s+.*'1\.0\.0-alpha\d+[^']*'\s+old\b")
+
+
+def history_lines(text):
+    """Line numbers under a Markdown heading that starts with 'History'."""
+    out = set()
+    level = 0
+    for n, ln in enumerate(text.splitlines(), 1):
+        m = re.match(r'(#{1,6})\s+(.*)', ln)
+        if m:
+            if level and len(m.group(1)) <= level:
+                level = 0
+            if m.group(2).strip().startswith('History'):
+                level = len(m.group(1))
+        if level:
+            out.add(n)
+    return out
+
+
+def old_names(rel, text=None, first_line=1):
+    out = []
+    text = read(rel) if text is None else text
+    hist = history_lines(text) if not rel.endswith(('.ps1', '.cmd')) else set()
+    for n, ln in enumerate(text.splitlines(), 1):
+        if n in hist:
+            continue
+        for p in OLD_NET:
+            if re.search(p, ln):
+                out.append(f'{rel}:{n + first_line - 1} {p}')
+        for p in OLD_FH:
+            if re.search(p, ln):
+                if '0.1.0-alpha.2' in ln:
+                    continue
+                if rel == 'tools/paths.ps1' and CASE_ROW_OLD.search(ln):
+                    continue
+                out.append(f'{rel}:{n + first_line - 1} {p}')
+    return out
+
+
+old = []
+for rel in old_scan:
+    old += old_names(rel)
+check(f'no old Fahrenheit / .NET name in the player\'s tools and docs ({len(old_scan)} files)', not old, ', '.join(old[:10]) or 'none')
+
+cl = read('CHANGELOG.md')
+m = re.search(r'^## ' + re.escape(ver or '') + r' - [^\n]*\n(.*?)(?=^## )', cl, re.S | re.M)
+entry = m.group(1) if m else ''
+old = old_names('CHANGELOG.md', entry, cl.count('\n', 0, m.start(1)) + 1) if m else ['no entry']
+check(f'CHANGELOG has an entry for {ver} with no old Fahrenheit / .NET name', bool(m) and not old, ', '.join(old[:10]) or 'ok')
+check('CHANGELOG: the unreleased 0.1.0-alpha.3 entry is merged (no heading of its own)', re.search(r'^## 0\.1\.0-alpha\.3\b', cl, re.M) is None)
+check(f'CHANGELOG {ver}: a **Requires** paragraph and the update steps', '\n**Requires** ' in entry and '**Updating from 0.1.0-alpha.2' in entry
+      and 'fahrenheit\\bin' in entry)
+
+nums = []
+for rel in old_scan:
+    t = read(rel)
+    hist = history_lines(t) if not rel.endswith(('.ps1', '.cmd')) else set()
+    for n, ln in enumerate(t.splitlines(), 1):
+        if n in hist:
+            continue
+        for m in re.finditer(r'\.NET (\d+)\b|Microsoft\.DotNet\.(?:Runtime|SDK)\.(\d+)\b|download/dotnet/(\d+)\.0', ln):
+            got = next(g for g in m.groups() if g)
+            if got != net_major:
+                nums.append(f'{rel}:{n} {m.group(0)}')
+check(f'every ".NET <n>", winget id and download link in them says {net_major} ($FfxvrDotnetMajor)', not nums, ', '.join(nums[:10]) or 'ok')
+
+# ---- the Visual C++ minimum: one constant, and the docs say the same number
+check('$FfxvrVcMin is a version major.minor.build', bool(vc_min and re.fullmatch(r'\d+\.\d+\.\d+', vc_min)), str(vc_min))
+vc_docs = ['README.md', 'INSTALL-ALPHA.md', 'packaging/README-zip.md', 'docs/setup.md', '.github/release-template.md']
+miss = [rel for rel in vc_docs if (vc_min or 'x') not in read(rel)] + ([] if (vc_min or 'x') in entry else ['CHANGELOG entry'])
+check('the docs that list the requirements name $FfxvrVcMin', not miss, ', '.join(miss) or f'{vc_min} in {len(vc_docs) + 1} places')
+other = []
+for rel in player_docs + ['packaging/install-mod.ps1', 'tools/check-setup.ps1', 'tools/run-ffx.ps1']:
+    for n, ln in enumerate(read(rel).splitlines(), 1):
+        for m in re.finditer(r'(?<![\d.])14\.\d{2}\.\d{4,5}(?![\d])', ln):
+            if m.group(0) != vc_min:
+                other.append(f'{rel}:{n} {m.group(0)}')
+check('no other Visual C++ version number in the docs or the installer', not other, ', '.join(other) or 'none')
+
+# ---- the Fahrenheit zip's name
+check('$FfxvrFhZip is fahrenheit_release_windows_v$FfxvrFhVersion.zip',
+      re.search(r'^\$FfxvrFhZip\s*=\s*"fahrenheit_release_windows_v\$FfxvrFhVersion\.zip"', paths, re.M) is not None)
+rz = read('packaging/README-zip.md')
+check('README-zip names the zip as fahrenheit_release_windows_{FAHRENHEIT_RELEASE}.zip, and {FAHRENHEIT_RELEASE} is v$FfxvrFhVersion',
+      rz.count('fahrenheit_release_windows_{FAHRENHEIT_RELEASE}.zip') >= 2
+      and re.search(r'^\$fhRelease\s*=\s*"v\$FfxvrFhVersion"', pr, re.M) is not None
+      and "Replace('{FAHRENHEIT_RELEASE}', $fhRelease)" in pr)
+named = ['README.md', 'INSTALL-ALPHA.md', 'docs/setup.md', 'docs/tester-checklist.md', 'docs/release.md', '.github/release-template.md']
+miss = [rel for rel in named if zip_name not in read(rel)] + ([] if zip_name in entry else ['CHANGELOG entry'])
+check(f'the other docs name {zip_name}', not miss, ', '.join(miss) or 'ok')
+wrong = []
+for rel in old_scan + ['CHANGELOG.md']:
+    t = entry if rel == 'CHANGELOG.md' else read(rel)
+    for m in re.finditer(r'fahrenheit_release_[A-Za-z0-9_.{}$<>-]*', t):
+        tok = m.group(0).rstrip('.')
+        ok = tok in (zip_name, zip_name[:-4], 'fahrenheit_release_', 'fahrenheit_release_windows_{FAHRENHEIT_RELEASE}.zip',
+                     'fahrenheit_release_windows_{FAHRENHEIT_RELEASE}', 'fahrenheit_release_windows_v$FfxvrFhVersion.zip',
+                     'fahrenheit_release_windows_v<version>.zip')
+        if not ok:
+            wrong.append(f'{rel}: {tok}')
+check('no other spelling of the zip\'s name', not wrong, ', '.join(sorted(set(wrong))) or 'none')
+vers = []
+for rel in player_docs:
+    for m in re.finditer(r'fahrenheit/releases/tag/(v[0-9A-Za-z.{}_-]+)', read(rel)):
+        if m.group(1).rstrip('.') not in (f'v{fh_ver}', '{FAHRENHEIT_RELEASE}'):
+            vers.append(f'{rel}: {m.group(1)}')
+check('links to Fahrenheit\'s release page are for v$FfxvrFhVersion', not vers, ', '.join(vers) or 'ok')
+
+# ---- tools/paths.ps1: the finder, the detection, the policy
+check('paths.ps1 defines the Fahrenheit finder (FFXVR_FH_DIR, $FfxvrFhOverride, then <game>\\fahrenheit) and an override is not a fallback',
+      all(s in paths for s in ('function Find-FfxvrFh(', 'function Get-FfxvrFh(', 'function Test-FfxvrFh(', '$env:FFXVR_FH_DIR',
+                               "$FfxvrFhOverride   = $null", "[IO.Path]::Combine($Game, 'fahrenheit')"))
+      and re.search(r"function Get-FfxvrFh\([^)]*\)\s*\{[^}]*?if \(\$f\.Error\) \{[\s\S]{0,700}?exit 1", paths) is not None)
+check('.gitignore keeps tools/paths.local.ps1 out of git', re.search(r'^tools/paths\.local\.ps1$', read('.gitignore'), re.M) is not None)
+check('paths.ps1 reads the registry keys Fahrenheit\'s mod manager reads (.NET InstallLocation, VC Runtimes)',
+      r'SOFTWARE\dotnet\Setup\InstalledVersions\$Arch' in paths and r'SOFTWARE\Microsoft\VisualStudio\14.0\VC\Runtimes\$Arch' in paths
+      and all(f"GetValue('{v}')" in paths for v in ('Installed', 'Major', 'Minor', 'Bld', 'InstallLocation'))
+      and 'RegistryView]::Registry64' in paths and 'RegistryView]::Registry32' in paths)
+check('paths.ps1 looks for the .NET runtime of $FfxvrDotnetMajor in x86 and x64, and the old x86-only functions are gone',
+      '-Filter "$FfxvrDotnetMajor.*"' in paths and 'function Get-FfxvrDotnet(' in paths and '0x8664' in paths
+      and not any('Get-FfxvrDotnet86' in read(rel) for rel in ps_files))
+check('the winget ids: Microsoft.DotNet.Runtime.<major> with --architecture, Microsoft.VCRedist.2015+.<arch>',
+      "'install', '--id', \"Microsoft.DotNet.Runtime.$FfxvrDotnetMajor\", '--architecture', $arch, '-e', '--source', 'winget'" in paths
+      and "'install', '--id', \"Microsoft.VCRedist.2015+.$arch\", '-e', '--source', 'winget'" in paths)
+
+# The version policy and the Visual C++ comparison: Python copies of the two PowerShell functions, run over the case
+# tables. The same tables are in comments next to the functions in tools/paths.ps1 (parsed below and compared), so a
+# reviewer can read the PowerShell against them.
+VERDICT_CASES = [
+    ('1.0.0+4892fc6cb28402ca23b23b4f81d9cb02cdcc544b', 'tested'), ('1.0.0-alpha12+7e85839aaaaaaaa', 'old'),
+    ('1.0.0+4892fc6', 'tested'), ('1.0.0-alpha3', 'old'),
+    ('1.0.0', 'supported'), ('1.0.0-rc1+4892fc6', 'old'),
+    ('1.0.0+0123456789abcdef', 'supported'), ('0.9.5+abcdef0', 'old'),
+    ('1.0.1+0123456', 'supported'), ('1.1.0+0123456', 'untested'),
+    ('1.0.12', 'supported'), ('2.0.0', 'untested'),
+    (' 1.0.0 + 4892fc6 ', 'tested'), ('1.0.1-beta1', 'untested'),
+    ('', 'unknown'), ('1.0', 'unknown'),
+    ('banana', 'unknown'), ('1.0.0.0', 'unknown'),
+]
+VC_CASES = [   # (Installed, 'major.minor.build' or None for a missing number; None, None: no registry key), with $Min 14.52.37029
+    ((None, None), 'missing'), ((1, '14.52.37029'), 'ok'),
+    ((0, '14.52.37029'), 'missing'), ((1, '14.52.37030'), 'ok'),
+    ((1, None), 'missing'), ((1, '14.60.100'), 'ok'),
+    ((1, '14.52.37028'), 'old'), ((1, '15.0.0'), 'ok'),
+    ((1, '14.51.99999'), 'old'), ((1, '14.44.35211'), 'old'),
+    ((1, '13.99.99999'), 'old'), ((1, '14.100.0'), 'ok'),
+]
+m = re.search(r"function Get-FfxvrFhVerdict\([^)]*\)\s*\{(.*?)\n\}", paths, re.S)
+verdict_src = m.group(1) if m else ''
+m = re.search(r"\[regex\]::Match\(\$v, '([^']+)'\)", verdict_src)
+verdict_rx = m.group(1) if m else None
+
+
+def fh_verdict(product_version, pinned_commit):
+    """tools/paths.ps1 Get-FfxvrFhVerdict, line for line (its regex is taken from the PowerShell source)."""
+    v, _, c = product_version.partition('+')            # -split '\+', 2
+    v, c = v.strip(), c.strip()
+    mm = re.match(verdict_rx, v)
+    if not mm:
+        return 'unknown'
+    maj, mnr, pat = int(mm.group(1)), int(mm.group(2)), int(mm.group(3))
+    pre = mm.group(4) is not None
+    if maj < 1:
+        return 'old'
+    if maj > 1 or mnr > 0:
+        return 'untested'
+    if pre and pat == 0:
+        return 'old'
+    if pre:
+        return 'untested'
+    if c and c.lower().startswith(pinned_commit[:7].lower()):
+        return 'tested'
+    return 'supported'
+
+
+def vc_state(installed, version, minimum):
+    """tools/paths.ps1 Get-FfxvrVcState: missing (no key, Installed not 1, a number absent), old (below minimum), ok."""
+    if installed is None or version is None:
+        return 'missing'
+    if installed != 1:
+        return 'missing'
+    have = tuple(int(x) for x in version.split('.'))
+    return 'old' if have < tuple(int(x) for x in minimum.split('.')) else 'ok'
+
+
+bad = [f'{pv!r}: {fh_verdict(pv, fh_commit)}, expected {want}' for pv, want in VERDICT_CASES if fh_verdict(pv, fh_commit) != want] \
+    if verdict_rx and fh_commit else ['Get-FfxvrFhVerdict or its regex not found in paths.ps1']
+check(f'the Fahrenheit version policy over {len(VERDICT_CASES)} cases (1.0.x passes, the pinned commit is tested, alphas are old, 1.1+ untested)',
+      not bad, '; '.join(bad) or 'ok')
+doc_cases = set()
+for ln in paths.splitlines():
+    if ln.startswith('#'):
+        doc_cases.update(re.findall(r"'([^']*)'\s+(tested|supported|old|untested|unknown)\b", ln))
+check('the same cases are in the comment above Get-FfxvrFhVerdict', doc_cases == set(VERDICT_CASES),
+      f'only in pins.py: {sorted(set(VERDICT_CASES) - doc_cases)}; only in paths.ps1: {sorted(doc_cases - set(VERDICT_CASES))}')
+check('Get-FfxvrFhVerdict has the policy\'s five answers and compares the commit\'s first 7 characters',
+      all(f"return '{s}'" in verdict_src for s in ('tested', 'supported', 'old', 'untested', 'unknown'))
+      and '$FfxvrFhCommit.Substring(0, 7)' in verdict_src and "Verdict = $verdict" in paths and "($verdict -eq 'tested')" in paths)
+
+bad = [f'{c}: {vc_state(c[0], c[1], vc_min)}, expected {want}' for c, want in VC_CASES if vc_state(c[0], c[1], vc_min) != want] \
+    if vc_min == '14.52.37029' else [f'the cases are written for 14.52.37029, $FfxvrVcMin is {vc_min}: update both tables']
+check(f'the Visual C++ version comparison over {len(VC_CASES)} cases (as one version, not number by number)', not bad, '; '.join(bad) or 'ok')
+doc_cases = set()
+for ln in paths.splitlines():
+    if ln.startswith('#'):
+        for a, inst, vers_, want in re.findall(r'(no key|Installed (\d), (no Bld|\d+\.\d+\.\d+))\s+(missing|old|ok)\b', ln):
+            doc_cases.add(((None, None) if a == 'no key' else (int(inst), None if vers_ == 'no Bld' else vers_), want))
+check('the same cases are in the comment above Get-FfxvrVcState', doc_cases == set(VC_CASES),
+      f'only in pins.py: {sorted(map(str, set(VC_CASES) - doc_cases))}; only in paths.ps1: {sorted(map(str, doc_cases - set(VC_CASES)))}')
+m = re.search(r"function Get-FfxvrVcState\([^)]*\)\s*\{(.*?)\n\}", paths, re.S)
+vc_src = m.group(1) if m else ''
+check('Get-FfxvrVcState compares [version] objects against $Min (default $FfxvrVcMin)',
+      "[version]('{0}.{1}.{2}' -f [int]$Raw.Major, [int]$Raw.Minor, [int]$Raw.Bld)" in vc_src and '-lt ([version]$Min)' in vc_src
+      and '[int]$Raw.Installed -ne 1' in vc_src and '[string]$Min = $FfxvrVcMin' in paths)
+
+# ---- every script takes Fahrenheit's folder from the finder
+direct = []
+for rel in ps_files:
+    if rel == 'tools/paths.ps1':
+        continue
+    for n, ln in enumerate(ps_code(read(rel), ('code', 'sq', 'dq')).splitlines(), 1):
+        if re.search(r"\$(?:game|gdir|g|GameDir)\b[^\n]*?'fahrenheit\b", ln):
+            direct.append(f'{rel}:{n}')
+check('no script joins \'fahrenheit\' onto the game folder itself (they use Get-FfxvrFh / Find-FfxvrFh)', not direct, ', '.join(direct) or 'none')
+
+# ---- packaging/install-mod.ps1 (Install.cmd)
+im = read('packaging/install-mod.ps1')
+at_checks = im.find('# ---------------------------------------------------------------- checks')
+check('install-mod: Fahrenheit from the finder; refuses while FFX, fhstage0 or fhmodmgr runs',
+      '$fh    = Get-FfxvrFh $game' in im and "Assert-FfxvrGameClosed 'the mod''s DLLs' $FfxvrModExes" in im
+      and re.search(r"^\$FfxvrModExes = @\('FFX', 'fhstage0', 'fhmodmgr'\)", paths, re.M) is not None
+      and im.find('Assert-FfxvrGameClosed') < im.find('if ($Uninstall)'))
+check('install-mod: deletes nothing from the checks on (the only Remove-Item lines are the uninstall\'s and -DeleteLogs\')',
+      at_checks > 0 and 'Remove-Item' not in im[at_checks:] and not re.search(r'(?i)\b(rmdir|del|rd|erase|ri)\b\s', ps_code(im[at_checks:])))
+check('install-mod: an old Fahrenheit (Verdict old) or a missing one stops the install, with the zip\'s name and the update steps',
+      "$i.Verdict -eq 'old'" in im and 'Get-FfxvrFhUpdateSteps $fh' in im and im.count('$FfxvrFhZip') >= 2
+      and 'if ((-not $fhOk -or $fhOld -or $blockers.Count -gt 0) -and -not $Force)' in im)
+check('install-mod: the x86 prerequisites block, the x64 ones only warn',
+      "$blockers = @($pre | Where-Object { $_.Required -and $_.State -ne 'ok' })" in im
+      and "Required = ($arch -eq 'x86')" in paths and paths.count("Required = ($arch -eq 'x86')") == 2)
+m = re.search(r'function Request-PrereqInstall\(\$Missing\) \{(.*?)\n\}', im, re.S)
+rq = m.group(1) if m else ''
+check('install-mod: one prompt for everything missing; winget only after a yes; never without a console to ask in',
+      rq.count('Read-Host') == 1 and rq.count('& winget') == 1 and '& winget @wa | Out-Host' in rq
+      and 0 < rq.find('if ($InstallPrereqs)') < rq.find('elseif (-not (Test-InstallConsole))') < rq.find('Read-Host') < rq.find('& winget')
+      and re.search(r"elseif \(-not \(Test-InstallConsole\)\) \{[^}]*return \$false", rq) is not None
+      and re.search(r"-notmatch '\^\(\?i\)\(y\|yes\)\$'\) \{[^}]*return \$false", rq) is not None
+      and "'^[-/]noni'" in im and im.count('winget @') == 1)
+check('install-mod: -InstallDotNet still works (an alias of -InstallPrereqs)', "[Alias('InstallDotNet')][switch]$InstallPrereqs" in im)
+check('install-mod: still writes ffxvr into mods\\loadorder (and makes the file)',
+      "$lo    = Join-Path $mods 'loadorder'" in im and '$lines += $modId' in im and 'Set-Content -LiteralPath $lo -Value $lines -Encoding ascii' in im)
+
+# ---- tools/run-ffx.ps1 (Play.cmd)
+rf = read('tools/run-ffx.ps1')
+rf_code = ps_code(rf, ('code', 'sq', 'dq'))
+m = re.search(r'^\$ext\s*=\s*([^\n]*)', rf, re.M)
+check('run-ffx: the game\'s full path as stage 0\'s argument, from the found Fahrenheit folder',
+      "$fh     = Get-FfxvrFh $game" in rf and "$bin    = Join-Path $fh 'bin'" in rf and "$exe    = Join-Path $game 'FFX.exe'" in rf
+      and '& .\\fhstage0.exe $exe *>&1 | ForEach-Object' in rf and '..\\..\\FFX.exe' not in rf_code)
+check('run-ffx: copies this run\'s crash\\*.log and never a .dmp',
+      "$crashDir = Join-Path $fh 'crash'" in rf and "-Filter '*.log'" in rf and '$_.LastWriteTime -ge $startTime' in rf
+      and bool(m) and 'dmp' not in m.group(1) and "'*.dmp'" not in rf and "'.dmp'" not in rf)
+
+# ---- tools/check-setup.ps1 (Check setup.cmd)
 cs = read('tools/check-setup.ps1')
-if re.search(r"alpha\(\\d\+\)\$'\s*-and\s*\[int\]\$Matches\[1\]\s*-lt\s*12", cs):
-    line('TODO', 'check-setup still fails only Fahrenheit alphas before 12 (1.0.x policy: fail every 1.0.0-alpha)')
-else:
-    line('DONE', 'check-setup version policy changed')
+check('check-setup: Fahrenheit from the finder; a wrong override, an alpha and a missing load-order line are FAILs',
+      '$fhAt = Find-FfxvrFh $game' in cs and "Add-CsResult FAIL 'Fahrenheit folder' $fhAt.Error" in cs
+      and re.search(r"elseif \(\$i\.Verdict -eq 'old'\) \{\s*\$fhOk = \$false\s*Add-CsResult FAIL 'Version'", cs) is not None
+      and "Add-CsResult FAIL 'Load order'" in cs and '-lt 12' not in cs)
+check('check-setup: .NET and Visual C++ x86 FAIL, x64 WARN (Get-FfxvrPrereqs)',
+      'Get-FfxvrPrereqs (Get-CsProgramFilesX86) (Get-CsProgramFiles64)' in cs
+      and re.search(r"elseif \(\$q\.Required\) \{ Add-CsResult FAIL \$q\.Short", cs) is not None
+      and re.search(r"else \{ Add-CsResult WARN \$q\.Short", cs) is not None)
+check('check-setup: WARN while fhmodmgr runs; INFO for RTSS, Special K and the newest crash log',
+      "if ($procs -contains 'fhmodmgr') { Add-CsResult WARN 'Mod manager'" in cs and "Add-CsResult INFO 'RivaTuner (RTSS)'" in cs
+      and "Add-CsResult INFO 'Special K'" in cs and "Add-CsResult INFO 'Crash logs'" in cs
+      and cs.count('if you have problems') == 2 and 'your user name' in cs)
+# The log lines it looks for are the ones our hook guard writes (src/managed/hook_guard.cs) and Fahrenheit 1.0.0 writes
+# (its src/core/handles.cs: "MH_CreateHook() failed for", "MH_EnableHook() failed for", "MH_RemoveHook() failed while
+# inserting", "Late insertion rejected.").
+check('check-setup: hook failures in Fahrenheit\'s core.log and our module log are FAILs, and its patterns are hook_guard.cs\'s lines',
+      r"'(MH_(?:Create|Enable|Remove)Hook\(\) failed[^\r\n]*|Late insertion rejected[^\r\n]*)'" in cs
+      and r"'hook ([^\r\n]*?) NOT queued: its first bytes are ([^\r\n,]*)'" in cs
+      and r"'do not start with a jump \(the hook is not in\): ([^\r\n]*?)\. Fahrenheit stops'" in cs
+      and r"'hook guard: all (\d+) hook targets'" in cs and cs.count("Add-CsResult FAIL 'Hooks'") == 3
+      and 'hook {name} NOT queued: its first bytes are {got}, ' in hg
+      and 'do not start with a jump (the hook is not in): {list}. Fahrenheit stops' in hg
+      and 'hook guard: all {_hg_queued.Count} hook targets' in hg
+      and "'core.log'" in cs and "-Filter 'FFXVR*.log'" in cs and 'class FFXVRModule : FhModule' in read('src/managed/module.cs')
+      and re.search(r'^namespace FFXVR;', read('src/managed/module.cs'), re.M) is not None)
+
+# ---- the docs say the things a player must know about Fahrenheit 1.0
+tc = read('docs/tester-checklist.md')
+rm = read('README.md')
+need = {
+    'packaging/README-zip.md': ['### Updating from an older Fahrenheit', "### Fahrenheit's mod manager", '**F7 and F8.**',
+                                "**Fahrenheit's crash logs.**", 'They contain your Windows user name', 'only privately',
+                                'Microsoft.VCRedist.2015+.x86', '--architecture x86', 'ffxvr.manifest.json', '$FfxvrFhOverride'],
+    'README.md': ['**Updating from FFX VR 0.1.0-alpha.2 or older', '**F7 and F8.**', "**Fahrenheit's mod manager**", '**Crash logs.**',
+                  'your Windows user name', 'only\nprivately', 'x86 (32-bit) is required', 'Microsoft.VCRedist.2015+.x86'],
+    'docs/tester-checklist.md': ['## New in 0.2.0: Fahrenheit 1.0.0', "**Fahrenheit's crash logs.**", 'One can appear without a crash',
+                                 'They contain your Windows user name', 'Do not attach a `.dmp` to a public issue', '**F7**'],
+    'docs/setup.md': ['## Fahrenheit 1.0.0: what the tools expect', '### History', 'FFXVR_FH_DIR', 'Late insertion', '0xC0000409'],
+    'INSTALL-ALPHA.md': ['Microsoft.DotNet.SDK.11', 'Microsoft.VCRedist.2015+.x86', 'FFXVR_FH_DIR', '**F7**', 'your Windows user name'],
+    '.github/ISSUE_TEMPLATE/bug_report.yml': ['your Windows user name', 'Do not attach a `.dmp` file to a public issue'],
+    'docs/fahrenheit-1.0.md': ['## Deferred (0.2.x or later)', '## Questions for upstream', '#457', '`fh_dpi_fix`', '`__try`', 'Linux'],
+}
+miss = [f'{rel}: {s!r}' for rel, items in need.items() for s in items if s not in read(rel)]
+check('the docs have the update steps, F7 / F8, the mod manager note and the crash-log privacy note', not miss, '; '.join(miss) or 'ok')
+# The update steps from the old Fahrenheit, wherever they are given: each block (from its anchor, about 1100 characters)
+# says to delete only fahrenheit\bin, names the new zip, then Install.cmd, Check setup.cmd, Play.cmd, and that the
+# player's saves and settings are kept.
+blocks = {'packaging/README-zip.md': '### Updating from an older Fahrenheit', 'README.md': '**Updating from FFX VR 0.1.0-alpha.2 or older',
+          'docs/tester-checklist.md': '## New in 0.2.0: Fahrenheit 1.0.0', 'CHANGELOG.md': '**Updating from 0.1.0-alpha.2 or older:**'}
+bad = []
+for rel, anchor in blocks.items():
+    t = read(rel)
+    i = t.find(anchor)
+    blk = t[i:i + 1100] if i >= 0 else ''
+    for want in ('fahrenheit\\bin', 'nly `bin`', 'Install.cmd', 'Check setup.cmd', 'Play.cmd', 'kept'):
+        if want not in blk:
+            bad.append(f'{rel}: {want!r}')
+    if zip_name not in blk and 'fahrenheit_release_windows_{FAHRENHEIT_RELEASE}.zip' not in blk:
+        bad.append(f'{rel}: the zip\'s name')
+check('the update steps (4 places): delete only fahrenheit\\bin, the new zip, Install.cmd, Check setup.cmd, Play.cmd; saves and settings kept',
+      not bad, '; '.join(bad) or 'ok')
+
+# ---- docs/exe-analysis.md section 26: the first bytes measured at launch (recorded, not pinned)
+rows = {}
+for row in (sec.group(0).splitlines() if sec else []):
+    cells = [c.strip() for c in row.strip().strip('|').split('|')]
+    if len(cells) == 5 and re.fullmatch(r'0x[0-9A-F]{6}', cells[1]) and re.fullmatch(r'0x[0-9A-F]{6}', cells[2]):
+        rows[cells[0]] = (int(cells[1], 16), int(cells[2], 16), cells[3])
+bad = [f'{k}: {va:#X} - 0x400000 is not {off:#X}' for k, (va, off, b) in rows.items() if va - 0x400000 != off]
+bad += [f'{k}: {b!r} is not 8 bytes' for k, (va, off, b) in rows.items() if not re.fullmatch(r'([0-9A-F]{2} ){7}[0-9A-F]{2}', b)]
+by_va = {va: b for va, off, b in rows.values()}
+bad += [f'{k} {va}: measured {by_va.get(int(va, 16))!r} does not start with the pin {b}' for k, (va, b) in sorted(pins.items())
+        if not (by_va.get(int(va, 16)) or '').startswith(b)]
+named = {}
+for rel in ('src/managed/load_diag.cs', 'src/managed/diag7.cs'):
+    for m in re.finditer(r'one\("([^"]+?) (0x[0-9A-F]+)",', read(rel)):
+        named[m.group(1)] = int(m.group(2), 16)
+bad += [f'{k}: the code names it {named[k]:#X}, the table {va:#X} / {off:#X}' for k, (va, off, b) in rows.items()
+        if k in named and named[k] not in (va, off)]
+bad += [f'{k}: not a hook name in load_diag.cs / diag7.cs' for k in rows if k not in named]
+check('exe-analysis section 26: 16 targets\' first bytes on record; addresses, hook names and the 4 pins agree; the other 12 stay unpinned',
+      len(rows) == 16 and not bad and len(pins) == 4, '; '.join(bad) or f'{len(rows)} rows')
 
 print()
-print('FAILED: %d check(s)' % fails if fails else 'Phase 1 pins: all pass')
+print('FAILED: %d check(s)' % fails if fails else 'All pins pass')
 sys.exit(1 if fails else 0)
