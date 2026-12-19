@@ -360,6 +360,27 @@ for rel in cmd_files:
             bad.append(f'{rel}: {mm.group(1)} does not exist')
 check('the .cmd launchers are ASCII and start an existing script by a quoted "%~dp0" path', not bad, '; '.join(bad) or 'ok')
 
+# packaging/Install.cmd: no pause with -NonInteractive, and the installer's exit code is the .cmd's. (cmd.exe cannot run
+# here: the checks are on the text. The traps: a set resets ERRORLEVEL in a .cmd file, so the code is saved on the very
+# next command line; an argument is only ever expanded inside double quotes, so a space or an ampersand in a path does
+# no harm; shift /1 keeps %0, which %~dp0 comes from.)
+with open(os.path.join(ROOT, 'packaging', 'Install.cmd'), 'rb') as f:
+    ic_raw = f.read()
+ic = [ln for ln in ic_raw.decode('ascii', 'replace').split('\r\n')]
+ic_cmds = [ln for ln in ic if ln.strip() and not ln.lower().startswith('rem ')]
+i_ps = next((i for i, ln in enumerate(ic_cmds) if 'install-mod.ps1" %*' in ln), -1)
+tail = ic_cmds[i_ps + 1:] if i_ps >= 0 else []
+check('Install.cmd: the installer\'s exit code is kept (saved on the next command line) and returned; no pause when an argument starts with -NonI',
+      tail == ['set "FFXVR_RC=%ERRORLEVEL%"', 'set "FFXVR_NOPAUSE="', ':ffxvr_next_arg', 'if "%~1"=="" goto ffxvr_args_done',
+               'set "FFXVR_ARG=%~1"', 'if /i "%FFXVR_ARG:~0,5%"=="-NonI" set "FFXVR_NOPAUSE=1"', 'shift /1', 'goto ffxvr_next_arg',
+               ':ffxvr_args_done', 'echo.', 'if not defined FFXVR_NOPAUSE pause', 'exit /b %FFXVR_RC%'],
+      'the lines after the PowerShell call differ' if i_ps >= 0 else 'the PowerShell call was not found')
+check('install-mod.ps1 ends with an explicit exit 0 (installed); every stop before the copy is exit 1',
+      read('packaging/install-mod.ps1').rstrip().endswith('exit 0')
+      and set(re.findall(r'(?m)^\s*exit (\d+)\s*$', read('packaging/install-mod.ps1'))) == {'0', '1'})
+check('Install.cmd: CRLF line ends only, and no ampersand, pipe, caret or redirection after the PowerShell call (comments included)',
+      ic_raw.count(b'\n') == ic_raw.count(b'\r\n') and b'\r\r' not in ic_raw
+      and not re.search(r'[&|^<>]', '\n'.join(ic[ic.index(ic_cmds[i_ps]) + 1:])) if i_ps >= 0 else False)
 # ---- no old Fahrenheit / .NET names left in the player's tools and docs
 # The patterns: the .NET before (10), the Fahrenheit alphas (1.0.0-alphaNN, alpha11 / alpha12 / alpha13: no dot, unlike our
 # own 0.1.0-alpha.2), their commit and zip name, and the old detection's filter.

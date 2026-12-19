@@ -41,7 +41,8 @@ Your `ffxvr.ini` is kept.
   is still missing and its download page. Without winget it gives the download pages. For scripts,
   `install-mod.ps1 -InstallPrereqs` is the yes: it installs the missing parts without asking (`-InstallDotNet` still
   works). Without it, and with no console to ask in (the input redirected, `Install.cmd -NonInteractive`, or PowerShell
-  started with `-NonInteractive`), it never asks and never installs.
+  started with `-NonInteractive`), it never asks and never installs. `Install.cmd -NonInteractive` also does not wait for
+  a key at the end, and `Install.cmd` now returns the installer's exit code (0: installed).
 - **x86 is required, x64 is recommended.** The game is 32-bit, so without the x86 parts the mod cannot load, and
   `Install.cmd` installs nothing until they are there. The x64 parts are only for Fahrenheit's own launcher and mod
   manager: without them `Install.cmd` only warns.

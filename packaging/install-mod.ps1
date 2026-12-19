@@ -516,3 +516,6 @@ if ($problems -gt 0) {
 if (Test-Path -LiteralPath (Join-Path $FfxvrRepo 'TESTING.md')) {
     Write-Host 'Testing this build? TESTING.md (next to README.md) says what to try and what to send back.'
 }
+# The mod is installed: exit code 0, whatever the setup check's own count was (Install.cmd passes the code on; 1 above is
+# "not installed").
+exit 0
