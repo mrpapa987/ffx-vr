@@ -1117,6 +1117,7 @@ offers smooth turning), `hide_list`, `markers_game_art`, `hands_cal`, `hands_px_
 | `od_targets_art` | 1 | "Target art (local pack)" |
 | `od_targets_badge` | 0 | "Show the button letter" |
 | `od_targets_hide2d` | 1 | "Hide the game's Bushido row" |
+| `od_bushido_live` | 1 | "Keep the view live in Bushido": while Bushido's inputs are up the game shows a dimmed still picture of the battle; 1 shows the live view there instead (dimmed the same, both eyes), so the sword in your hand and the world keep moving. In a battle in the headset's 3D view with the overdrive gestures and Auron's on. 0: the game's still. |
 
 **Movies > 3D movies (experimental; needs the depth pack, a developer tool for now)**
 

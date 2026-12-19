@@ -9142,6 +9142,10 @@ many players, and Fahrenheit's compatibility guide gives a setting for each.
 > mod's own part worked on every frame of that window (his body's draws hidden, the sword's draws moved to the grip), so
 > what he saw on Auron's body is drawn by something else. "What happened for Auron" below has the numbers and the one
 > measurement that names it (two frame censuses per hold, written automatically).
+>
+> **Status, 19 Dec, round 5:** the censuses named it. In Auron's window the game shows a stored still picture instead of
+> the live scene, so the sword in the hand was drawn and then never shown. The mod now puts the live scene into that
+> picture every frame (`od_bushido_live`). Not yet tested in the headset. "What happened for Auron" below.
 
 **The owner's report** (19 Dec, in the headset, on the 13 Dec rule): "swords in overdrive only works with Tidus, but the
 sword angle gets weird once the overdrive bar appears, it should continue to be what it was in battle. For Auron I can move
@@ -9169,27 +9173,72 @@ a sword that changes its angle when a window opens reads as broken.
    stays hidden while the sword is in the hand, and a round fought with the sword no longer lets the settings' blade fade
    in for the end's 0.35 s once the latch lets go (`Runner::end_real`).
 
-**What happened for Auron: not settled** (corrected 19 Dec, after the owner's test of this branch at 13:41).
+**What happened for Auron: the game shows a still picture in his window** (found 19 Dec with the frame censuses; the
+sections after the note are the record of the search, and their open questions are answered by it).
 
-> **Round 4 (19 Dec, the owner's 14:54 run with the censuses): the leading explanation is the limit plates. Not confirmed
-> in the headset.** The mid-window census of Auron's Bushido (game frame 8093) shows the 3D frame in order: his 12 body
-> draws hidden, his sword's 3 draws moved to the grip (0.31 m from the eye, on screen at (0.71 -0.53)), no other draw
-> with his body's or his sword's textures, and the scene pass the same as the frame before the window but for three
-> product-only effect draws. All eight targets were cut "by the right blade". What Auron's frame has and Tidus's has not
-> is the UI pass's first draw: untextured black, the full width, solid from the top and bottom edges to 436 of 540 and
-> fading out by 228 of 540 (the game's overdrive bands; `TODrawLimitBG` 0x8A1CE0, the limit plates, which the stub at
-> 0x89B3B8 already skips in Tidus's and Lulu's windows). The UI pass is shown on the panel, composited over the 3D image
-> whatever the scene's depth, so a sword held below or above the middle band is under black, while our targets and trail
-> are drawn over the panel: "thin line or streaks only". At the census's moment the hand was in the fade (about a
-> quarter dark), so this is an inference from one frame, not a measurement of what he saw; and it does not explain "the
-> sword on Auron's body".
+> **Round 5 (19 Dec, the owner's 15:08 run of round 4): the cause is found. The fix is NOT yet tested in the headset.**
 >
-> *What round 4 changed:* `odb_bg_stub` skips the plates in Auron's states 3-10 too, while his row's hide is on
-> (`odb::plates_hide_auron`; shown in his intro, states 1-2; the Developer force switch covers his states 3-4 as well).
-> The `odt:` window line counts them ("the limit plates ...: calls N (skipped N)"). With the mid-window census the
-> Measure button's pictures are taken as well (`measure_auto`): `od_<who>_b<battle>_h<hold>_img_*.bmp` beside the logs,
-> quarter size: the scene as each eye got it and the game's final image with its UI. They show whether the sword is in
-> the picture and what lies over it.
+> *The cause.* While Bushido's inputs are up the game does not show the scene it draws. After the scene pass, the first
+> post chain and the effect draws it resolves the scene target, binds it again without depth, clears it, and draws one
+> full-screen quad whose texture is a stored picture of an earlier frame (a freeze frame); the second post chain and a
+> dimming quad follow as in any frame. In the headset that picture is the eye image. Carry puts the sword in the hand in
+> the live scene on every frame, the game throws that scene away, and the picture shows the sword where it was when the
+> picture was taken. Only what the mod draws afterwards (the targets, the trail) moves. Tidus's Swordplay has no such
+> step. The owner, after the 15:08 run: "the sword is not in my hand, it freezes its position based on the initial
+> overdrive animation and then I have the little beam of light 'sword' thing after that only".
+>
+> *What proves it:*
+> - `ffxvr_frame_auto.log` of the 15:08 run, the mid-window census (Auron's state 4). After the 49 effect draws:
+>   `RSV` (the scene target resolved), `RT n=1 rtv0 <the scene target> dsv null`, `CLR color`, one draw with
+>   `eye2 draw inputs: s0:<a 2560x1440 format-28 texture>`, `RSV` again. No other line of the frame names that texture:
+>   nothing wrote it in that frame. The census of the same hold's first frame has no such draw. In the 14:54 run Auron's
+>   window has it (another address) and Tidus's window does not.
+> - The same run's pictures (`od_auron_b1_h1_img_*.bmp`, round 4's `measure_auto`): `img_scene_eye1`, the scene after its
+>   pass, has the sword in one place; `img_final_game`, what was presented, has the same background within a few pixels,
+>   dimmed, with the sword elsewhere and smaller. The two eyes agree in each pair.
+> - `ffxvr_diag.log` of the run: all eight targets cut, and the `wpnh:` mid-window line has the sword's draw at the grip,
+>   0.00 units from its target. The mod's part worked, as the 13:41 log already showed.
+> - It was not the limit plates. With round 4's stub skipping them (501 calls, 487 skipped) that census still has the black
+>   bands as the UI pass's first draw: `TODrawLimitBG` does not draw them. Round 4's hide only removed Auron's name strip
+>   and is taken back (`odb::plates_hide_auron` and its counter are gone). `measure_auto` and the pictures stay.
+>
+> *The fix* (`ffxvr_odstill.h` for the rule, `odst_draw` in ffxvr_native.cpp; ini `od_bushido_live`, default 1; F8 >
+> Overdrives > Bushido targets, "Keep the view live in Bushido"; ABI 79 kept: it is `ffxvr_odg_set`'s flag 64, set when
+> off). Just before that one draw the scene as the game resolved it a moment ago is copied into the game's picture
+> (`CopySubresourceRegion`, mip 0), and the eye-2 twin of the one into the eye-2 twin of the other. The game's own draw,
+> shader and dimming then show the live scene in both eyes. No binding changes and the eye-2 replay is as it was. When
+> the window ends the picture holds the last live frame.
+>
+> *How the draw is recognised* (`odst::judge`; every condition from what the D3D hooks see):
+> - the gate, decided once a Present: the setting, a battle, the headset's 3D view, the overdrive gestures with Auron's
+>   on, and Auron's state 1-10 (kept through up to three failed reads);
+> - the output: one target, no depth, and it is this frame's scene target after its pass (60 or more draws with depth);
+> - the order: the scene target was resolved, then its colour cleared, with no draw between that resolve and this draw;
+> - the input: slot 0 is a single-sample texture of the target's size that holds a rendered image (a render target, or a
+>   texture the mod twinned because a rendered image was copied into it), is not the resolve's destination, and was not
+>   written in this frame by anything the hooks see (a draw, a clear, a resolve, a copy).
+>
+> Each census frame has 5 to 7 single draws into the scene target without depth. The post chain's five sample one of the
+> frame's own post textures (drawn into earlier in the same frame), and 1 to 12 draws lie between the scene's resolve and
+> each of them; the dimming quad of an overdrive window follows a resolve directly but without a clear, and its texture
+> is not a rendered image. So each fails at least two conditions. tests/odsword replays four census frames as events (Auron before
+> his window, his window in both runs, Tidus's window): the still's draw is found once, at the census's draw number, in
+> the two Auron window frames only. The copy is refused, and nothing is done, when the two textures differ in size or
+> format, one is multisampled, or the picture is not a default-usage texture.
+>
+> *Not known:*
+> - in which of his states 1-10 the game shows the still (each run has one census frame, of state 4). The rule acts on the
+>   frames that have the step; the window's `odt:` line counts them by state;
+> - how the game takes the picture (a draw into it, or a copy). A frame in which the game writes it is left alone;
+> - whether the game goes on showing the picture after his state returns to 0. If it does, it is the last live frame;
+> - whether the live scene is fit to be seen in every one of those frames (the game could prepare the attack behind the
+>   still). The one frame captured is: it is the pre-window scene with the sword in the hand;
+> - what the picture showed in the 13:41 run, where he saw "the sword on Auron's body". No picture of that run exists.
+>
+> *The log:* each Bushido's `odt:` window line has "the game's still (the freeze frame behind the inputs): replaced by
+> the live scene in N of M frames (states 1-2 a/b, 3 a/b, 4 a/b, 5-10 a/b); matched but not copied K", with the reasons
+> when K is not 0. Once a session: "Bushido's still is replaced by the live scene from here on", with the picture's
+> description.
 
 *What this section said first, and why it was wrong.* It said nothing refused him and that the 13 Dec turn alone had put his
 sword on the old line. The owner then tested the build without the turn: Tidus's Swordplay is right; in Auron's Bushido

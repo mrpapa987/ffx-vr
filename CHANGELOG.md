@@ -125,10 +125,15 @@ Your `ffxvr.ini` is kept.
   blade's line, which is not drawn (only its faint trail). "Show the line the hits are measured on" beside it draws that line. The `odg:`
   (Swordplay), `odt:` (Bushido) and `wpnh:` lines in `ffxvr_diag.log` say what was used, and the `odt:` line is no longer
   cut short.
-- **Auron's Bushido: the game's black bands are hidden while you strike the targets** (as its Swordplay bar's are for
-  Tidus). They lay over the top and bottom of the view, over the sword in your hand. Not confirmed in the headset yet
-  as the reason the sword was not seen there. With `diag_weapon` on, a Bushido also writes pictures of the window
-  (`od_auron_b*_img_*.bmp`) beside `ffxvr_diag.log` and two frame lists in `ffxvr_frame_auto.log`.
+- **Auron's Bushido: the view stays live while you give the inputs, so the sword in your hand moves.** While Bushido's
+  inputs are up the game shows a dimmed still picture of the battle instead of the live view; in the headset that froze
+  the sword where it was when the picture was taken, and only the targets and the trail moved. The mod now puts the
+  live view into that picture every frame (still dimmed by the game, in both eyes). F8 > Overdrives > Bushido targets >
+  "Keep the view live in Bushido" (`od_bushido_live`, on by default) turns it off. It applies in a battle in the
+  headset's 3D view with the overdrive gestures and Auron's on. Not yet tested in the headset. Each Bushido's `odt:`
+  line in `ffxvr_diag.log` says in how many frames the still was replaced. With `diag_weapon` on, a Bushido also writes
+  pictures of the window (`od_auron_b*_img_*.bmp`) beside `ffxvr_diag.log` and two frame lists in
+  `ffxvr_frame_auto.log`.
 - **Tidus's sword in your hand, the built-in grip:** it was a quarter turn off, so the sword did not lie along the fist
   until you tuned it in F8 > Developer > Weapons. A `weapon_grip_tidus` line that still holds the old built-in numbers
   is read as the new ones; a grip you tuned is kept.
