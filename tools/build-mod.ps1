@@ -324,21 +324,26 @@ if (-not (Test-Path -LiteralPath (Join-Path $dest "$modId.manifest.json"))) {
 }
 
 # ---------------------------------------------------------------- loadorder
+# Read and written as Fahrenheit reads it (UTF-8 without BOM, line by line), by the installer's rule (tools\paths.ps1
+# Get-FfxvrLoadOrder): a padded or other-case line of ours is ours and is written back as exactly the id, blank lines go,
+# other mods' lines stay as they are.
 $loadorder = Join-Path $modsDir 'loadorder'
-$lines = @()
-if (Test-Path -LiteralPath $loadorder) {
-    $lines = @(Get-Content -LiteralPath $loadorder | Where-Object { $_.Trim() -ne '' })
+Log ''
+try {
+    $loPath = $ExecutionContext.SessionState.Path.GetUnresolvedProviderPathFromPSPath($loadorder)   # a full path, for [IO.File]
+    $loNow = @()
+    if (Test-Path -LiteralPath $loadorder) { $loNow = [IO.File]::ReadAllLines($loPath, $FfxvrUtf8) }
+    $loNew = Get-FfxvrLoadOrder $loNow $modId
+    if ($loNew.Changed) { [IO.File]::WriteAllLines($loPath, [string[]]$loNew.Lines, $FfxvrUtf8) }
+    if (-not $loNew.Had) { Log "[loadorder] added '$modId'" }
+    elseif ($loNew.Changed) { Log "[loadorder] '$modId' already listed (the file was tidied: its line is exactly '$modId' now, and blank lines are gone)" }
+    else { Log "[loadorder] '$modId' already listed" }
+    Log ('  contents: ' + ($loNew.Lines -join ', '))
+} catch {
+    Log "ERROR: mods\loadorder could not be read or written: $($_.Exception.Message)"
+    Log "Log: $log"
+    exit 1
 }
-if ($lines -notcontains $modId) {
-    $lines += $modId
-    Set-Content -LiteralPath $loadorder -Value $lines -Encoding ascii
-    Log ''
-    Log "[loadorder] added '$modId'"
-} else {
-    Log ''
-    Log "[loadorder] '$modId' already listed"
-}
-Log ('  contents: ' + ((Get-Content -LiteralPath $loadorder) -join ', '))
 
 Log ''
 Log ('=' * 70)

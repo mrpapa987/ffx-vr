@@ -747,6 +747,15 @@ check('install-fahrenheit (it empties bin\\): both of its "is it closed" checks 
       read('tools/install-fahrenheit.ps1').count("Assert-FfxvrGameClosed 'Fahrenheit''s files' $FfxvrModExes") == 2
       and len(re.findall(r'Assert-FfxvrGameClosed', read('tools/install-fahrenheit.ps1'))) == 2)
 
+tp = read('tools/install-texture-pack.ps1')
+check('install-texture-pack and build-mod write the load order the same way ([IO.File], $FfxvrUtf8, Get-FfxvrLoadOrder; the pack before ffxvr)',
+      "$loNew = Get-FfxvrLoadOrder $loNow $Id -Before 'ffxvr'" in tp and 'Get-FfxvrLoadOrder ([IO.File]::ReadAllLines($orderPath, $FfxvrUtf8)) $Id -Remove' in tp
+      and tp.count('[IO.File]::WriteAllLines($orderPath, [string[]]$loNew.Lines, $FfxvrUtf8)') == 2
+      and '$loNew = Get-FfxvrLoadOrder $loNow $modId' in bm and 'if ($loNew.Changed) { [IO.File]::WriteAllLines($loPath, [string[]]$loNew.Lines, $FfxvrUtf8) }' in bm
+      and not re.search(r'(Get|Set|Add)-Content[^\n]*\$(order|loadorder)\b', tp + bm) and '-Encoding ascii' not in tp + bm)
+loaders = [rel for rel in ps_files if re.search(r"(?i)'loadorder'", read(rel)) and 'Get-FfxvrLoadOrder' not in read(rel)]
+check('every script that names mods\\loadorder goes through Get-FfxvrLoadOrder', loaders == ['tools/install-fahrenheit.ps1'],
+      f'{loaders} (install-fahrenheit only makes an empty file when there is none)')
 # ---- tools/selftest-paths.ps1: the owner's one-time run of the same tables on Windows PowerShell 5.1
 st = read('tools/selftest-paths.ps1')
 st_verdict = set(re.findall(r"@\('([^']*)', '(tested|supported|old|untested|unknown)'\)", st))

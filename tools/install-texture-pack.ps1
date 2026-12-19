@@ -61,6 +61,9 @@ $mods   = Join-Path (Get-FfxvrFh $game) 'mods'
 $modDir = Join-Path $mods $Id
 $eflX   = Join-Path $modDir 'efl\x'
 $order  = Join-Path $mods 'loadorder'
+# The load order is read and written as Fahrenheit reads it (UTF-8 without BOM, line by line) and by the installer's
+# rule (tools\paths.ps1 Get-FfxvrLoadOrder): other mods' lines stay as they are, a non-ASCII id included.
+$orderPath = $ExecutionContext.SessionState.Path.GetUnresolvedProviderPathFromPSPath($order)   # a full path, for [IO.File]
 $proj   = $FfxvrRepo
 $log    = Join-Path $proj ("logs\install-texture-pack-{0}.txt" -f (Get-Date -Format 'yyyyMMdd-HHmmss'))
 New-Item -ItemType Directory -Force -Path (Split-Path $log) | Out-Null
@@ -84,8 +87,8 @@ if ((Test-Path -LiteralPath $modDir) -and -not (Test-OurPack $modDir $Id)) {
 
 if ($Uninstall) {
     if (Test-Path -LiteralPath $order) {
-        $lines = @(Get-Content -LiteralPath $order | Where-Object { $_.Trim() -ne $Id })
-        Set-Content -LiteralPath $order -Value $lines -Encoding ascii
+        $loNew = Get-FfxvrLoadOrder ([IO.File]::ReadAllLines($orderPath, $FfxvrUtf8)) $Id -Remove
+        if ($loNew.Changed) { [IO.File]::WriteAllLines($orderPath, [string[]]$loNew.Lines, $FfxvrUtf8) }
         Log "removed $Id from loadorder"
     }
     if (Test-Path -LiteralPath $modDir) { Remove-Item -LiteralPath $modDir -Recurse -Force; Log "removed $modDir" }
@@ -145,16 +148,14 @@ Get-ChildItem -LiteralPath $root -Directory | Where-Object { $_.Name -in @('ffx_
 Log "merged $moved top-level folders into $eflX"
 if (!$KeepTemp) { Remove-Item -LiteralPath $tmp -Recurse -Force -ErrorAction SilentlyContinue }
 
-# Load order: before ffxvr
-$lines = @()
-if (Test-Path -LiteralPath $order) { $lines = @(Get-Content -LiteralPath $order | Where-Object { $_.Trim() -ne '' }) }
-if ($lines -notcontains $Id) {
-    $i = [array]::IndexOf($lines, 'ffxvr')
-    if ($i -gt 0)      { $lines = @($lines[0..($i-1)]) + @($Id) + @($lines[$i..($lines.Count-1)]) }
-    elseif ($i -eq 0)  { $lines = @($Id) + $lines }     # ($lines[0..-1] would wrap round: no slice here)
-    else               { $lines = @($Id) + $lines }
-    Set-Content -LiteralPath $order -Value $lines -Encoding ascii
-    Log "loadorder is now: $($lines -join ', ')"
+# Load order: before ffxvr (or first of all when ffxvr is not in it), as before; a line of this pack that is already
+# there stays where it is (a padded one is written back as exactly the id), and blank lines go.
+$loNow = @()
+if (Test-Path -LiteralPath $order) { $loNow = [IO.File]::ReadAllLines($orderPath, $FfxvrUtf8) }
+$loNew = Get-FfxvrLoadOrder $loNow $Id -Before 'ffxvr'
+if ($loNew.Changed) {
+    [IO.File]::WriteAllLines($orderPath, [string[]]$loNew.Lines, $FfxvrUtf8)
+    Log "loadorder is now: $($loNew.Lines -join ', ')"
 }
 
 if ($Compress) {
