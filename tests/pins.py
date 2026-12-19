@@ -618,6 +618,19 @@ check('install-mod: one prompt for everything missing; winget only after a yes; 
       and re.search(r"elseif \(-not \(Test-InstallConsole\)\) \{[^}]*return \$false", rq) is not None
       and re.search(r"-notmatch '\^\(\?i\)\(y\|yes\)\$'\) \{[^}]*return \$false", rq) is not None
       and "'^[-/]noni'" in im and im.count('winget @') == 1)
+check('install-mod: winget runs in a try (a winget that cannot start does not end the script), its output read as UTF-8 and the console\'s encoding put back',
+      re.search(r'try \{\s*& winget @wa \| Out-Host\s*\$wrc = \$LASTEXITCODE\s*\} catch \{[^\n]*\} finally \{[^\n]*\[Console\]::OutputEncoding = \$enc\b', rq) is not None
+      and 'try { $enc = [Console]::OutputEncoding; [Console]::OutputEncoding = $FfxvrUtf8 } catch { $enc = $null }' in rq
+      and '$script:WingetErr[$q.Key] = $werr' in rq and re.search(r'(?m)(^|[;{])\s*(exit|throw)\b', ps_code(rq)) is None)
+check('install-mod: a part whose state is unknown is not offered; each part winget did not bring gets one line with its own download page',
+      "$missing = @($pre | Where-Object { $_.State -eq 'missing' -or $_.State -eq 'old' })" in im
+      and "foreach ($q in @($pre | Where-Object { $_.State -eq 'unknown' }))" in im
+      and '$manual = "$($q.Url)  : $($q.Pick)"' in im
+      and 'Write-Host "  $($q.Short): NOT installed: $why. Download it yourself and run it: $manual"' in im
+      and "elseif ($err -or ($null -ne $rc -and $rc -ne 0))" in im)
+check('install-mod: a -NonInteractive switch of its own (never ask), beside the command-line detection',
+      "[Alias('InstallDotNet')][switch]$InstallPrereqs, [switch]$NonInteractive)" in im
+      and 'if ($NonInteractive) { return $false }' in im and "'^[-/]noni'" in im)
 check('install-mod: -InstallDotNet still works (an alias of -InstallPrereqs)', "[Alias('InstallDotNet')][switch]$InstallPrereqs" in im)
 check('install-mod: still writes ffxvr into mods\\loadorder (and makes the file)',
       "$lo    = Join-Path $mods 'loadorder'" in im and '$lines += $modId' in im and 'Set-Content -LiteralPath $lo -Value $lines -Encoding ascii' in im)

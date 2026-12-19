@@ -26,16 +26,18 @@
 #                  ffxvr_cbdump_*.txt, img_*.bmp, seq_*.bmp, ui_atlas_*.dds, battle_atlas.dds, ffxvr_bones_*.bin: the
 #                  list is $FfxvrLogPatterns in paths.ps1), listing each with its size. Settings and other files are kept.
 #   -Force         install even though a check above says no (Fahrenheit not found or too old, an x86 prerequisite missing)
-#   -InstallPrereqs  when prerequisites are missing, install them with winget without asking (yes up front, for scripted
-#                  use; -InstallDotNet, its name before 0.2.0, still works). Without it the script asks first ("Install
-#                  them now? [y/N]", default No), and only in an interactive console: with its input redirected or under
-#                  -NonInteractive it never asks and never installs, it prints the commands instead.
+#   -InstallPrereqs  when prerequisites are missing, install them with winget without asking: the switch is the yes (for
+#                  scripted use; -InstallDotNet, its name before 0.2.0, still works). Without it the script asks first
+#                  ("Install them now? [y/N]", default No), and only in an interactive console: with its input redirected
+#                  or with -NonInteractive it never asks and never installs, it prints the commands instead.
+#   -NonInteractive  never ask (Install.cmd -NonInteractive). Without -InstallPrereqs nothing is installed then. PowerShell's
+#                  own -NonInteractive (before -File) is noticed too.
 #
 # Run with (from the ffx-vr-<version> folder, the one with README.md and tools\ in it), or double-click Install.cmd there:
 #   powershell -ExecutionPolicy Bypass -File .\tools\install-mod.ps1
 
 param([switch]$Uninstall, [switch]$Purge, [switch]$ResetLogging, [switch]$DeleteLogs, [switch]$Force,
-      [Alias('InstallDotNet')][switch]$InstallPrereqs)
+      [Alias('InstallDotNet')][switch]$InstallPrereqs, [switch]$NonInteractive)
 
 $ErrorActionPreference = 'Stop'
 . (Join-Path $PSScriptRoot 'paths.ps1')
@@ -219,16 +221,20 @@ if ($fhOk) {
 # What Fahrenheit 1.0 needs installed (paths.ps1 Get-FfxvrPrereqs): the .NET 11 runtime and the Visual C++ Redistributable,
 # each in x86 and x64. Found, or offered for install with winget: ONE prompt lists everything that is missing or too old.
 # Nothing is installed without a yes: the callout says what, from where and how, then "Install them now? [y/N]" (default
-# No), asked only in an interactive console; -InstallPrereqs is the yes up front; with the input redirected, PowerShell
-# started with -NonInteractive or a host with no console, it never asks and never installs (it prints the commands
-# instead). winget runs Microsoft's installers (Windows' own UAC prompt, if any); this script asks for no elevation itself.
-# winget's own output is shown (piped to the console: inside this function it would otherwise become the function's return
-# value and never be printed).
+# No), asked only in an interactive console; -InstallPrereqs is the yes up front; with the input redirected, with
+# -NonInteractive (this script's switch or PowerShell's own) or in a host with no console, it never asks and never
+# installs (it prints the commands instead). winget runs Microsoft's installers (Windows' own UAC prompt, if any); this
+# script asks for no elevation itself. winget's own output is shown (piped to the console: inside this function it would
+# otherwise become the function's return value and never be printed). A winget that cannot be started, ends with an error
+# code or leaves a part missing never ends the script: the part is looked for again afterwards, and one line names its
+# download page. A part whose state could not be checked at all ('unknown') is never offered: only named, with its page.
 $WingetAccept = @('--accept-package-agreements', '--accept-source-agreements')
-# Asking is possible only in an interactive console: not with the input redirected, not under -NonInteractive (Read-Host
-# throws there; any abbreviation, -noni ...), not in a host with no console (remoting, a runspace's default host).
+# Asking is possible only in an interactive console: not with -NonInteractive (this script's switch), not with the input
+# redirected, not under PowerShell's own -NonInteractive (Read-Host throws there; any abbreviation, -noni ...), not in a
+# host with no console (remoting, a runspace's default host).
 function Test-InstallConsole {
     try {
+        if ($NonInteractive) { return $false }
         if (-not [Environment]::UserInteractive -or [Console]::IsInputRedirected) { return $false }
         if (@([Environment]::GetCommandLineArgs() | Where-Object { "$_" -match '^[-/]noni' }).Count -gt 0) { return $false }
         if ($Host.Name -eq 'ServerRemoteHost' -or $Host.Name -eq 'Default Host') { return $false }
@@ -243,7 +249,8 @@ function Write-PrereqLines($List, [string]$After = '') {
         Write-Host ('  {0,-19}: {1}' -f $q.Short, $t)
     }
 }
-$script:WingetRc = @{}   # each package's winget exit code, once it ran (by Key)
+$script:WingetRc = @{}    # each package's winget exit code, once it ran (by Key; $null: it gave none)
+$script:WingetErr = @{}   # each package's error text when winget could not be started at all (by Key)
 # $Missing: the prerequisites to offer. True when winget ran (the caller looks again); false when nothing was installed (the
 # reason printed).
 function Request-PrereqInstall($Missing) {
@@ -284,20 +291,37 @@ function Request-PrereqInstall($Missing) {
         Write-Host ''
         Write-Host "  Running winget for $($q.Name) (its own messages follow):"
         $wa = @($q.Winget) + $WingetAccept
+        $wrc = $null; $werr = ''
         $global:LASTEXITCODE = $null
-        & winget @wa | Out-Host   # (stderr goes to the console by itself; no 2>&1: under Stop, PS 5.1 would throw on its first line)
-        $wrc = $LASTEXITCODE
+        # winget writes UTF-8, and Windows PowerShell reads a piped program's output with the console's output encoding (the
+        # OEM code page: winget's progress bars would come out garbled): UTF-8 for the call, the old one put back after.
+        $enc = $null
+        try { $enc = [Console]::OutputEncoding; [Console]::OutputEncoding = $FfxvrUtf8 } catch { $enc = $null }
+        # In a try: under ErrorActionPreference Stop a winget that is found but cannot be started (a broken App Installer, an
+        # alias stub) would end the whole script. (stderr goes to the console by itself; no 2>&1: under Stop, PS 5.1 would
+        # throw on its first line.)
+        try {
+            & winget @wa | Out-Host
+            $wrc = $LASTEXITCODE
+        } catch { $werr = "$($_.Exception.Message)".Trim() } finally { if ($null -ne $enc) { try { [Console]::OutputEncoding = $enc } catch { } } }
         $script:WingetRc[$q.Key] = $wrc
+        $script:WingetErr[$q.Key] = $werr
         Write-Host ''
-        if ($null -eq $wrc) { Write-Host '  winget finished (no exit code).' }
+        if ($werr) { Write-Host "  winget could not be started: $werr" }
+        elseif ($null -eq $wrc) { Write-Host '  winget finished (no exit code).' }
         elseif ($wrc -eq 0) { Write-Host '  winget finished (exit code 0: success).' }
         else { Write-Host ('  winget finished with exit code {0} (0x{1:X8}; look that number up if its message above is unclear).' -f $wrc, ([int]$wrc)) }
     }
     return $true
 }
-$pre = @(Get-FfxvrPrereqs)   # (paths.ps1; check-setup.ps1 looks the same way)
+$pre = @(Get-FfxvrPrereqs)   # (paths.ps1; check-setup.ps1 looks the same way; the x86 one of each pair first)
 Write-PrereqLines $pre
-$missing = @($pre | Where-Object { $_.State -ne 'ok' })
+# What can be offered: missing, or (Visual C++) too old. Not 'unknown' (nowhere to look for .NET on this PC): that one is
+# only named, with its page.
+foreach ($q in @($pre | Where-Object { $_.State -eq 'unknown' })) {
+    Write-Host "                       $($q.Short) could not be checked on this PC, so it is not offered here. If it is missing, get it from: $($q.Url)  : $($q.Pick)"
+}
+$missing = @($pre | Where-Object { $_.State -eq 'missing' -or $_.State -eq 'old' })
 if ($missing.Count -gt 0) {
     if (@($missing | Where-Object { $_.Key -like 'dotnet-*' }).Count -gt 0) {
         Write-Host '                       (.NET: looked in Program Files\dotnet, Program Files (x86)\dotnet, the DOTNET_ROOT variables and the registered locations)'
@@ -307,14 +331,22 @@ if ($missing.Count -gt 0) {
         $pre = @(Get-FfxvrPrereqs)
         Write-Host ''
         Write-PrereqLines @($pre | Where-Object { $was -contains $_.Key }) 'after winget'
-        foreach ($q in @($pre | Where-Object { $was -contains $_.Key -and $_.State -ne 'ok' })) {
-            # winget matches installed apps by their Apps & Features entries: it may take the other architecture's package for
-            # this one and install nothing ("no applicable upgrade" / already installed), or its catalogue may be behind.
-            if ($script:WingetRc[$q.Key] -eq 0) {
-                Write-Host "                       $($q.Short): winget reported success, but the check still does not pass (winget may have taken the"
-                Write-Host '                       other architecture''s package for this one, or its package is older than what is needed).'
+        # One line for each part that winget did not bring, or brought with an error: what happened, and its own download
+        # page. (winget matches installed apps by their Apps & Features entries: with the x64 .NET runtime or the SDK
+        # installed it may take that for the x86 runtime and install nothing, "no applicable upgrade"; or its package may
+        # be older than what is needed.)
+        foreach ($q in @($pre | Where-Object { $was -contains $_.Key })) {
+            $rc = $script:WingetRc[$q.Key]; $err = $script:WingetErr[$q.Key]
+            $manual = "$($q.Url)  : $($q.Pick)"
+            if ($q.State -ne 'ok') {
+                $why = "winget ended with exit code $rc"
+                if ($err) { $why = 'winget could not be started' }
+                elseif ($null -eq $rc) { $why = 'winget gave no exit code' }
+                elseif ($rc -eq 0) { $why = 'winget reported success, but it is still not there (winget may have taken the other architecture''s package or the SDK for it, or its package is older than what is needed)' }
+                Write-Host "  $($q.Short): NOT installed: $why. Download it yourself and run it: $manual"
+            } elseif ($err -or ($null -ne $rc -and $rc -ne 0)) {
+                Write-Host "  $($q.Short): it is there now, although winget ended with an error. If Fahrenheit does not start, install it again from: $manual"
             }
-            Write-Host "                       Download it yourself and run it: $($q.Url)  : $($q.Pick)"
         }
     }
 }
@@ -346,8 +378,9 @@ if ((-not $fhOk -or $fhOld -or $blockers.Count -gt 0) -and -not $Force) {
     if (-not $fhOk) { Write-Host "Not installed: Fahrenheit $FfxvrFhVersion has to be in place first (above; README.md, section 2)." }
     if ($fhOld) { Write-Host "Not installed: Fahrenheit has to be updated to $FfxvrFhVersion first (the steps are above; README.md, section 2)." }
     foreach ($q in $blockers) {
-        $what = if ($q.State -eq 'old') { 'too old' } else { 'missing' }
-        Write-Host "Not installed: the $($q.Name) is $what. Install it (in a terminal:"
+        $what = 'is missing'
+        if ($q.State -eq 'old') { $what = 'is too old' } elseif ($q.State -eq 'unknown') { $what = 'could not be checked' }
+        Write-Host "Not installed: the $($q.Name) $what. Install it (in a terminal:"
         Write-Host ('  winget ' + (@($q.Winget) -join ' '))
         Write-Host "  or from $($q.Url) : $($q.Pick)), then run this again (Install.cmd offers to install it for you)."
     }
