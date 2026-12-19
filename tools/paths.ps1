@@ -11,6 +11,12 @@
 #          $FfxvrGameOverride = 'D:\SteamLibrary\steamapps\common\FINAL FANTASY FFX&FFX-2 HD Remaster'
 #   3. Steam: its install folder from the registry, plus every library in libraryfolders.vdf
 # A folder only counts if FFX.exe is in it. Nothing here points at any one person's PC.
+# Get-FfxvrFh    Fahrenheit's folder (the one with bin\fhstage0.exe in it), found in this order:
+#   1. the environment variable FFXVR_FH_DIR
+#   2. tools\paths.local.ps1, containing a line such as
+#          $FfxvrFhOverride = 'D:\Games\Fahrenheit'
+#   3. <game>\fahrenheit (the default, and the only place the docs describe)
+# An override (1 or 2) that names a folder without bin\fhstage0.exe is an error, never a silent fall back to 3.
 #
 # Paths are tested with -LiteralPath ('[' and ']' are wildcards to -Path, e.g. 'D:\Games [SSD]'),
 # and built with [IO.Path]::Combine where a drive may be missing (Join-Path throws "Cannot find
@@ -26,7 +32,17 @@ $FfxvrFhCommit     = '4892fc6cb28402ca23b23b4f81d9cb02cdcc544b'   # tag v1.0.0
 # (an older Fahrenheit built for the .NET before) is never deployed or packed. The two must agree (tests\pins.py checks).
 $FfxvrDotnetMajor  = 11
 $FfxvrTfm          = 'net11.0'
+# What Fahrenheit 1.0 needs on the PC besides itself (its docs\guides\guide-install.md): the .NET runtime above and the
+# Visual C++ Redistributable, each in x86 and in x64. Only the x86 ones are loaded into the game (it is 32-bit); the x64
+# ones are for Fahrenheit's own launcher and mod manager (fhstart.exe, fhmodmgr.exe). The lowest Visual C++ version is the
+# one Fahrenheit 1.0.0's mod manager asks for (its src\modmgr\src\ui\checks.cs: MSVC 19.52.37029, which is the
+# redistributable 14.52.37029). The docs name the same number (tests\pins.py checks).
+$FfxvrVcMin        = '14.52.37029'
+# Fahrenheit's Windows release zip for $FfxvrFhVersion and its download page (the docs name the same file; pins.py checks).
+$FfxvrFhZip        = "fahrenheit_release_windows_v$FfxvrFhVersion.zip"
+$FfxvrFhUrl        = "https://github.com/fahrenheit-crew/fahrenheit/releases/tag/v$FfxvrFhVersion"
 $FfxvrGameOverride = $null
+$FfxvrFhOverride   = $null
 $ffxvrLocal = Join-Path $PSScriptRoot 'paths.local.ps1'
 if (Test-Path -LiteralPath $ffxvrLocal) { . $ffxvrLocal }
 
@@ -123,10 +139,99 @@ function Find-FfxvrGame {
     return $null
 }
 
-# What fh.dll in $bin is: Version, Commit (from its ProductVersion '1.0.0+<commit>'; the alphas had '1.0.0-alphaNN+<commit>'),
-# Tested (that commit is $FfxvrFhCommit), Signed (a Valid Authenticode signature: the official release zip is signed by its maintainer; a source
-# build is not signed at all) and a one-line Text. Any other signature status (e.g. UnknownError on a PC that could not
-# fetch the signer's root) is shown as it is, not as a source build. $null if there is no fh.dll.
+# Is $dir a Fahrenheit folder (bin\fhstage0.exe in it)?
+function Test-FfxvrFh([string]$dir) {
+    if (-not $dir) { return $false }
+    try { return (Test-Path -LiteralPath ([IO.Path]::Combine($dir, 'bin', 'fhstage0.exe'))) } catch { return $false }
+}
+
+# Where Fahrenheit is, for the game folder $Game (may be empty: then only an override can answer). Never exits, never
+# writes. Returns an object:
+#   Dir       the folder: the override's (as a full path), else <game>\fahrenheit; $null with no override and no game
+#   Source    where that came from, for messages: 'the environment variable FFXVR_FH_DIR',
+#             '$FfxvrFhOverride in tools\paths.local.ps1' or 'the game folder'
+#   Override  $true when FFXVR_FH_DIR or $FfxvrFhOverride named it (FFXVR_FH_DIR wins when both are set)
+#   Found     bin\fhstage0.exe is in it
+#   Error     '' or, for an override that is not a full path or has no bin\fhstage0.exe, the sentence that says so. There is
+#             no fall back to <game>\fahrenheit then: the tools stop (Get-FfxvrFh) or report it (check-setup).
+function Find-FfxvrFh([string]$Game) {
+    $dir = ''; $src = ''
+    if ($env:FFXVR_FH_DIR)    { $dir = "$($env:FFXVR_FH_DIR)"; $src = 'the environment variable FFXVR_FH_DIR' }
+    elseif ($FfxvrFhOverride) { $dir = "$FfxvrFhOverride";     $src = '$FfxvrFhOverride in tools\paths.local.ps1' }
+    if ($src) {
+        $dir = $dir.Trim().Trim('"')
+        $full = $null; $err = ''
+        try { if ([IO.Path]::IsPathRooted($dir)) { $full = [IO.Path]::GetFullPath($dir) } } catch { $full = $null }
+        if (-not $full) { $err = "$src is '$dir', which is not a full path (such as D:\Games\Fahrenheit)." }
+        else {
+            if ($full.Length -gt 3) { $full = $full.TrimEnd('\', '/') }   # ('D:\' must stay 'D:\')
+            $dir = $full
+            if (-not (Test-FfxvrFh $dir)) { $err = "$src is '$dir', but there is no bin\fhstage0.exe in that folder." }
+        }
+        return [pscustomobject]@{ Dir = $dir; Source = $src; Override = $true; Found = (-not $err); Error = $err }
+    }
+    $d = $null
+    if ($Game) { try { $d = [IO.Path]::Combine($Game, 'fahrenheit') } catch { $d = $null } }
+    return [pscustomobject]@{ Dir = $d; Source = 'the game folder'; Override = $false; Found = (Test-FfxvrFh $d); Error = '' }
+}
+
+# Fahrenheit's folder for the game folder $Game, for every tool: Find-FfxvrFh's Dir. With no override that is
+# <game>\fahrenheit whether Fahrenheit is in it yet or not (the caller checks what it needs there). A wrong override: a
+# clear message and exit 1.
+function Get-FfxvrFh([string]$Game) {
+    $f = Find-FfxvrFh $Game
+    if ($f.Error) {
+        Write-Host ''
+        Write-Host "Fahrenheit was not found: $($f.Error)"
+        Write-Host 'Name the folder that has Fahrenheit''s bin folder in it (the one with bin\fhstage0.exe), or remove that setting'
+        Write-Host 'to use <game folder>\fahrenheit. Nothing was changed.'
+        exit 1
+    }
+    if (-not $f.Dir) {   # (no game folder and no override: the callers take the game folder from Get-FfxvrGame first)
+        Write-Host ''
+        Write-Host 'Fahrenheit''s folder could not be worked out: no game folder was given. Nothing was changed.'
+        exit 1
+    }
+    return $f.Dir
+}
+
+# The version policy: FFX VR 0.2 needs Fahrenheit 1.0.x. For fh.dll's ProductVersion ('1.0.0+<commit>'; a source build may
+# have no '+<commit>'; the alphas had '1.0.0-alphaNN+<commit>'):
+#   tested     1.0.N and the commit is $FfxvrFhCommit (its first 7 characters are compared)          check-setup: PASS
+#   supported  any other 1.0.N: a hotfix release (upstream: always compatible), another commit, none  PASS
+#   old        1.0.0-<anything> (every alpha) and anything below 1.0.0                                FAIL: update Fahrenheit
+#   untested   1.1 and later, and a pre-release of a later 1.0.N                                      WARN
+#   unknown    empty, or not <number>.<number>.<number>[-<pre-release>]                               WARN
+# The cases tests\pins.py runs through its Python copy of this function (keep the three in step):
+#   '1.0.0+4892fc6cb28402ca23b23b4f81d9cb02cdcc544b'  tested        '1.0.0-alpha12+7e85839aaaaaaaa'  old
+#   '1.0.0+4892fc6'                                   tested        '1.0.0-alpha3'                   old
+#   '1.0.0'                                           supported     '1.0.0-rc1+4892fc6'              old
+#   '1.0.0+0123456789abcdef'                          supported     '0.9.5+abcdef0'                  old
+#   '1.0.1+0123456'                                   supported     '1.1.0+0123456'                  untested
+#   '1.0.12'                                          supported     '2.0.0'                          untested
+#   ' 1.0.0 + 4892fc6 '                               tested        '1.0.1-beta1'                    untested
+#   ''                                                unknown       '1.0'                            unknown
+#   'banana'                                          unknown       '1.0.0.0'                        unknown
+function Get-FfxvrFhVerdict([string]$ProductVersion) {
+    $v, $c = "$ProductVersion" -split '\+', 2
+    $v = "$v".Trim(); $c = "$c".Trim()
+    $m = [regex]::Match($v, '^(\d{1,5})\.(\d{1,5})\.(\d{1,5})(-.+)?$')
+    if (-not $m.Success) { return 'unknown' }
+    $maj = [int]$m.Groups[1].Value; $min = [int]$m.Groups[2].Value; $pat = [int]$m.Groups[3].Value
+    $pre = $m.Groups[4].Success
+    if ($maj -lt 1) { return 'old' }
+    if ($maj -gt 1 -or $min -gt 0) { return 'untested' }
+    if ($pre -and $pat -eq 0) { return 'old' }
+    if ($pre) { return 'untested' }
+    if ($c -and $c.StartsWith($FfxvrFhCommit.Substring(0, 7), [StringComparison]::OrdinalIgnoreCase)) { return 'tested' }
+    return 'supported'
+}
+
+# What fh.dll in $bin is: Version, Commit (from its ProductVersion, forms above), Verdict (Get-FfxvrFhVerdict), Tested
+# (Verdict is 'tested': that commit is $FfxvrFhCommit), Signed (a Valid Authenticode signature: the official release zip is
+# signed by its maintainer; a source build is not signed at all) and a one-line Text. Any other signature status (e.g.
+# UnknownError on a PC that could not fetch the signer's root) is shown as it is, not as a source build. $null if there is
+# no fh.dll.
 function Get-FfxvrFhInfo([string]$bin) {
     $p = $null
     try { $p = [IO.Path]::Combine($bin, 'fh.dll') } catch { return $null }
@@ -139,13 +244,24 @@ function Get-FfxvrFhInfo([string]$bin) {
     $sig = ($st -eq 'Valid')
     $short = if ($c) { $c.Substring(0, [Math]::Min(7, $c.Length)) } else { 'no commit' }
     $kind  = if ($sig) { 'official release' } elseif ($st -eq 'NotSigned') { 'built from source' } else { "signature: $st" }
+    $verdict = Get-FfxvrFhVerdict $pv
     [pscustomobject]@{
         Version = "$v".Trim()
         Commit  = $c
-        Tested  = [bool]($c -and ($c -like ($FfxvrFhCommit.Substring(0, 7) + '*')))
+        Verdict = $verdict
+        Tested  = [bool]($verdict -eq 'tested')
         Signed  = [bool]$sig
         Text    = "$("$v".Trim()) ($short, $kind)"
     }
+}
+
+# How to move an older Fahrenheit in $Fh to $FfxvrFhVersion, as lines for the player (install-mod and check-setup print the
+# same steps). Nothing here deletes anything: the player does step 1.
+function Get-FfxvrFhUpdateSteps([string]$Fh) {
+    @("1. With the game closed, delete the folder $Fh\bin (only bin: your saves, settings and mods are in the folders next to it, and are kept).",
+      "2. Download $FfxvrFhZip from $FfxvrFhUrl (under Assets).",
+      "3. Extract it into $Fh\ so that its bin folder becomes $Fh\bin.",
+      '4. Run Install.cmd again, then Check setup.cmd, then Play.cmd.')
 }
 
 # The managed build's outputs under $SrcMgd (src\managed), for build-mod and package-release: each <ModId>.dll of a
@@ -177,36 +293,48 @@ function Get-FfxvrPeMachine([string]$Path) {
     } catch { return $null }
 }
 
-# The registered x86 .NET install location(s): HKLM\SOFTWARE\WOW6432Node\dotnet\Setup\InstalledVersions\x86 InstallLocation,
-# and the same key read through the registry's 32-bit view. An empty array when there is none (or no registry).
-function Get-FfxvrDotnet86Registered {
+# The registered .NET install location(s) for $Arch ('x86' or 'x64'): InstallLocation under
+# HKLM\SOFTWARE\dotnet\Setup\InstalledVersions\<arch>, read through the registry's 32-bit view (the only view .NET's
+# installers write it to; Fahrenheit's mod manager reads the same value), spelled both ways. An empty array when there is
+# none (or no registry).
+function Get-FfxvrDotnetRegistered([string]$Arch = 'x86') {
     $out = @()
     try {
-        $v = (Get-ItemProperty -LiteralPath 'HKLM:\SOFTWARE\WOW6432Node\dotnet\Setup\InstalledVersions\x86' -Name InstallLocation -ErrorAction Stop).InstallLocation
+        $v = (Get-ItemProperty -LiteralPath "HKLM:\SOFTWARE\WOW6432Node\dotnet\Setup\InstalledVersions\$Arch" -Name InstallLocation -ErrorAction Stop).InstallLocation
         if ($v) { $out += "$v" }
     } catch { }
     try {
         $bk = [Microsoft.Win32.RegistryKey]::OpenBaseKey([Microsoft.Win32.RegistryHive]::LocalMachine, [Microsoft.Win32.RegistryView]::Registry32)
         try {
-            $k = $bk.OpenSubKey('SOFTWARE\dotnet\Setup\InstalledVersions\x86')
+            $k = $bk.OpenSubKey("SOFTWARE\dotnet\Setup\InstalledVersions\$Arch")
             if ($k) { try { $v = $k.GetValue('InstallLocation'); if ($v) { $out += "$v" } } finally { $k.Dispose() } }
         } finally { $bk.Dispose() }
     } catch { }
     return ,$out
 }
 
-# The .NET 10 x86 runtimes (install-mod.ps1 and check-setup.ps1 look the same way): shared\Microsoft.NETCore.App\10.* under
-# each place .NET's host looks for a 32-bit program: <Program Files (x86)>\dotnet, DOTNET_ROOT(x86), DOTNET_ROOT_X86,
-# DOTNET_ROOT and the registered x86 install location (review m6). A preview (10.0.0-rc...) does not count, nor a runtime
-# whose coreclr.dll is 64-bit (DOTNET_ROOT often names the x64 one). Each is its version ('10.0.1'), with the folder after
-# it when that is not the Program Files (x86) one ('10.0.1 (D:\dotnet-x86)'); an empty array when none is found, $null
-# when there was nowhere to look.
-function Get-FfxvrDotnet86([string]$ProgramFilesX86 = ${env:ProgramFiles(x86)}) {
+# The .NET $FfxvrDotnetMajor runtimes for $Arch, 'x86' (what the game loads) or 'x64' (Fahrenheit's launcher and mod manager);
+# install-mod.ps1 and check-setup.ps1 look the same way: shared\Microsoft.NETCore.App\<major>.* under each place .NET's host
+# looks: for x86 <Program Files (x86)>\dotnet, DOTNET_ROOT(x86), DOTNET_ROOT_X86, DOTNET_ROOT; for x64 <Program Files>\dotnet,
+# DOTNET_ROOT_X64, DOTNET_ROOT; and the registered install location for that architecture. $ProgramFiles: the Program Files
+# folder to use for it (default: this PC's). A preview (11.0.0-rc...) does not count, nor a runtime whose coreclr.dll is of
+# the other architecture (DOTNET_ROOT may name either). Each is its version ('11.0.1'), with the folder after it when that
+# is not the Program Files one ('11.0.1 (D:\dotnet-x86)'); an empty array when none is found, $null when there was nowhere
+# to look.
+function Get-FfxvrDotnet([string]$Arch = 'x86', [string]$ProgramFiles = '') {
+    $x64 = ($Arch -eq 'x64')
+    $machine = if ($x64) { 0x8664 } else { 0x14C }
+    if (-not $ProgramFiles) {
+        if ($x64) { $ProgramFiles = $env:ProgramW6432 }   # (the 64-bit Program Files, in a 32-bit PowerShell too; not set on 32-bit Windows)
+        else { $ProgramFiles = ${env:ProgramFiles(x86)} }
+    }
     $def = $null
     $roots = New-Object System.Collections.Generic.List[string]
-    if ($ProgramFilesX86) { try { $def = [IO.Path]::Combine($ProgramFilesX86, 'dotnet'); $roots.Add($def) } catch { } }
-    foreach ($e in @(${env:DOTNET_ROOT(x86)}, $env:DOTNET_ROOT_X86, $env:DOTNET_ROOT)) { if ($e) { $roots.Add("$e") } }
-    foreach ($r in @(Get-FfxvrDotnet86Registered)) { if ($r) { $roots.Add("$r") } }
+    if ($ProgramFiles) { try { $def = [IO.Path]::Combine($ProgramFiles, 'dotnet'); $roots.Add($def) } catch { } }
+    $envs = if ($x64) { @($env:DOTNET_ROOT_X64, $env:DOTNET_ROOT) } else { @(${env:DOTNET_ROOT(x86)}, $env:DOTNET_ROOT_X86, $env:DOTNET_ROOT) }
+    foreach ($e in $envs) { if ($e) { $roots.Add("$e") } }
+    $reg = Get-FfxvrDotnetRegistered $Arch   # (assigned, not @(...): the function returns its array as one object)
+    foreach ($r in $reg) { if ($r) { $roots.Add("$r") } }
     if ($roots.Count -eq 0) { return $null }
     $norm = { param($p) try { [IO.Path]::GetFullPath("$p").TrimEnd('\', '/') } catch { "$p".TrimEnd('\', '/') } }   # (Windows: GetFullPath makes / into \)
     $defN = if ($def) { & $norm $def } else { '' }
@@ -217,14 +345,111 @@ function Get-FfxvrDotnet86([string]$ProgramFilesX86 = ${env:ProgramFiles(x86)}) 
         $seen[$rn.ToLowerInvariant()] = $true
         $shared = $null
         try { $shared = [IO.Path]::Combine($r, 'shared', 'Microsoft.NETCore.App') } catch { continue }
-        foreach ($d in @(Get-ChildItem -LiteralPath $shared -Directory -Filter '10.*' -ErrorAction SilentlyContinue)) {
+        foreach ($d in @(Get-ChildItem -LiteralPath $shared -Directory -Filter "$FfxvrDotnetMajor.*" -ErrorAction SilentlyContinue)) {
             if ($d.Name -match '-') { continue }   # a preview
             $m = Get-FfxvrPeMachine ([IO.Path]::Combine($d.FullName, 'coreclr.dll'))
-            if ($null -ne $m -and $m -ne 0x14C) { continue }   # a 64-bit (or ARM64) runtime
+            if ($null -ne $m -and $m -ne $machine) { continue }   # a runtime of the other architecture (or ARM64)
             $found.Add($(if ($rn -ieq $defN) { $d.Name } else { "$($d.Name) ($rn)" }))
         }
     }
     return ,@($found.ToArray())
+}
+
+# (Until install-mod.ps1 and check-setup.ps1 move to Get-FfxvrPrereqs, in the commits that follow: the old name, x86 only.)
+function Get-FfxvrDotnet86([string]$ProgramFilesX86 = '') {
+    $r = Get-FfxvrDotnet 'x86' $ProgramFilesX86
+    if ($null -eq $r) { return $null }
+    return ,$r
+}
+
+# The Visual C++ Redistributable for $Arch as Windows records it, the values Fahrenheit's mod manager reads:
+# HKLM\SOFTWARE\Microsoft\VisualStudio\14.0\VC\Runtimes\X86 through the registry's 32-bit view (on 64-bit Windows that is
+# ...\WOW6432Node\Microsoft\VisualStudio\14.0\VC\Runtimes\X86), ...\Runtimes\X64 through the 64-bit view; the DWORDs
+# Installed, Major, Minor and Bld. @{ Installed; Major; Minor; Bld } (a value that is absent: $null), or $null when the key is
+# absent or unreadable.
+function Get-FfxvrVcRedistRaw([string]$Arch = 'x86') {
+    try {
+        $view = if ($Arch -eq 'x64') { [Microsoft.Win32.RegistryView]::Registry64 } else { [Microsoft.Win32.RegistryView]::Registry32 }
+        $bk = [Microsoft.Win32.RegistryKey]::OpenBaseKey([Microsoft.Win32.RegistryHive]::LocalMachine, $view)
+        try {
+            $k = $bk.OpenSubKey("SOFTWARE\Microsoft\VisualStudio\14.0\VC\Runtimes\$Arch")
+            if (-not $k) { return $null }
+            try { return @{ Installed = $k.GetValue('Installed'); Major = $k.GetValue('Major'); Minor = $k.GetValue('Minor'); Bld = $k.GetValue('Bld') } }
+            finally { $k.Dispose() }
+        } finally { $bk.Dispose() }
+    } catch { return $null }
+}
+
+# Those values against the lowest version Fahrenheit needs ($FfxvrVcMin): 'missing' (no key, Installed is not 1, or a number
+# is absent), 'old' (below $Min) or 'ok'. Compared as one version, major.minor.build. (Fahrenheit 1.0.0's mod manager compares
+# the three numbers one by one instead, so it would call a later 14.60 with a build number below 37029 too old; we do not
+# copy that.) The cases tests\pins.py runs through its Python copy of this function (keep the three in step), with
+# $Min = '14.52.37029':
+#   no key                        missing        Installed 1, 14.52.37029   ok
+#   Installed 0, 14.52.37029      missing        Installed 1, 14.52.37030   ok
+#   Installed 1, no Bld           missing        Installed 1, 14.60.100     ok
+#   Installed 1, 14.52.37028      old            Installed 1, 15.0.0        ok
+#   Installed 1, 14.51.99999      old            Installed 1, 14.44.35211   old
+#   Installed 1, 13.99.99999      old            Installed 1, 14.100.0      ok
+function Get-FfxvrVcState($Raw, [string]$Min = $FfxvrVcMin) {
+    if ($null -eq $Raw) { return 'missing' }
+    if ($null -eq $Raw.Installed -or $null -eq $Raw.Major -or $null -eq $Raw.Minor -or $null -eq $Raw.Bld) { return 'missing' }
+    try {
+        if ([int]$Raw.Installed -ne 1) { return 'missing' }
+        $have = [version]('{0}.{1}.{2}' -f [int]$Raw.Major, [int]$Raw.Minor, [int]$Raw.Bld)
+        if ($have -lt ([version]$Min)) { return 'old' }
+        return 'ok'
+    } catch { return 'missing' }
+}
+
+# The Visual C++ Redistributable for $Arch: State (Get-FfxvrVcState) and Version ('14.52.37029'; '' when missing).
+function Get-FfxvrVcRedist([string]$Arch = 'x86') {
+    $raw = Get-FfxvrVcRedistRaw $Arch
+    $state = Get-FfxvrVcState $raw
+    $ver = ''
+    if ($state -ne 'missing') { $ver = '{0}.{1}.{2}' -f $raw.Major, $raw.Minor, $raw.Bld }
+    return [pscustomobject]@{ State = $state; Version = $ver }
+}
+
+# The four things Fahrenheit 1.0 needs installed, as install-mod.ps1 (its offer) and check-setup.ps1 report them. Each:
+#   Key       'dotnet-x86', 'dotnet-x64', 'vc-x86', 'vc-x64'
+#   Short     for the lists: '.NET 11 x86', '.NET 11 x64', 'Visual C++ x86', 'Visual C++ x64'
+#   Name      in sentences: '.NET 11 runtime, x86 (32-bit)', 'Visual C++ Redistributable, x64 (64-bit)', ...
+#   Required  $true for the x86 ones (the game is 32-bit: without them Fahrenheit and its mods do not load); $false for the
+#             x64 ones (only Fahrenheit's own launcher fhstart.exe and its mod manager fhmodmgr.exe need them)
+#   State     'ok'; 'missing'; 'old' (Visual C++ only: installed, but below $FfxvrVcMin); 'unknown' (.NET only: nowhere to look)
+#   Found     what is there, for the lists: '11.0.1', '14.52.37029', '14.44.35211 (too old: 14.52.37029 or later is needed)', 'NOT FOUND'
+#   Winget    the arguments of the winget command that installs it (without the --accept switches)
+#   Url       where to get it by hand
+#   Pick      what to pick on that page
+# $ProgramFilesX86 / $ProgramFiles64: Get-FfxvrDotnet's $ProgramFiles for each architecture (default: this PC's).
+function Get-FfxvrPrereqs([string]$ProgramFilesX86 = '', [string]$ProgramFiles64 = '') {
+    $out = @()
+    $netUrl = "https://dotnet.microsoft.com/download/dotnet/$FfxvrDotnetMajor.0"
+    $vcUrl = 'https://learn.microsoft.com/en-us/cpp/windows/latest-supported-vc-redist'
+    foreach ($arch in 'x86', 'x64') {
+        $bits = if ($arch -eq 'x64') { '64-bit' } else { '32-bit' }
+        $pf = if ($arch -eq 'x64') { $ProgramFiles64 } else { $ProgramFilesX86 }
+        $rt = Get-FfxvrDotnet $arch $pf
+        $state = if ($null -eq $rt) { 'unknown' } elseif ($rt.Count -gt 0) { 'ok' } else { 'missing' }
+        $found = if ($state -eq 'ok') { $rt -join ', ' } elseif ($state -eq 'unknown') { 'could not be checked here' } else { 'NOT FOUND' }
+        $out += [pscustomobject]@{
+            Key = "dotnet-$arch"; Short = ".NET $FfxvrDotnetMajor $arch"; Name = ".NET $FfxvrDotnetMajor runtime, $arch ($bits)"; Required = ($arch -eq 'x86'); State = $state; Found = $found
+            Winget = @('install', '--id', "Microsoft.DotNet.Runtime.$FfxvrDotnetMajor", '--architecture', $arch, '-e', '--source', 'winget')
+            Url = $netUrl; Pick = "`".NET Runtime`", Windows $arch"
+        }
+    }
+    foreach ($arch in 'x86', 'x64') {
+        $bits = if ($arch -eq 'x64') { '64-bit' } else { '32-bit' }
+        $vc = Get-FfxvrVcRedist $arch
+        $found = if ($vc.State -eq 'ok') { $vc.Version } elseif ($vc.State -eq 'old') { "$($vc.Version) (too old: $FfxvrVcMin or later is needed)" } else { 'NOT FOUND' }
+        $out += [pscustomobject]@{
+            Key = "vc-$arch"; Short = "Visual C++ $arch"; Name = "Visual C++ Redistributable, $arch ($bits)"; Required = ($arch -eq 'x86'); State = $vc.State; Found = $found
+            Winget = @('install', '--id', "Microsoft.VCRedist.2015+.$arch", '-e', '--source', 'winget')
+            Url = $vcUrl; Pick = "the latest Visual C++ Redistributable, $arch"
+        }
+    }
+    return $out   # (four objects: callers take them with @(Get-FfxvrPrereqs))
 }
 
 # The game folder, or a clear message and exit.
@@ -254,14 +479,27 @@ function Get-FfxvrGameProcess([string[]]$Names = @('FFX', 'fhstage0')) {
     @(Get-Process -Name $Names -ErrorAction SilentlyContinue)
 }
 
-# Stop with a clear message while the game runs. $What names the files that would be in use.
+# The game, Fahrenheit's stage 0 and Fahrenheit's mod manager: what must be closed while a tool changes the mods folder or
+# the load order. The manager (fhmodmgr.exe, Fahrenheit 1.0) writes mods\loadorder again when Play is pressed in it, from the
+# list it read when it started, so a mod installed while it is open would lose its line.
+$FfxvrModExes = @('FFX', 'fhstage0', 'fhmodmgr')
+
+# Stop with a clear message while the game runs (or, when $Names has it, Fahrenheit's mod manager is open). $What names the
+# files that would be in use.
 function Assert-FfxvrGameClosed([string]$What = 'its files', [string[]]$Names = @('FFX', 'fhstage0')) {
     $p = Get-FfxvrGameProcess $Names
     if ($p.Count -eq 0) { return }
     $n = @($p | ForEach-Object { $_.ProcessName } | Sort-Object -Unique)
+    $g = @($n | Where-Object { $_ -ne 'fhmodmgr' })
     Write-Host ''
-    Write-Host ('The game is running (' + (($n | ForEach-Object { "$_.exe" }) -join ', ') + "). Close it first: $What would be in use. Nothing was changed.")
-    if ($n -contains 'fhstage0' -and $n -notcontains 'FFX') { Write-Host '  If the game already closed, end fhstage0.exe in Task Manager.' }
+    if ($g.Count -gt 0) {
+        Write-Host ('The game is running (' + (($g | ForEach-Object { "$_.exe" }) -join ', ') + "). Close it first: $What would be in use. Nothing was changed.")
+        if ($g -contains 'fhstage0' -and $g -notcontains 'FFX') { Write-Host '  If the game already closed, end fhstage0.exe in Task Manager.' }
+    }
+    if ($n -contains 'fhmodmgr') {
+        Write-Host 'Fahrenheit''s mod manager is open (fhmodmgr.exe). Close it first: when you press Play in it, it writes the load'
+        Write-Host 'order again from the list it read when it started, and would overwrite the change made here. Nothing was changed.'
+    }
     exit 1
 }
 
