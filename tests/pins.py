@@ -639,8 +639,72 @@ check('install-mod: a -NonInteractive switch of its own (never ask), beside the 
       "[Alias('InstallDotNet')][switch]$InstallPrereqs, [switch]$NonInteractive)" in im
       and 'if ($NonInteractive) { return $false }' in im and "'^[-/]noni'" in im)
 check('install-mod: -InstallDotNet still works (an alias of -InstallPrereqs)', "[Alias('InstallDotNet')][switch]$InstallPrereqs" in im)
-check('install-mod: still writes ffxvr into mods\\loadorder (and makes the file)',
-      "$lo    = Join-Path $mods 'loadorder'" in im and '$lines += $modId' in im and 'Set-Content -LiteralPath $lo -Value $lines -Encoding ascii' in im)
+check('install-mod: still writes ffxvr into mods\\loadorder (and makes the file), read and written as UTF-8 without BOM',
+      "$lo    = Join-Path $mods 'loadorder'" in im and '$loPath = $ExecutionContext.SessionState.Path.GetUnresolvedProviderPathFromPSPath($lo)' in im
+      and '$loNew = Get-FfxvrLoadOrder $loNow $modId' in im and 'Get-FfxvrLoadOrder ([IO.File]::ReadAllLines($loPath, $FfxvrUtf8)) $modId -Remove' in im
+      and im.count('if ($loNew.Changed) { [IO.File]::WriteAllLines($loPath, [string[]]$loNew.Lines, $FfxvrUtf8) }') == 2
+      and '$loNow = [IO.File]::ReadAllLines($loPath, $FfxvrUtf8)' in im
+      and not re.search(r'(Get|Set|Add)-Content[^\n]*\$lo\b', im)
+      and re.search(r'^\$FfxvrUtf8\s*=\s*New-Object Text\.UTF8Encoding \$false', paths, re.M) is not None)
+
+# The load order's lines (tools/paths.ps1 Get-FfxvrLoadOrder), as a Python copy over the case table in the comment above
+# the function (the same table is in tools/selftest-paths.ps1, which the owner runs on Windows). _ is a space, | a line.
+LOADORDER_CASES = [
+    ('add', '', 'ffxvr', False, True), ('add', 'ffxvr', 'ffxvr', True, False),
+    ('add', 'other|ffxvr', 'other|ffxvr', True, False), ('add', 'other', 'other|ffxvr', False, True),
+    ('add', 'ffxvr_|other', 'ffxvr|other', True, True), ('add', '_FFXVR|other|ffxvr', 'ffxvr|other', True, True),
+    ('add', 'other||ffxvr', 'other|ffxvr', True, True), ('add', '_other_|ffxvr', '_other_|ffxvr', True, False),
+    ('remove', 'other|ffxvr_', 'other', True, True), ('remove', 'other', 'other', False, False),
+    ('remove', 'ffxvr', '', True, True),
+]
+
+
+def lo_lines(cell):
+    return [] if cell in ('', '(no lines)') else [x.replace('_', ' ') for x in cell.split('|')]
+
+
+def load_order(lines, mod_id, remove):
+    """tools/paths.ps1 Get-FfxvrLoadOrder, line for line: (lines, had, changed)."""
+    out, had, changed = [], False, False
+    for ln in lines:
+        t = ln.strip()
+        if t == '':
+            changed = True
+            continue
+        if t.lower() != mod_id.lower():         # -ne: letter case ignored
+            out.append(ln)
+            continue
+        if remove or had:
+            had = changed = True
+            continue
+        had = True
+        if ln != mod_id:                        # -cne: exactly
+            changed = True
+        out.append(mod_id)
+    if not remove and not had:
+        out.append(mod_id)
+        changed = True
+    return out, had, changed
+
+
+bad = [f'{c}: {load_order(lo_lines(c[1]), "ffxvr", c[0] == "remove")}' for c in LOADORDER_CASES
+       if load_order(lo_lines(c[1]), 'ffxvr', c[0] == 'remove') != (lo_lines(c[2]), c[3], c[4])]
+check(f'the load order over {len(LOADORDER_CASES)} cases (a padded or upper-case ffxvr line is ours and rewritten, no duplicate, blank lines dropped, other lines kept)',
+      not bad, '; '.join(bad) or 'ok')
+doc_cases = set()
+for ln in paths.splitlines():
+    mm = re.match(r'#\s+(add|remove)\s+(\(no lines\)|\S+)\s+->\s+(\(no lines\)|\S+)\s+Had (yes|no)\s+Changed (yes|no)\s*$', ln)
+    if mm:
+        doc_cases.add((mm.group(1), '' if mm.group(2) == '(no lines)' else mm.group(2), '' if mm.group(3) == '(no lines)' else mm.group(3),
+                       mm.group(4) == 'yes', mm.group(5) == 'yes'))
+check('the same cases are in the comment above Get-FfxvrLoadOrder', doc_cases == set(LOADORDER_CASES),
+      f'only in pins.py: {sorted(set(LOADORDER_CASES) - doc_cases)}; only in paths.ps1: {sorted(doc_cases - set(LOADORDER_CASES))}')
+m = re.search(r"function Get-FfxvrLoadOrder\([^)]*\)\s*\{(.*?)\n\}", paths, re.S)
+lo_src = m.group(1) if m else ''
+check('Get-FfxvrLoadOrder compares trimmed, writes back exactly the id, and keeps other lines as they are',
+      all(x in lo_src for x in ('$t = "$l".Trim()', "if ($t -eq '') { $changed = $true; continue }", 'if ($t -ne $Id) { $out.Add("$l"); continue }',
+                                'if ("$l" -cne $Id) { $changed = $true }', '$out.Add($Id)', 'foreach ($l in $Lines)'))
+      and "$_.Trim() -eq 'ffxvr'" in read('tools/check-setup.ps1'))
 
 # ---- tools/run-ffx.ps1 (Play.cmd)
 rf = read('tools/run-ffx.ps1')

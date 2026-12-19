@@ -47,7 +47,9 @@ Your `ffxvr.ini` is kept.
   Fahrenheit it names the zip to download and where to extract it.
 - **`Install.cmd` does not run while the game or Fahrenheit's mod manager is open.** The manager writes the load order
   again when you press Play in it, from the list it read when it started, and would drop a mod installed meanwhile.
-- `Install.cmd` makes `mods\loadorder` when Fahrenheit's zip brought none (1.0.0's does not).
+- `Install.cmd` makes `mods\loadorder` when Fahrenheit's zip brought none (1.0.0's does not). It keeps every other
+  mod's line as it is (also a name with letters that are not English), does not add `ffxvr` a second time when its line
+  has a space after it, and removes blank lines (Fahrenheit does not start with one in the file).
 - **`Play.cmd` copies Fahrenheit's crash logs of that run** into the run's log folder and says so. Fahrenheit 1.0 writes
   `<game folder>\fahrenheit\crash\*.log` and `*.dmp` when the game crashes, and also for an error that the game or a
   driver went on to handle, so **one can appear without a crash**; the game can look frozen for up to a minute while it

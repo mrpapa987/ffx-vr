@@ -50,6 +50,7 @@ $fhAt  = Find-FfxvrFh $game
 $mods  = Join-Path $fh 'mods'
 $dest  = Join-Path $mods $modId
 $lo    = Join-Path $mods 'loadorder'
+$loPath = $ExecutionContext.SessionState.Path.GetUnresolvedProviderPathFromPSPath($lo)   # a full path, for [IO.File]
 $files = @('ffxvr.dll', 'ffxvr.deps.json', 'ffxvr.runtimeconfig.json', 'ffxvr.manifest.json',
            'ffxvr_native.dll', 'openxr_loader.dll')
 
@@ -130,10 +131,11 @@ if ($Uninstall) {
         }
     }
     # The load-order line first: if a delete below fails part-way, Fahrenheit no longer tries to load a half-removed mod.
+    # (Read and written as UTF-8 without BOM, every other mod's line kept as it is: paths.ps1 Get-FfxvrLoadOrder.)
     if (Test-Path -LiteralPath $lo) {
-        $lines = @(Get-Content -LiteralPath $lo | Where-Object { $_.Trim() -ne '' -and $_.Trim() -ne $modId })
-        Set-Content -LiteralPath $lo -Value $lines -Encoding ascii
-        Write-Host "  removed '$modId' from mods\loadorder"
+        $loNew = Get-FfxvrLoadOrder ([IO.File]::ReadAllLines($loPath, $FfxvrUtf8)) $modId -Remove
+        if ($loNew.Changed) { [IO.File]::WriteAllLines($loPath, [string[]]$loNew.Lines, $FfxvrUtf8) }
+        if ($loNew.Had) { Write-Host "  removed '$modId' from mods\loadorder" }
     }
     $ownPacks = @(Get-ChildItem -LiteralPath (Join-Path $dest 'hands') -Directory -ErrorAction SilentlyContinue | Where-Object { $FfxvrHandPacks -notcontains $_.Name })
     if ($Purge) {
@@ -452,15 +454,16 @@ foreach ($art in @(@('targets', 'the Bushido targets', 'the mod draws plain targ
 # ---------------------------------------------------------------- loadorder
 # One mod id a line. Fahrenheit 1.0's zip brings no mods\loadorder: it is made here then. (Fahrenheit's mod manager writes
 # the same file when Play is pressed in it; a mod in mods\ that is in this file shows as enabled there.)
-$lines = @()
-if (Test-Path -LiteralPath $lo) { $lines = @(Get-Content -LiteralPath $lo | Where-Object { $_.Trim() -ne '' }) }
-if ($lines -notcontains $modId) {
-    $lines += $modId
-    Set-Content -LiteralPath $lo -Value $lines -Encoding ascii
-    Write-Host "  added '$modId' to mods\loadorder"
-} else {
-    Write-Host "  '$modId' already in mods\loadorder"
-}
+# Fahrenheit reads it with File.ReadAllLines and does not trim a line, so (paths.ps1 Get-FfxvrLoadOrder): the file is read
+# and written as UTF-8 without BOM (another mod's id may not be ASCII); a line that is 'ffxvr' with spaces around it or in
+# other letter case counts as ours, so no second line is added, and it is written back as exactly 'ffxvr'; blank lines go.
+$loNow = @()
+if (Test-Path -LiteralPath $lo) { $loNow = [IO.File]::ReadAllLines($loPath, $FfxvrUtf8) }
+$loNew = Get-FfxvrLoadOrder $loNow $modId
+if ($loNew.Changed) { [IO.File]::WriteAllLines($loPath, [string[]]$loNew.Lines, $FfxvrUtf8) }
+if (-not $loNew.Had) { Write-Host "  added '$modId' to mods\loadorder" }
+elseif ($loNew.Changed) { Write-Host "  '$modId' already in mods\loadorder (the file was tidied: its '$modId' line is exactly that now, once, and blank lines are gone)" }
+else { Write-Host "  '$modId' already in mods\loadorder" }
 
 # ---------------------------------------------------------------- logging
 # A fresh install has no ffxvr.ini: the mod's defaults have every diagnostic off. An ini kept from an earlier (tester or

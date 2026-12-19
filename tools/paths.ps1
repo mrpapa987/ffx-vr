@@ -496,6 +496,42 @@ function Assert-FfxvrGameClosed([string]$What = 'its files', [string[]]$Names = 
     exit 1
 }
 
+# Fahrenheit's load order (mods\loadorder: one mod id a line) with the mod id $Id in it, or with -Remove without it, from
+# the file's lines $Lines. Fahrenheit 1.0 reads the file with File.ReadAllLines and takes each line as it is, untrimmed
+# (its src\core\bootloader.cs); its mod manager compares each line with a mod's id exactly; a blank line stops the game
+# from starting (it is taken for a mod with no name). So: a line that is $Id once trimmed (in any letter case) is ours and
+# is written back as exactly $Id, once; blank lines are dropped; every other line stays as it is, in its place. The caller
+# reads and writes the file as UTF-8 without BOM ([IO.File]::ReadAllLines / WriteAllLines with $FfxvrUtf8), so another
+# mod's id that is not ASCII survives. Returns an object: Lines (string[]), Had ($Id was there), Changed (the file differs
+# from Lines and has to be written). The cases tools\selftest-paths.ps1 runs, and tests\pins.py through its Python copy
+# (keep the three in step); _ stands for a space, | separates lines:
+#   add     (no lines)            ->  ffxvr                 Had no    Changed yes
+#   add     ffxvr                 ->  ffxvr                 Had yes   Changed no
+#   add     other|ffxvr           ->  other|ffxvr           Had yes   Changed no
+#   add     other                 ->  other|ffxvr           Had no    Changed yes
+#   add     ffxvr_|other          ->  ffxvr|other           Had yes   Changed yes
+#   add     _FFXVR|other|ffxvr    ->  ffxvr|other           Had yes   Changed yes
+#   add     other||ffxvr          ->  other|ffxvr           Had yes   Changed yes
+#   add     _other_|ffxvr         ->  _other_|ffxvr         Had yes   Changed no
+#   remove  other|ffxvr_          ->  other                 Had yes   Changed yes
+#   remove  other                 ->  other                 Had no    Changed no
+#   remove  ffxvr                 ->  (no lines)            Had yes   Changed yes
+function Get-FfxvrLoadOrder([string[]]$Lines, [string]$Id, [switch]$Remove) {
+    $out = New-Object System.Collections.Generic.List[string]
+    $had = $false; $changed = $false
+    foreach ($l in $Lines) {   # (not @($Lines): that would make one empty line of a $null)
+        $t = "$l".Trim()
+        if ($t -eq '') { $changed = $true; continue }                          # a blank line: dropped
+        if ($t -ne $Id) { $out.Add("$l"); continue }                           # another mod's line: as it is
+        if ($Remove -or $had) { $had = $true; $changed = $true; continue }     # ours, taken out; or ours a second time
+        $had = $true
+        if ("$l" -cne $Id) { $changed = $true }                                # 'ffxvr ', 'FFXVR': written back as exactly the id
+        $out.Add($Id)
+    }
+    if (-not $Remove -and -not $had) { $out.Add($Id); $changed = $true }
+    return [pscustomobject]@{ Lines = $out.ToArray(); Had = $had; Changed = $changed }
+}
+
 # Stop with a clear message when this user can't write to $Dir (or, if it doesn't exist yet, to
 # its nearest existing parent).
 function Assert-FfxvrWritable([string]$Dir) {
