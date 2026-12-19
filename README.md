@@ -4,7 +4,7 @@
 unofficial fan mod, built on the [Fahrenheit](https://github.com/fahrenheit-crew/fahrenheit) mod
 framework.
 
-> **Status: alpha (0.1.0-alpha.2).** Playable on the developer's setup (Quest 3, Virtual Desktop,
+> **Status: alpha (0.2.0-alpha.1, for Fahrenheit 1.0.0).** Playable on the developer's setup (Quest 3, Virtual Desktop,
 > RTX 3080 Ti). Tested on that one setup only: expect rough edges, and please report what you find.
 
 <!-- SCREENSHOTS / CLIP (to do before the release): a short clip, or 3-4 screenshots (first person in
@@ -57,10 +57,15 @@ The chords and gestures the mod adds are on a second picture, under [Controls](#
 - **Virtual Desktop settings:** **SSW (Synchronous Spacewarp): Disabled**. Refresh rate: see "Recommended settings"
   below (**90 Hz with FFX-60fps at `fps=90`** on an RTX 3080 Ti; 120 Hz with `fps=60` also works).
 - **In the game's settings: V-Sync off** (the headset paces the frames).
-- **[Fahrenheit v1.0.0-alpha12](https://github.com/fahrenheit-crew/fahrenheit/releases/tag/v1.0.0-alpha12)**,
-  the official release zip (the mod loader; older releases do not work with the current game).
-- **.NET 10 runtime, x86 (32-bit)**: the release's `Install.cmd` offers to install it for you (it asks first), or
-  `winget install --id Microsoft.DotNet.Runtime.10 --architecture x86 -e --source winget`.
+- **[Fahrenheit 1.0.0](https://github.com/fahrenheit-crew/fahrenheit/releases/tag/v1.0.0)**, the mod loader: the
+  official release zip, `fahrenheit_release_windows_v1.0.0.zip` (a later 1.0.x also works). FFX VR 0.2.0 and later need
+  it; the older alpha releases of Fahrenheit do not work with them.
+- **.NET 11 runtime**: **x86 (32-bit) is required** (the game is 32-bit); x64 is recommended (only Fahrenheit's own
+  launcher and mod manager need it). The release's `Install.cmd` offers to install what is missing (it asks first), or
+  `winget install --id Microsoft.DotNet.Runtime.11 --architecture x86 -e --source winget` (and the same with `x64`).
+- **Visual C++ Redistributable**, version 14.52.37029 or later: x86 required, x64 recommended, as for .NET.
+  `Install.cmd` offers it too, or `winget install --id Microsoft.VCRedist.2015+.x86 -e --source winget` (and
+  `Microsoft.VCRedist.2015+.x64`).
 - A GPU that renders the game twice per frame comfortably (tested on an RTX 3080 Ti).
 - Optional, recommended: **[FFX-60fps](https://github.com/peternguyenst/FFX-60fps)** at 90 (or 60) fps
   (smoother motion; without it the game runs at 30). FFX VR was tested with the developer's build of 18 October 2026;
@@ -105,16 +110,34 @@ Download the latest `ffx-vr-<version>.zip` from the
 tick **Unblock** (then Windows does not warn about every file). Extract it (right-click > *Extract All*) **outside** the
 game folder, and follow the `README.md` inside. In short:
 
-1. Install Fahrenheit v1.0.0-alpha12 into `<game folder>\fahrenheit\`, so its `bin` folder becomes
-   `fahrenheit\bin` (`<game folder>\fahrenheit\bin\fhstage0.exe`; the `mods` folder doesn't exist until the
-   installer makes it).
+1. Install Fahrenheit 1.0.0 into `<game folder>\fahrenheit\`: extract `fahrenheit_release_windows_v1.0.0.zip` so
+   that its `bin` folder becomes `fahrenheit\bin` (`<game folder>\fahrenheit\bin\fhstage0.exe`; the `mods` folder
+   doesn't exist until the installer makes it).
 2. Optionally install FFX-60fps per its own README, with `fps=90` for Virtual Desktop at 90 Hz (the recommended
    setup below) or `fps=60` for 120 Hz.
 3. In the extracted folder, **double-click `Install.cmd`** (not as administrator) and read what it says. It checks
-   Fahrenheit, .NET x86, the 32-bit OpenXR runtime and FFX-60fps (it installs nothing while Fahrenheit or .NET x86 is
-   missing), copies the mod into `<game folder>\fahrenheit\mods\ffxvr\`, adds `ffxvr` to Fahrenheit's load order and
-   ends with a PASS / WARN / FAIL list of your setup.
+   Fahrenheit, the .NET 11 runtime, the Visual C++ Redistributable, the 32-bit OpenXR runtime and FFX-60fps. It offers
+   to install a missing .NET or Visual C++ part (it asks first). It installs nothing while Fahrenheit or one of the x86
+   parts is missing. Then it copies the mod into `<game folder>\fahrenheit\mods\ffxvr\`, adds `ffxvr` to Fahrenheit's
+   load order and ends with a PASS / WARN / FAIL list of your setup.
 4. Start the game through Fahrenheit: **double-click `Play.cmd`**.
+
+**Updating from FFX VR 0.1.0-alpha.2 or older (Fahrenheit 1.0.0-alpha12).** FFX VR 0.2.0 needs Fahrenheit 1.0.0, so
+update both. Your saves, settings and mods are kept.
+
+1. Close the game. Delete the folder `<game folder>\fahrenheit\bin` (only `bin`).
+2. Extract `fahrenheit_release_windows_v1.0.0.zip` into `<game folder>\fahrenheit\`.
+3. Extract the new FFX VR zip and double-click its `Install.cmd`, then `Check setup.cmd`, then `Play.cmd`.
+
+**F7 and F8.** F8 is FFX VR's menu. F7 opens Fahrenheit's own settings screen (FFX-60fps uses F7 too).
+
+**Fahrenheit's mod manager** (new in Fahrenheit 1.0, opened by its `fhstart.exe`) is not needed. It can install FFX VR
+too (*Mods > Install Mod*, then pick `mod\ffxvr\ffxvr.manifest.json` in the extracted folder), but that is not the
+tested way. Close it before you run `Install.cmd`, and start VR with `Play.cmd`, which collects the logs.
+
+**Crash logs.** Fahrenheit 1.0 writes `<game folder>\fahrenheit\crash\*.log` and `*.dmp`. One can appear without a
+crash. They contain your Windows user name: look at a `.log` before you post it publicly, and send a `.dmp` only
+privately. The zip's `README.md` (section 7) says more.
 
 Don't double-click the `.ps1` files: they open in Notepad. In a terminal in that folder, the same steps are
 `powershell -ExecutionPolicy Bypass -File .\tools\install-mod.ps1` and `... .\tools\run-ffx.ps1`.

@@ -14,6 +14,26 @@ double-click the `.ps1` files (they open in Notepad). Every other command is run
 RTX 3080 Ti and needs a lot of disk space (about 18 GB for the Medium pack); with it installed we cannot tell its cost
 from the mod's.
 
+## New in 0.2.0: Fahrenheit 1.0.0 (read this if you tested an older build)
+
+FFX VR 0.2.0 needs **Fahrenheit 1.0.0**. The Fahrenheit that FFX VR 0.1.0-alpha.2 and older ran on (1.0.0-alpha12)
+no longer works with it. To update (your saves, settings and mods are kept):
+
+1. Close the game. Delete the folder `<game folder>\fahrenheit\bin`. Only `bin`.
+2. Download `fahrenheit_release_windows_v1.0.0.zip` from Fahrenheit's releases page and extract it into
+   `<game folder>\fahrenheit\` (README section 2).
+3. Double-click the new `Install.cmd`. It offers to install what Fahrenheit 1.0 needs: the .NET 11 runtime and the
+   Visual C++ Redistributable (x86 required, x64 recommended).
+4. Double-click `Check setup.cmd`, then `Play.cmd`.
+
+Three things are different with Fahrenheit 1.0:
+
+- **F7** opens Fahrenheit's own settings screen. **F8** is still FFX VR's menu. (FFX-60fps uses F7 too.)
+- **Fahrenheit has a mod manager now.** You do not need it. If you use it, close it before you run `Install.cmd`, and
+  start VR with `Play.cmd` (it collects the logs).
+- **Crash logs.** Fahrenheit writes `<game folder>\fahrenheit\crash\*.log` and `*.dmp`. See "If the game crashes or
+  freezes" at the end.
+
 ## Write these down first (2 minutes)
 
 - PC: GPU, CPU, Windows version.
@@ -32,7 +52,8 @@ from the mod's.
    are not code-signed): More info > Run anyway. Then double-click **`Install.cmd`**
    (or `powershell -ExecutionPolicy Bypass -File .\tools\install-mod.ps1`).
    Copy everything it prints into your report. Right looks like: every `[checks]` line found (Fahrenheit
-   `1.0.0-alpha12 (7e85839, official release)`, a .NET 10 x86 runtime, `OpenXR (32-bit)    : VDXR`), six files listed
+   `1.0.0 (4892fc6, official release)`, a version after `.NET 11 x86`, `.NET 11 x64`, `Visual C++ x86` and
+   `Visual C++ x64`, `OpenXR (32-bit)    : VDXR`), six files listed
    under `[install]` plus `hands\generic-glove\` and `hands\generic\`, `added 'ffxvr' to mods\loadorder`,
    `no ffxvr.ini yet`, then the `[setup check]` list with no `FAIL` line, then `Installed. Start the game: ...`. A line
    saying the optional target art was not found is fine: it is a separate download. If it says "Not installed", do
@@ -61,13 +82,17 @@ As above. Also worth noting:
 
 - Anything Windows asked on the way (SmartScreen, antivirus: the DLLs are not code-signed).
 - Whether `install-mod.ps1` found the game by itself.
-- If the .NET 10 x86 runtime was missing: did `Install.cmd` say clearly what it would install and from where, and ask
-  first? Did `y` install it (and did Windows show a UAC prompt), and did the install then go on? (Enter must install
-  nothing.) Did you see winget's own messages while it ran, and its exit code at the end?
-- **If your PC has only the 64-bit (x64) .NET 10 runtime** (the most common case), please try the offer and send its
-  whole output: winget may take the x64 runtime for this package and install nothing ("no applicable upgrade"). If so,
-  Install.cmd should say that the x86 runtime is still missing, name the 64-bit one as the likely reason and give the
-  download page.
+- If a .NET 11 runtime or a Visual C++ Redistributable was missing or too old: did `Install.cmd` list clearly what
+  it would install and from where, and ask first, in one question? Did `y` install them (and did Windows show a UAC
+  prompt), and did the install then go on? (Enter must install nothing.) Did you see winget's own messages while it
+  ran, and its exit code after each?
+- **If something was still missing after winget**, please send the whole output: winget may take the other
+  architecture's package for the one asked for and install nothing ("no applicable upgrade"). Install.cmd should then
+  say which part is still missing and give the download page.
+- Was only an **x64** part missing? Then Install.cmd should warn and install the mod all the same (only Fahrenheit's
+  own launcher and mod manager need the x64 parts).
+- Updating from an older build: did Install.cmd stop at the old Fahrenheit and print the update steps? After the
+  update, are your saves and settings still there?
 - Run `Install.cmd` a second time: it should say `'ffxvr' already in mods\loadorder` and change nothing else.
 - Double-click `Check setup.cmd`: copy its output (also in `logs\setup-check-*.txt`) into your report, and say whether
   any line looks wrong for your PC.
@@ -260,7 +285,8 @@ one issue per problem. For your general notes use the same form and title it "Te
 Fahrenheit or FFX-60fps projects.
 
 The logs name your game folder's path and describe your PC (GPU, Windows version, headset runtime); look through them
-first if that matters to you.
+first if that matters to you. A `logs\run-*-gamelogs\fahrenheit\crash\` folder holds Fahrenheit's crash logs of that
+run: they also name your Windows user folder. Look at them, or leave that folder out of the zip.
 
 **If we ask for a more detailed log**, with the game closed:
 
@@ -281,3 +307,14 @@ else about how the game runs.
 **If the game crashes or freezes**: note what you were doing, and send the logs of that run all the same (`run-ffx.ps1`
 still collects them once the game's window is gone; if it did not, send `ffxvr_diag.log` and `ffxvr_diag.prev.log`
 from the mod folder and the newest folder under `<game folder>\fahrenheit\logs\`).
+
+**Fahrenheit's crash logs.** Fahrenheit 1.0 writes a crash log and a dump into `<game folder>\fahrenheit\crash\` (a
+`.log` and a `.dmp`, named after the time).
+
+- **A freeze of up to a minute** is Fahrenheit writing them. Wait for it before you close anything.
+- **One can appear without a crash.** Fahrenheit also writes them for an error that the game or a driver went on to
+  handle. If the game went on, say so in your report.
+- `Play.cmd` copies that run's `.log` files into the `logs\run-*-gamelogs` folder and tells you. It never copies a
+  `.dmp`.
+- **They contain your Windows user name** (in folder paths). Look at a `.log` before you attach it to a public issue.
+  **Do not attach a `.dmp` to a public issue**: if we need one, we will ask, and you send it privately.

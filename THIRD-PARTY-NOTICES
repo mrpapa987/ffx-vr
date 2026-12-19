@@ -65,7 +65,7 @@ with no third-party art, under FFX VR's MIT licence (LICENSE).
   weights are CC-BY-NC-4.0 and are not used. tools/fmvdepth/
   window.py re-implements its windowed inference (our code, MIT). The
   converter (tools/convert-fmv-depth.ps1 and tools/fmvdepth/*.py, our code,
-  MIT) is in the release zip from 0.1.0-alpha.3; none of the downloads
+  MIT) is in the release zip from 0.2.0-alpha.1; none of the downloads
   above is in the zip.
 - PyTorch (BSD-3-Clause; its CUDA wheels carry NVIDIA's runtime under
   NVIDIA's licence), numpy, OpenCV, einops, easydict, tqdm - installed by

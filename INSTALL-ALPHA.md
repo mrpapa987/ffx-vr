@@ -33,8 +33,9 @@ over Virtual Desktop (VDXR)**. Anything else is untested.
 | PowerShell 7 (optional) | Not needed: every command below uses Windows PowerShell (`powershell`), which comes with Windows | `winget install Microsoft.PowerShell` |
 | Visual Studio **Build Tools 2026** | Building the C++ part of the mod (and, optionally, Fahrenheit from source) | `winget install Microsoft.VisualStudio.BuildTools`, then in the Visual Studio Installer tick **Desktop development with C++** and **.NET desktop build tools**; the **vcpkg** component only for building Fahrenheit from source |
 | vcpkg integration | Only for building Fahrenheit from source (step 4, optional) | After the Build Tools install, run once in a *Developer* prompt: `vcpkg integrate install` |
-| .NET 10 SDK | Building the mod | `winget install Microsoft.DotNet.SDK.10` |
-| .NET 10 **x86** runtime | Running the mod (it's 32-bit, like the game) | `winget install Microsoft.DotNet.Runtime.10 --architecture x86` |
+| .NET 11 SDK | Building the mod | `winget install Microsoft.DotNet.SDK.11` |
+| .NET 11 runtime, **x86** (and x64) | Running the mod (it's 32-bit, like the game). The x64 one only for Fahrenheit's own launcher and mod manager | `winget install Microsoft.DotNet.Runtime.11 --architecture x86` (and the same with `x64`) |
+| Visual C++ Redistributable 14.52.37029 or later, **x86** (and x64) | Fahrenheit 1.0 needs it to start. The x64 one only for its launcher and mod manager | `winget install Microsoft.VCRedist.2015+.x86` (and `Microsoft.VCRedist.2015+.x64`) |
 | 7-Zip | Only if you install a texture pack (optional, and not recommended without hardware stronger than an RTX 3080 Ti: step 7) | `winget install 7zip.7zip` |
 
 ---
@@ -61,7 +62,7 @@ powershell -ExecutionPolicy Bypass -File .\tools\check-prereqs.ps1
 
 This writes `logs\prereqs.txt` and prints the same report. Look for:
 
-- **.NET**: a 10.x SDK and a 10.x **x86** runtime.
+- **.NET**: an 11.x SDK and an 11.x **x86** runtime.
 - **Visual Studio C++ tools**: found.
 - **OpenXR runtime → 32-bit**: a path ending in `virtualdesktop-openxr-32.dll`. If it says
   *none registered*, set VDXR as the runtime in the Virtual Desktop Streamer.
@@ -83,21 +84,25 @@ The folder you give must contain `FFX.exe`.
 
 ## 4. Install Fahrenheit (the mod loader)
 
-FFX VR runs inside [Fahrenheit](https://github.com/fahrenheit-crew/fahrenheit). FFX VR is
-tested with the official Fahrenheit release **v1.0.0-alpha12**, the first release that works
-with the October game patch (alpha11 and older don't).
+FFX VR runs inside [Fahrenheit](https://github.com/fahrenheit-crew/fahrenheit). FFX VR 0.2.0 and later
+need Fahrenheit **1.0.0** (or a later 1.0.x) and are tested with the official release **v1.0.0**.
+The alpha releases of Fahrenheit do not work with them: the tools stop and say so.
 
-1. Download `fahrenheit_release_v1.0.0-alpha12.zip` from its
-   [releases page](https://github.com/fahrenheit-crew/fahrenheit/releases/tag/v1.0.0-alpha12)
+1. Download `fahrenheit_release_windows_v1.0.0.zip` from its
+   [releases page](https://github.com/fahrenheit-crew/fahrenheit/releases/tag/v1.0.0)
    (under *Assets*). There's no need to extract it.
 2. Install it:
    ```
    powershell -ExecutionPolicy Bypass -File .\tools\install-fahrenheit.ps1 -Zip <path to the zip>
    ```
-   It empties `<game>\fahrenheit\bin`, copies the release in, makes sure `mods\loadorder`
-   exists, and shows the version it installed, e.g.
-   `Fahrenheit 1.0.0-alpha12 (7e85839, official release)`. It never touches your Fahrenheit
-   config, saves or mods.
+   It empties `<game>\fahrenheit\bin`, copies the release in (its launcher `fhstart.exe` and `legal\` too), makes
+   sure `mods\loadorder` exists, and shows the version it installed, e.g.
+   `Fahrenheit 1.0.0 (4892fc6, official release)`. It never touches your Fahrenheit
+   config, saves or mods. That is also how to update an older Fahrenheit.
+
+Fahrenheit 1.0 can also live in a folder of its own. The tools use `<game>\fahrenheit` unless you name another
+folder: `$env:FFXVR_FH_DIR = 'D:\Games\Fahrenheit'`, or the line `$FfxvrFhOverride = 'D:\Games\Fahrenheit'` in
+`tools\paths.local.ps1`. It must be the folder with `bin\fhstage0.exe` in it; the tools stop if it is not.
 
 ### Building Fahrenheit from source (optional)
 
@@ -200,7 +205,7 @@ Without it the load list is empty and you would have to start a new game.
    powershell -ExecutionPolicy Bypass -File .\tools\run-ffx.ps1
    ```
    This also collects the logs into `logs\` when the game closes, which is what to send with a
-   bug report.
+   bug report. It starts Fahrenheit as `fhstage0.exe "<full path to FFX.exe>"`, so it works wherever Fahrenheit is.
 3. The FFX VR window is already open when the game starts for the first time (**F8** hides and shows it; in the
    headset, the left grip held + the left menu button does the same). Tick **Headset** (top left), and View >
    Starting > **Start in the headset** if you want it on from the next launch.
@@ -244,6 +249,7 @@ Controls, on by default). A normal gamepad works too.
 | Battle: Defend | **Y** | |
 | Fahrenheit's save / load screen | Left stick, **A** / **B**, grips page the list | |
 | The overlay (F8 menu) | Hold the **left grip**, then press the **left menu button** | **F8** |
+| Fahrenheit's own settings (not FFX VR's; FFX-60fps uses the key too) | | **F7** |
 | Seat and diorama views: grab the world | Hold a grip and move your hand; both grips also turn, tilt and scale | |
 | First person, field: press confirm (A) by reaching | Squeeze a grip and push that hand forward about 10 cm ("tap to press action", F8 > Hands > gestures) | |
 | Djose's cloister: take or place a sphere | Squeeze the grip of the hand at the labelled sphere or socket | |
@@ -277,8 +283,9 @@ double tap of the left menu button** (its menu).
 | Symptom | Try |
 |---|---|
 | The game starts flat, nothing in the headset | Is Virtual Desktop connected *before* launch? Is **Headset** ticked in the F8 overlay? Does `logs\prereqs.txt` show VDXR as the 32-bit runtime? |
-| Fahrenheit doesn't start at all | Not as administrator. Re-run `install-fahrenheit.ps1 -Zip <zip>` (step 4); it prints the installed version. Check `logs\run-*.txt`. |
-| Fahrenheit starts but the mod doesn't load (no F8 overlay) | `<game>\fahrenheit\mods\loadorder` must list `ffxvr` on a line of its own; `build-mod.ps1` adds it. |
+| Fahrenheit doesn't start at all | Not as administrator. Re-run `install-fahrenheit.ps1 -Zip <zip>` (step 4); it prints the installed version. Are the .NET 11 x86 runtime and the Visual C++ Redistributable x86 installed (step 1)? `.\tools\check-setup.ps1` checks both. Check `logs\run-*.txt`. |
+| Fahrenheit starts but the mod doesn't load (no F8 overlay) | `<game>\fahrenheit\mods\loadorder` must list `ffxvr` on a line of its own; `build-mod.ps1` adds it. Fahrenheit's mod manager writes that file again when you press Play in it: close the manager before you build or install. `.\tools\check-setup.ps1` also reads Fahrenheit's newest log for a hook that could not be installed. |
+| The game freezes for up to a minute | Fahrenheit 1.0 is writing a crash log and a dump into `<game>\fahrenheit\crash\`. It does that for a crash, and also for an error that was handled, so one can appear without a crash. Let it finish. |
 | Black for a few seconds at some scene changes | The headset should now keep showing the last picture (head-tracked) while the game loads. If it still goes black, send the logs: the `sr:` lines in `ffxvr_diag.log` say why. |
 | Ghosting when turning with the stick | At 120 Hz with `fps=60` characters near you can ghost during stick turns while you move; 90 Hz with `fps=90` has none. Otherwise: is "Extra-smooth stick turning (headset rate)" ticked in F8 > Controls > Turning, and SSW Disabled? |
 | Blurry, or a lower resolution than usual | The F8 overlay says "Game renders at ..., below the headset's per-eye ..." when this is the cause. Two ways to get there: (1) the monitor was off or asleep when the game started: in fullscreen the game then only got Virtual Desktop's virtual display, often 1920x1080. Keep the monitor on when you start the game, raise the virtual display's resolution in the Virtual Desktop Streamer if your version offers it, or use a 4K HDMI/DisplayPort dummy plug. (2) The game's own resolution is set lower than the headset's per-eye size (for example 2560x1440 from `game-settings.ps1 -Profile vr` with a high Virtual Desktop quality preset): raise it with `game-settings.ps1 -Width 3200 -Height 1800`, or lower the quality preset. |
@@ -286,6 +293,8 @@ double tap of the left menu button** (its menu).
 
 For a bug report (an issue in this repository, never on Fahrenheit's pages), send the newest
 `logs\run-*.txt` and the `logs\run-*-gamelogs` folder next to it, plus a description of what you saw.
+`run-ffx.ps1` copies that run's `fahrenheit\crash\*.log` files into the gamelogs folder (never a `.dmp`). They contain
+your Windows user name: look before you post one publicly, and send a `.dmp` only privately.
 [docs/tester-checklist.md](docs/tester-checklist.md) lists what to try and what to send back.
 
 ### Logging

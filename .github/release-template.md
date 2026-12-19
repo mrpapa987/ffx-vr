@@ -10,14 +10,18 @@ double-click `Install.cmd`, read what it says, then double-click `Play.cmd`. Som
 SHA-256: `[paste from ffx-vr-X.Y.Z.zip.sha256]`
 
 **Requires:** FINAL FANTASY X/X-2 HD Remaster (Steam, current patch) · Fahrenheit
-[v1.0.0-alpha12](https://github.com/fahrenheit-crew/fahrenheit/releases/tag/v1.0.0-alpha12) (official release zip) ·
-.NET 10 x86 runtime · Quest 3 + Virtual Desktop (VDXR), 90 Hz, SSW Disabled · game V-Sync off (on an RTX 3080 Ti
-class GPU: the game at 2560x1440) ·
+[1.0.0](https://github.com/fahrenheit-crew/fahrenheit/releases/tag/v1.0.0) (the official release zip,
+`fahrenheit_release_windows_v1.0.0.zip`; a later 1.0.x also works) ·
+.NET 11 runtime and Visual C++ Redistributable 14.52.37029 or later (x86 required, x64 recommended; `Install.cmd`
+offers to install what is missing) · Quest 3 + Virtual Desktop (VDXR), 90 Hz, SSW Disabled · game V-Sync off (on an
+RTX 3080 Ti class GPU: the game at 2560x1440) ·
 recommended: [FFX-60fps](https://github.com/peternguyenst/FFX-60fps) at `fps=90` (FFX VR was tested with the
 developer's build of 18 Oct 2026; newer FFX-60fps builds are untested and crashed two testers at startup: if the game
 closes at a white window, try without FFX-60fps first). SteamVR (Steam Frame, Valve Index controllers): experimental.
 
 **Tested on one setup only:** Quest 3, Virtual Desktop (VDXR), RTX 3080 Ti.
+
+**F7 / F8:** F7 opens Fahrenheit's own settings (FFX-60fps uses F7 too); F8 is FFX VR's menu.
 
 **HD texture pack caution:** the Re-Remastered pack is optional and caused performance problems on the developer's
 RTX 3080 Ti: not recommended without stronger hardware. It also needs a lot of disk space (the Medium pack is about
@@ -41,4 +45,5 @@ SHA-256: `[paste from ffxvr-target-art-X.Y.Z.zip.sha256]`
 
 **Bugs:** please report them in this repository's Issues with the output of `Check setup.cmd` and the logs from
 `Play.cmd` (`tools\run-ffx.ps1`), never to
-the Fahrenheit or FFX-60fps projects. Unofficial fan mod; not affiliated with Square Enix. No game files included.
+the Fahrenheit or FFX-60fps projects. Fahrenheit's crash logs (`fahrenheit\crash\*.log`) contain your Windows user
+name: look before you post one, and send a `.dmp` only privately. Unofficial fan mod; not affiliated with Square Enix. No game files included.
