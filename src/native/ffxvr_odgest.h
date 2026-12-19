@@ -234,8 +234,9 @@ struct Stick {
 // class now (Auron: the game's expected next input is that stroke's button by the map in use (Driver::map): Shooting
 // Star's Left, Right and Banishing Blade's Right, Left, from the first Bushido); for the swing any stroke within swing_return_s (0.5 s) is refused (one A per swing).
 // The real sword (branch od-sword, 13 Dec 2026; ffxvr_odsword.h): with Tidus's own sword in the right hand (weapon hands' stage 2b
-// latch) his swing is measured 50 cm out along that sword (FrameIn::blade_pt: on the light blade's line, the aim pose's -Z, where the
-// glue draws the sword for the window) instead of at the grip, so a wrist flick counts as an arm swing does. That point moves about twice as fast as the hand for the same swing (an arm swing pivots at the shoulder or the
+// latch) his swing is measured 50 cm out along that sword (FrameIn::blade_pt: on the sword as the tuned grip draws it, from the
+// weapon's root along its blade; od-sword2, 19 Dec 2026: the sword is no longer turned onto the light blade's line, so the point is
+// rigid in the grip frame and there is one line, not two sources) instead of at the grip, so a wrist flick counts as an arm swing does. That point moves about twice as fast as the hand for the same swing (an arm swing pivots at the shoulder or the
 // elbow, 0.6 or 0.3 m behind the hand), so its thresholds are Driver::sb: start, end and peak twice the hand's (od_slash_speed
 // 1.6: a stroke from 3.2 m/s, a swing once it peaks at 4.0 m/s), swing_len 30 cm; a sideways turn of the wrist to look at the sword
 // (90 degrees in 0.5 s or slower, the wrist up to 12 cm behind the grip) is no swing, and no upward one at all. (Review m3: a quicker
@@ -492,7 +493,7 @@ struct Sess {
     uint32_t rev_allowed = 0;                                                                                               // Auron: bring-backs sent (the game expected them)
     int len = 0, prog_max = 0; uint32_t resets = 0, game_presses = 0;                                                        // Auron
     bool targets = false;                                                                                                   // Auron in the targets scheme (its own odt: line)
-    uint32_t blade_samples = 0; char blade_desc[200] = "";                                                                  // od-sword: Tidus's samples measured on his own sword; its words
+    uint32_t blade_samples = 0; char blade_desc[240] = "";                                                                  // od-sword: Tidus's samples measured on his own sword; its words
     int end_state = 0, end_timer = 0;
 };
 inline int fmt_append(char* s, size_t n, int k, const char* fmt, ...) {
@@ -535,7 +536,7 @@ inline int summary(char* s, size_t n, const Sess& x) {
     k = fmt_append(s, n, k, "; poses untracked (inferred) L %.0f %% / R %.0f %%", x.samples[0] ? 100.0 * x.inferred[0] / x.samples[0] : 0.0, x.samples[1] ? 100.0 * x.inferred[1] / x.samples[1] : 0.0);
     k = fmt_append(s, n, k, "; closed at state %d (%s), timer %d", x.end_state, end_text(x.od, x.end_state), x.end_timer);
     if (x.od == OD_TIDUS) {   // od-sword: which geometry the swing was measured on
-        if (x.blade_samples) k = fmt_append(s, n, k, "; the swing measured on the real sword in %u of %u samples (%s; at 50 cm out)", x.blade_samples, x.samples[1], x.blade_desc[0] ? x.blade_desc : "?");
+        if (x.blade_samples) k = fmt_append(s, n, k, "; the swing measured on the real sword in %u of %u samples (%s)", x.blade_samples, x.samples[1], x.blade_desc[0] ? x.blade_desc : "?");
         else k = fmt_append(s, n, k, "; the swing measured at the hand (no real sword in it)");
     }
     return k;
@@ -563,8 +564,7 @@ struct FrameIn {
     double squeeze_t[2] = { -1e300, -1e300 };                 // the last quick squeeze (LB / RB) of each hand, the same clock as t
     bool inferred[2] = { false, false };                      // the pose is valid but not tracked (inferred): counted for the odg: line
     const uint16_t* seq = nullptr; int seq_n = 0;             // Auron's expected sequence as read (the bring-back exception)
-    bool blade[2] = { false, false }; V3 blade_pt[2];         // od-sword: the hand holds the character's own sword: its swing point (ods::swing_s on its line; Tidus's swing is measured there)
-    int blade_src[2] = { -1, -1 };                            // ... the line's source (ods::Line::src: 1 the aim pose, 0 the grip's -Z); a change ends the stroke (review m2)
+    bool blade[2] = { false, false }; V3 blade_pt[2];         // od-sword: the hand holds the character's own sword: its swing point (ods::swing_s on the sword's line, ods::line_of; Tidus's swing is measured there)
     const char* blade_desc = nullptr;                         // ... the sword in words for the odg: line (ods::describe)
 };
 struct Haptic { int hand = 0; float amp = 0.f, sec = 0.f; };
@@ -589,7 +589,6 @@ struct Driver {
     Cfg cfg; CircleCfg cc; StrokeCfg sc;
     StrokeCfg sb;                                       // od-sword: the swing's thresholds at the sword's point (apply_cfg: from sc)
     bool blade_on[2] = { false, false };                // od-sword: the hand's strokes are measured on the sword now (a change starts them afresh)
-    int blade_src_on[2] = { -1, -1 };                   // ... and on which line's source (review m2: the aim pose and the grip's -Z are about 30 degrees apart)
     static constexpr float k_blade_mult = 2.f;          // od-sword: the sword's point against the hand: start, end and peak this many times the hand's
     Circle circ[2]; CircleMix mix; Stroke st[2]; PressQ q; Sess sess, last; bool open = false;
     int last_hand = 1; uint16_t last_btn = 0; double last_btn_t = -1e300;   // the last press sent (Auron's capture line)
@@ -646,7 +645,7 @@ struct Driver {
         if (open && w != sess.od) { close_now(in); o.closed = true; }
         if (w != OD_NONE && !open) {
             open = true; windows++; sess = Sess{}; sess.od = w; sess.t0 = in.t;
-            for (int h = 0; h < 2; ++h) { circ[h] = Circle{}; st[h].reset(); blade_on[h] = false; blade_src_on[h] = -1; }
+            for (int h = 0; h < 2; ++h) { circ[h] = Circle{}; st[h].reset(); blade_on[h] = false; }
             thrust_t[0] = thrust_t[1] = -1e300;
             mix.reset(); q.clear(); q.full = q.stale = 0; second_at = -1.0; last_btn = 0; last_btn_t = -1e300; circ_t = -1e300; have_cur = false;
             prog = in.x.auron_prog; sub = in.x.lulu_sub; cnt = in.x.lulu_cnt; gp = in.game_press_ok ? in.game_press : 0;
@@ -686,8 +685,7 @@ struct Driver {
                 if (tgt) continue;
                 const int allow = w == OD_AURON ? allow_mask(in, h) : 0;
                 const bool bl = w == OD_TIDUS && in.blade[h];   // od-sword: Tidus's swing on his own sword (Auron's strokes are the hand's: his sword is held only for the targets)
-                const int bs = bl ? in.blade_src[h] : -1;
-                if (bl != blade_on[h] || bs != blade_src_on[h]) { st[h].drop(R_LOST); blade_on[h] = bl; blade_src_on[h] = bs; }   // the point measured, or its line, changed: no stroke across the change
+                if (bl != blade_on[h]) { st[h].drop(R_LOST); blade_on[h] = bl; }   // the point measured changed (the sword came or went): no stroke across the change
                 if (bl) { sess.blade_samples++; if (in.blade_desc != nullptr) snprintf(sess.blade_desc, sizeof(sess.blade_desc), "%s", in.blade_desc); }
                 const int ev = st[h].step(bl ? in.blade_pt[h] : in.p[h], in.valid[h] && !in.grab[h] && ax_ok, in.t, ax, bl ? sb : sc, w == OD_TIDUS ? ST_SWING : ST_DIR, cls, allow, bl ? &in.p[h] : nullptr);
                 if ((ev & EV_FIRE) && st[h].last_rev) sess.rev_allowed++;

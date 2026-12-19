@@ -4,7 +4,8 @@
 
     python3 tests/pins.py
 
-Prints one line per check, PASS or FAIL, and exits 1 if any fails. Phase 1: the build. Phase 2: the player's tools
+Prints one line per check, PASS or FAIL, and exits 1 if any fails. (The od-sword logic has a compiled test of its own:
+tests/odsword/run.sh, g++ on the pure headers.) Phase 1: the build. Phase 2: the player's tools
 (install, launch, prerequisites, crash logs) and the docs. Reads files only: no PowerShell, no compiler, no network.
 What it cannot do is run the scripts: the PowerShell checks are static (quotes and brackets pair up, no PowerShell 7
 only syntax, plain ASCII), and the version policy and the Visual C++ comparison are checked through Python copies of the
@@ -916,6 +917,35 @@ bad += [f'{k}: the code names it {named[k]:#X}, the table {va:#X} / {off:#X}' fo
 bad += [f'{k}: not a hook name in load_diag.cs / diag7.cs' for k in rows if k not in named]
 check('exe-analysis section 26: 16 targets\' first bytes on record; addresses, hook names and the 4 pins agree; the other 12 stay unpinned',
       len(rows) == 16 and not bad and len(pins) == 4, '; '.join(bad) or f'{len(rows)} rows')
+
+# ---- od-sword2 (19 Dec 2026): the overdrive sword keeps its grip; the hits are measured on it as drawn.
+# The logic's own test is tests/odsword/run.sh (g++ on the pure headers; this script runs no compiler).
+ods_h, wpnh_h, wh_cs, native = read('src/native/ffxvr_odsword.h'), read('src/native/ffxvr_wpnh.h'), read('src/managed/weapon_hands.cs'), read('src/native/ffxvr_native.cpp')
+gone = [w for w in ('ods::force', 'ods::Turn', 'line_tidus', 'line_auron', 'g_wpnh_turn', 'sword_src', 'blade_src')
+        if any(re.search(r'\b' + re.escape(w) + r'\b', re.sub(r'//[^\n]*', '', read(rel)))
+               for rel in ('src/native/ffxvr_native.cpp', 'src/native/ffxvr_odgest.h', 'src/native/ffxvr_odtarget.h', 'src/native/ffxvr_odvis.h'))]
+gone += [w for w in ('inline bool force(', 'struct Turn') if w in ods_h]
+check('od-sword2: nothing turns the sword in an overdrive window (force, Turn and the two old lines are gone from the code)', not gone, ', '.join(gone) or 'ok')
+
+
+def seed_rows(text, start, pat):
+    i = text.find(start)
+    return [[float(x.rstrip('f').rstrip('.')) for x in re.findall(r'-?\d+(?:\.\d*)?f?', m)] for m in re.findall(pat, text[i:i + 1400])] if i >= 0 else []
+
+
+nat = seed_rows(wpnh_h, 'constexpr float k_seed[k_chr_n][7]', r'\{([^{}]+)\},')
+man = seed_rows(wh_cs, 'float[][] k_wh_seed', r'new\[\] \{([^{}]+)\},')
+check('od-sword2: the grip seeds agree in ffxvr_wpnh.h and weapon_hands.cs (7 characters, 7 numbers), Tidus c -94',
+      len(nat) == 7 and nat == man and all(len(r) == 7 for r in nat) and nat[0][5] == -94.0, f'native {nat[:1]} managed {man[:1]}')
+flags_n = dict(re.findall(r'\b(F_[A-Z]+) = (\d+)', wpnh_h))
+flags_m = dict(re.findall(r'\bk_whf_([a-z]+) = (\d+)', wh_cs))
+check('od-sword2: the push flags agree (F_SWORD 8, F_LINE 64) and the ABI numbers are equal in both DLLs',
+      flags_n.get('F_SWORD') == '8' and flags_n.get('F_LINE') == '64' and all(flags_n.get('F_' + k.upper()) == v for k, v in flags_m.items()) and len(flags_m) == 7
+      and re.search(r'FFXVR_ABI = (\d+)', native) and any(re.search(r'k_abi\s*=\s*' + re.search(r'FFXVR_ABI = (\d+)', native).group(1) + r'\b', read(os.path.join('src/managed', f)))
+                                                           for f in os.listdir(os.path.join(ROOT, 'src', 'managed')) if f.endswith('.cs')),
+      f'native {flags_n} managed {flags_m}')
+check('od-sword2: the unit test and its runner are there (tests/odsword/run.sh: g++ on the pure headers)',
+      os.path.isfile(os.path.join(ROOT, 'tests', 'odsword', 'odsword_test.cpp')) and 'g++' in read('tests/odsword/run.sh'))
 
 print()
 print('FAILED: %d check(s)' % fails if fails else 'All pins pass')

@@ -302,7 +302,7 @@ public sealed unsafe partial class FFXVRModule {
         return (which == 6 || which == 7 ? Marshal.PtrToStringUTF8((nint)b) : Marshal.PtrToStringAnsi((nint)b)) ?? "";   // 6 / 7 carry a folder, written as UTF-8 (review N6)
     }
     private const string k_auron_tip = "Strike the targets: one big plate at chest height shows the input to give now: the d-pad arrows in the left spot, A / B / X / Y and "
-        + "L1 / R1 in the right spot (the next one small above its own spot). Cut it with the blade in either hand along its sliding chevrons (with Auron's own sword in your right hand, swing the sword: it points along the right blade's line and cuts out to its tip): an arrow its way; the face "
+        + "L1 / R1 in the right spot (the next one small above its own spot). Cut it with the blade in either hand along its sliding chevrons (with Auron's own sword in your right hand, swing the sword: it stays as you hold it in the rest of the battle and cuts along its blade, out to its tip): an arrow its way; the face "
         + "buttons where they sit on an Xbox pad (A down, B right, X left, Y up); L1 left, R1 right. The mod sends the game's own expected button, one at a time, so a "
         + "stroke never sends a wrong press; your buttons still work. While the targets are up a quick squeeze is not L1 / R1, the grips do not grab and the triggers "
         + "are held back.\nSlashes and punches (experimental): an opposite pair in a row (Left, Right) goes at once when the game asks for it; any other bring-back "
@@ -322,7 +322,7 @@ public sealed unsafe partial class FFXVRModule {
         }
         ui_tip("ini: od_lulu_stick");
         ui_check("od_gest_tidus_swing", "Tidus: swing for Swordplay##odg", ref _od_gest_tidus, UiTag.None,
-                 "Swing the right controller for Slice & Dice / Spiral Cut: a swing presses A once; the light blade and a small copy of the bar show where it lands. With his weapon in your hand (Battle > Weapons, \"also in Swordplay and Bushido\") swing your sword instead: it points along the light blade's line and a swing of the sword counts, a flick of the wrist too; a slow turn to look at it (half a second or slower) does not. Off by default: an early swing restarts the bar."); ui_same();
+                 "Swing the right controller for Slice & Dice / Spiral Cut: a swing presses A once; the light blade and a small copy of the bar show where it lands. With his weapon in your hand (Battle > Weapons, \"also in Swordplay and Bushido\") swing your sword instead: it stays as you hold it in the rest of the battle, and a swing of the sword counts, a flick of the wrist too; a slow turn to look at it (half a second or slower) does not. Off by default: an early swing restarts the bar."); ui_same();
         ui_slider("od_slash_speed", "swing speed (m/s)##odg", ref _od_slash_speed, 0.8f, 5f, "%.1f", UiTag.None, "The speed a swing (or Auron's slash) must reach at the hand. With Tidus's own sword in your hand it is measured 50 cm out along the sword, at twice this speed.", 140f);
         ImGui.TextWrapped("Auron's Bushido:"); ui_same();
         ui_radio("od_gest_auron", "off##odga", ref _od_gest_auron, 0, UiTag.Common, k_auron_tip); ui_same();
@@ -371,7 +371,7 @@ public sealed unsafe partial class FFXVRModule {
         if (ImGui.Button("Replay last Bushido##odt") && _fn_odt_practice != null) _fn_odt_practice(2);
         if (replay.Length == 0) ImGui.EndDisabled();
         ui_same_note(odg_text(4));
-        ui_slider("od_targets_blade_pitch", "Blade angle (deg)##odt", ref _od_tgt_pitch, -45f, 45f, "%.0f", UiTag.None, "The blade's pitch in your hand.", 130f);
+        ui_slider("od_targets_blade_pitch", "Blade angle (deg)##odt", ref _od_tgt_pitch, -45f, 45f, "%.0f", UiTag.None, "The glowing blade's pitch in your hand. Auron's own sword in your right hand keeps its grip (Developer > Weapons); this does not turn it.", 130f);
         ui_same(); ui_slider("od_targets_dist2", "distance (m)##odt", ref _od_tgt_dist, 0.35f, 0.9f, "%.2f", UiTag.None, "The targets' distance in front of you.", 130f);
         ui_same(); ui_slider("od_targets_height2", "height (m)##odt", ref _od_tgt_height, -0.5f, 0f, "%.2f", UiTag.None, "The targets' height (0 = eye height).", 130f);
         ui_same(); ui_slider("od_targets_size", "size##odt", ref _od_tgt_size, 0.6f, 1.6f, "%.1f", UiTag.None, "A multiplier on the 24 cm plate.", 130f);

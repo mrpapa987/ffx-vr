@@ -15,9 +15,10 @@ namespace FFXVR;
 // then every 2 s, keeping the keys it has until a walk reads whole; native runs the rule (wpnh::Rule) and moves the draws
 // (carry's slots 0 and 1, F_GRIP). A read that fails for a frame or three resends the last good push. Nothing is written to the game.
 // ini (F8 > Battle > Weapons): weapon_hands (1), weapon_hands_armour (1), weapon_hands_od (1: Swordplay and Bushido windows);
-// Developer: weapon_hands_od_sword (1: in those windows the sword is drawn along the glowing blade's straight line and the swing and the
-// strikes are measured on it out to its tip, ffxvr_odsword.h; 0: the glowing blade's 45 cm, as before; it replaces weapon_hands_od_tip,
-// which is read and ignored), and per character
+// Developer: weapon_hands_od_sword (1: in those windows the swing and the strikes are measured on the sword as it is drawn, from
+// the weapon's root along its blade out to its tip, ffxvr_odsword.h; 0: Tidus's swing at the hand and Auron's targets by the
+// settings' blade line, as before od-sword. Either way the sword keeps its tuned grip in the window: od-sword2, 19 Dec 2026. It
+// replaces weapon_hands_od_tip, which is read and ignored), and per character
 // weapon_grip_<name>=x,y,z,a,b,c,blade and armour_grip_<name>=x,y,z,a,b,c (cm in the controller's grip frame; degrees about the
 // hand bone's y, x, z: ffxvr_wpnh.h grip_matrix; blade cm), tuned in F8 > Developer > Weapons for the character you look through.
 public sealed unsafe partial class FFXVRModule {
@@ -27,7 +28,7 @@ public sealed unsafe partial class FFXVRModule {
     private static readonly string[] k_wh_title = { "Tidus", "Yuna", "Auron", "Kimahri", "Wakka", "Lulu", "Rikku" };
     // = ffxvr_wpnh.h k_seed / k_arm_seed (wpnh_chk pins the two tables equal)
     private static readonly float[][] k_wh_seed = {
-        new[] {  1.4f,  0.0f, 0.0f,    0f,  -5f,  176f, 100f },   // Tidus
+        new[] {  1.4f,  0.0f, 0.0f,    0f,  -5f,  -94f, 100f },   // Tidus (od-sword2: c was 176, his weapon bone's; his sword's draws are a quarter turn about z from it)
         new[] {  1.8f, -0.6f, 0.9f, -101f,  12f,  -88f,   0f },   // Yuna
         new[] {  3.5f,  0.1f, 0.0f,  -43f,  -5f, -104f, 120f },   // Auron
         new[] { -0.1f,  0.0f, 0.0f,    0f,   3f, -175f,   0f },   // Kimahri
@@ -36,6 +37,8 @@ public sealed unsafe partial class FFXVRModule {
         new[] {  3.5f,  0.0f, 0.0f,    0f,   0f,    0f,   0f },   // Rikku (a guess)
     };
     private static readonly float[] k_wh_arm_seed = { 0.0f, -7.5f, 13.0f, 0f, 0f, 0f };
+    // od-sword2: Tidus's built-in guess before 19 Dec 2026. An ini line with exactly these numbers was never tuned: it reads as the new guess.
+    private static readonly float[] k_wh_seed_tidus_old = { 1.4f, 0.0f, 0.0f, 0f, -5f, 176f, 100f };
     private readonly float[][] _wh_grip = new float[7][], _wh_arm = new float[7][];
     private bool _wh_tables_init;
 
@@ -46,7 +49,7 @@ public sealed unsafe partial class FFXVRModule {
     }
     [StructLayout(LayoutKind.Sequential)] private struct WhPush { public int bytes, flags, battle, chr, motion, idle, cflags; public fixed float root[3]; public WhHand h0, h1; }
     private const int k_wh_keys = 16, k_wh_avoid = 8, k_wh_chr_len = 0xDD0;
-    private const int k_whf_on = 1, k_whf_armour = 2, k_whf_od = 4, k_whf_sword = 8, k_whf_log = 16, k_whf_idtest = 32;        // = wpnh::F_*
+    private const int k_whf_on = 1, k_whf_armour = 2, k_whf_od = 4, k_whf_sword = 8, k_whf_log = 16, k_whf_idtest = 32, k_whf_line = 64;   // = wpnh::F_*
     private const int k_whc_rides = 1, k_whc_off0 = 2, k_whc_off1 = 4, k_whc_dead = 8, k_whc_stone = 16, k_whc_tag = 32, k_whc_odcmd = 64;   // = wpnh::C_*
     private const double k_wh_keys_age = 2.0, k_wh_keys_fresh = 1.0;   // = wpnh::k_keys_age_s, k_keys_fresh_s
     private const int k_wh_keep = 3;              // frames a failed read resends the last good push (review N4; = wpnh::k_od_keep)
@@ -63,6 +66,7 @@ public sealed unsafe partial class FFXVRModule {
     private WhPush _wh_last; private bool _wh_have_last; private int _wh_miss;   // review N4: the last good push
     private double _wh_odcmd_t = -1; private int _wh_odcmd_chr = -1;           // the overdrive command last seen in the cue, and whose
     private bool _wh_hide_test;                                                // Developer, this session: hide the matched draws (N7)
+    private bool _wh_line_test;                                                // Developer, this session: draw the line the overdrive hits are measured on (od-sword2)
     private int _wh_battle, _wh_bits, _wh_chr_id = -1, _wh_tune = -1; private bool _wh_in_battle, _wh_sent;
     private string _wh_note = "";
 
@@ -92,6 +96,12 @@ public sealed unsafe partial class FFXVRModule {
         for (int i = 0; ok && i < dst.Length; i++) ok = float.TryParse(f[i].Trim(), System.Globalization.NumberStyles.Float, CI, out tmp[i]) && float.IsFinite(tmp[i]);
         if (!ok) { _ini_bad.Add($"{k}='{v}'"); return true; }
         for (int i = 0; i < dst.Length; i++) dst[i] = wh_clamp(i, tmp[i]);
+        if (wpn && c == 0 && wh_same(dst, k_wh_seed_tidus_old)) Array.Copy(k_wh_seed[0], dst, dst.Length);   // od-sword2: the old default, not a choice
+        return true;
+    }
+    private static bool wh_same(float[] a, float[] b) {
+        if (a.Length != b.Length) return false;
+        for (int i = 0; i < a.Length; i++) if (a[i] != b[i]) return false;
         return true;
     }
     /// <summary>A grip value in its slider's range: x y z -30..30 cm, the angles -180..180, the blade 0..250 cm.</summary>
@@ -163,7 +173,7 @@ public sealed unsafe partial class FFXVRModule {
             if (!_wh_sent && !battle) return;   // nothing to end
             _wh_bits = _fn_wpnh_set(&p, null, null); _wh_sent = battle; return;
         }
-        p.flags |= k_whf_on | (_wh_armour ? k_whf_armour : 0) | (_wh_od ? k_whf_od : 0) | (_wh_sword ? k_whf_sword : 0);
+        p.flags |= k_whf_on | (_wh_armour ? k_whf_armour : 0) | (_wh_od ? k_whf_od : 0) | (_wh_sword ? k_whf_sword : 0) | (_wh_line_test ? k_whf_line : 0);
         Actor* actors = Globals.actors; Actor* snap = tbl_snap(actors);
         nint chrs = FhUtil.get_at<nint>(0xD334D4), wtab = FhUtil.get_at<nint>(0xD3446C);
         int id = _btl_follow_id >= 0 && _btl_follow_id < 7 ? _btl_follow_id : -1;
@@ -228,7 +238,7 @@ public sealed unsafe partial class FFXVRModule {
     // -- F8 ---------------------------------------------------------------------------------------------------------------------
     private const string k_wh_tip = "In a first-person battle the character you look through holds his own weapon in your right controller, at its true size, while he stands in place: when he idles, guards, casts, uses an item or takes a hit. For his attacks, moves, skills and overdrives (and Wakka's throw and Lulu's doll) the game's animation takes it back, and it returns to your hand when he is back on his spot. Each character's grip can be tuned in Developer > Weapons.";
     private const string k_wh_arm_tip = "His armour's model (the piece on his other arm) in your left controller, at the same times.";
-    private const string k_wh_od_tip = "With Tidus's swing for Swordplay or Auron's strike the targets on (Overdrives tab), his real sword stays in your right hand through the overdrive's input window: swing your sword. It points straight out along the line the glowing blade used, and that sword, out to its tip, is what swings for Swordplay and cuts Bushido's targets (a flick of the wrist counts too). The glowing blade of the right hand is not drawn (its trail follows the sword); the left hand keeps its glowing blade. The game's overdrive animation takes the sword back when the window closes.";
+    private const string k_wh_od_tip = "With Tidus's swing for Swordplay or Auron's strike the targets on (Overdrives tab), his real sword stays in your right hand through the overdrive's input window, held exactly as in the rest of the battle: swing your sword. That sword, from the hand out to its tip, is what swings for Swordplay and cuts Bushido's targets (a flick of the wrist counts too). The glowing blade of the right hand is not drawn (its trail follows the sword); the left hand keeps its glowing blade. The game's overdrive animation takes the sword back when the window closes.";
     /// F8 > Battle.
     private void wh_ui() {
         ImGui.SeparatorText("Weapons");
@@ -250,8 +260,10 @@ public sealed unsafe partial class FFXVRModule {
             ImGui.TextWrapped(esc("weapon hands: " + (s != null ? Marshal.PtrToStringAnsi((nint)s) ?? "" : "")));
         }
         ui_grey(esc("managed: " + _wh_note));
-        ui_check("weapon_hands_od_sword", "Swordplay and Bushido use the real sword (drawn along the glowing blade's line, out to its tip)##wh", ref _wh_sword, UiTag.Dev,
-                 "On (default): in Tidus's Swordplay and Auron's strike-the-targets windows the sword in your right hand is turned so its hilt-to-tip line lies on the glowing blade's straight line (Tidus: the controller's pointing ray; Auron: the grip's line tilted by the blade pitch), its grip offset and roll kept, and the swing and the strikes are measured on that line out to its tip (the blade length below: the tip's distance from the weapon's root). Off: the sword is drawn as gripped and the hits use the glowing blade's 45 cm, as before. Practice targets keep the glowing blade (the weapon is held only in a battle).");
+        ui_check("weapon_hands_od_sword", "Swordplay and Bushido hits are measured on the real sword (as it is held, out to its tip)##wh", ref _wh_sword, UiTag.Dev,
+                 "The sword in your right hand keeps its grip in Tidus's Swordplay and Auron's strike-the-targets windows: it is held exactly as in the rest of the battle, on or off. On (default): the swing and the strikes are measured on that sword, from the hand along its blade out to its tip (the blade length below: the tip's distance from the weapon's root). Off: the sword is still in your hand, but Tidus's swing is measured at the hand and Auron's targets are cut by the old glowing blade's line (straight out of the grip, the Overdrives tab's reach and pitch), which is not drawn under the sword. Practice targets keep the glowing blade (the weapon is held only in a battle).");
+        ui_check("", "Show the line the hits are measured on (this session)##whln", ref _wh_line_test, UiTag.Dev,
+                 "A thin pink line in a Swordplay or Bushido window, from just past the hand to the tip the hits use. It should lie along the sword's blade and end at its tip. If it leaves the sword sideways, tell the developer (the blade's direction in the model is wrong); if it only ends short of the tip or past it, set the blade length below.");
         ui_check("", "Hide the matched weapon and armour draws instead (identification test, this session)##whid", ref _wh_hide_test, UiTag.Dev,
                  "Stage 1's test: whenever the weapon would be in your hand, its draws (and the armour's) are hidden at the game's hand instead of moved. Every segment should vanish (both halves of Yuna's staff: its 1792-byte segment too); a part still drawn is one the keys did not match.");
         ImGui.TextWrapped("Grips of:"); ui_same();

@@ -27,14 +27,17 @@
 //                       show); the cut halves, sparks, cut lines and the blades; the odt: lines
 //   Arb / trig_hold     the input thread: a new press of a Bushido button by the player cancels our press while no poll has
 //                       carried it yet; the VR triggers are held back during a targets round
-//   the real sword      (branch od-sword, 13 Dec 2026) a hand holding the character's own sword (weapon hands' stage 2b: Auron's
-//                       right hand in a Bushido window; HandIn::sword_tip, ffxvr_odsword.h) strikes with that sword: the glue draws
-//                       it turned onto this blade's own line (the grip's -Z tilted by the pitch, as before), so the swept segment
-//                       runs along that line from the blade's start to the drawn tip (sword_geo: straight, a point every 5 cm or
+//   the real sword      (branch od-sword, 13 Dec 2026; od-sword2, 19 Dec) a hand holding the character's own sword (weapon
+//                       hands' stage 2b: Auron's right hand in a Bushido window; HandIn::sword and sword_tip, ffxvr_odsword.h)
+//                       strikes with that sword AS IT IS DRAWN: the sword keeps its tuned grip (nothing turns it; the 13 Dec
+//                       build laid it on this blade's -Z line, which the owner undid on 19 Dec), and the swept segment runs
+//                       along the drawn blade (ods::line_of, rigid in the grip frame: from the weapon's root along the model's
+//                       blade axis; hand_blade) from 6 cm past the root to the tip (sword_geo: straight, a point every 5 cm or
 //                       closer, up to 16 sub-steps a pair instead of 6, so a 1.2 m blade swung fast at 90 or 30 Hz cannot pass a
 //                       target between two samples or cut a corner of its arc), the contact's speed and the
-//                       pass's direction measured where it crosses the sphere, the trail along it; the left hand keeps its gold
-//                       blade. A change between the two lengths starts that hand's pairs afresh (no sweep from one to the other)
+//                       pass's direction measured where it crosses the sphere, the trail along it; the blade pitch does not
+//                       apply to it; the left hand keeps its gold
+//                       blade. A change between the two geometries starts that hand's pairs afresh (no sweep from one to the other)
 //
 // Game facts (our exe; ffxvr_odgest.h has the addresses): Auron's state 4 compares the new-press word (u16 0x25D09D4, the
 // newly pressed bits of a new pad packet) with seq[progress]: equal -> progress + 1, other non-zero -> progress 0; progress
@@ -482,10 +485,11 @@ inline int odv_window(int win, bool targets) { return win == odg::OD_AURON && ta
 enum End { E_NONE = 0, E_SUCCESS, E_TIMEOUT, E_CLOSED, E_ABORTED, E_N };
 static const char* const k_end_name[E_N] = { "-", "success", "timed out", "closed (the window ended another way)", "interrupted (an overdrive window opened)" };
 struct HandIn { bool ok = false; V3 p; float q[4] = { 0.f, 0.f, 0.f, 1.f };
-                float sword_tip = 0.f; };   // od-sword: > 0: the character's own sword is drawn on this hand's blade line (weapon hands, stage 2b; ods::force),
-                                            // its tip this far along the line (m); 0: the blade of the settings
-/// od-sword: a hand's geometry with the real sword: the round's (its line, sphere, speed, direction tolerance), from the blade's own
-/// start to the drawn tip (ods::hit_end), straight, a sample point every 5 cm or closer up to a 1.55 m segment (8..32 points; review
+                float sword_tip = 0.f;      // od-sword: > 0 (with sword.ok): this hand holds the character's own sword (weapon hands, stage 2b), drawn with its
+                                            // tuned grip; the tip's distance from the weapon's root along the blade (m); 0: the blade of the settings
+                ods::Line sword; };         // od-sword2: ... the drawn blade's line in this hand's GRIP frame (ods::line_of: the root, the blade's direction)
+/// od-sword: a hand's geometry with the real sword: the round's (its sphere, speed, direction tolerance), from the blade's own
+/// start (g.s0 past the weapon's root) to the drawn tip (ods::hit_end), straight, a sample point every 5 cm or closer up to a 1.55 m segment (8..32 points; review
 /// N2: 9.5 cm at the 3 m clamp, still under the 16 cm sphere at size 0.6), up to 16 sub-steps a pair (0.15 rad
 /// each: a 1.2 m blade's chords stay within 4 mm of its arc up to 2.4 rad a pair, 72 rad/s at 30 Hz; the settings' blade keeps 6).
 inline Geo sword_geo(const Geo& g, float tip) {
@@ -495,12 +499,24 @@ inline Geo sword_geo(const Geo& g, float tip) {
     return r;
 }
 /// od-sword: the hand strikes with its real sword now (not with a fist layout: the knuckles stay the knuckles).
-inline bool sword_now(const Geo& g, const HandIn& hi) { return !g.fist && std::isfinite(hi.sword_tip) && hi.sword_tip > 0.f; }
+inline bool sword_now(const Geo& g, const HandIn& hi) { return !g.fist && hi.sword.ok && std::isfinite(hi.sword_tip) && hi.sword_tip > 0.f; }
+/// od-sword2: the hand's blade pose. With the real sword (real: sword_now): the sword as drawn, the hand's grip-frame line taken
+/// into the space of the pose (p: the weapon's root, d: along its blade; the spine side u is any direction across it, the sword's
+/// geometry is straight). Otherwise the settings' blade (blade_of: the grip's -Z tilted by the pitch).
+inline Blade hand_blade(const HandIn& hi, const Geo& g, bool real) {
+    if (!real) return blade_of(hi.p, hi.q, g.pitch);
+    Blade b; b.p = hi.p + qrot(hi.q, hi.sword.o); b.d = norm(qrot(hi.q, hi.sword.d));
+    const V3 ref = std::fabs(hi.sword.d.y) < 0.9f ? v3(0.f, 1.f, 0.f) : v3(1.f, 0.f, 0.f);
+    b.u = norm(qrot(hi.q, ref - hi.sword.d * dot(ref, hi.sword.d)));
+    if (len(b.d) < 0.5f || len(b.u) < 0.5f || !finite3(b.p)) return blade_of(hi.p, hi.q, g.pitch);   // (not expected: sword_now needs a usable line)
+    return b;
+}
 struct In {
     double t = 0.0; bool sample_new = true;                     // the poses' clock (s); new poses since the last tick
     HandIn hand[2]; V3 eye = v3(0.f, 1.6f, 0.f); float head_q[4] = { 0.f, 0.f, 0.f, 1.f }; uint32_t space_epoch = 0;
     bool targets_mode = false;                                  // od_gest_auron = 2 with the gestures on
     bool real_blade[2] = { false, false };                      // weapon-hands (stage 2b): the hand holds the character's real weapon: no blade body drawn (the trail stays)
+    bool show_line = false;                                     // od-sword2 (Developer): a hand striking with its real sword draws the measured segment as a thin line
     const char* sword_desc = nullptr;                           // od-sword: the right hand's real sword in words (ods::describe), for the odt: line
     int win = odg::OD_NONE, inject = odg::OD_NONE;              // the gesture driver's window and gate (odg::FrameOut)
     bool fresh = false; int16_t prog = 0; int auron = 0; int timer = 0; float left = 0.f;   // the od block this frame
@@ -636,6 +652,7 @@ struct Runner {
     Cfg cfg; Round r; HandTrack ht[2]; Inject inj; Stats st, last_st; Cut cut[k_cut_n]; int cut_next = 0;
     uint32_t rounds = 0; double hap_t[2] = { -1.0, -1.0 };
     Stretch tm;                                                  // the countdown's stretch (od_targets_time)
+    bool end_real[2] = { false, false };                         // od-sword2: the hand struck with its real sword when the round ended: no glowing blade or trail of the settings' line in the end's fade
     bool art = false;                                            // the textured medallions (the glue: the local pack loaded, F8 "target art" on, the shader ready)
     bool art_arrow = false;                                      // ... and the pack's own arrow.png (else the procedural bold arrow)
     uint32_t phys_seen = 0; int phys_frames = 1000; double phys_note_t = -1e300;   // the settle in frames (review S2); when the last new press was noticed
@@ -689,6 +706,7 @@ struct Runner {
     // -- a round ------------------------------------------------------------------------------------------------------------
     void open(const uint16_t* seq, int n, const odg::AuronMap& m, bool practice, const In& in) {
         r = Round{}; r.on = true; r.practice = practice; r.t_open = in.t; r.n = n < 0 ? 0 : n > k_n_max ? k_n_max : n; r.map = m;
+        end_real[0] = end_real[1] = false;
         r.g = geo(cfg); r.epoch = in.space_epoch;
         latch_now(in);
         for (int i = 0; i < r.n; ++i) { Tgt& g = r.tg[i]; g = Tgt{}; g.val = seq[i]; r.seq[i] = seq[i]; g.sym = odv::glyph_of(m, seq[i]); }
@@ -713,6 +731,7 @@ struct Runner {
     void finish(int kind, double t, TickOut& o) {
         if (!r.on) return;
         r.on = false; r.end = kind; r.t_end = t; inj.inflight = -1; tm.reset();   // (no countdown write after the window closed)
+        end_real[0] = ht[0].real; end_real[1] = ht[1].real;
         st.end = kind; st.presses = inj.presses; st.resends = inj.resends; st.cancels = inj.cancels; st.stop_why = r.stopped ? inj.stop_why : 0;
         st.verts_max = verts_max; st.dropped = verts_dropped; verts_max = 0; verts_dropped = 0;
         last_st = st;
@@ -810,12 +829,12 @@ struct Runner {
     }
     void hand_sample(int h, const HandIn& hi, double t, TickOut& o, int* nh) {
         HandTrack& k = ht[h];
-        const bool real = sword_now(r.g, hi);   // od-sword: the real sword on this blade's line, to its drawn tip
+        const bool real = sword_now(r.g, hi);   // od-sword: the real sword as drawn, to its tip
         const Geo gh = real ? sword_geo(r.g, hi.sword_tip) : r.g; const Geo& g = gh;
         if (!hi.ok || !finite3(hi.p)) { k.have = false; k.pend_n = 0; k.in_contact = k.fast_wrong = 0; return; }
         if (real != k.real) { k.real = real; k.have = false; k.in_contact = k.fast_wrong = 0; k.tr_n = 0; }   // od-sword: the geometry changed: start afresh (no sweep or trail across it)
         if (r.on) { st.samples[h]++; if (real) st.sw_n[h]++; }
-        const Blade b = blade_of(hi.p, hi.q, g.pitch);
+        const Blade b = hand_blade(hi, g, real);
         if (!k.have) { k.have = true; k.b = b; k.t = t; k.have_step = false; k.pend_n = 0; k.trail(blade_pt(b, g, g.s0), blade_pt(b, g, g.s1), t, false); return; }
         const double dt = t - k.t;
         if (!(dt > 1e-4) || dt > k_gap_s) { k.b = b; k.t = t; k.have_step = false; k.pend_n = 0; k.in_contact = k.fast_wrong = 0; k.trail(blade_pt(b, g, g.s0), blade_pt(b, g, g.s1), t, false); return; }
@@ -1394,7 +1413,9 @@ struct Runner {
     /// steel-cyan (right); brighter above the speed threshold; a ribbon trail of the last 6 samples.
     void draw_blade(int h, const In& in, float A, Out& o) const {
         const HandIn& hi = in.hand[h]; if (!hi.ok || !finite3(hi.p) || r.g.fist) return;
-        const Geo gh = sword_now(r.g, hi) ? sword_geo(r.g, hi.sword_tip) : r.g; const Geo& g = gh; const Blade b = blade_of(hi.p, hi.q, g.pitch);
+        const bool real = sword_now(r.g, hi);
+        if (!r.on && end_real[h] && !real) return;   // od-sword2: the round was fought with the real sword and the latch has let go: nothing of the settings' blade fades in
+        const Geo gh = real ? sword_geo(r.g, hi.sword_tip) : r.g; const Geo& g = gh; const Blade b = hand_blade(hi, g, real);
         const HandTrack& k = ht[h]; const bool fast = k.tip_speed > g.speed;
         const Col tint = h == 0 ? col(1.f, 0.78f, 0.36f, 1.f) : col(0.64f, 0.88f, 0.96f, 1.f);
         // the trail (oldest first, under the blade)
@@ -1407,7 +1428,13 @@ struct Runner {
             o.quad(k.tr_root[a], t0, k.tr_root[c], t0, mc, t0, ma, t0);
             o.quad(ma, t1, mc, t1, k.tr_tip[c], t1, k.tr_tip[a], t1);
         }
-        if (in.real_blade[h]) return;   // weapon-hands (stage 2b): the character's real weapon is drawn in this hand; its trail stays
+        if (in.real_blade[h]) {   // weapon-hands (stage 2b): the character's real weapon is drawn in this hand; its trail stays
+            if (in.show_line && real) {   // od-sword2 (Developer): the measured segment, to hold against the drawn blade
+                const Col lc = col(1.f, 0.35f, 0.9f, 0.9f * A);
+                odv::glow_line(o, blade_pt(b, g, g.s0), blade_pt(b, g, g.s1), 0.003f, lc, lc, in.eye);
+            }
+            return;
+        }
         const V3 side = norm(cross(b.d, b.u));
         const float gl = fast ? 0.9f : 0.5f;
         const int NS = 6;

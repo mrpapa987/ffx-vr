@@ -6,7 +6,7 @@
 // no Windows, no D3D; the glue is ffxvr_wpnh_set in ffxvr_native.cpp (the draws are moved by carry, ffxvr_carry.h, slots 0 and 1,
 // with the F_GRIP target: the controller's grip pose, latched at every tick with the VR hands on or off), managed
 // weapon_hands.cs reads the game.
-// Unit-tested in scratch (wpnh_chk/wpnh_test.cpp). The evidence: docs/design-notes.md "Weapon hands, stages 1, 2 and 2b" (the
+// Unit-tested in scratch (wpnh_chk/wpnh_test.cpp); the overdrive hold also in tests/odsword (run.sh). The evidence: docs/design-notes.md "Weapon hands, stages 1, 2 and 2b" (the
 // owner's logs of 28 Nov: the third-person one and the first-person one).
 //
 // The held rule (each frame; HELD only when all hold, else the game's own draw):
@@ -24,7 +24,7 @@
 //   new model with new keys) keeps the weight while he guards with the same weapon actor, for at most k_change_s: nothing is drawn
 //   at alpha 0, and the new model comes up in the hand once its keys are built (Out::keys says when a hand's keys may be used).
 // The overdrive windows (stage 2b, F_OD): with Tidus's Swordplay swing gesture or Auron's strike the targets on, a latch holds the
-// weapon whatever the motion. It starts on an edge: his motion 0x78 beginning while his command is his overdrive (C_ODCMD: the
+// weapon whatever the motion, drawn with the same tuned grip as in the rest of the battle (od-sword2, 19 Dec 2026: nothing turns it). It starts on an edge: his motion 0x78 beginning while his command is his overdrive (C_ODCMD: the
 // running command's cue holds Swordplay 0x3119 or Bushido 0x311B; 0x78 is the game's generic MOT_SKILL_00, so other skills start
 // with it too), or his od state word going from 0 to 1 or more. It ends when the window closes (the word back to 0 after it was 1
 // or more), on an attack or a move, when his root leaves home before any window opened (rule 5 holds until then; Auron's Bushido
@@ -55,8 +55,9 @@ constexpr double k_change_s = 2.0;            // a weapon change's hold (the log
 constexpr int   k_od_keep = 3;                // frames an od read may fail before the word counts as 0 (OdKeep)
 
 // -- the push (managed weapon_hands.cs WhPush; x86, 4-byte fields; native checks bytes) ------------------------------------------
-enum : int32_t { F_ON = 1, F_ARMOUR = 2, F_OD = 4, F_SWORD = 8, F_LOG = 16, F_IDTEST = 32 };   // F_IDTEST: hide the matched draws instead (carry::F_HIDE; Developer);
-                                                                                                // F_SWORD (od-sword; was F_TIP): the overdrive hold draws the sword on the glowing blade's line, and the hits use it (ffxvr_odsword.h)
+enum : int32_t { F_ON = 1, F_ARMOUR = 2, F_OD = 4, F_SWORD = 8, F_LOG = 16, F_IDTEST = 32, F_LINE = 64 };   // F_IDTEST: hide the matched draws instead (carry::F_HIDE; Developer);
+                                                                                                // F_SWORD (od-sword; was F_TIP): in the overdrive hold the hits are measured on the sword as drawn (ffxvr_odsword.h; od-sword2:
+                                                                                                // the sword itself is never turned); F_LINE (od-sword2; Developer, a session): the measured line is drawn as a thin line
 enum : int32_t { C_RIDES = 1, C_OFF0 = 2, C_OFF1 = 4, C_DEAD = 8, C_STONE = 16, C_TAG = 32, C_ODCMD = 64 };   // C_ODCMD: his running command is his overdrive
 struct Hand {
     int32_t  slot;                 // the actor's table slot (-1: no actor)
@@ -105,8 +106,13 @@ inline void grip_matrix(const float* g, float* m) {
 /// Weapon: x y z a b c blade. Tidus, Yuna, Auron, Kimahri from their idle bone dumps (seeds.py); Wakka's ball moved to the palm
 /// side (his joint holds it 12 cm off the hand); Lulu's doll and Rikku's weapon have no dump: guesses. Armour: one guess for all,
 /// 13 cm behind the controller and 7.5 cm down (the forearm), the hand bone's frame.
+/// od-sword2 (19 Dec 2026): Tidus's c was 176, his weapon BONE's angle. His sword's draws use a frame a quarter turn about z from
+/// that bone (the owner's 19 Dec log: the draw's x, y, z lie on the bone's +y, -x, +z in every dump; Auron's sword is drawn in its
+/// bone's own frame), and the grip places the draw's frame: c is 176 + 90 = 266 = -94. With it the game's own hold puts the model's
+/// +x along the fist, as Auron's seed does (ffxvr_odsword.h k_model). Yuna's and Kimahri's seeds are their bones' too and were not
+/// checked against their draws (no log of them followed since): they have no overdrive sword, and the owner tunes by eye.
 constexpr float k_seed[k_chr_n][7] = {
-    {  1.4f,  0.0f, 0.0f,    0.f,  -5.f,  176.f, 100.f },   // Tidus
+    {  1.4f,  0.0f, 0.0f,    0.f,  -5.f,  -94.f, 100.f },   // Tidus
     {  1.8f, -0.6f, 0.9f, -101.f,  12.f,  -88.f,   0.f },   // Yuna
     {  3.5f,  0.1f, 0.0f,  -43.f,  -5.f, -104.f, 120.f },   // Auron
     { -0.1f,  0.0f, 0.0f,    0.f,   3.f, -175.f,   0.f },   // Kimahri
@@ -174,7 +180,7 @@ inline bool finite3(const float* v) { return std::isfinite(v[0]) && std::isfinit
 
 /// Per battle (the wpnh: line).
 struct Sum {
-    uint32_t frames = 0, frames_held = 0, takes = 0, od_windows = 0;
+    uint32_t frames = 0, frames_held = 0, takes = 0, od_windows = 0;   // od_windows: the latch's holds in which a window opened
     double   held_s = 0.0;
     uint32_t back[W_N] = {};       // hand-backs (the weight leaving 1 or a take broken off) by reason
     uint32_t rebuilds[2] = {};     // new key sets seen (per hand)
@@ -255,9 +261,12 @@ struct Rule {
         if (!od_on) latch = false;
         else {
             const bool edge = (p.motion == 0x78 && prev_motion != 0x78 && (p.cflags & C_ODCMD) != 0) || (od_word >= 1 && prev_od == 0);
-            if (!latch && edge && cls != W_ATTACK && cls != W_MOVE) { latch = true; saw_window = od_word >= 1; latch_t0 = t; }
+            if (!latch && edge && cls != W_ATTACK && cls != W_MOVE) { latch = true; saw_window = false; latch_t0 = t; }
             if (latch) {
-                if (od_word >= 1 && !saw_window) saw_window = true;
+                // od-sword2: a window is counted when it opens under the latch, whether the weapon was taken before the latch (the
+                // usual case: he stood idle with it in the hand) or during it. It was counted only for a take begun under the
+                // latch, so the 19 Dec log said "0 overdrive windows" for a Swordplay and a Bushido that were both held.
+                if (od_word >= 1 && !saw_window) { saw_window = true; sum.od_windows++; }
                 if (saw_window && od_word == 0) od_end = W_OD_END;
                 else if (cls == W_ATTACK || cls == W_MOVE) od_end = cls;
                 else if (!saw_window && !(t - latch_t0 <= k_od_wait_s)) od_end = W_OD_WAIT;
@@ -281,7 +290,7 @@ struct Rule {
         const bool want = why == W_NONE;
         take = want ? (take < 1000000 ? take + 1 : take) : 0;
         const float tgt = want && (take >= k_take_frames || target > 0.f) ? 1.f : 0.f;
-        if (tgt == 1.f && target == 0.f) { sum.takes++; if (latch) sum.od_windows++; }
+        if (tgt == 1.f && target == 0.f) sum.takes++;
         if (tgt == 0.f && target == 1.f) {
             sum.back[why]++;
             rate_s = (why == W_OD_END && chr == 2) ? k_blend_auron_od_s : k_blend_s;   // Auron's hand-back at his Bushido window's end

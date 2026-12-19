@@ -1,0 +1,222 @@
+// SPDX-License-Identifier: MIT
+// odsword_test.cpp -- the real sword in the overdrive windows (ffxvr_odsword.h, od-sword2, 19 Dec 2026) and what it rests on in
+// ffxvr_wpnh.h, ffxvr_odtarget.h and ffxvr_odvis.h. Pure headers only: g++ on Linux, no Windows, no game. Run: tests/odsword/run.sh
+#include <cmath>
+#include <cstdio>
+#include <cstdlib>
+#include <cstring>
+
+#include "ffxvr_odsword.h"
+#include "ffxvr_odtarget.h"
+
+using odg::V3; using odg::v3; using odg::dot; using odg::len;
+
+static int g_fail = 0, g_n = 0;
+static void check(bool ok, const char* what) { g_n++; if (!ok) g_fail++; printf("%s  %s\n", ok ? "PASS" : "FAIL", what); }
+static bool near3(V3 a, V3 b, float e) { return len(a - b) <= e; }
+static float frand(unsigned& s, float lo, float hi) { s = s * 1664525u + 1013904223u; return lo + (hi - lo) * static_cast<float>((s >> 8) & 0xFFFFFF) / 16777215.f; }
+static void quat_axis(V3 ax, float ang, float* q) { const V3 a = odv::norm(ax); const float s = std::sin(0.5f * ang); q[0] = a.x * s; q[1] = a.y * s; q[2] = a.z * s; q[3] = std::cos(0.5f * ang); }
+
+// two tuned grips (x y z cm, a b c deg, blade cm), as a player's ini holds them
+static const float k_tidus[7] = { 1.4f, -0.1f, 0.f, 71.f, -18.f, -139.f, 100.f };
+static const float k_auron[7] = { 3.5f, 0.1f, 0.f, 68.f, -20.f, -122.f, 120.f };
+
+// -- the axis table against the seeds ----------------------------------------------------------------------------------------------
+static void test_axes() {
+    for (int c = 0; c < wpnh::k_chr_n; ++c) {
+        const bool sword = c == 0 || c == 2;
+        char w[96]; snprintf(w, sizeof(w), "chr %d: %s", c, sword ? "a sword, its axis the seed's (the model direction on the grip's -Z)" : "no sword");
+        bool ok = ods::has_sword(c) == sword;
+        if (sword) {
+            float a[3], ex[3]; ods::axis_from_seed(wpnh::k_seed[c], a, ex);
+            ok = ok && a[0] == ods::k_model[c].axis[0] && a[1] == ods::k_model[c].axis[1] && a[2] == ods::k_model[c].axis[2];
+            const float off = std::acos(ex[0] * a[0] + ex[1] * a[1] + ex[2] * a[2]) * 57.29578f;
+            ok = ok && off < 20.f;
+            printf("      %s: the seed puts the model's %s on the grip's -Z, %.1f deg off\n", ods::k_model[c].name, ods::axis_name(ods::k_model[c].axis), static_cast<double>(off));
+        }
+        check(ok, w);
+    }
+    check(std::strcmp(ods::axis_name(ods::k_model[0].axis), "+x") == 0 && std::strcmp(ods::axis_name(ods::k_model[2].axis), "+x") == 0, "both swords: the model's +x");
+    check(wpnh::k_seed[0][5] == -94.f, "Tidus's seed: c -94 (the draw's frame, a quarter turn about z from his weapon bone's 176)");
+}
+
+// -- the line is the sword as drawn ----------------------------------------------------------------------------------------------------
+static void test_line() {
+    unsigned s = 12345u; bool all = true; float worst = 0.f;
+    for (int i = 0; i < 2000; ++i) {
+        const int chr = (i & 1) ? 2 : 0;
+        float g[7] = { frand(s, -30.f, 30.f), frand(s, -30.f, 30.f), frand(s, -30.f, 30.f), frand(s, -180.f, 180.f), frand(s, -180.f, 180.f), frand(s, -180.f, 180.f), frand(s, 0.f, 250.f) };
+        if (i == 0) std::memcpy(g, k_tidus, sizeof(g));
+        if (i == 1) std::memcpy(g, k_auron, sizeof(g));
+        const ods::Line l = ods::line_of(g, chr);
+        float m[12]; wpnh::grip_matrix(g, m);   // the matrix carry draws the weapon with
+        bool lg = false; const float L = ods::blade_len(g, chr, &lg);
+        const float* a = ods::k_model[chr].axis;
+        // the model point L along the blade axis, as that matrix places it in the grip frame
+        const V3 mp = v3(a[0] * L, a[1] * L, a[2] * L);
+        const V3 drawn = v3(m[0] * mp.x + m[1] * mp.y + m[2] * mp.z + m[3], m[4] * mp.x + m[5] * mp.y + m[6] * mp.z + m[7], m[8] * mp.x + m[9] * mp.y + m[10] * mp.z + m[11]);
+        const float e = len(l.at(L) - drawn); if (e > worst) worst = e;
+        if (!l.ok || e > 2e-4f || !near3(l.o, v3(m[3], m[7], m[11]), 1e-6f) || std::fabs(len(l.d) - 1.f) > 1e-4f) all = false;
+        if (lg != (g[6] >= 5.f) || std::fabs(L - (lg ? g[6] * 0.01f : ods::k_model[chr].len)) > 1e-6f) all = false;
+        // in the XR space of a pose: the same points under the grip pose
+        float q[4]; quat_axis(v3(frand(s, -1.f, 1.f), frand(s, -1.f, 1.f), frand(s, -1.f, 1.f) + 1.5f), frand(s, -3.f, 3.f), q);
+        const V3 p = v3(frand(s, -1.f, 1.f), frand(s, 0.f, 2.f), frand(s, -1.f, 1.f));
+        const ods::Line x = ods::to_xr(l, p, q);
+        if (!x.ok || !near3(x.at(L), p + odv::qrot(q, drawn), 1e-3f) || !near3(x.o, p + odv::qrot(q, l.o), 1e-4f)) all = false;
+    }
+    printf("      2000 grips: the line's point at the blade's length against the drawn model's tip: worst %.2g m\n", static_cast<double>(worst));
+    check(all, "line_of = the tuned grip's own matrix on the model's blade axis, from the weapon's root (2000 random grips, both swords); to_xr follows the grip pose");
+    check(!ods::line_of(k_tidus, 1).ok && !ods::line_of(nullptr, 0).ok, "no line for a character without a sword, or without a grip");
+    float bad[7]; std::memcpy(bad, k_tidus, sizeof(bad)); bad[4] = NAN;
+    check(!ods::line_of(bad, 0).ok, "no line for a grip that is not finite");
+    float q0[4] = { 0.f, 0.f, 0.f, 0.f };
+    check(!ods::to_xr(ods::line_of(k_tidus, 0), v3(0.f, 1.f, 0.f), q0).ok, "to_xr: not ok without a usable grip quaternion");
+    float sh[7]; std::memcpy(sh, k_auron, sizeof(sh)); sh[6] = 3.f;
+    bool lg = true; check(std::fabs(ods::blade_len(sh, 2, &lg) - 1.20f) < 1e-6f && !lg, "a blade value under 5 cm: the built-in length (Auron 120 cm)");
+    check(ods::hit_end(0.06f, 1.20f) == 1.20f && std::fabs(ods::hit_end(0.06f, 0.10f) - 0.26f) < 1e-6f && ods::hit_end(0.06f, 9.f) == 3.f, "hit_end: the tip, at least 20 cm past the start, at most 3 m");
+    check(ods::swing_s(0.05f, 1.f) == 0.50f && ods::swing_s(0.05f, 0.30f) == 0.30f && ods::swing_s(0.60f, 1.f) == 0.60f, "swing_s: 50 cm out, within the segment");
+    char d[200]; const ods::Line la = ods::line_of(k_auron, 2);
+    ods::describe(d, sizeof(d), 2, la, ods::blade_len(k_auron, 2), true);
+    printf("      %s\n", d);
+    check(std::strcmp(d, "Auron's sword as drawn: model +x from (3.5 0.1 0.0) cm along (0.07 -0.60 -0.80), grip frame, 37 deg off its -Z; tip 120 cm (the grip's blade value)") == 0, "describe: the line's words");
+    char t[240]; const ods::Line lt = ods::line_of(k_tidus, 0); ods::describe(t, sizeof(t), 0, lt, ods::blade_len(k_tidus, 0), true);
+    printf("      %s\n", t);
+    check(std::strlen(t) < 199 && std::strstr(t, "Tidus's sword as drawn: model +x") == t, "describe: Tidus's fits 200 bytes");
+}
+
+// -- the weapon-hands rule through an overdrive: held as before it, a window counted ---------------------------------------------------------
+static wpnh::Push push_of(int chr, int motion, int cflags) {
+    wpnh::Push p; std::memset(&p, 0, sizeof(p));
+    p.bytes = static_cast<int32_t>(sizeof(p)); p.flags = wpnh::F_ON | wpnh::F_OD | wpnh::F_SWORD; p.battle = 1; p.chr = chr; p.motion = motion; p.idle = 0x10;
+    p.cflags = wpnh::C_RIDES | cflags; p.root[0] = 12.f; p.root[1] = 0.f; p.root[2] = -30.f;
+    for (int h = 0; h < 2; ++h) {
+        wpnh::Hand& x = p.h[h]; x.slot = 16 + h; x.model = 0x1000u + static_cast<uint32_t>(h); x.model_id = 0x4016 + h; x.hide = 0; x.alpha = 1.f; x.attached = 1;
+        x.nkeys = 3; x.kslot = x.slot; x.kmodel = x.model; x.kmodel_id = x.model_id; x.kbattle = 1; x.navoid = 0;
+    }
+    return p;
+}
+static void test_rule(int chr, const char* name) {
+    wpnh::Rule r; double t = 100.0; const double dt = 1.0 / 90.0;
+    bool held = true, latched_all = true; float w_min = 1.f; int frames_latched = 0; wpnh::Out o;
+    auto run = [&](int motion, int cflags, int od, int n, bool in_od) {
+        for (int i = 0; i < n; ++i) {
+            o = r.step(push_of(chr, motion, cflags), t, od, true); t += dt;
+            if (in_od) { if (o.w[0] < w_min) w_min = o.w[0]; if (!o.latched) latched_all = false; else frames_latched++; if (o.why != wpnh::W_NONE) held = false; }
+        }
+    };
+    run(0x10, 0, 0, 180, false);                         // idle: taken into the hand
+    const bool taken = o.w[0] >= 1.f && !o.latched;
+    run(0x78, wpnh::C_ODCMD, 0, 30, true);               // the overdrive's skill motion, his command his overdrive: the latch
+    run(0x79, wpnh::C_ODCMD, 0, 21, true);
+    run(chr == 2 ? 0xB0 : 0x79, wpnh::C_ODCMD, 0, 130, true);   // Auron's stance, the window not open yet
+    run(chr == 2 ? 0xB0 : 0x79, wpnh::C_ODCMD, 3, 5, true);     // the window opens
+    run(chr == 2 ? 0xB0 : 0x79, wpnh::C_ODCMD, 4, 600, true);   // the input window
+    run(chr == 2 ? 0xB0 : 0x79, wpnh::C_ODCMD, 5, 30, true);    // the result
+    o = r.step(push_of(chr, chr == 2 ? 0xB1 : 0x79, wpnh::C_ODCMD), t, 0, true); t += dt;   // the word back to 0: the window ended
+    char w[160];
+    snprintf(w, sizeof(w), "%s: the weapon was in the hand before the overdrive, and stays there through it with weight 1 (min %.2f), latched %d frames", name, static_cast<double>(w_min), frames_latched);
+    check(taken && held && latched_all && w_min >= 1.f, w);
+    snprintf(w, sizeof(w), "%s: the window's end hands it back (\"%s\"), one take, one overdrive window counted (was 0: counted only for a take begun under the latch)", name, wpnh::why_name(o.why));
+    check(o.why == wpnh::W_OD_END && !o.latched && r.sum.takes == 1 && r.sum.od_windows == 1 && r.sum.back[wpnh::W_OD_END] == 1, w);
+}
+
+// -- Auron's targets are cut by the sword as drawn ----------------------------------------------------------------------------------------------
+struct Swing { V3 base; float y0, y1; };   // the grip's place: base + (0, y, 0), y from y0 to y1
+static bool cut_one(bool sword, const Swing& sw, odt::Runner* keep = nullptr, odt::In* last = nullptr) {
+    odt::Runner rn; odt::In in; in.t = 10.0; in.eye = v3(0.f, 1.6f, 0.f);
+    in.hand[0].ok = false; in.hand[1].ok = true; in.hand[1].p = sw.base + v3(0.f, sw.y0, 0.f);
+    const uint16_t seq[1] = { 0x4000 };   // Down
+    if (!rn.start_practice(seq, 1, odg::k_auron_map, in)) return false;
+    const ods::Line l = ods::line_of(k_auron, 2);
+    odt::TickOut o; const int n = 24;
+    for (int i = 0; i <= n; ++i) {
+        in.t = 10.0 + 0.30 + i / 90.0;
+        in.hand[1].p = sw.base + v3(0.f, sw.y0 + (sw.y1 - sw.y0) * static_cast<float>(i) / static_cast<float>(n), 0.f);
+        in.hand[1].sword_tip = sword ? ods::blade_len(k_auron, 2) : 0.f; in.hand[1].sword = sword ? l : ods::Line();
+        in.real_blade[1] = true;   // the sword is drawn in the hand either way
+        rn.tick(in, o);
+    }
+    const bool struck = rn.r.n == 1 && rn.r.tg[0].struck;
+    if (keep) *keep = rn;
+    if (last) *last = in;
+    return struck;
+}
+static void test_targets() {
+    odt::Runner probe; odt::In pin; pin.t = 10.0; pin.eye = v3(0.f, 1.6f, 0.f); pin.hand[1].ok = true; pin.hand[1].p = v3(0.2f, 1.2f, -0.2f);
+    const uint16_t seq[1] = { 0x4000 }; probe.start_practice(seq, 1, odg::k_auron_map, pin);
+    const V3 C = probe.spot_i(0);
+    const ods::Line l = ods::line_of(k_auron, 2);
+    // A: the drawn blade's point 80 cm from the root passes down through the target (the grip's rotation is the identity: the grip
+    //    frame is the room's). The old line (the grip's -Z) stays more than 20 cm from the target the whole way.
+    const Swing a = { C - l.at(0.80f), 0.30f, -0.30f };
+    // B: the old line's point 40 cm out passes down through the target; the drawn blade stays clear of it.
+    const Swing b = { C - v3(0.f, 0.f, -0.40f), 0.10f, -0.50f };
+    odt::Runner ra; odt::In ia;
+    check(cut_one(true, a, &ra, &ia), "the sword's blade (80 cm up it) through the target: cut");
+    check(ra.st.sw_n[1] > 0 && ra.st.sw_n[1] == ra.st.samples[1], "... every sample of that round measured on the real sword");
+    check(!cut_one(false, a), "the same swing with the setting off (the settings' blade on the grip's -Z): no cut, the old line is elsewhere");
+    check(cut_one(false, b), "the old line (40 cm out on the grip's -Z) through the target, the setting off: cut");
+    check(!cut_one(true, b), "the same swing with the real sword: no cut (the sword as drawn is not on the old line)");
+    // the trail and the Developer line are on the measured segment; the glowing blade's body is not drawn; nothing fades in after the round
+    odt::Runner r2 = ra; odt::In i2 = ia; i2.t += 0.02;
+    static odv::Vtx buf[odt::k_max_verts]; odv::Out o1; o1.v = buf; o1.max = odt::k_max_verts;
+    odt::In i3 = i2; i3.hand[1].ok = false;
+    static odv::Vtx buf2[odt::k_max_verts]; odv::Out o2; o2.v = buf2; o2.max = odt::k_max_verts;
+    const bool ended = !ra.r.on && ra.end_real[1];
+    i2.real_blade[1] = false; i2.hand[1].sword_tip = 0.f; i2.hand[1].sword = ods::Line();   // the latch has let go during the end's fade
+    const int n_with = r2.build(i2, o1); odt::Runner r3 = ra; const int n_without = r3.build(i3, o2);
+    check(ended && n_with == n_without && n_with > 0, "after a round fought with the real sword, the end's fade draws nothing of the settings' blade in that hand");
+    // the Developer line: during a round, 18 vertices more (one glowing line) with show_line
+    odt::Runner rl; odt::In il; il.t = 10.0; il.eye = v3(0.f, 1.6f, 0.f); il.hand[1].ok = true; il.hand[1].p = v3(0.2f, 1.2f, -0.2f);
+    il.hand[1].sword_tip = 1.2f; il.hand[1].sword = l; il.real_blade[1] = true;
+    rl.start_practice(seq, 1, odg::k_auron_map, il); odt::TickOut to; il.t += 0.2; rl.tick(il, to);
+    static odv::Vtx b3[odt::k_max_verts], b4[odt::k_max_verts]; odv::Out o3, o4; o3.v = b3; o3.max = odt::k_max_verts; o4.v = b4; o4.max = odt::k_max_verts;
+    odt::Runner rl2 = rl; const int base = rl.build(il, o3); il.show_line = true; const int withl = rl2.build(il, o4);
+    bool on_line = withl == base + 18;
+    if (on_line) {   // its vertices lie within 1 cm of the measured segment
+        const V3 A = il.hand[1].p + l.at(0.06f), B = il.hand[1].p + l.at(1.2f);
+        for (int i = base; i < withl; ++i) {
+            const V3 P = v3(b4[i].p[0], b4[i].p[1], b4[i].p[2]); const V3 AB = B - A; float u = dot(P - A, AB) / dot(AB, AB); u = u < 0.f ? 0.f : u > 1.f ? 1.f : u;
+            if (len(P - (A + AB * u)) > 0.01f) on_line = false;
+        }
+    }
+    check(on_line, "\"show the line the hits are measured on\": one thin line on the measured segment (6 cm past the root to the tip)");
+    // the blade pose itself
+    float q[4]; quat_axis(v3(0.3f, 1.f, 0.2f), 1.1f, q);
+    odt::HandIn hi; hi.ok = true; hi.p = v3(0.1f, 1.3f, -0.3f); std::memcpy(hi.q, q, sizeof(q)); hi.sword = l; hi.sword_tip = 1.2f;
+    const odt::Geo g = odt::sword_geo(odt::geo(odt::Cfg()), 1.2f);
+    const odt::Blade bl = odt::hand_blade(hi, g, true);
+    const ods::Line x = ods::to_xr(l, hi.p, q);
+    check(near3(odt::blade_pt(bl, g, g.s0), x.at(0.06f), 1e-4f) && near3(odt::blade_pt(bl, g, g.s1), x.at(1.2f), 1e-4f) && std::fabs(dot(bl.u, bl.d)) < 1e-4f && g.curve == 0.f,
+          "hand_blade: the swept segment is the drawn blade from 6 cm past the root to the tip, straight");
+    odt::Geo gp = odt::geo(odt::Cfg()); gp.pitch = 0.3f;
+    const odt::Blade b0 = odt::hand_blade(hi, gp, false), b1 = odt::blade_of(hi.p, hi.q, 0.3f);
+    check(near3(b0.d, b1.d, 1e-6f) && near3(b0.p, b1.p, 1e-6f), "hand_blade without the sword: the settings' blade (the grip's -Z, the pitch), as before");
+    hi.sword_tip = 1.2f; odt::Geo gf = odt::geo(odt::Cfg()); gf.fist = true;
+    check(!odt::sword_now(gf, hi) && odt::sword_now(odt::geo(odt::Cfg()), hi), "the fist layout ignores the sword");
+}
+
+// -- Tidus's trail and Developer line (odv) ------------------------------------------------------------------------------------------------------
+static void test_odv() {
+    const ods::Line l = ods::line_of(k_tidus, 0);
+    odv::In in; in.win = odg::OD_TIDUS; in.inject = true; in.real_blade = true; in.sword_tip = 1.0f; in.sword_o = l.o; in.sword_d = l.d;
+    float q[4]; quat_axis(v3(1.f, 0.2f, 0.f), 0.7f, q);
+    in.hand[1].ok = true; in.hand[1].p = v3(0.2f, 1.1f, -0.3f); std::memcpy(in.hand[1].q, q, sizeof(q));
+    in.hand[1].aim_ok = true; in.hand[1].aim_p = v3(0.2f, 1.1f, -0.35f); std::memcpy(in.hand[1].aim_q, q, sizeof(q));
+    V3 tip; const bool ok = odv::Vis::sword_tip_at(in, 1, &tip);
+    const ods::Line x = ods::to_xr(l, in.hand[1].p, q);
+    check(ok && near3(tip, x.at(1.0f), 1e-4f), "odv: the right hand's trail point is the drawn sword's tip (not the aim ray's)");
+    V3 dummy; odv::In off = in; off.sword_tip = 0.f;
+    check(!odv::Vis::sword_tip_at(off, 1, &dummy) && !odv::Vis::sword_tip_at(in, 0, &dummy), "odv: no sword point without the sword, or for the left hand");
+}
+
+int main() {
+    test_axes();
+    test_line();
+    test_rule(2, "Auron's Bushido");
+    test_rule(0, "Tidus's Swordplay");
+    test_targets();
+    test_odv();
+    printf("%d checks, %d failed\n", g_n, g_fail);
+    return g_fail ? 1 : 0;
+}

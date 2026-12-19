@@ -203,10 +203,12 @@ struct In {
     uint16_t seq[odg::k_seq_max] = {}; int seq_n = 0; int prog = 0; odg::AuronMap map = odg::k_auron_map;
     // weapon-hands (stage 2b): the right hand holds the character's real weapon (Tidus's sword): no light blade
     bool real_blade = false;
-    // od-sword: with real_blade, the sword is drawn on the light blade's line (the aim pose's -Z, else the grip's) with its tip this far
-    // along it (m; ffxvr_odsword.h force): the right hand's trail follows that tip instead of the hand. 0: the hand's trail, as before
-    float sword_tip = 0.f;
-    int sword_src = 0;   // od-sword review m2: the line's source as ods::line_tidus chose it (1 the aim pose, 0 the grip's -Z): the hit's and the drawn sword's rule
+    // od-sword: with real_blade, the swing is measured on the sword as drawn (od-sword2, 19 Dec 2026: the tuned grip, never turned):
+    // sword_o and sword_d are its blade's line in the right controller's GRIP frame (ffxvr_odsword.h line_of: the weapon's root, the
+    // blade's direction) and sword_tip the tip's distance from the root along it (m). The right hand's trail follows that tip
+    // instead of the hand. sword_tip 0: the hand's trail, as before
+    float sword_tip = 0.f; V3 sword_o, sword_d = v3(0.f, 0.f, -1.f);
+    bool show_line = false;   // od-sword2 (Developer): the measured line drawn as a thin line (root + 5 cm to the tip)
     // fury-count: Lulu's countdown plain without the bar art, and Fury's hit count by it (the game's u8 0x133D71F; -1: unknown, none)
     bool fury_count = false; int hits = -1;
 };
@@ -345,14 +347,17 @@ struct Vis {
         if (art != nullptr) fade_near(s, *art, a0);
         return o.n - n0;
     }
-    /// od-sword: the real sword's tip in Tidus's window (the right hand, real_blade and sword_tip set): on the light blade's line.
-    static bool sword_tip_at(const In& s, int h, V3* out) {
+    /// od-sword: the point `along` metres up the real sword's blade in Tidus's window (the right hand, real_blade and sword_tip
+    /// set): on the sword as drawn (the grip-frame line sword_o, sword_d under the grip pose).
+    static bool sword_pt_at(const In& s, int h, float along, V3* out) {
         if (h != 1 || s.win != odg::OD_TIDUS || !s.real_blade || !(s.sword_tip > 0.f) || !std::isfinite(s.sword_tip) || !s.hand[1].ok) return false;
-        const HandIn& hd = s.hand[1]; const bool aim = s.sword_src == 1;   // (review m2: the glue's rule, not aim_ok's)
-        const V3 p = aim ? hd.aim_p : hd.p; const V3 f = norm(qrot(aim ? hd.aim_q : hd.q, v3(0.f, 0.f, -1.f)));
-        if (len(f) < 0.5f) return false;
-        *out = p + f * s.sword_tip; return finite3(*out);
+        const HandIn& hd = s.hand[1];
+        const V3 d = norm(s.sword_d);
+        if (len(d) < 0.5f || !finite3(s.sword_o)) return false;
+        *out = hd.p + qrot(hd.q, s.sword_o + d * along); return finite3(*out);
     }
+    /// ... its tip.
+    static bool sword_tip_at(const In& s, int h, V3* out) { return sword_pt_at(s, h, s.sword_tip, out); }
     /// The near-eye fade over this build's vertices, the eyes half an IPD either side of s.eye (the head centre: the caller
     /// passes the midpoint of the two eye views) along the head's right.
     static void fade_near(const In& s, Out& o, int n0) {
@@ -412,6 +417,10 @@ struct Vis {
             const float hot = since >= 0.0 && since < 0.2 ? static_cast<float>(1.0 - since / 0.2) : 0.f;   // a swing: the blade whitens
             const Col c = col(0.6f + 0.4f * hot, 0.9f + 0.1f * hot, 1.f, 0.85f * k);
             glow_line(o, p + f * 0.05f, p + f * (0.05f + 0.55f * S), 0.008f * S, c, fade(c, 0.6f), s.eye);
+        }
+        if (s.show_line && s.real_blade) {   // od-sword2 (Developer): the measured line, to hold against the drawn blade
+            V3 la, lb;
+            if (sword_pt_at(s, 1, 0.05f, &la) && sword_tip_at(s, 1, &lb)) { const Col lc = col(1.f, 0.35f, 0.9f, 0.9f * k); glow_line(o, la, lb, 0.003f, lc, lc, s.eye); }
         }
         // the bar: 16 cm above the right hand (od_bar_place 1), or out in front of the eyes (0), following slowly (0.5 s), facing the eye
         const bool front = s.bar_place == 0;
