@@ -90,9 +90,10 @@ try {
     }
 
     # ---------------------------------------------------------------- the load order's lines
-    # Each case: add or remove, the file's lines, the lines after, Had, Changed. _ stands for a space, | separates lines.
+    # Each case: add or remove (the id 'ffxvr') or before (the id 'pack' added with -Before 'ffxvr'), the file's lines, the
+    # lines after, Had, Changed. _ stands for a space, | separates lines.
     Write-Host ''
-    Write-Host '[Get-FfxvrLoadOrder: mods\loadorder with ffxvr added or removed (_ is a space, | a line break)]'
+    Write-Host '[Get-FfxvrLoadOrder: mods\loadorder with an id added or removed (_ is a space, | a line break)]'
     $loCases = @(
         @('add', '', 'ffxvr', 'no', 'yes'),
         @('add', 'ffxvr', 'ffxvr', 'yes', 'no'),
@@ -104,12 +105,21 @@ try {
         @('add', '_other_|ffxvr', '_other_|ffxvr', 'yes', 'no'),
         @('remove', 'other|ffxvr_', 'other', 'yes', 'yes'),
         @('remove', 'other', 'other', 'no', 'no'),
-        @('remove', 'ffxvr', '', 'yes', 'yes')
+        @('remove', 'ffxvr', '', 'yes', 'yes'),
+        @('remove', 'ffxvr|other|FFXVR', 'other', 'yes', 'yes'),
+        @('before', 'other|ffxvr', 'other|pack|ffxvr', 'no', 'yes'),
+        @('before', 'ffxvr', 'pack|ffxvr', 'no', 'yes'),
+        @('before', 'other', 'pack|other', 'no', 'yes'),
+        @('before', '', 'pack', 'no', 'yes'),
+        @('before', 'ffxvr|pack', 'ffxvr|pack', 'yes', 'no'),
+        @('before', 'other|_FFXVR|pack_', 'other|_FFXVR|pack', 'yes', 'yes'),
+        @('before', 'other|_FFXVR', 'other|pack|_FFXVR', 'no', 'yes')
     )
     foreach ($c in $loCases) {
         $before = @()
         if ($c[1] -ne '') { $before = @($c[1].Replace('_', ' ').Split('|')) }
-        $r = Get-FfxvrLoadOrder $before 'ffxvr' -Remove:($c[0] -eq 'remove')
+        if ($c[0] -eq 'before') { $r = Get-FfxvrLoadOrder $before 'pack' -Before 'ffxvr' }
+        else { $r = Get-FfxvrLoadOrder $before 'ffxvr' -Remove:($c[0] -eq 'remove') }
         $got = (@($r.Lines) -join '|').Replace(' ', '_') + ' Had ' + (Get-StYesNo $r.Had) + ' Changed ' + (Get-StYesNo $r.Changed)
         $shown = '(no lines)'
         if ($c[1] -ne '') { $shown = $c[1] }

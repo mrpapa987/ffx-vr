@@ -668,7 +668,12 @@ LOADORDER_CASES = [
     ('add', 'ffxvr_|other', 'ffxvr|other', True, True), ('add', '_FFXVR|other|ffxvr', 'ffxvr|other', True, True),
     ('add', 'other||ffxvr', 'other|ffxvr', True, True), ('add', '_other_|ffxvr', '_other_|ffxvr', True, False),
     ('remove', 'other|ffxvr_', 'other', True, True), ('remove', 'other', 'other', False, False),
-    ('remove', 'ffxvr', '', True, True),
+    ('remove', 'ffxvr', '', True, True), ('remove', 'ffxvr|other|FFXVR', 'other', True, True),
+    # "before": the id 'pack' added with -Before 'ffxvr' (install-texture-pack); the rows above are the id 'ffxvr'
+    ('before', 'other|ffxvr', 'other|pack|ffxvr', False, True), ('before', 'ffxvr', 'pack|ffxvr', False, True),
+    ('before', 'other', 'pack|other', False, True), ('before', '', 'pack', False, True),
+    ('before', 'ffxvr|pack', 'ffxvr|pack', True, False), ('before', 'other|_FFXVR|pack_', 'other|_FFXVR|pack', True, True),
+    ('before', 'other|_FFXVR', 'other|pack|_FFXVR', False, True),
 ]
 
 
@@ -676,37 +681,53 @@ def lo_lines(cell):
     return [] if cell in ('', '(no lines)') else [x.replace('_', ' ') for x in cell.split('|')]
 
 
-def load_order(lines, mod_id, remove):
-    """tools/paths.ps1 Get-FfxvrLoadOrder, line for line: (lines, had, changed)."""
-    out, had, changed = [], False, False
+def load_order(lines, mod_id, remove=False, before=''):
+    """tools/paths.ps1 Get-FfxvrLoadOrder, line for line: (lines, had, changed, blank, untidy). OrdinalIgnoreCase is
+    written as an upper-case comparison here (the cases are ASCII)."""
+    out, had, changed, blank, untidy = [], False, False, False, False
     for ln in lines:
         t = ln.strip()
-        if t == '':
-            changed = True
+        if len(t) == 0:
+            blank = changed = True
             continue
-        if t.lower() != mod_id.lower():         # -ne: letter case ignored
+        if t.upper() != mod_id.upper():
             out.append(ln)
             continue
-        if remove or had:
-            had = changed = True
+        if had:
+            untidy = changed = True
             continue
         had = True
-        if ln != mod_id:                        # -cne: exactly
+        if remove:
             changed = True
+            continue
+        if ln != mod_id:
+            untidy = changed = True
         out.append(mod_id)
     if not remove and not had:
-        out.append(mod_id)
+        at = len(out)
+        if before:
+            at = 0
+            for i, x in enumerate(out):
+                if x.strip().upper() == before.upper():
+                    at = i
+                    break
+        out.insert(at, mod_id)
         changed = True
-    return out, had, changed
+    return out, had, changed, blank, untidy
 
 
-bad = [f'{c}: {load_order(lo_lines(c[1]), "ffxvr", c[0] == "remove")}' for c in LOADORDER_CASES
-       if load_order(lo_lines(c[1]), 'ffxvr', c[0] == 'remove') != (lo_lines(c[2]), c[3], c[4])]
-check(f'the load order over {len(LOADORDER_CASES)} cases (a padded or upper-case ffxvr line is ours and rewritten, no duplicate, blank lines dropped, other lines kept)',
+def lo_case(c):
+    """One case through the copy: (lines, had, changed)."""
+    r = load_order(lo_lines(c[1]), 'pack', before='ffxvr') if c[0] == 'before' else load_order(lo_lines(c[1]), 'ffxvr', remove=c[0] == 'remove')
+    return r[0], r[1], r[2]
+
+
+bad = [f'{c}: {lo_case(c)}' for c in LOADORDER_CASES if lo_case(c) != (lo_lines(c[2]), c[3], c[4])]
+check(f'the load order over {len(LOADORDER_CASES)} cases (a padded or upper-case line of ours is ours and rewritten, no duplicate, blank lines dropped, other lines kept, -Before)',
       not bad, '; '.join(bad) or 'ok')
 doc_cases = set()
 for ln in paths.splitlines():
-    mm = re.match(r'#\s+(add|remove)\s+(\(no lines\)|\S+)\s+->\s+(\(no lines\)|\S+)\s+Had (yes|no)\s+Changed (yes|no)\s*$', ln)
+    mm = re.match(r'#\s+(add|remove|before)\s+(\(no lines\)|\S+)\s+->\s+(\(no lines\)|\S+)\s+Had (yes|no)\s+Changed (yes|no)\s*$', ln)
     if mm:
         doc_cases.add((mm.group(1), '' if mm.group(2) == '(no lines)' else mm.group(2), '' if mm.group(3) == '(no lines)' else mm.group(3),
                        mm.group(4) == 'yes', mm.group(5) == 'yes'))
@@ -714,10 +735,13 @@ check('the same cases are in the comment above Get-FfxvrLoadOrder', doc_cases ==
       f'only in pins.py: {sorted(set(LOADORDER_CASES) - doc_cases)}; only in paths.ps1: {sorted(doc_cases - set(LOADORDER_CASES))}')
 m = re.search(r"function Get-FfxvrLoadOrder\([^)]*\)\s*\{(.*?)\n\}", paths, re.S)
 lo_src = m.group(1) if m else ''
-check('Get-FfxvrLoadOrder compares trimmed, writes back exactly the id, and keeps other lines as they are',
-      all(x in lo_src for x in ('$t = "$l".Trim()', "if ($t -eq '') { $changed = $true; continue }", 'if ($t -ne $Id) { $out.Add("$l"); continue }',
-                                'if ("$l" -cne $Id) { $changed = $true }', '$out.Add($Id)', 'foreach ($l in $Lines)'))
-      and "$_.Trim() -eq 'ffxvr'" in read('tools/check-setup.ps1'))
+check('Get-FfxvrLoadOrder compares trimmed and ordinal, writes back exactly the id, and keeps other lines as they are',
+      all(x in lo_src for x in ('$t = "$l".Trim()', 'if ($t.Length -eq 0) { $blank = $true; $changed = $true; continue }',
+                                'if (-not [string]::Equals($t, $Id, [StringComparison]::OrdinalIgnoreCase)) { $out.Add("$l"); continue }',
+                                'if (-not [string]::Equals("$l", $Id, [StringComparison]::Ordinal)) { $untidy = $true; $changed = $true }',
+                                '[string]::Equals($out[$i].Trim(), $Before, [StringComparison]::OrdinalIgnoreCase)', '$out.Add($Id)',
+                                '$out.Insert($at, $Id)', 'foreach ($l in $Lines)'))
+      and not re.search(r'\$(t|l)"?\s+-c?(eq|ne)\s', lo_src))
 
 check('install-fahrenheit (it empties bin\\): both of its "is it closed" checks include Fahrenheit\'s mod manager',
       read('tools/install-fahrenheit.ps1').count("Assert-FfxvrGameClosed 'Fahrenheit''s files' $FfxvrModExes") == 2
@@ -730,7 +754,7 @@ st_vc = set()
 for inst, vers_, want in re.findall(r"@\((\$null|\d), (\$null|'[\d.]+'), '(missing|old|ok)'\)", st):
     st_vc.add(((None, None) if inst == '$null' else (int(inst), None if vers_ == '$null' else vers_.strip("'")), want))
 st_lo = {(a, b, c, d == 'yes', e == 'yes') for a, b, c, d, e in
-         re.findall(r"@\('(add|remove)', '([^']*)', '([^']*)', '(yes|no)', '(yes|no)'\)", st)}
+         re.findall(r"@\('(add|remove|before)', '([^']*)', '([^']*)', '(yes|no)', '(yes|no)'\)", st)}
 st_path = {(a, b == 'yes') for a, b in re.findall(r"@\('([^']*)', '(yes|no)'\)", st)}
 diff = []
 for name, got, want in (('the version policy', st_verdict, set(VERDICT_CASES)), ('Visual C++', st_vc, set(VC_CASES)),
