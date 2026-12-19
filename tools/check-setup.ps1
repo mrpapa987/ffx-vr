@@ -7,17 +7,21 @@
 # install-mod.ps1 runs it at the end of an install.
 #
 # What it checks: not running as administrator; this folder (no [ or ], extracted, outside the game folder); the game folder
-# and its Steam build; Fahrenheit (fahrenheit\bin\fhstage0.exe, its version, the usual extraction mistakes); the .NET 10 x86
-# runtime; the 32-bit OpenXR runtime and implicit API layers; the installed mod (files, version against this zip, the load
-# order, diagnostics left on); FFX-60fps (found or not, fps=, its dbghelp.dll loader); GameSetting.ini
-# (V-Sync, the resolution); the Virtual Desktop Streamer; the PC's game controllers (GitHub #4: one that is not an Xbox-style
-# XInput pad may be the one the game reads); and how the last run-ffx.ps1 run ended.
+# and its Steam build; Fahrenheit (where it is: tools\paths.ps1 Find-FfxvrFh; bin\fhstage0.exe, its version: 1.0.x, an alpha
+# is a FAIL; the usual extraction mistakes; its mod manager left open); what Fahrenheit 1.0 needs installed (the .NET 11
+# runtime and the Visual C++ Redistributable: x86 a FAIL when missing, x64 a WARN); the 32-bit OpenXR runtime and implicit
+# API layers; the installed mod (files, version against this zip, the load order, diagnostics left on); Fahrenheit's newest
+# session log and FFX VR's (a hook that could not be installed) and its newest crash log; FFX-60fps (found or not, fps=, its
+# dbghelp.dll loader); GameSetting.ini (V-Sync, the resolution); the Virtual Desktop Streamer; RivaTuner (RTSS) and
+# Special K when they run; the PC's game controllers (GitHub #4: one that is not an Xbox-style XInput pad may be the one
+# the game reads); and how the last run-ffx.ps1 run ended.
 #
 #   -FromInstaller   (install-mod.ps1) a shorter header; the exit code is the number of FAIL lines (0 = none)
 #   -NoSave          do not write logs\setup-check-*.txt
 #   -DefineOnly      define the functions and return (the unit test dot-sources the script this way and replaces the
-#                    Windows-only ones: Test-CsAdmin, Get-CsRegValue, Get-CsRegValues, Get-CsProgramFilesX86, Get-CsDocuments,
-#                    Get-CsProcessNames, Get-CsDisplay, Get-CsGameControllers; paths.ps1's Get-FfxvrDotnet86Registered)
+#                    Windows-only ones: Test-CsAdmin, Get-CsRegValue, Get-CsRegValues, Get-CsProgramFilesX86,
+#                    Get-CsProgramFiles64, Get-CsDocuments, Get-CsProcessNames, Get-CsDisplay, Get-CsGameControllers;
+#                    paths.ps1's Get-FfxvrDotnetRegistered and Get-FfxvrVcRedistRaw)
 #
 # Run with (from the ffx-vr-<version> folder), or double-click "Check setup.cmd":
 #   powershell -NoProfile -ExecutionPolicy Bypass -File .\tools\check-setup.ps1
@@ -51,6 +55,7 @@ function Get-CsRegValues([string]$Key) {   # every value of a key as name -> dat
     } catch { return $null }
 }
 function Get-CsProgramFilesX86 { return ${env:ProgramFiles(x86)} }
+function Get-CsProgramFiles64 { return $env:ProgramW6432 }   # the 64-bit Program Files (in a 32-bit PowerShell too)
 function Get-CsDocuments { try { return [Environment]::GetFolderPath('MyDocuments') } catch { return $null } }
 function Get-CsProcessNames { return @(Get-Process -ErrorAction SilentlyContinue | ForEach-Object { $_.ProcessName }) }
 # The primary display (game-settings.ps1's Get-FfxvrDisplayModes, taken from that file so the two never differ): @{ Width;
@@ -272,22 +277,37 @@ function Invoke-FfxvrSetupCheck {
     }
 
     # -------- Fahrenheit
+    # Where it is: tools\paths.ps1 Find-FfxvrFh (FFXVR_FH_DIR, $FfxvrFhOverride in tools\paths.local.ps1, else
+    # <game>\fahrenheit). $fh stays $null when there is none to look at: the sections below that need it say so.
     Write-CsSection 'Fahrenheit'
-    $fhOk = $false
-    if ($game) {
-        $fh = Join-Path $game 'fahrenheit'; $bin = Join-Path $fh 'bin'
+    $procs = Get-CsProcessNames
+    $fhOk = $false; $fh = $null
+    $fhAt = Find-FfxvrFh $game
+    if ($fhAt.Error) {
+        Add-CsResult FAIL 'Fahrenheit folder' $fhAt.Error 'correct that setting so that it names the folder with Fahrenheit''s bin folder in it, or remove it to use <game>\fahrenheit'
+    } elseif (-not $fhAt.Dir) {
+        Add-CsResult INFO 'Fahrenheit' 'not checked: no game folder'
+    } else {
+        $fh = $fhAt.Dir; $bin = Join-Path $fh 'bin'
         $s0 = Join-Path $bin 'fhstage0.exe'
-        if (Test-Path -LiteralPath $s0) {
+        if ($fhAt.Found) {
             $fhOk = $true
+            try { $fh = (Get-Item -LiteralPath $fh -Force).FullName.TrimEnd('\', '/'); $bin = Join-Path $fh 'bin'; $s0 = Join-Path $bin 'fhstage0.exe' } catch { }
+            $from = if ($fhAt.Override) { "from $($fhAt.Source)" } else { 'in the game folder' }
+            Add-CsResult PASS 'Fahrenheit folder' "$fh ($from)"
             Add-CsResult PASS 'fhstage0.exe' "$s0"
-            if (-not (Test-Path -LiteralPath (Join-Path $bin 'fhstage1.dll'))) { $fhOk = $false; Add-CsResult FAIL 'fhstage1.dll' 'missing from fahrenheit\bin' "extract the whole Fahrenheit $FfxvrFhVersion zip again (README.md, section 2)" }
+            if (-not (Test-Path -LiteralPath (Join-Path $bin 'fhstage1.dll'))) { $fhOk = $false; Add-CsResult FAIL 'fhstage1.dll' "missing from $bin" "extract the whole $FfxvrFhZip again (README.md, section 2)" }
+            # The version policy (paths.ps1 Get-FfxvrFhVerdict): 1.0.x passes; an alpha (or anything below 1.0.0) fails;
+            # 1.1 and later is untested.
             $i = Get-FfxvrFhInfo $bin
-            if ($null -eq $i) { Add-CsResult WARN 'Version' 'fahrenheit\bin\fh.dll not found' "extract the whole Fahrenheit release v$FfxvrFhVersion zip again" }
-            elseif ($i.Version -match '^1\.0\.0-alpha(\d+)$' -and [int]$Matches[1] -lt 12) {
-                Add-CsResult FAIL 'Version' "$($i.Text): too old for the current game" "delete fahrenheit\bin and install release v$FfxvrFhVersion (README.md, section 2)"
-            } elseif ($i.Tested) { Add-CsResult PASS 'Version' "$($i.Text), the release FFX VR is tested with" }
-            elseif (-not $i.Version) { Add-CsResult WARN 'Version' 'fh.dll has no version' "install release v$FfxvrFhVersion (README.md, section 2)" }
-            else { Add-CsResult WARN 'Version' "$($i.Text); FFX VR is tested with v$FfxvrFhVersion" "install release v$FfxvrFhVersion if the mod misbehaves (README.md, section 2)" }
+            if ($null -eq $i) { Add-CsResult WARN 'Version' "fh.dll not found in $bin" "extract the whole $FfxvrFhZip again (README.md, section 2)" }
+            elseif ($i.Verdict -eq 'old') {
+                $fhOk = $false
+                Add-CsResult FAIL 'Version' "$($i.Text): too old. This FFX VR needs Fahrenheit $FfxvrFhVersion (or a later 1.0.x)" "update Fahrenheit to ${FfxvrFhVersion}: with the game closed delete $bin, extract $FfxvrFhZip into $fh\, then run Install.cmd again (your saves, settings and mods are kept; README.md, section 2)"
+            } elseif ($i.Verdict -eq 'tested') { Add-CsResult PASS 'Version' "$($i.Text), the release FFX VR is tested with" }
+            elseif ($i.Verdict -eq 'supported') { Add-CsResult PASS 'Version' "$($i.Text): a 1.0.x build (FFX VR is tested with release v$FfxvrFhVersion, commit $($FfxvrFhCommit.Substring(0, 7)); Fahrenheit's 1.0.x releases stay compatible)" }
+            elseif ($i.Verdict -eq 'untested') { Add-CsResult WARN 'Version' "$($i.Text): untested. FFX VR is tested with release v$FfxvrFhVersion" "install Fahrenheit $FfxvrFhVersion if the mod misbehaves (README.md, section 2)" }
+            else { Add-CsResult WARN 'Version' 'fh.dll has no version that can be read' "install Fahrenheit $FfxvrFhVersion (README.md, section 2)" }
         } else {
             # the usual mistakes: a folder named after the zip in between, bin straight in the game folder, files without bin
             $found = New-Object System.Collections.Generic.List[string]
@@ -306,17 +326,23 @@ function Invoke-FfxvrSetupCheck {
                     Add-CsResult FAIL 'fhstage0.exe' "in the wrong place: <game>\$rel" "move that bin folder so the file is <game>\fahrenheit\bin\fhstage0.exe (README.md, section 2)"
                 }
             } else {
-                Add-CsResult FAIL 'fhstage0.exe' "not found (expected $s0)" "install Fahrenheit release v${FfxvrFhVersion}: its bin folder becomes <game>\fahrenheit\bin (README.md, section 2)"
+                Add-CsResult FAIL 'fhstage0.exe' "not found (expected $s0)" "install Fahrenheit ${FfxvrFhVersion}: extract $FfxvrFhZip into <game>\fahrenheit\ so that its bin folder becomes <game>\fahrenheit\bin (README.md, section 2)"
             }
         }
-    } else { Add-CsResult INFO 'Fahrenheit' 'not checked: no game folder' }
+    }
+    # Fahrenheit's mod manager (1.0) writes mods\loadorder again when Play is pressed in it, from the list it read when it
+    # started: Install.cmd refuses while it is open.
+    if ($procs -contains 'fhmodmgr') { Add-CsResult WARN 'Mod manager' 'Fahrenheit''s mod manager (fhmodmgr.exe) is open' 'close it before you run Install.cmd: when you press Play in it, it writes the load order again from the list it read when it started' }
 
-    # -------- .NET
-    Write-CsSection '.NET'
-    $rt = Get-FfxvrDotnet86 (Get-CsProgramFilesX86)
-    if ($null -eq $rt) { Add-CsResult INFO '.NET 10 x86' 'could not be checked here (no Program Files (x86), DOTNET_ROOT or registered location)' }
-    elseif ($rt.Count -gt 0) { Add-CsResult PASS '.NET 10 x86' ($rt -join ', ') }
-    else { Add-CsResult FAIL '.NET 10 x86' 'NOT FOUND (the 32-bit runtime; the 64-bit one does not count; looked in Program Files (x86)\dotnet, DOTNET_ROOT(x86), DOTNET_ROOT and the registered x86 location)' 'Install.cmd can install it for you (it asks first); or yourself: winget install --id Microsoft.DotNet.Runtime.10 --architecture x86 -e --source winget' }
+    # -------- what Fahrenheit 1.0 needs installed (paths.ps1 Get-FfxvrPrereqs, as install-mod.ps1 looks)
+    Write-CsSection '.NET and Visual C++'
+    foreach ($q in @(Get-FfxvrPrereqs (Get-CsProgramFilesX86) (Get-CsProgramFiles64))) {
+        $wg = 'winget ' + (@($q.Winget) -join ' ')
+        if ($q.State -eq 'ok') { Add-CsResult PASS $q.Short $q.Found }
+        elseif ($q.State -eq 'unknown') { Add-CsResult INFO $q.Short 'could not be checked here (no Program Files folder, DOTNET_ROOT or registered location)' }
+        elseif ($q.Required) { Add-CsResult FAIL $q.Short "$($q.Found) (the $($q.Name): the game is 32-bit, so Fahrenheit and its mods load through the x86 one; the x64 one does not count)" "Install.cmd can install it for you (it asks first); or yourself: $wg" }
+        else { Add-CsResult WARN $q.Short "$($q.Found) (the $($q.Name))" "only Fahrenheit's own launcher and mod manager need it (Play.cmd works without it); Install.cmd can install it for you (it asks first); or yourself: $wg" }
+    }
 
     # -------- OpenXR
     Write-CsSection 'OpenXR (32-bit)'
@@ -350,14 +376,14 @@ function Invoke-FfxvrSetupCheck {
 
     # -------- the mod
     Write-CsSection 'FFX VR'
-    if ($game) {
-        $mods = Join-Path $game 'fahrenheit\mods'; $dest = Join-Path $mods 'ffxvr'
+    if ($fh) {
+        $mods = Join-Path $fh 'mods'; $dest = Join-Path $mods 'ffxvr'
         if (-not (Test-Path -LiteralPath $dest)) {
             Add-CsResult FAIL 'Installed' "not yet (no $dest; the mods folder is made by the installer)" $fixInstall
         } else {
             $need = @('ffxvr.dll', 'ffxvr_native.dll', 'openxr_loader.dll', 'ffxvr.manifest.json', 'ffxvr.deps.json', 'ffxvr.runtimeconfig.json')
             $miss = @($need | Where-Object { -not (Test-Path -LiteralPath (Join-Path $dest $_)) })
-            if ($miss.Count -gt 0) { Add-CsResult FAIL 'Installed' ('fahrenheit\mods\ffxvr\ lacks ' + ($miss -join ', ')) $fixInstall }
+            if ($miss.Count -gt 0) { Add-CsResult FAIL 'Installed' ("$dest lacks " + ($miss -join ', ')) $fixInstall }
             else { Add-CsResult PASS 'Installed' "$dest (both DLLs)" }
             $iv = Get-CsManifestVersion (Join-Path $dest 'ffxvr.manifest.json')
             if ($isZip) {
@@ -376,7 +402,7 @@ function Invoke-FfxvrSetupCheck {
             $inLo = $false
             if (Test-Path -LiteralPath $lo) { try { $inLo = [bool](@(Get-Content -LiteralPath $lo -ErrorAction Stop) | Where-Object { $_.Trim() -eq 'ffxvr' }) } catch { } }
             if ($inLo) { Add-CsResult PASS 'Load order' "'ffxvr' is in mods\loadorder" }
-            else { Add-CsResult FAIL 'Load order' "'ffxvr' is not in mods\loadorder" $fixInstall }
+            else { Add-CsResult FAIL 'Load order' "'ffxvr' is not in mods\loadorder (Fahrenheit will not load the mod)" "$fixInstall, with Fahrenheit's mod manager closed" }
             $ini = Join-Path $dest 'ffxvr.ini'
             if (Test-Path -LiteralPath $ini) {
                 $on = @()
@@ -384,7 +410,7 @@ function Invoke-FfxvrSetupCheck {
                 if ($on.Count -gt 0) { Add-CsResult WARN 'Diagnostics' ('on in ffxvr.ini: ' + ($on -join ', ')) 'powershell -ExecutionPolicy Bypass -File .\tools\install-mod.ps1 -ResetLogging (big logs, slower frames)' }
                 else { Add-CsResult PASS 'Diagnostics' 'all off' }
             } else { Add-CsResult PASS 'Settings' 'no ffxvr.ini yet (the defaults)' }
-            # the extras (0.1.0-alpha.3): read only, INFO either way
+            # the extras (0.2.0-alpha.1): read only, INFO either way
             $hd = Join-Path $dest 'hands'; $own = @()
             if (Test-Path -LiteralPath $hd) {
                 $own = @(Get-ChildItem -LiteralPath $hd -Directory -ErrorAction SilentlyContinue |
@@ -402,7 +428,58 @@ function Invoke-FfxvrSetupCheck {
             if ($fvd.Count -gt 0) { Add-CsResult INFO '3D movies' ("{0} .fvd file(s), {1} ({2:N0} MB; F8 > Movies > `"Movies in 3D`" plays them; private: never share them)" -f $fvd.Count, $(if ($manifest) { 'manifest.json present' } else { 'NO manifest.json (convert again: Make 3D movies.cmd)' }), (($fvd | Measure-Object -Property Length -Sum).Sum / 1MB)) }
             else { Add-CsResult INFO '3D movies' 'no movie depth yet (optional: double-click Make 3D movies.cmd; README.md, section 6)' }
         }
-    } else { Add-CsResult INFO 'Installed' 'not checked: no game folder' }
+    } else { Add-CsResult INFO 'Installed' 'not checked: no Fahrenheit folder' }
+
+    # -------- Fahrenheit's newest session log and FFX VR's in it: a hook that could not be installed. Fahrenheit 1.0 writes
+    # logs\<session>\core.log and one log a module (ours: FFXVR.FFXVRModule.log). Its core\handles.cs logs
+    # "MH_CreateHook() failed for <name> - <status>", "MH_EnableHook() failed for ...", "MH_RemoveHook() failed while
+    # inserting ..." and "Late insertion rejected. (<address>, <name>)"; from 1.0 it applies every mod's hooks before its own
+    # and stops at the first that fails. FFX VR's hook guard (src\managed\hook_guard.cs) logs "hook <name> NOT queued: ..."
+    # and "hook guard: after Fahrenheit's commit these hook targets do not start with a jump (the hook is not in): ...".
+    Write-CsSection 'Fahrenheit logs'
+    if ($fh) {
+        $core = @(Get-ChildItem -LiteralPath (Join-Path $fh 'logs') -Directory -ErrorAction SilentlyContinue |
+                  ForEach-Object { Get-Item -LiteralPath (Join-Path $_.FullName 'core.log') -ErrorAction SilentlyContinue } |
+                  Sort-Object LastWriteTime -Descending | Select-Object -First 1)
+        if ($core.Count -eq 0) { Add-CsResult INFO 'Hooks' 'no Fahrenheit session log yet (logs\<session>\core.log is written when the game runs through Fahrenheit 1.0)' }
+        else {
+            $sess = $core[0].Directory
+            $when = "session $($sess.Name), $($core[0].LastWriteTime.ToString('yyyy-MM-dd HH:mm'))"
+            $bad = 0
+            $t = ''; try { $t = Read-CsLatin1 $core[0].FullName } catch { }
+            $mh = [regex]::Matches($t, '(MH_(?:Create|Enable|Remove)Hook\(\) failed[^\r\n]*|Late insertion rejected[^\r\n]*)')
+            if ($mh.Count -gt 0) {
+                $bad++
+                $first = $mh[0].Value.Trim(); if ($first.Length -gt 160) { $first = $first.Substring(0, 160) + '...' }
+                $more = if ($mh.Count -gt 1) { " (and $($mh.Count - 1) more)" } else { '' }
+                Add-CsResult FAIL 'Hooks' "Fahrenheit could not install a hook into the game ($when): `"$first`"$more" 'close other programs that change the game (to test: FFX-60fps moved out of the game folder, RivaTuner, Special K), start the game again with Play.cmd, and send this output and that run''s logs with a bug report' 'Fahrenheit stops at the first hook that fails, so some of its own (saves, file loading, its F7 and F8 windows) and FFX VR''s may be missing'
+            }
+            $t2 = ''
+            foreach ($ml in @(Get-ChildItem -LiteralPath $sess.FullName -File -Filter 'FFXVR*.log' -ErrorAction SilentlyContinue)) { try { $t2 += (Read-CsLatin1 $ml.FullName) + "`n" } catch { } }
+            $nq = [regex]::Matches($t2, 'hook ([^\r\n]*?) NOT queued: its first bytes are ([^\r\n,]*)')
+            if ($nq.Count -gt 0) {
+                $bad++
+                $names = @($nq | ForEach-Object { "$($_.Groups[1].Value) (first bytes $($_.Groups[2].Value))" } | Sort-Object -Unique) -join '; '
+                Add-CsResult FAIL 'Hooks' "FFX VR did not install its hook on $names ($when): the game's code there is not what it expects, so that feature is off" 'another program has changed the game''s code (FFX-60fps? to test, move it out of the game folder), or the game was updated: send this output and that run''s logs with a bug report'
+            }
+            $ni = [regex]::Match($t2, 'do not start with a jump \(the hook is not in\): ([^\r\n]*?)\. Fahrenheit stops')
+            if ($ni.Success) {
+                $bad++
+                Add-CsResult FAIL 'Hooks' "these hooks of FFX VR were not installed ($when): $($ni.Groups[1].Value)" 'start the game again with Play.cmd; if it says so again, send this output and that run''s logs with a bug report' 'some of Fahrenheit''s own hooks (saves, file loading) may be missing too'
+            }
+            if ($bad -eq 0) {
+                $all = [regex]::Match($t2, 'hook guard: all (\d+) hook targets')
+                if ($all.Success) { Add-CsResult PASS 'Hooks' "no hook failures ($when); FFX VR's own check: all $($all.Groups[1].Value) of its start-up hooks are in" }
+                else { Add-CsResult PASS 'Hooks' "no hook failures in Fahrenheit's core.log ($when)" }
+            }
+        }
+        # Fahrenheit's crash logs (1.0): crash\<time>.log and .dmp, for a crash and also for an error that was handled.
+        $crashDir = Join-Path $fh 'crash'
+        $cr = @(Get-ChildItem -LiteralPath $crashDir -File -Filter '*.log' -ErrorAction SilentlyContinue | Sort-Object LastWriteTime -Descending)
+        if ($cr.Count -gt 0) {
+            Add-CsResult INFO 'Crash logs' ("{0} in {1}; the newest: {2}, written {3}" -f $cr.Count, $crashDir, $cr[0].Name, $cr[0].LastWriteTime.ToString('yyyy-MM-dd HH:mm')) '' 'Fahrenheit writes one (with a .dmp) when the game crashes, and also for an error that the game or a driver went on to handle: one can be there without a crash. They name Windows user folders (your user name): look before you post one publicly, and send a .dmp only privately'
+        } else { Add-CsResult INFO 'Crash logs' "none in $crashDir" }
+    } else { Add-CsResult INFO 'Fahrenheit logs' 'not checked: no Fahrenheit folder' }
 
     # -------- FFX-60fps
     Write-CsSection 'FFX-60fps'
@@ -470,9 +547,22 @@ function Invoke-FfxvrSetupCheck {
 
     # -------- Virtual Desktop
     Write-CsSection 'Virtual Desktop'
-    $procs = Get-CsProcessNames
     if ($procs -contains 'VirtualDesktop.Streamer') { Add-CsResult INFO 'Streamer' 'running' }
     else { Add-CsResult INFO 'Streamer' 'not running now (start it before the game for the headset)' }
+
+    # -------- other tools that hook the game's Direct3D calls, as Fahrenheit does (its docs\guides\guide-compat.md names
+    # both). INFO only, and only when they run now.
+    Write-CsSection 'Other tools'
+    $other = 0
+    if (@($procs | Where-Object { $_ -eq 'RTSS' }).Count -gt 0) {
+        $other++
+        Add-CsResult INFO 'RivaTuner (RTSS)' 'running (RivaTuner Statistics Server; MSI Afterburner''s overlay is this too). It hooks the same Direct3D calls as Fahrenheit' '' 'if you have problems (no F7 or F8 window, no save screen), close it and try again. Fahrenheit''s compatibility guide: turn on "Use Microsoft Detours API hooking" in its Setup > General > Compatibility properties'
+    }
+    if (@($procs | Where-Object { $_ -like 'SKIF*' }).Count -gt 0) {
+        $other++
+        Add-CsResult INFO 'Special K' 'running (SKIF). It hooks the same Direct3D calls as Fahrenheit' '' 'if you have problems (crashes, crash logs without a crash), close it and try again. Fahrenheit''s compatibility guide: turn UseCrashHandler off for the game in Special K'
+    }
+    if ($other -eq 0) { Add-CsResult INFO 'Other tools' 'RivaTuner (RTSS) and Special K are not running' }
 
     # -------- game controllers (GitHub #4)
     Write-CsSection 'Game controllers'

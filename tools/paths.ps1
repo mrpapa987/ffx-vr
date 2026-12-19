@@ -355,13 +355,6 @@ function Get-FfxvrDotnet([string]$Arch = 'x86', [string]$ProgramFiles = '') {
     return ,@($found.ToArray())
 }
 
-# (Until install-mod.ps1 and check-setup.ps1 move to Get-FfxvrPrereqs, in the commits that follow: the old name, x86 only.)
-function Get-FfxvrDotnet86([string]$ProgramFilesX86 = '') {
-    $r = Get-FfxvrDotnet 'x86' $ProgramFilesX86
-    if ($null -eq $r) { return $null }
-    return ,$r
-}
-
 # The Visual C++ Redistributable for $Arch as Windows records it, the values Fahrenheit's mod manager reads:
 # HKLM\SOFTWARE\Microsoft\VisualStudio\14.0\VC\Runtimes\X86 through the registry's 32-bit view (on 64-bit Windows that is
 # ...\WOW6432Node\Microsoft\VisualStudio\14.0\VC\Runtimes\X86), ...\Runtimes\X64 through the 64-bit view; the DWORDs
