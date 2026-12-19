@@ -9138,8 +9138,10 @@ many players, and Fahrenheit's compatibility guide gives a setting for each.
 ## The sword as drawn: the overdrive sword keeps its grip (branch `od-sword2`, 19 Dec 2026; ABI 79 kept)
 
 > **Status, 19 Dec 13:41 (the owner's test of this branch):** Tidus's Swordplay is right. Auron's Bushido is NOT: the sword
-> is not in his hand in the window. The cause is not found; "What happened for Auron" below says what is known and what was
-> added to find it.
+> is not in his hand in the window. The cause is not found. The review of round 3 narrowed it: the log proves that the
+> mod's own part worked on every frame of that window (his body's draws hidden, the sword's draws moved to the grip), so
+> what he saw on Auron's body is drawn by something else. "What happened for Auron" below has the numbers and the one
+> measurement that names it (two frame censuses per hold, written automatically).
 
 **The owner's report** (19 Dec, in the headset, on the 13 Dec rule): "swords in overdrive only works with Tidus, but the
 sword angle gets weird once the overdrive bar appears, it should continue to be what it was in battle. For Auron I can move
@@ -9202,22 +9204,65 @@ thing during 0xB0). Read through, they are the same thing:
   the eye of the weapon's own draw really was, where the moved draw landed on screen, and whether what the owner sees as the
   sword is these three draws at all.
 
-*What was built for it* (round 3):
-- **The draw's own camera** (`carry::cam_delta`, `cam_apply`; `carry_apply`): the grip target is checked against the camera
-  in the draw's own eye-1 image (its inverse-view block) before the move. The same camera as the published one (within
-  0.02 units and 0.0001 in rotation: always, by the reading above): nothing changes, the image is moved byte for byte as
-  before (the glue check compares them). A different camera: the target is carried over to the draw's camera, so the weapon
-  is where the hand is seen through the view that draw has, whatever base the model's animation gave it. If the hypothesis
-  is right in a way the reading missed, this is the fix; if not, it never acts. The view itself is not changed.
+*What the 13:41 log proves* (the review of round 3; every number is from `ffxvr_diag.log` of that run):
+- **His body was hidden on every frame of the window.** The `perf:` lines carry the session's count of draws hidden as the
+  player's own part: 41993 at 13:42:58.247 and 75137 at 13:43:28.616, 33144 in between. Tidus was followed until frame 5065
+  (13 draws a frame, his `body hide: BATTLE` line), Auron from there (12 a frame). From the lines' frame numbers that is
+  744 x 13 + 1956 x 12 = 33144: the same number (the frame numbers at the two `perf:` lines are read off their
+  neighbours, good to a frame or two). Had his 12 draws been shown for the window's 636 frames, about 7600 would be
+  missing.
+- **The sword's draws were moved on every frame of the hold** (954 of 954), and they are the only draws with its index
+  buffers: the capture at frame 5960, mid-window, matched 5 draws for the 5 keys (3 sword, 2 armour), as in idle.
+- **Nothing with a camera image was added.** The `fx:` end line of the overdrive's magic file (0x018B, loaded frames 5436
+  to 6836, the window inside) says the scene pass never had more than 141 draws with a camera eye image in a frame, the
+  number of the frame before it loaded, and never one without an eye image. A second drawing of his body and sword through
+  the normal path would be 15 or more on top.
+- **The eye went up with him**, as far as the log goes. The palms (through `g_hb_P`) rise from y -16.5 to -45.6 between
+  13:43:12.9 and 13:43:14.0 with no `eye:` jump line (under 8 units a frame), and by the code the rendered eye is that
+  same base. Not measured directly: no line of that run prints the eye inside the window.
+- **Only Auron's window has a full-screen UI pass.** The `uidepth:` lines count 58 + 629 frames with "a full-screen menu"
+  (UI in over 60 % of the tiles) across 13:43:04 to 13:43:24; his states 1-10 ran 684 Presents. The 08:09 run has 99 + 576
+  for its Bushido, and no other line of either run has any, Tidus's Swordplay windows included (0). The limit plates
+  (`TODrawLimitBG`) are skipped for Tidus's and Lulu's windows and drawn for Auron's; whether they are what fills the
+  screen is not known.
+
+So what the owner saw ("the sword on Auron's body, not my hand", his body visible, only the trail in the hand) is not his
+model's 12 draws and not his sword's 3. Something else draws a body and a sword there, and something keeps the sword in
+the hand from being seen. What that is, is NOT known. The candidates, none proven:
+- the overdrive's effect drawing him itself. The effect pass can redraw scene geometry ("Holy's draws with no eye image"
+  above: draw events that draw one character, a character's meshes in a lit pass, a full-screen fade). A lit redraw whose
+  buffers carry only a product gets no camera image: the body hide and carry do not see it, it is drawn at his real place,
+  and a fade before it would darken the sword in the hand. The product-only draws rose from 16 to 42 before the window;
+- the full-screen UI pass above: the panel is its own layer over the 3D view, so whatever fills it lies over the hand;
+- something not thought of.
+
+*What the review changed:*
+- **The camera check only measures.** Round 3 moved the grip target when the draw's own eye-1 camera was not the published
+  one. In first person `build_override_view` replaces the base of every 3D camera of the frame, the main one or not, so
+  the case it was built for cannot arise, and the log above shows there was nothing for it to fix. What can differ inside
+  a frame is the head pose or the stick turn (a stick-reprojection extra between two command lists), and for that the
+  move was the wrong correction: the hand's place in the world does not depend on the head pose. The F_GRIP move is the
+  line it was before round 3; `carry::cam_differs` measures, `carry_apply` counts, the two hold lines report ("measured
+  only", "counted only"). Expected: never.
+- **Two frame censuses per hold** (`ffxvr_frame_auto.log`, the existing automatic census: every target, clear, resolve
+  and draw of one frame). With `diag_weapon` or `diag_battle` on, the first two holds of each character a session ask for
+  the hold's first frame (before the window: the comparison) and the frame the mid-window line measures. Each ask writes
+  a `wpnh: ... frame census ...` line. On a census frame the draws the body hide skipped have their `body hide: frame
+  draw N HIDDEN as the player's part` notes (place, texture, index buffer, index count) and, new, each draw carry moved a
+  `carry: frame draw N MOVED to the VR hand` note. Reading it: any other draw of the window's census with one of those
+  textures or index counts is the second drawing of him; its line says how it is drawn (`camera` / `product` / `NO
+  IMAGE`, its buffers' sizes, blend, depth write, in the scene pass or the UI pass), which is what a fix needs. A census
+  frame costs a hitch (it copies the frame's mapped geometry), four times a session a character at most.
+
+*What round 3 built and is kept:*
 - **One line half a second into the window** (`wpnh: ... overdrive hold (Auron), N frames into the window`), read back
   from one weapon draw as it went out: the eye of its own image, the right grip as carry placed it and its distance from
   that eye in metres (arm's length, well under 1.2 m, when the sword is in the hand), the weapon's game root, where the
   moved draw's root is against its target and on screen, which blocks were rewritten (1 W, 2 VW, 4 W^-1, 8 PVW,
   16 W^-1 V^-1) in each eye, the target it was drawn into, whether its camera was the published one, and how many of his
-  body's draws were hidden. The hold's end line says how many images were placed by their own camera (nothing when none).
-  Reading it: the grip far from the eye or "was NOT the published one" is the base; a missing 8 or "NOT its camera's
-  product" is the image's layout; "ANOTHER target" is the pass; all of them in order with the sword still not in the
-  hand means the sword the owner sees is not these draws.
+  body's draws were hidden. By the log above it is expected to say that all is in order; it also gives the eye's height
+  in the window, which no line had. It is written only when a weapon draw was moved after the 45th push of the window: a
+  hold in which carry moved nothing has no such line, and its end line says why.
 
 **The model's blade axis** now gives the hits their direction, so it was checked against the same log:
 - The grip places the frame the weapon's *draws* use. Auron's sword (w022) is drawn in its weapon bone's own frame: the
@@ -9273,24 +9318,32 @@ readers of the line out of `ffxvr_native.cpp`, compiles them behind stand-ins an
 Bushido with `weapon_hands_od_sword` 0 through them: the matrix carry gets is the tuned grip's on every frame, the line is
 live only in the hold (never with 0, where the right blade stays hidden all the same), one hold line is written. (It is the
 only compile those lines get here: the whole file needs MSVC.) `tests/pins.py` pins that the turn is gone and that the
-two seed tables and the push flags agree. Round 3: `odsword_test.cpp` runs carry's chain on a built image with the weapon
-17 and 48 units up (the same result), and `cam_delta` / `cam_apply`; `glue_check.py` also cuts out `carry_apply` and
-runs it: the same camera gives the old image byte for byte, a published camera 30.4 units off gives the weapon where the
-hand is seen, and the mid-window line is written once a hold.
+two seed tables and the push flags agree. Round 3 and its review: `odsword_test.cpp` runs carry's chain on a built image
+with the weapon 17 and 48 units up (the same result), and `cam_differs`; `glue_check.py` also cuts out `carry_apply` and
+the census note and runs them: with the published camera 30.4 units off the image is still the chain's move byte for
+byte (counted and reported), the mid-window line is written once a hold, the two censuses are asked for at the hold's
+first push and one push before the measured draw, and a third hold of a character asks for none. These run behind
+stand-ins for D3D, the controllers and the census: they test the glue's logic, not what the game draws.
 
 **To check in the headset** (first person, `diag_weapon` on):
 1. *Tidus, Swordplay* (tick "Tidus: swing for Swordplay"): look at the sword before the overdrive. When the bar appears and
    when it goes the sword must not move in the hand at all. A swing and a flick of the wrist each press once; the white
    trail leaves the sword's tip and the burst sits 60 cm up the blade.
-2. *Auron, Bushido* (strike the targets): is the sword in the right hand through the window, as in the battle? (It was
-   not at 13:41.) Either way, look at three things in the window and say what you see: where your eyes are (on the ground
-   where he stood, or lifted about 2.6 m), whether his body is visible and where, and where the sword is against your hand
-   and against his. Then send the `N frames into the window` line. If the sword is in the hand: cut plates with the
-   middle of the blade and with its outer third; both cut.
+2. *Auron, Bushido* (strike the targets), once, with `diag_weapon` on: is the sword in the right hand through the window,
+   as in the battle? (It was not at 13:41.) Either way, look at these in the window and say what you see:
+   - where your eyes are: on the ground where he stood, or lifted about 2.6 m with his leap;
+   - his body: around you (you are inside it), or away from you; solid in the world, or a flat picture that turns with
+     your head; lit as usual, or glowing in a darkened scene;
+   - whether the scene goes dark, and whether a dark band or bars hang in front of you;
+   - your right hand: nothing but the trail, or a dim sword under it.
+
+   Then send `ffxvr_diag.log` and `ffxvr_frame_auto.log` (the two censuses of the hold are in it). If the sword is in the
+   hand: cut plates with the middle of the blade and with its outer third; both cut.
 3. Tick F8 > Developer > Weapons > "Show the line the hits are measured on" and repeat both: the pink line lies on the
    blade from the hilt to the tip. Sideways from the hilt: a wrong axis. Short of the tip or past it: the blade length.
 4. Optional, Tidus: write down `weapon_grip_tidus`, press "reset to the built-in guess": the sword should lie along the
    fist (blade out of the thumb's side). Put the tuned numbers back.
 
-If something is off, the lines to send: both `wpnh: ... overdrive hold` lines (the one in the window and the one at its
-end), the `odt:` / `odg:` window lines and the battle's `wpnh:` line.
+If something is off, send `ffxvr_diag.log` (the `wpnh: ... overdrive hold` lines: the censuses' two, the one in the
+window and the one at its end; the `odt:` / `odg:` window lines; the battle's `wpnh:` line; the `uidepth:`, `perf:`,
+`fx:` and `body hide:` lines around them) and `ffxvr_frame_auto.log`.

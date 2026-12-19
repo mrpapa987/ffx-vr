@@ -126,8 +126,8 @@ Your `ffxvr.ini` is kept.
   (Swordplay), `odt:` (Bushido) and `wpnh:` lines in `ffxvr_diag.log` say what was used, and the `odt:` line is no longer
   cut short.
 - **Known, not fixed yet:** in Auron's Bushido window the sword is not in your hand (the targets still cut with the
-  right hand's line). With `diag_weapon` on, `ffxvr_diag.log` gets a `wpnh: ... frames into the window` line that measures
-  it; please send it.
+  right hand's line). With `diag_weapon` on, one Bushido writes what is needed to find it: `wpnh:` lines in
+  `ffxvr_diag.log` and two frame lists in `ffxvr_frame_auto.log`; please send both files.
 - **Tidus's sword in your hand, the built-in grip:** it was a quarter turn off, so the sword did not lie along the fist
   until you tuned it in F8 > Developer > Weapons. A `weapon_grip_tidus` line that still holds the old built-in numbers
   is read as the new ones; a grip you tuned is kept.
