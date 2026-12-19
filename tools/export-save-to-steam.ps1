@@ -27,7 +27,7 @@ param(
 . (Join-Path $PSScriptRoot 'paths.ps1')
 $game = Get-FfxvrGame
 Assert-FfxvrGameClosed 'the Steam save files'
-$fh   = Join-Path $game 'fahrenheit\saves\0\default\FINAL FANTASY X'
+$fh   = Join-Path (Get-FfxvrFh $game) 'saves\0\default\FINAL FANTASY X'
 
 if (-not (Test-Path -LiteralPath $fh)) { Write-Host "No Fahrenheit saves at $fh"; exit 1 }
 

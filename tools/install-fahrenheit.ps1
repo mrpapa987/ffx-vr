@@ -1,13 +1,16 @@
 # install-fahrenheit.ps1
 #
+# A developer's tool (not in the player zip; players extract Fahrenheit's zip themselves, README section 2).
 # Installs Fahrenheit (the mod loader) into the game folder, from one of two sources:
-#   -Zip <path>   the official release zip (fahrenheit_release_v<version>.zip from the Fahrenheit
+#   -Zip <path>   the official release zip (fahrenheit_release_windows_v<version>.zip from the Fahrenheit
 #                 releases page; FFX VR is tested with v$FfxvrFhVersion, tools\paths.ps1). The usual way.
 #   (no -Zip)     a source build from tools\build-fahrenheit-full.ps1:
 #                 _ext\fahrenheit\artifacts\deploy\rel\bin\*
-# Either way it goes to <game>\fahrenheit\bin\. The destination bin\ is emptied first, so files
-# removed upstream (or from the other source) do not linger.
-# config\, mods\, saves\, state\ and logs\ next to it are never touched.
+# Either way it goes to <game>\fahrenheit\bin\ (or, with FFXVR_FH_DIR / $FfxvrFhOverride set, to that Fahrenheit folder's
+# bin\: tools\paths.ps1 Get-FfxvrFh, which accepts an override only when it already holds a Fahrenheit). The destination
+# bin\ is emptied first, so files removed upstream (or from the other source) do not linger. From a zip, fhstart.exe
+# (Fahrenheit 1.0's launcher) and legal\ beside its bin\ are copied next to bin\ too.
+# config\, mods\, saves\, state\, crash\ and logs\ next to it are never touched.
 # Also makes sure mods\loadorder exists, and that dbghelp.dll is present (a load-time
 # import of fhstage0.exe that neither the release zip nor a build without Debugging Tools for
 # Windows carries; the system's own 32-bit copy works). Prints the installed Fahrenheit version,
@@ -25,7 +28,7 @@ param([string]$Zip)
 $ErrorActionPreference = 'Stop'
 . (Join-Path $PSScriptRoot 'paths.ps1')
 $game = Get-FfxvrGame
-$fh   = Join-Path $game 'fahrenheit'
+$fh   = Get-FfxvrFh $game   # never empty: it exits instead (the delete below is of $fh\bin's contents)
 $dst  = Join-Path $fh 'bin'
 $tmp  = $null           # the zip's extraction folder; always removed (finally runs on exit too)
 
@@ -52,7 +55,7 @@ try {
         if (-not (Test-Path -LiteralPath (Join-Path $src $f))) {
             Write-Host "ERROR: $f is missing from $src"
             if ($Zip) { Write-Host '  That zip is not a complete Fahrenheit release.' }
-            else      { Write-Host "  Pass -Zip <official release zip> (fahrenheit_release_v$FfxvrFhVersion.zip), or build Fahrenheit: .\tools\build-fahrenheit-full.ps1" }
+            else      { Write-Host "  Pass -Zip <official release zip> ($FfxvrFhZip), or build Fahrenheit: .\tools\build-fahrenheit-full.ps1" }
             exit 1
         }
     }
@@ -69,6 +72,14 @@ try {
         Write-Host "ERROR: $($_.Exception.Message)"
         Write-Host "  $dst is incomplete now. Close anything using it and run install-fahrenheit.ps1 again."
         exit 1
+    }
+    # Fahrenheit 1.0's zip has its launcher and its licences beside bin\: copied when the zip has them (nothing is deleted).
+    if ($Zip) {
+        $zipRoot = Split-Path -Parent $src
+        $start = Join-Path $zipRoot 'fhstart.exe'
+        if (Test-Path -LiteralPath $start -PathType Leaf) { Copy-Item -LiteralPath $start -Destination $fh -Force; Write-Host '  fhstart.exe (Fahrenheit''s launcher: it opens the mod manager)' }
+        $legal = Join-Path $zipRoot 'legal'
+        if (Test-Path -LiteralPath $legal -PathType Container) { Copy-Item -LiteralPath $legal -Destination $fh -Recurse -Force; Write-Host '  legal\' }
     }
     if (-not (Test-Path -LiteralPath (Join-Path $dst 'dbghelp.dll'))) {
         $sys = Join-Path $env:WINDIR 'SysWOW64\dbghelp.dll'

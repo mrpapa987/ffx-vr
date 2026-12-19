@@ -119,7 +119,7 @@ if ($OutDir) {
     $out = [IO.Path]::GetFullPath($ExecutionContext.SessionState.Path.GetUnresolvedProviderPathFromPSPath($OutDir))
     if ($out.Length -gt 3) { $out = $out.TrimEnd('\', '/') }
 } else {
-    $mod = [IO.Path]::Combine($game, 'fahrenheit', 'mods', 'ffxvr')
+    $mod = [IO.Path]::Combine((Get-FfxvrFh $game), 'mods', 'ffxvr')   # (Fahrenheit's folder: tools\paths.ps1)
     if (-not (Test-Path -LiteralPath (Join-Path $mod 'ffxvr.dll'))) {
         Fail "the mod is not installed in $mod (no ffxvr.dll): install it first (double-click Install.cmd; or tools\build-mod.ps1), or give -OutDir."
     }

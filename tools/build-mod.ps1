@@ -1,7 +1,8 @@
 ﻿# build-mod.ps1
 #
 # Builds both halves of the FFX VR mod, deploys them into the game's
-# fahrenheit\mods folder, and makes sure the mod id is listed in 'loadorder'.
+# Fahrenheit's mods folder (<game>\fahrenheit\mods, or the Fahrenheit folder an override names: tools\paths.ps1
+# Get-FfxvrFh), and makes sure the mod id is listed in 'loadorder'.
 #
 #   src\native   -> ffxvr_native.dll  (C++, Win32, D3D11 constant buffer hooks)
 #   src\managed  -> ffxvr.dll         (C#, Fahrenheit module)
@@ -27,7 +28,7 @@ $proj    = $FfxvrRepo
 $srcMgd  = Join-Path $proj 'src\managed'
 $srcNat  = Join-Path $proj 'src\native'
 $game    = if ($NoDeploy) { $null } else { Get-FfxvrGame }
-$modsDir = if ($game) { Join-Path $game 'fahrenheit\mods' } else { $null }
+$modsDir = if ($game) { Join-Path (Get-FfxvrFh $game) 'mods' } else { $null }
 $modId   = 'ffxvr'
 $logDir  = Join-Path $proj 'logs'
 $stamp   = Get-Date -Format 'yyyyMMdd-HHmmss'
@@ -233,7 +234,7 @@ foreach ($id in 'fahrenheit.sdk', 'fahrenheit') {
 }
 
 # Never a Debug build (one from Visual Studio can be newer than this Release build), and only a build for $FfxvrTfm (an
-# older build for Fahrenheit alpha12 and its .NET is never deployed). The tests run on the path below src\managed, so a
+# older build for an older Fahrenheit and its .NET is never deployed). The tests run on the path below src\managed, so a
 # clone under e.g. C:\debug\ still works (tools\paths.ps1 Get-FfxvrManagedBuilds, shared with package-release).
 $dll = Get-FfxvrManagedBuilds $srcMgd $modId | Select-Object -First 1
 
@@ -256,11 +257,11 @@ if ($NoDeploy) {
 }
 
 # ---------------------------------------------------------------- deploy
-if ((Get-FfxvrGameProcess).Count -gt 0) {
+if ((Get-FfxvrGameProcess $FfxvrModExes).Count -gt 0) {   # (the game, stage 0, or Fahrenheit's mod manager: it rewrites the load order)
     Log ''
-    Log 'ERROR: the game is running; nothing deployed. Close it and run build-mod again.'
+    Log 'ERROR: the game or Fahrenheit''s mod manager is running; nothing deployed. Close it and run build-mod again.'
     Log "Log: $log"
-    Assert-FfxvrGameClosed 'the mod''s DLLs'
+    Assert-FfxvrGameClosed 'the mod''s DLLs' $FfxvrModExes
 }
 $dest = Join-Path $modsDir $modId
 Log ''

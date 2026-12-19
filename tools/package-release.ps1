@@ -6,7 +6,7 @@
 #     ffx-vr-<label>\
 #       Install.cmd, Check setup.cmd, Play.cmd   (from packaging\, CRLF) double-click launchers for install-mod.ps1,
 #                              check-setup.ps1 and run-ffx.ps1: a double-clicked .ps1 opens in Notepad (GitHub #2)
-#       Make 3D movies.cmd, Make my hands.cmd     (0.1.0-alpha.3, the same way) for convert-fmv-depth.ps1 (the depth for
+#       Make 3D movies.cmd, Make my hands.cmd     (0.2.0-alpha.1, the same way) for convert-fmv-depth.ps1 (the depth for
 #                              "Movies in 3D") and import-hands.ps1 (a hand pack from the player's own .obj)
 #       README.md              packaging\README-zip.md with the version filled in (its image links ../docs/img/ -> docs/img/)
 #       TESTING.md             docs\tester-checklist.md (its image links img/ -> docs/img/): what a tester tries and sends back
@@ -35,7 +35,7 @@
 # nothing is taken from the game folder: everything comes from this repository's build output.
 # Never FMV depth (fmvdepth\, *.fvd) or previews: they are made on a player's PC from the game's videos (a guard below
 # fails the package if any turns up). The FMV depth converter itself (convert-fmv-depth.ps1, tools\fmvdepth\'s .py files by
-# name) is in the zip from 0.1.0-alpha.3: it downloads Video-Depth-Anything's code and Small weights (Apache-2.0) and PyTorch
+# name) is in the zip from 0.2.0-alpha.1: it downloads Video-Depth-Anything's code and Small weights (Apache-2.0) and PyTorch
 # on the player's PC at its first run (THIRD-PARTY-NOTICES); the guard allows exactly those .py files under tools\fmvdepth\.
 #
 # <label> is -Version if given, otherwise the csproj <Version> plus the git commit, e.g.
@@ -88,7 +88,7 @@ $natDll = Join-Path $proj 'src\native\bin\Win32\Release\ffxvr_native.dll'
 if (-not (Test-Path $natDll)) { Fail "ffxvr_native.dll not found at $natDll. Build first." }
 
 # The managed output: the newest ffxvr.dll with a manifest beside it, never a Debug build (one
-# from Visual Studio can be newer), and only a build for $FfxvrTfm: an older build for Fahrenheit alpha12 is never packed
+# from Visual Studio can be newer), and only a build for $FfxvrTfm: an older build for an older Fahrenheit is never packed
 # (tools\paths.ps1 Get-FfxvrManagedBuilds, shared with build-mod; the Debug test runs on the path below src\managed).
 $srcMgd = Join-Path $proj 'src\managed'
 $mgd = @(Get-FfxvrManagedBuilds $srcMgd $modId | Where-Object { Test-Path -LiteralPath (Join-Path $_.DirectoryName "$modId.manifest.json") } |
@@ -210,7 +210,7 @@ foreach ($f in 'import-hands.py', 'objio.py', 'handlib.py', 'preview-pack.py') {
     if (-not (Test-Path -LiteralPath $p)) { Fail "tools\hands\$f is missing" }
     Copy-Item -LiteralPath $p -Destination (Join-Path $toolsDst 'hands')
 }
-# The FMV depth converter (0.1.0-alpha.3): its own .py files by name (never tests\, never anything it made).
+# The FMV depth converter (0.2.0-alpha.1): its own .py files by name (never tests\, never anything it made).
 $FmvTools = @('convert.py', 'vbf.py', 'fvd.py', 'depthproc.py', 'window.py', 'media.py', 'vda_model.py', 'preview.py', 'fvd_stats.py')
 $fmvDst = Join-Path $toolsDst $FfxvrFmvDepthDir
 New-Item -ItemType Directory -Force -Path $fmvDst | Out-Null
@@ -347,9 +347,10 @@ if ($NoArt) {
         $barSrc = $BarArtDir
         if (-not $artSrc -or -not $barSrc) {
             $g = Find-FfxvrGame
-            if ($g) {
-                if (-not $artSrc) { $artSrc = [IO.Path]::Combine($g, 'fahrenheit', 'mods', $modId, 'art', 'targets') }
-                if (-not $barSrc) { $barSrc = [IO.Path]::Combine($g, 'fahrenheit', 'mods', $modId, 'art', 'odbar') }
+            $gFh = if ($g) { (Find-FfxvrFh $g).Dir } else { $null }   # (Fahrenheit's folder: tools\paths.ps1; a wrong override: the art is not found there, a note)
+            if ($gFh) {
+                if (-not $artSrc) { $artSrc = [IO.Path]::Combine($gFh, 'mods', $modId, 'art', 'targets') }
+                if (-not $barSrc) { $barSrc = [IO.Path]::Combine($gFh, 'mods', $modId, 'art', 'odbar') }
             }
         }
         $missing = @()

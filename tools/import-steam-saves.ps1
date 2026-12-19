@@ -32,7 +32,7 @@ foreach ($s in @($Slot -split ',' | ForEach-Object { $_.Trim() } | Where-Object 
 }
 $game = Get-FfxvrGame
 Assert-FfxvrGameClosed 'the save files'
-$dest = Join-Path $game 'fahrenheit\saves\0\default\FINAL FANTASY X'
+$dest = Join-Path (Get-FfxvrFh $game) 'saves\0\default\FINAL FANTASY X'
 
 $from = Get-FfxvrSteamSaveDir $SteamId
 if (-not $from) { Write-Host 'No Steam FFX save folder found under Documents\SQUARE ENIX\FINAL FANTASY X&X-2 HD Remaster'; exit 1 }

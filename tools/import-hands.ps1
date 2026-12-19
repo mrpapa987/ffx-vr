@@ -116,7 +116,7 @@ if ($Title -match '"') { Write-Host '-Title may not contain a double quote.'; ex
 if ($OutDir) { $out = $ExecutionContext.SessionState.Path.GetUnresolvedProviderPathFromPSPath($OutDir).TrimEnd('\', '/') }   # N6: no "...\" into Python
 else {
     $game = Get-FfxvrGame
-    $mod = [IO.Path]::Combine($game, 'fahrenheit', 'mods', 'ffxvr')
+    $mod = [IO.Path]::Combine((Get-FfxvrFh $game), 'mods', 'ffxvr')   # (Fahrenheit's folder: tools\paths.ps1)
     if (-not (Test-Path -LiteralPath (Join-Path $mod 'ffxvr.dll'))) {
         Write-Host "The mod is not installed in $mod (no ffxvr.dll): install it first (double-click Install.cmd; or tools\install-mod.ps1 or tools\build-mod.ps1), or give -OutDir."
         exit 1

@@ -57,7 +57,7 @@ $Archive = @($Archive | Where-Object { $_ } | ForEach-Object { if (Test-Path -Li
 
 . (Join-Path $PSScriptRoot 'paths.ps1')
 $game   = Get-FfxvrGame
-$mods   = Join-Path $game 'fahrenheit\mods'
+$mods   = Join-Path (Get-FfxvrFh $game) 'mods'
 $modDir = Join-Path $mods $Id
 $eflX   = Join-Path $modDir 'efl\x'
 $order  = Join-Path $mods 'loadorder'
@@ -76,7 +76,7 @@ function Test-OurPack([string]$d, [string]$id) {
 }
 
 if (!(Test-Path -LiteralPath $mods)) { throw "Fahrenheit mods folder not found: $mods" }
-Assert-FfxvrGameClosed 'the texture files'
+Assert-FfxvrGameClosed 'the texture files' $FfxvrModExes   # (and not while Fahrenheit's mod manager is open: it rewrites the load order)
 Assert-FfxvrWritable $mods
 if ((Test-Path -LiteralPath $modDir) -and -not (Test-OurPack $modDir $Id)) {
     throw "$modDir belongs to another mod (it has DLLs, or no manifest from this script). Pick another -Id; nothing was changed."

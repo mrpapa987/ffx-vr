@@ -43,7 +43,7 @@ if ($IniPath) {
         if (-not (Test-FfxvrGame $GameDir)) { Write-Host "No FFX.exe in $GameDir. Pass the game folder (the one with FFX.exe)."; exit 1 }
         $game = $GameDir
     } else { $game = Get-FfxvrGame }
-    $ini = [IO.Path]::Combine($game, 'fahrenheit', 'mods', 'ffxvr', 'ffxvr.ini')
+    $ini = [IO.Path]::Combine((Get-FfxvrFh $game), 'mods', 'ffxvr', 'ffxvr.ini')   # (Fahrenheit's folder: tools\paths.ps1)
 }
 $want = [ordered]@{}
 foreach ($k in $FfxvrDiagKeys.Keys) { $v = $FfxvrDiagKeys[$k][$Profile]; if ($null -ne $v) { $want[$k] = $v } }
