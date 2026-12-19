@@ -606,7 +606,14 @@ check('install-mod: deletes nothing from the checks on (the only Remove-Item lin
       at_checks > 0 and 'Remove-Item' not in im[at_checks:] and not re.search(r'(?i)\b(rmdir|del|rd|erase|ri)\b\s', ps_code(im[at_checks:])))
 check('install-mod: an old Fahrenheit (Verdict old) or a missing one stops the install, with the zip\'s name and the update steps',
       "$i.Verdict -eq 'old'" in im and 'Get-FfxvrFhUpdateSteps $fh' in im and im.count('$FfxvrFhZip') >= 2
-      and 'if ((-not $fhOk -or $fhOld -or $blockers.Count -gt 0) -and -not $Force)' in im)
+      and 'if ($fhOld -or ((-not $fhOk -or $blockers.Count -gt 0) -and -not $Force)) {' in im)
+m = re.search(r"\nif \(\$fhOld -or \(\(-not \$fhOk -or \$blockers\.Count -gt 0\) -and -not \$Force\)\) \{(.*?)\n\}", im, re.S)
+stop = m.group(1) if m else ''
+check('install-mod: an older Fahrenheit always stops the install (-Force does not override it), and the -Force hint is not printed then',
+      bool(stop) and re.search(r"if \(\$fhOld\) \{\s*if \(\$Force\) \{ Write-Host '-Force does not change that[^\n]*\}\s*\} else \{[^}]*Install\.cmd -Force'\s*\}", stop) is not None
+      and stop.count('Install.cmd -Force') == 1 and stop.rstrip().endswith('exit 1'))
+check('install-mod: the NOT FOUND message also says how to name a Fahrenheit kept in another folder',
+      "Fahrenheit kept in another folder? Name it with FFXVR_FH_DIR or in tools\\paths.local.ps1" in im)
 check('install-mod: the x86 prerequisites block, the x64 ones only warn',
       "$blockers = @($pre | Where-Object { $_.Required -and $_.State -ne 'ok' })" in im
       and "Required = ($arch -eq 'x86')" in paths and paths.count("Required = ($arch -eq 'x86')") == 2)

@@ -39,8 +39,9 @@ building anything:
         install-mod.ps1         from packaging/: checks Fahrenheit (1.0.x), .NET 11 and the Visual C++
                                 Redistributable (x86 and x64), the 32-bit OpenXR runtime and FFX-60fps; offers
                                 to install a missing .NET or Visual C++ part with winget (it asks first);
-                                installs nothing without Fahrenheit 1.0.x or the x86 parts unless -Force, or
-                                while the game or Fahrenheit's mod manager runs; copies mod/ffxvr into
+                                installs nothing without Fahrenheit or the x86 parts unless -Force, never
+                                into a Fahrenheit older than 1.0.0 (-Force or not), and not while the game or
+                                Fahrenheit's mod manager runs; copies mod/ffxvr into
                                 <game>\fahrenheit\mods\ffxvr (keeps the ini), unblocks the
                                 files, adds the loadorder line, warns about diagnostics left on in a
                                 kept ini, ends with check-setup.ps1's list; -Uninstall [-Purge],

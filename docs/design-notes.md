@@ -9058,7 +9058,8 @@ a FAIL with the update steps; 1.1 and later is a WARN (an API level change: some
 is in `paths.ps1` and `tests/pins.py`.
 
 **Install.cmd deletes nothing of Fahrenheit's.** On an alpha it prints the steps (delete `bin`, extract the 1.0.0 zip, run
-it again) and stops. Deleting `bin` for the player would be a delete in a folder we do not own, built from a path we worked
+it again) and stops, with `-Force` too: `-Force` is for a Fahrenheit or an x86 part that is there but was not found, and
+an alpha's version was read from its own `fh.dll` (a mod built for .NET 11 cannot load into it). Deleting `bin` for the player would be a delete in a folder we do not own, built from a path we worked
 out: not worth it.
 
 **The load order and the mod manager.** We keep writing our line into `mods\loadorder` (1.0.0's zip brings no such file;

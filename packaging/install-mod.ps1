@@ -25,7 +25,8 @@
 #   -DeleteLogs    delete the mod's own old logs, dumps and captures from the mod folder (ffxvr_*.log,
 #                  ffxvr_cbdump_*.txt, img_*.bmp, seq_*.bmp, ui_atlas_*.dds, battle_atlas.dds, ffxvr_bones_*.bin: the
 #                  list is $FfxvrLogPatterns in paths.ps1), listing each with its size. Settings and other files are kept.
-#   -Force         install even though a check above says no (Fahrenheit not found or too old, an x86 prerequisite missing)
+#   -Force         install even though Fahrenheit or an x86 prerequisite was not found (for one installed where these
+#                  checks do not look). It does not override an older Fahrenheit: the mod cannot load into one.
 #   -InstallPrereqs  when prerequisites are missing, install them with winget without asking: the switch is the yes (for
 #                  scripted use; -InstallDotNet, its name before 0.2.0, still works). Without it the script asks first
 #                  ("Install them now? [y/N]", default No), and only in an interactive console: with its input redirected
@@ -215,6 +216,8 @@ if ($fhOk) {
     Write-Host "                       FFX VR is a Fahrenheit mod. Download $FfxvrFhZip from"
     Write-Host "                       $FfxvrFhUrl (under Assets)"
     Write-Host "                       and extract it into $fh\ so that its bin folder becomes $fh\bin (README.md, section 2)."
+    Write-Host '                       Fahrenheit kept in another folder? Name it with FFXVR_FH_DIR or in tools\paths.local.ps1'
+    Write-Host '                       (README.md, section 2, "Fahrenheit in another folder").'
     $problems++
 }
 
@@ -373,8 +376,10 @@ if (Test-Path -LiteralPath (Join-Path $game 'fps60_ffx.dll')) {
 Write-Host ''
 
 # 0.1.0-alpha.2 (GitHub #3): without Fahrenheit or an x86 prerequisite the mod cannot load, so nothing is installed until
-# they are there (the fix is printed above; -Force installs anyway). 0.2.0: the same for a Fahrenheit older than 1.0.0.
-if ((-not $fhOk -or $fhOld -or $blockers.Count -gt 0) -and -not $Force) {
+# they are there (the fix is printed above; -Force installs anyway: the checks may not see one installed elsewhere).
+# 0.2.0: a Fahrenheit older than 1.0.0 always stops the install, -Force or not: its version was read from its fh.dll, and
+# this mod (built for Fahrenheit 1.0 and .NET 11) cannot load into it. The -Force hint is not printed then.
+if ($fhOld -or ((-not $fhOk -or $blockers.Count -gt 0) -and -not $Force)) {
     if (-not $fhOk) { Write-Host "Not installed: Fahrenheit $FfxvrFhVersion has to be in place first (above; README.md, section 2)." }
     if ($fhOld) { Write-Host "Not installed: Fahrenheit has to be updated to $FfxvrFhVersion first (the steps are above; README.md, section 2)." }
     foreach ($q in $blockers) {
@@ -384,9 +389,13 @@ if ((-not $fhOk -or $fhOld -or $blockers.Count -gt 0) -and -not $Force) {
         Write-Host ('  winget ' + (@($q.Winget) -join ' '))
         Write-Host "  or from $($q.Url) : $($q.Pick)), then run this again (Install.cmd offers to install it for you)."
     }
-    Write-Host 'If you are sure it is there (installed somewhere this check does not look), install anyway: open a terminal in'
-    Write-Host 'this folder and run (a double-click cannot pass the switch):'
-    Write-Host '  .\Install.cmd -Force'
+    if ($fhOld) {
+        if ($Force) { Write-Host '-Force does not change that: this FFX VR cannot load into an older Fahrenheit.' }
+    } else {
+        Write-Host 'If you are sure it is there (installed somewhere this check does not look), install anyway: open a terminal in'
+        Write-Host 'this folder and run (a double-click cannot pass the switch):'
+        Write-Host '  .\Install.cmd -Force'
+    }
     Write-Host 'Check setup.cmd lists everything else.'
     exit 1
 }

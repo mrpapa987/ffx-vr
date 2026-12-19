@@ -209,7 +209,8 @@ It finds the game through Steam, checks the list in section 1, copies the mod in
 
 - **What stops it:** no Fahrenheit, a Fahrenheit older than 1.0.0 (it prints the update steps of section 2), a missing
   .NET 11 **x86** runtime, or a missing or too old Visual C++ Redistributable **x86**. The mod could not load without
-  them, so it installs nothing and prints the fix.
+  them, so it installs nothing and prints the fix. (`Install.cmd -Force`, from a terminal, installs anyway when
+  Fahrenheit or an x86 part is there but was not found. It does not override an older Fahrenheit.)
 - **What is only a warning:** a missing x64 .NET 11 runtime or x64 Visual C++ Redistributable. Only Fahrenheit's own
   launcher and mod manager need those.
 - **The offer:** everything missing of those four is listed in one question, "Install them now? [y/N]". It installs

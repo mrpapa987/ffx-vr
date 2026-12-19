@@ -42,8 +42,9 @@ Your `ffxvr.ini` is kept.
 - **x86 is required, x64 is recommended.** The game is 32-bit, so without the x86 parts the mod cannot load, and
   `Install.cmd` installs nothing until they are there. The x64 parts are only for Fahrenheit's own launcher and mod
   manager: without them `Install.cmd` only warns.
-- **`Install.cmd` stops at an older Fahrenheit** (an alpha) and prints the update steps above. It never deletes or
-  replaces Fahrenheit's files itself. Without any Fahrenheit it names the zip to download and where to extract it.
+- **`Install.cmd` stops at an older Fahrenheit** (an alpha) and prints the update steps above; `-Force` does not
+  override that, as the mod cannot load into one. It never deletes or replaces Fahrenheit's files itself. Without any
+  Fahrenheit it names the zip to download and where to extract it.
 - **`Install.cmd` does not run while the game or Fahrenheit's mod manager is open.** The manager writes the load order
   again when you press Play in it, from the list it read when it started, and would drop a mod installed meanwhile.
 - `Install.cmd` makes `mods\loadorder` when Fahrenheit's zip brought none (1.0.0's does not).
