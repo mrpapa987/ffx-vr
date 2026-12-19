@@ -766,9 +766,11 @@ check('Get-FfxvrLoadOrder compares trimmed and ordinal, writes back exactly the 
                                 '$out.Insert($at, $Id)', 'foreach ($l in $Lines)'))
       and not re.search(r'\$(t|l)"?\s+-c?(eq|ne)\s', lo_src))
 
-check('install-fahrenheit (it empties bin\\): both of its "is it closed" checks include Fahrenheit\'s mod manager',
-      read('tools/install-fahrenheit.ps1').count("Assert-FfxvrGameClosed 'Fahrenheit''s files' $FfxvrModExes") == 2
-      and len(re.findall(r'Assert-FfxvrGameClosed', read('tools/install-fahrenheit.ps1'))) == 2)
+check('install-fahrenheit (it empties bin\\): both of its "is it closed" checks include Fahrenheit\'s mod manager and its launcher fhstart',
+      read('tools/install-fahrenheit.ps1').count("Assert-FfxvrGameClosed 'Fahrenheit''s files' $closed") == 2
+      and "$closed = @($FfxvrModExes) + 'fhstart'" in read('tools/install-fahrenheit.ps1')
+      and len(re.findall(r'Assert-FfxvrGameClosed', read('tools/install-fahrenheit.ps1'))) == 2
+      and "$own = @('fhmodmgr', 'fhstart')" in paths and '$g = @($n | Where-Object { $own -notcontains $_ })' in paths)
 
 tp = read('tools/install-texture-pack.ps1')
 check('install-texture-pack and build-mod write the load order the same way ([IO.File], $FfxvrUtf8, Get-FfxvrLoadOrder; the pack before ffxvr)',

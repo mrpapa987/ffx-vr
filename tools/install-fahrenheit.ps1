@@ -15,8 +15,8 @@
 # import of fhstage0.exe that neither the release zip nor a build without Debugging Tools for
 # Windows carries; the system's own 32-bit copy works). Prints the installed Fahrenheit version,
 # its commit, and whether it is the signed official release.
-# Refuses while the game, Fahrenheit's stage 0 or Fahrenheit's mod manager (bin\fhmodmgr.exe) runs: its files in
-# bin\ are locked then, and the old bin\ would be left half deleted.
+# Refuses while the game, Fahrenheit's stage 0, Fahrenheit's mod manager (bin\fhmodmgr.exe) or its launcher (fhstart.exe)
+# runs: its files are locked then, and the old bin\ would be left half deleted.
 #
 # Run with:
 #   powershell -ExecutionPolicy Bypass -File .\tools\install-fahrenheit.ps1 -Zip <path to the zip>
@@ -31,10 +31,13 @@ $game = Get-FfxvrGame
 $fh   = Get-FfxvrFh $game   # never empty: it exits instead (the delete below is of $fh\bin's contents)
 $dst  = Join-Path $fh 'bin'
 $tmp  = $null           # the zip's extraction folder; always removed (finally runs on exit too)
+# What must be closed: the game, stage 0, the mod manager (it runs from bin\) and Fahrenheit's launcher fhstart.exe (it
+# stays open while the manager runs, and its file beside bin\ is replaced from a zip).
+$closed = @($FfxvrModExes) + 'fhstart'
 
 try {
     if ($Zip) {
-        Assert-FfxvrGameClosed 'Fahrenheit''s files' $FfxvrModExes   # before extracting: nothing to undo then (the mod manager runs from bin\ too)
+        Assert-FfxvrGameClosed 'Fahrenheit''s files' $closed   # before extracting: nothing to undo then (the mod manager runs from bin\ too)
         if (-not (Test-Path -LiteralPath $Zip -PathType Leaf)) { Write-Host "ERROR: no such file: $Zip"; exit 1 }
         $Zip = (Resolve-Path -LiteralPath $Zip).ProviderPath   # a plain path, also for a UNC share
         Unblock-File -LiteralPath $Zip -ErrorAction SilentlyContinue   # a downloaded zip carries the internet mark onto every file
@@ -60,7 +63,7 @@ try {
         }
     }
 
-    Assert-FfxvrGameClosed 'Fahrenheit''s files' $FfxvrModExes
+    Assert-FfxvrGameClosed 'Fahrenheit''s files' $closed
     Assert-FfxvrWritable $dst                 # probes the nearest existing parent while bin\ doesn't exist yet
 
     Write-Host "Installing Fahrenheit into $fh"

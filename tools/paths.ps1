@@ -486,22 +486,24 @@ function Get-FfxvrGameProcess([string[]]$Names = @('FFX', 'fhstage0')) {
 # list it read when it started, so a mod installed while it is open would lose its line.
 $FfxvrModExes = @('FFX', 'fhstage0', 'fhmodmgr')
 
-# Stop with a clear message while the game runs (or, when $Names has it, Fahrenheit's mod manager is open). $What names the
-# files that would be in use.
+# Stop with a clear message while the game runs (or, when $Names has them, Fahrenheit's mod manager fhmodmgr or its
+# launcher fhstart is open). $What names the files that would be in use.
 function Assert-FfxvrGameClosed([string]$What = 'its files', [string[]]$Names = @('FFX', 'fhstage0')) {
     $p = Get-FfxvrGameProcess $Names
     if ($p.Count -eq 0) { return }
     $n = @($p | ForEach-Object { $_.ProcessName } | Sort-Object -Unique)
-    $g = @($n | Where-Object { $_ -ne 'fhmodmgr' })
+    $own = @('fhmodmgr', 'fhstart')   # Fahrenheit's own programs: not "the game"
+    $g = @($n | Where-Object { $own -notcontains $_ })
+    $m = @($n | Where-Object { $own -contains $_ })
     Write-Host ''
     if ($g.Count -gt 0) {
         Write-Host ('The game is running (' + (($g | ForEach-Object { "$_.exe" }) -join ', ') + "). Close it first: $What would be in use. Nothing was changed.")
         if ($g -contains 'fhstage0' -and $g -notcontains 'FFX') { Write-Host '  If the game already closed, end fhstage0.exe in Task Manager.' }
     }
-    if ($n -contains 'fhmodmgr') {
-        Write-Host 'Fahrenheit''s mod manager is open (fhmodmgr.exe). Close it first: it runs from Fahrenheit''s bin folder, and when you'
-        Write-Host 'press Play in it, it writes the load order again from the list it read when it started (a change made here would'
-        Write-Host 'be lost). Nothing was changed.'
+    if ($m.Count -gt 0) {
+        Write-Host ('Fahrenheit''s mod manager or its launcher is open (' + (($m | ForEach-Object { "$_.exe" }) -join ', ') + '). Close it first: it runs from')
+        Write-Host 'Fahrenheit''s folder, and when you press Play in the manager, it writes the load order again from the list it read when'
+        Write-Host 'it started (a change made here would be lost). Nothing was changed.'
     }
     exit 1
 }
