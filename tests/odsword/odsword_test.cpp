@@ -40,6 +40,51 @@ static void test_axes() {
     check(wpnh::k_seed[0][5] == -94.f, "Tidus's seed: c -94 (the draw's frame, a quarter turn about z from his weapon bone's 176)");
 }
 
+// -- the axis table and the seeds against measurements written down by hand --------------------------------------------------------
+// Nothing below comes from the code under test. From the idle dumps of the owner's 19 Dec log, rounded to three digits:
+//   bone_in_hand  the weapon bone's x, y, z axes (the columns) in the hand bone's frame;
+//   draw_in_bone  the axes of the frame the weapon's draws use (the columns) in the weapon bone's frame: Tidus's sword (w006) is
+//                 drawn a quarter turn about z from its bone (the draw's x, y, z on the bone's +y, -x, +z), Auron's (w022) in its
+//                 bone's own frame.
+// The hand bone's frame (the dumped skeletons share it): x along the hand, y the knuckle row, z the palm's normal. A fist holds a
+// hilt along the knuckle row with the blade out of the thumb's side: the hand's -y. The grip frame takes the hand's x, y, z to
+// +X, +Z, -Y (ffxvr_wpnh.h's M, written out here), so that side is the grip's -Z.
+struct Measured { int chr; float bone_in_hand[9], draw_in_bone[9]; };   // row-major 3 x 3
+static const Measured k_measured[2] = {
+    { 0, { -0.997f, -0.068f, 0.006f,   0.069f, -0.994f, 0.087f,   0.000f, 0.087f, 0.997f }, { 0.f, -1.f, 0.f,   1.f, 0.f, 0.f,   0.f, 0.f, 1.f } },
+    { 2, { -0.240f, 0.693f, -0.681f,  -0.965f, -0.245f, 0.093f,  -0.103f, 0.677f, 0.728f }, { 1.f, 0.f, 0.f,   0.f, 1.f, 0.f,   0.f, 0.f, 1.f } },
+};
+static void mul3(const float* A, const float* B, float* C) { for (int r = 0; r < 3; ++r) for (int c = 0; c < 3; ++c) C[r * 3 + c] = A[r * 3] * B[c] + A[r * 3 + 1] * B[3 + c] + A[r * 3 + 2] * B[6 + c]; }
+static float rot_angle_deg(const float* A, const float* B) {   // the angle of A B^T
+    float tr = 0.f; for (int i = 0; i < 9; ++i) tr += A[i] * B[i];
+    const float c = 0.5f * (tr - 1.f); return std::acos(c > 1.f ? 1.f : c < -1.f ? -1.f : c) * 57.29578f;
+}
+static void grip_rot(const float* g, float* R) { float m[12]; wpnh::grip_matrix(g, m); for (int r = 0; r < 3; ++r) for (int c = 0; c < 3; ++c) R[r * 3 + c] = m[r * 4 + c]; }
+static void test_measured() {
+    const float M[9] = { 1.f, 0.f, 0.f,   0.f, 0.f, -1.f,   0.f, 1.f, 0.f };   // the hand bone's frame in the grip frame
+    for (const Measured& k : k_measured) {
+        float dh[9]; mul3(k.bone_in_hand, k.draw_in_bone, dh);   // the draw's axes (columns) in the hand bone
+        // the draw axis on the hand's -y
+        int best = 0; float bd = -2.f; int sign = 1;
+        for (int a = 0; a < 3; ++a) for (int sg = -1; sg <= 1; sg += 2) { const float d = static_cast<float>(sg) * -dh[3 + a]; if (d > bd) { bd = d; best = a; sign = sg; } }
+        float want[3] = { 0.f, 0.f, 0.f }; want[best] = static_cast<float>(sign);
+        const float* have = ods::k_model[k.chr].axis;
+        char w[200]; snprintf(w, sizeof(w), "%s: measured, the draw's %s lies along the fist on the thumb's side (%.1f deg off): k_model says %s", ods::k_model[k.chr].name, ods::axis_name(want),
+                              static_cast<double>(std::acos(bd > 1.f ? 1.f : bd) * 57.29578f), ods::axis_name(have));
+        check(bd > 0.9f && want[0] == have[0] && want[1] == have[1] && want[2] == have[2] && want[0] == 1.f, w);
+        // the seed is that hold: M x the draw's frame in the hand
+        float expect[9], seed[9]; mul3(M, dh, expect); grip_rot(wpnh::k_seed[k.chr], seed);
+        const float off = rot_angle_deg(seed, expect);
+        snprintf(w, sizeof(w), "%s: the seed's rotation is the measured hold of the draw's frame (%.1f deg apart)", ods::k_model[k.chr].name, static_cast<double>(off));
+        check(off < 3.f, w);
+    }
+    const float old_tidus[7] = { 1.4f, 0.f, 0.f, 0.f, -5.f, 176.f, 100.f };
+    float dh[9], expect[9], seed[9]; mul3(k_measured[0].bone_in_hand, k_measured[0].draw_in_bone, dh); mul3(M, dh, expect); grip_rot(old_tidus, seed);
+    const float off = rot_angle_deg(seed, expect);
+    char w[160]; snprintf(w, sizeof(w), "Tidus's old seed (c 176) is %.0f deg from the measured hold: the quarter turn this check would have caught", static_cast<double>(off));
+    check(off > 85.f && off < 95.f, w);
+}
+
 // -- the line is the sword as drawn ----------------------------------------------------------------------------------------------------
 static void test_line() {
     unsigned s = 12345u; bool all = true; float worst = 0.f;
@@ -74,7 +119,7 @@ static void test_line() {
     float sh[7]; std::memcpy(sh, k_auron, sizeof(sh)); sh[6] = 3.f;
     bool lg = true; check(std::fabs(ods::blade_len(sh, 2, &lg) - 1.20f) < 1e-6f && !lg, "a blade value under 5 cm: the built-in length (Auron 120 cm)");
     check(ods::hit_end(0.06f, 1.20f) == 1.20f && std::fabs(ods::hit_end(0.06f, 0.10f) - 0.26f) < 1e-6f && ods::hit_end(0.06f, 9.f) == 3.f, "hit_end: the tip, at least 20 cm past the start, at most 3 m");
-    check(ods::swing_s(0.05f, 1.f) == 0.50f && ods::swing_s(0.05f, 0.30f) == 0.30f && ods::swing_s(0.60f, 1.f) == 0.60f, "swing_s: 50 cm out, within the segment");
+    check(ods::k_swing_m == 0.60f && ods::swing_s(0.05f, 1.f) == 0.60f && ods::swing_s(0.05f, 0.30f) == 0.30f && ods::swing_s(0.70f, 1.f) == 0.70f, "swing_s: 60 cm from the root, within the segment");
     char d[200]; const ods::Line la = ods::line_of(k_auron, 2);
     ods::describe(d, sizeof(d), 2, la, ods::blade_len(k_auron, 2), true);
     printf("      %s\n", d);
@@ -212,6 +257,7 @@ static void test_odv() {
 
 int main() {
     test_axes();
+    test_measured();
     test_line();
     test_rule(2, "Auron's Bushido");
     test_rule(0, "Tidus's Swordplay");

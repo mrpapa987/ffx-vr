@@ -5,7 +5,8 @@ run on Linux. ffxvr_native.cpp itself needs Windows and D3D, so this script cuts
 lines, puts them behind a few stand-ins (the controller state, the clock, diag) and the real pure headers, and builds the
 result with g++. It checks what the od-sword2 rule promises at the glue's level: the matrix carry gets is the tuned grip's,
 the same in an overdrive's hold as before and after it; the hits get the drawn sword's line only inside the hold; one
-"overdrive hold" line is written. Run by tests/odsword/run.sh. Usage: glue_check.py <repo root> <out dir>"""
+"overdrive hold" line is written. It runs Auron's Bushido, Tidus's Swordplay and a Bushido with weapon_hands_od_sword 0.
+Run by tests/odsword/run.sh. Usage: glue_check.py <repo root> <out dir>"""
 import os
 import subprocess
 import sys
@@ -58,55 +59,73 @@ static carry::Slots g_carry;
 tail = r'''
 static int g_fail = 0;
 static void check(bool ok, const char* what) { if (!ok) g_fail++; printf("%s  %s\n", ok ? "PASS" : "FAIL", what); }
-static const float k_grip[7] = { 3.5f, 0.1f, 0.f, 68.f, -20.f, -122.f, 120.f };
-static bool g_same = true; static int g_live = 0, g_live_out = 0;
+static const float k_auron[7] = { 3.5f, 0.1f, 0.f, 68.f, -20.f, -122.f, 120.f }, k_tidus[7] = { 1.4f, -0.1f, 0.f, 71.f, -18.f, -139.f, 100.f };
+struct Run { int chr, battle; const float* grip; bool sword; };
+static Run g_run; static bool g_same; static int g_live, g_live_out;
 static int frame(int motion, int cflags, int od, bool in_hold) {
     wpnh::Push p; memset(&p, 0, sizeof(p));
-    p.bytes = static_cast<int32_t>(sizeof(p)); p.flags = wpnh::F_ON | wpnh::F_OD | wpnh::F_SWORD | wpnh::F_LOG; p.battle = 1; p.chr = 2; p.motion = motion; p.idle = 0x10;
+    p.bytes = static_cast<int32_t>(sizeof(p)); p.flags = wpnh::F_ON | wpnh::F_OD | wpnh::F_LOG | (g_run.sword ? wpnh::F_SWORD : 0);
+    p.battle = g_run.battle; p.chr = g_run.chr; p.motion = motion; p.idle = 0x10;
     p.cflags = wpnh::C_RIDES | cflags; p.root[0] = 12.f; p.root[2] = -30.f;
     for (int h = 0; h < 2; ++h) {
-        wpnh::Hand& x = p.h[h]; x.slot = 16 + h; x.model = 0x1000u + static_cast<uint32_t>(h); x.model_id = 0x4016 + h; x.alpha = 1.f; x.attached = 1;
-        x.nkeys = 3; x.kslot = x.slot; x.kmodel = x.model; x.kmodel_id = x.model_id; x.kbattle = 1;
-        if (h == 0) memcpy(x.grip, k_grip, sizeof(k_grip));
+        wpnh::Hand& x = p.h[h]; x.slot = 16 + h; x.model = 0x1000u + static_cast<uint32_t>(h); x.model_id = (g_run.chr == 0 ? 0x4006 : 0x4016) + 0x40 * h; x.alpha = 1.f; x.attached = 1;
+        x.nkeys = 3; x.kslot = x.slot; x.kmodel = x.model; x.kmodel_id = x.model_id; x.kbattle = g_run.battle;
+        if (h == 0) memcpy(x.grip, g_run.grip, sizeof(x.grip));
     }
     uint32_t keys[2 * wpnh::k_keys * 3]; for (uint32_t& k : keys) k = 7u;
-    g_od.ok = true; g_od.auron = od;
+    g_od.ok = true; g_od.auron = g_run.chr == 2 ? od : 0; g_od.tidus = g_run.chr == 0 ? od : 0;
     const int bits = ffxvr_wpnh_set(&p, keys, nullptr);
     const carry::Slot& t = g_carry.s[0];
-    float m[12]; wpnh::grip_matrix(k_grip, m);
+    float m[12]; wpnh::grip_matrix(g_run.grip, m);
     if (t.act && memcmp(t.m, m, sizeof(m)) != 0) g_same = false;   // the matrix carry draws the weapon with: the tuned grip's, bit for bit
-    const float tip = wpnh_tip_live(2);
-    if (tip > 0.f) { if (in_hold) g_live++; else g_live_out++; }
-    if (t.act) g_carry.s[0].st.n[carry::V_MOVE] = 3;   // the frame's draws: carry moved the sword's three segments
+    if (wpnh_tip_live(g_run.chr) > 0.f) { if (in_hold) g_live++; else g_live_out++; }
+    if (t.act) g_carry.s[0].st.n[carry::V_MOVE] = 3;   // the frame's draws: carry moved the sword's segments
     g_frames++; g_clock += 100;
     return bits;
 }
-int main() {
-    g_odg.cfg.on = true; g_odg.cfg.auron = true; g_odg.cfg.auron_mode = 2;
-    g_vrpad.ready = true; g_vrpad.hand[1].grip_valid = true; g_vrpad.hand[1].aim_valid = true;
-    g_vrpad.hand[1].grip_q[3] = 1.f; g_vrpad.hand[1].aim_q[0] = 0.5f; g_vrpad.hand[1].aim_q[3] = 0.8660254f;   // the aim ray 60 degrees below the grip's -Z
+/// One battle: idle with the weapon in the hand, the overdrive (its skill motion, the wait, the window), its end, idle again.
+static void run(const Run& r, const char* name) {
+    g_run = r; g_same = true; g_live = g_live_out = 0;
+    const int stance = r.chr == 2 ? 0xB0 : 0x79;
+    char w[200]; printf("-- %s\n", name);
     for (int i = 0; i < 120; ++i) frame(0x10, 0, 0, false);
-    const bool before = g_carry.s[0].act && g_carry.s[0].blend >= 1.f && g_live_out == 0;
+    const bool before = g_carry.s[0].act && g_carry.s[0].blend >= 1.f && g_live_out == 0 && !wpnh_blade_live();
     int bits = 0;
     for (int i = 0; i < 40; ++i) bits = frame(0x78, wpnh::C_ODCMD, 0, true);
-    for (int i = 0; i < 100; ++i) bits = frame(0xB0, wpnh::C_ODCMD, 0, true);
-    for (int i = 0; i < 300; ++i) bits = frame(0xB0, wpnh::C_ODCMD, 4, true);
-    const bool in_hold = (bits & 4) != 0 && g_carry.s[0].blend >= 1.f && g_wpnh_line.ok && fabsf(wpnh_tip_live(2) - 1.2f) < 1e-6f && wpnh_blade_live();
-    const ods::Line want = ods::line_of(k_grip, 2);
-    const bool line_ok = odg::len(g_wpnh_line.o - want.o) < 1e-7f && odg::len(g_wpnh_line.d - want.d) < 1e-7f;
+    for (int i = 0; i < 100; ++i) bits = frame(stance, wpnh::C_ODCMD, 0, true);
+    for (int i = 0; i < 300; ++i) bits = frame(stance, wpnh::C_ODCMD, 4, true);
+    const float len = r.grip[6] * 0.01f;
+    const bool held = (bits & 4) != 0 && g_carry.s[0].blend >= 1.f && wpnh_blade_live();
+    const ods::Line want = ods::line_of(r.grip, r.chr);
+    const bool line_ok = r.sword ? g_wpnh_line.ok && odg::len(g_wpnh_line.o - want.o) < 1e-7f && odg::len(g_wpnh_line.d - want.d) < 1e-7f && fabsf(wpnh_tip_live(r.chr) - len) < 1e-6f
+                                 : !g_wpnh_line.ok && wpnh_tip_live(r.chr) == 0.f;
     const int d0 = g_diags;
-    frame(0xB1, wpnh::C_ODCMD, 0, false);   // the word back to 0: the window ended
-    const bool one_line = g_diags == d0 + 1 && strstr(g_last_diag, "overdrive hold (Auron): latched 440 frames") && strstr(g_last_diag, "the sword drawn in the hand in 440 of them,")
-                       && strstr(g_last_diag, "a window opened: yes") && strstr(g_last_diag, "hits measured on the sword in 4") && strstr(g_last_diag, "37 deg off its -Z")
-                       && strstr(g_last_diag, "deg off the pointing ray") && strstr(g_last_diag, "ended: the overdrive window ended");
-    for (int i = 0; i < 60; ++i) frame(0xB1, wpnh::C_ODCMD, 0, false);
-    check(before, "before the overdrive: the sword in the hand at weight 1, no sword line for the hits");
-    check(in_hold, "in the hold: latched, weight 1, the right blade hidden, the hits' tip 120 cm up the blade");
-    check(line_ok, "the hits' line is ods::line_of of the grip the draw got");
+    frame(r.chr == 2 ? 0xB1 : 0x79, wpnh::C_ODCMD, 0, false);   // the word back to 0: the window ended
+    snprintf(w, sizeof(w), "overdrive hold (%s, weapon model 0x%04X, actor #16): latched 440 frames", r.chr == 0 ? "Tidus" : "Auron", r.chr == 0 ? 0x4006 : 0x4016);
+    bool one_line = g_diags == d0 + 1 && strstr(g_last_diag, w) && strstr(g_last_diag, "the sword drawn in the hand in 440 of them,") && strstr(g_last_diag, "a window opened: yes")
+                 && strstr(g_last_diag, "ended: the overdrive window ended");
+    if (r.sword) one_line = one_line && strstr(g_last_diag, "hits measured on the sword in 440 frames") && strstr(g_last_diag, r.chr == 0 ? "51 deg off its -Z" : "37 deg off its -Z")
+                         && strstr(g_last_diag, r.chr == 0 ? ", 9 deg off the pointing ray" : ", 23 deg off the pointing ray");
+    else one_line = one_line && strstr(g_last_diag, "hits measured on the sword in 0 frames: the setting is off");
+    for (int i = 0; i < 60; ++i) frame(r.chr == 2 ? 0xB1 : 0x10, 0, 0, false);
+    check(before, "before the overdrive: the sword in the hand at weight 1, the right blade not hidden, no sword line for the hits");
+    check(held, "in the hold: latched, weight 1, the right glowing blade hidden");
+    check(line_ok, r.sword ? "the hits' line is ods::line_of of the grip the draw got, the tip the grip's blade length up it" : "the setting off: no sword line and no tip for the hits (the hand / the settings' blade)");
     check(g_same, "the matrix carry draws the sword with is the tuned grip's on every frame: before, in and after the hold (nothing turns it)");
-    check(g_live >= 430 && g_live_out == 0, "the sword's line is live for the hits only inside the hold");
-    check(one_line, "one \"overdrive hold\" line at its end, with the frames latched, drawn, the line and the reason");
+    check(r.sword ? g_live == 440 && g_live_out == 0 : g_live == 0 && g_live_out == 0, r.sword ? "the sword's line is live for the hits only inside the hold" : "the setting off: the sword's line is never live");
+    check(one_line, "one \"overdrive hold\" line at its end: the sword's model id, the frames latched and drawn, the line, the reason");
     check(g_wpnh_tip == 0.f && !wpnh_blade_live(), "after the hold: the hits are the hand's / the settings' blade again");
+}
+int main() {
+    g_odg.cfg.on = true; g_odg.cfg.auron = true; g_odg.cfg.auron_mode = 2; g_odg.cfg.tidus = true;
+    g_vrpad.ready = true; g_vrpad.hand[1].grip_valid = true; g_vrpad.hand[1].aim_valid = true;
+    // the stand-in controller: the grip's rotation the identity, the pointing ray 60 degrees from the grip's -Z toward its -Y (a
+    // turn of -60 degrees about X): (0, -0.87, -0.5), below the handle's own line as on a real controller
+    g_vrpad.hand[1].grip_q[3] = 1.f; g_vrpad.hand[1].aim_q[0] = -0.5f; g_vrpad.hand[1].aim_q[3] = 0.8660254f;
+    const Run auron = { 2, 1, k_auron, true }, tidus = { 0, 2, k_tidus, true }, off = { 2, 3, k_auron, false };
+    run(auron, "Auron's Bushido, weapon_hands_od_sword 1");
+    run(tidus, "Tidus's Swordplay, weapon_hands_od_sword 1");
+    run(off, "Auron's Bushido, weapon_hands_od_sword 0");
     printf("glue: %d failed\n", g_fail);
     return g_fail ? 1 : 0;
 }

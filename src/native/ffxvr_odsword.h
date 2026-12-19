@@ -15,12 +15,14 @@
 //                    rotation places it; to_xr takes it into the XR space of the poses. Its length is the grip's blade value
 //                    (weapon_grip_<name>'s 7th number, cm: the tip's distance from the root; the built-in length under 5 cm).
 //   the hits         odt (Auron's targets) sweeps that line from 6 cm past the root to the tip; odg (Tidus's swing) measures the
-//                    point k_swing_m (50 cm) out along it (swing_s), so a wrist flick moves it as an arm swing does and the
+//                    point k_swing_m (60 cm) out along it (swing_s), so a wrist flick moves it as an arm swing does and the
 //                    thresholds do not depend on the blade's length. The trails follow the same line.
 // The model's blade axis: carry moves the game's own draws, so the mod never sees the weapon's vertices (they are in GPU buffers)
 // and the axis cannot be measured from the model. With the 19 Dec rule it gives the hits their direction, so it has to be right.
 // It is the axis of the DRAW's world frame (the frame grip_matrix places) that the game's own hand holds along the fist, on the
-// thumb's side: +x for both swords. Evidence (the owner's 19 Dec log, docs/design-notes.md "The sword as drawn"):
+// thumb's side: +x for both swords. That was measured on ONE model each (Tidus's w006, Auron's w022, the swords equipped in the
+// owner's log): another sword of theirs could be authored with another frame, and the "overdrive hold" log line names the model
+// id for that reason. Evidence (the owner's 19 Dec log, docs/design-notes.md "The sword as drawn"):
 //   - Auron's sword (w022) is drawn in its weapon bone's own frame, and the seed (that bone in the hand bone) puts +x on the
 //     grip's -Z, 15 degrees off;
 //   - Tidus's sword (w006) is drawn a quarter turn about z from its weapon bone (the draw's x, y, z lie on the bone's +y, -x, +z in
@@ -44,7 +46,9 @@
 namespace ods {
 using odg::V3; using odg::v3; using odg::dot; using odg::cross; using odg::len;
 
-constexpr float k_swing_m = 0.50f;      // m along the line: odg's swing point
+constexpr float k_swing_m = 0.60f;      // m along the line from the weapon's root: odg's swing point. (60 cm: the 13 Dec build measured 50 cm out on the pointing ray, whose
+                                        // origin lay 9 cm ahead of the root in the owner's log, so 59 cm from the root. The thresholds, twice the hand's, were set for that
+                                        // point: at 50 cm from the root a wrist flick would read 10 to 15 % slower.)
 constexpr float k_tip_max = 3.f;        // m: the tip's place along the line is clamped to this
 constexpr float k_min_blade = 0.20f;    // m: the hit segment is at least this long past its start
 constexpr float k_grip_min_cm = 5.f;    // a grip blade value under this: the built-in length

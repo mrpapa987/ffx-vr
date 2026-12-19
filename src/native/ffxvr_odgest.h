@@ -234,7 +234,7 @@ struct Stick {
 // class now (Auron: the game's expected next input is that stroke's button by the map in use (Driver::map): Shooting
 // Star's Left, Right and Banishing Blade's Right, Left, from the first Bushido); for the swing any stroke within swing_return_s (0.5 s) is refused (one A per swing).
 // The real sword (branch od-sword, 13 Dec 2026; ffxvr_odsword.h): with Tidus's own sword in the right hand (weapon hands' stage 2b
-// latch) his swing is measured 50 cm out along that sword (FrameIn::blade_pt: on the sword as the tuned grip draws it, from the
+// latch) his swing is measured 60 cm out along that sword (ods::k_swing_m; FrameIn::blade_pt: on the sword as the tuned grip draws it, from the
 // weapon's root along its blade; od-sword2, 19 Dec 2026: the sword is no longer turned onto the light blade's line, so the point is
 // rigid in the grip frame and there is one line, not two sources) instead of at the grip, so a wrist flick counts as an arm swing does. That point moves about twice as fast as the hand for the same swing (an arm swing pivots at the shoulder or the
 // elbow, 0.6 or 0.3 m behind the hand), so its thresholds are Driver::sb: start, end and peak twice the hand's (od_slash_speed

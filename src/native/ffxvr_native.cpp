@@ -903,7 +903,8 @@ bool g_carry_log_move = false;                                             // th
 // are two variables, and every use after both is ambiguous)
 bool     g_wpnh_real_blade = false;   // the right hand holds the real weapon in an overdrive window (drawn there within 2 frames)
 float    g_wpnh_tip = 0.f;            // od-sword: ... and with weapon_hands_od_sword the hits are measured on it: its tip's distance from the weapon's root along the blade (m), else 0
-ods::Line g_wpnh_line;                // od-sword2: ... the drawn blade's line in the right controller's grip frame (ods::line_of of the grip the sword is drawn with)
+ods::Line g_wpnh_line;                // od-sword2: ... the drawn blade's line in the right controller's grip frame (ods::line_of of the grip the sword is drawn with).
+                                      // Several words, no lock: written by ffxvr_wpnh_set (managed's push_all) and read by od_gest_tick, odv_build and odt_build, all on the render thread
 int      g_wpnh_sword_chr = -1;       // ... whose sword (0 Tidus, 2 Auron)
 float    g_wpnh_blade_m = 0.f; bool g_wpnh_len_grip = false;   // ... its blade's length and whether it is the grip's value (the lines' words)
 bool     g_wpnh_show_line = false;    // od-sword2 (Developer, the push's F_LINE): the measured line is drawn
@@ -7084,7 +7085,7 @@ static void odf_win_line(double t) {
          ++g_odb_win_lines == 60 ? " (60 window lines this session: no more)" : "");
 }
 static uint32_t g_odg_lines = 0;
-static char g_odg_last_line[700] = "";   // the last summary (F8)
+static char g_odg_last_line[768] = "";   // the last summary (F8; od-sword2: 768, the size it is built in, so the copy is never cut)
 static uint16_t g_odg_seq[odg::k_seq_max]; static int g_odg_seq_n = 0; static uint32_t g_odg_seq_ptr = 0; static int32_t g_odg_seq_len = -1;
 static double g_odg_t_last = -1.0; static int64_t g_odg_xt_last = 0;
 static double g_odg_squeeze_t[2] = { -1e300, -1e300 };   // the last quick squeeze sent per hand (the driver's clock)
@@ -7381,7 +7382,7 @@ static void od_gest_tick() {
         diag("odg: frame %u: Auron: our buttons -> the game's values seen: %s | %u disagreement(s) with the map in use", g_frames, m, g_odg.disagree_n);
     }
     if (o.closed) {
-        char b[768]; odg::summary(b, sizeof(b), g_odg.last);   // (od-sword2: 768, the sword's words are longer)
+        char b[sizeof(g_odg_last_line)]; odg::summary(b, sizeof(b), g_odg.last);   // (od-sword2: 768 with the F8 copy, the sword's words are longer)
         snprintf(g_odg_last_line, sizeof(g_odg_last_line), "%s", b);
         if (g_odg.windows <= 100) diag("odg: frame %u: %s", g_frames, b);
     }
@@ -15475,7 +15476,7 @@ wpnh::OdKeep g_wpnh_od; int g_wpnh_od_chr = -1;    // review N4: the od word thr
 /// od-sword2: one overdrive hold (the latch's run) for its log line: the pushes latched, the frames the weapon's draws were moved
 /// to the hand, the frames they were not and the first reason, the lowest weight, the frames the hits were measured on the sword.
 struct WpnhHold {
-    bool on = false, window = false; int chr = -1, battle = 0, why_not = 0;
+    bool on = false, window = false; int chr = -1, battle = 0, why_not = 0, model_id = 0, slot = -1;   // model_id, slot: the weapon held (its record's model id, its actor)
     uint32_t frames = 0, moved = 0, not_moved = 0, sword = 0; float w_min = 1.f, aim_deg = -1.f; double t0 = 0.0;
     char desc[200] = "";
 };
@@ -15498,8 +15499,8 @@ static void wpnh_hold_line(const WpnhHold& hl, int why, double now) {
         int k = snprintf(sw, sizeof(sw), "%s", hl.desc[0] ? hl.desc : "?");
         if (hl.aim_deg >= 0.f) odg::fmt_append(sw, sizeof(sw), k, ", %.0f deg off the pointing ray", static_cast<double>(hl.aim_deg));
     }
-    diag("wpnh: battle %d: overdrive hold (%s): latched %u frames (%.1f s), a window opened: %s | the sword drawn in the hand in %u of them%s, weight min %.2f | hits measured on the sword in %u frames: %s | ended: %s%s",
-         hl.battle, hl.chr == 0 ? "Tidus" : hl.chr == 2 ? "Auron" : "?", hl.frames, now - hl.t0, hl.window ? "yes" : "NO", hl.moved, nm, static_cast<double>(hl.w_min), hl.sword, sw, wpnh::why_name(why),
+    diag("wpnh: battle %d: overdrive hold (%s, weapon model 0x%04X, actor #%d): latched %u frames (%.1f s), a window opened: %s | the sword drawn in the hand in %u of them%s, weight min %.2f | hits measured on the sword in %u frames: %s | ended: %s%s",
+         hl.battle, hl.chr == 0 ? "Tidus" : hl.chr == 2 ? "Auron" : "?", static_cast<unsigned>(hl.model_id), hl.slot, hl.frames, now - hl.t0, hl.window ? "yes" : "NO", hl.moved, nm, static_cast<double>(hl.w_min), hl.sword, sw, wpnh::why_name(why),
          g_wpnh_lines == 200 ? " (no more wpnh: lines this session)" : "");
 }
 static void wpnh_line(const wpnh::Sum& m, int battle) {
@@ -15594,6 +15595,7 @@ extern "C" __declspec(dllexport) int ffxvr_wpnh_set(const wpnh::Push* p, const u
     if (o.latched) {
         WpnhHold& hl = g_wpnh_hold;
         if (!hl.on || hl.chr != p->chr || hl.battle != p->battle) { hl = WpnhHold(); hl.on = true; hl.chr = p->chr; hl.battle = p->battle; hl.t0 = wpnh_now(); }
+        hl.model_id = p->h[0].model_id; hl.slot = p->h[0].slot;   // (the blade axis was measured on one model per character: the line says which sword this was)
         hl.frames++;
         if (od_word >= 1) hl.window = true;
         if (o.w[0] < hl.w_min) hl.w_min = o.w[0];
