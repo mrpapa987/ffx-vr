@@ -947,6 +947,17 @@ check('od-sword2: the push flags agree (F_SWORD 8, F_LINE 64) and the ABI number
 check('od-sword2: the unit test and its runner are there (tests/odsword/run.sh: g++ on the pure headers)',
       os.path.isfile(os.path.join(ROOT, 'tests', 'odsword', 'odsword_test.cpp')) and 'g++' in read('tests/odsword/run.sh'))
 
+# ---- od-sword2 round 5 (19 Dec 2026): the still of Auron's Bushido window gets the live scene (ffxvr_odstill.h).
+# The rule's own tests are in tests/odsword (the census frames replayed). Here: the setting is the same on both sides.
+od_cs, odst_h = read('src/managed/od_gest.cs'), read('src/native/ffxvr_odstill.h')
+check("od-sword2 round 5: od_bushido_live is on by default in both DLLs and travels as ffxvr_odg_set's flag 64 = off (no ABI change); it is in setup.md",
+      'static bool g_odst_setting = true;' in native and 'g_odst_setting = (flags & 64) == 0;' in native
+      and 'private bool _od_bushido_live = true;' in od_cs and '(_od_bushido_live ? 0 : 64)' in od_cs and 'case "od_bushido_live"' in od_cs
+      and 'od_bushido_live={(_od_bushido_live ? 1 : 0)}' in od_cs and 'ui_check("od_bushido_live"' in od_cs and '| `od_bushido_live` | 1 |' in read('docs/setup.md'))
+check("od-sword2 round 5: the draw hook calls odst_draw only under the gate, and round 4's limit-plates rule for Auron is gone",
+      'if (g_odst_on) odst_draw(idx);' in native and 'inline int judge(const Pass& p, const Track& t, const Input& in)' in odst_h
+      and 'plates_hide_auron' not in native + read('src/native/ffxvr_odbar.h') and 'g_odt_bg_hidden' not in native)
+
 print()
 print('FAILED: %d check(s)' % fails if fails else 'All pins pass')
 sys.exit(1 if fails else 0)
