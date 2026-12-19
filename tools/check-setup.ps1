@@ -12,9 +12,12 @@
 # runtime and the Visual C++ Redistributable: x86 a FAIL when missing, x64 a WARN); the 32-bit OpenXR runtime and implicit
 # API layers; the installed mod (files, version against this zip, the load order, diagnostics left on); Fahrenheit's newest
 # session log and FFX VR's (a hook that could not be installed) and its newest crash log; FFX-60fps (found or not, fps=, its
-# dbghelp.dll loader); GameSetting.ini (V-Sync, the resolution); the Virtual Desktop Streamer; RivaTuner (RTSS) and
-# Special K when they run; the PC's game controllers (GitHub #4: one that is not an Xbox-style XInput pad may be the one
-# the game reads); and how the last run-ffx.ps1 run ended.
+# dbghelp.dll loader); GameSetting.ini (V-Sync, the resolution); the Virtual Desktop Streamer; RivaTuner (RTSS) running,
+# and Special K running or its SpecialK32.dll in the game folder (an INFO line is always printed, found or not; a
+# Special K DLL in the game folder under another name is not detected); the PC's game controllers (GitHub #4: one that
+# is not an Xbox-style XInput pad may be the one the game reads); and how the last run-ffx.ps1 run ended.
+# What comes from the last run's logs (a hook that could not be installed, a crash in FFX-60fps) says so with the time,
+# and is a WARN instead of a FAIL when the installer runs this: only a new run can clear it.
 #
 #   -FromInstaller   (install-mod.ps1) a shorter header; the exit code is the number of FAIL lines (0 = none)
 #   -NoSave          do not write logs\setup-check-*.txt
@@ -398,11 +401,19 @@ function Invoke-FfxvrSetupCheck {
                 elseif (-not $same) { Add-CsResult WARN 'Version' "installed $iv, but its DLLs differ from this zip's" $fixInstall }
                 else { Add-CsResult PASS 'Version' "$iv, the same as this zip" }
             } elseif ($iv) { Add-CsResult INFO 'Version' "installed $iv" }
+            # The load order, by the rule the installer writes it with (paths.ps1 Get-FfxvrLoadOrder; read as Fahrenheit
+            # reads it, line by line, untrimmed): PASS only for a line that is exactly 'ffxvr', once, in a file without a
+            # blank line (Fahrenheit 1.0 does not start with one). Anything else is a FAIL that Install.cmd puts right.
             $lo = Join-Path $mods 'loadorder'
-            $inLo = $false
-            if (Test-Path -LiteralPath $lo) { try { $inLo = [bool](@(Get-Content -LiteralPath $lo -ErrorAction Stop) | Where-Object { $_.Trim() -eq 'ffxvr' }) } catch { } }
-            if ($inLo) { Add-CsResult PASS 'Load order' "'ffxvr' is in mods\loadorder" }
-            else { Add-CsResult FAIL 'Load order' "'ffxvr' is not in mods\loadorder (Fahrenheit will not load the mod)" "$fixInstall, with Fahrenheit's mod manager closed" }
+            $fixLo = "$fixInstall, with Fahrenheit's mod manager closed"
+            $loR = $null
+            if (Test-Path -LiteralPath $lo) {
+                try { $loR = Get-FfxvrLoadOrder ([IO.File]::ReadAllLines($ExecutionContext.SessionState.Path.GetUnresolvedProviderPathFromPSPath($lo), $FfxvrUtf8)) 'ffxvr' } catch { $loR = $null }
+            }
+            if ($null -eq $loR -or -not $loR.Had) { Add-CsResult FAIL 'Load order' "'ffxvr' is not in mods\loadorder (Fahrenheit will not load the mod)" $fixLo }
+            elseif ($loR.Blank) { Add-CsResult FAIL 'Load order' 'mods\loadorder has a blank line (Fahrenheit 1.0 does not start with one in the file)' "$fixLo (it takes the blank line out)" }
+            elseif ($loR.Untidy) { Add-CsResult FAIL 'Load order' "the 'ffxvr' line in mods\loadorder is not exactly 'ffxvr' (spaces around it, other letter case, or there twice): Fahrenheit takes each line as it is" "$fixLo (it writes the line again)" }
+            else { Add-CsResult PASS 'Load order' "'ffxvr' is in mods\loadorder" }
             $ini = Join-Path $dest 'ffxvr.ini'
             if (Test-Path -LiteralPath $ini) {
                 $on = @()
@@ -614,16 +625,21 @@ function Invoke-FfxvrSetupCheck {
             }
         }
         $name = $last[0].Name
-        if (-not $code) { Add-CsResult PASS 'Run log' "$name ended without a crash code" }
+        # This is the LAST RUN's log: the lines say so, with its time. Run by the installer (-FromInstaller) the FFX-60fps
+        # crash is a WARN, not a FAIL, like the hook lines above: only a new run can clear it.
+        $ran = "the last run ($($last[0].LastWriteTime.ToString('yyyy-MM-dd HH:mm')), $name)"
+        $rl = 'FAIL'; if ($FromInstaller) { $rl = 'WARN' }
+        if (-not $code) { Add-CsResult PASS 'Run log' "$ran ended without a crash code" }
         elseif ($code -eq '0xC0000005' -and $t -match 'fps60_ffx!' -and $game -and -not (Test-Path -LiteralPath (Join-Path $game 'fps60_ffx.dll'))) {
-            Add-CsResult INFO 'Run log' "$name ended with $code in FFX-60fps, which is not installed now: start the game again"
+            Add-CsResult INFO 'Run log' "$ran ended with $code in FFX-60fps, which is not installed now: start the game again"
         } elseif ($code -eq '0xC0000005' -and $t -match 'fps60_ffx!') {
-            Add-CsResult FAIL 'Run log' "$name ended with $code (an access violation) in FFX-60fps (fps60_ffx! in the stack)" "FFX-60fps crashed the game: move fps60_ffx.dll (and dbghelp.dll, its loader) out of the game folder and try again (README.md, section 3)"
+            Add-CsResult $rl 'Run log' "$ran ended with $code (an access violation) in FFX-60fps (fps60_ffx! in the stack)" "FFX-60fps crashed the game: move fps60_ffx.dll (and dbghelp.dll, its loader) out of the game folder and try again (README.md, section 3)"
+            if ($FromInstaller) { Write-CsLine '        note: that is the log of a run before this install, so it is a WARN here and does not count against the install' }
         } elseif ($code -eq '0xC0000409') {
-            Add-CsResult WARN 'Run log' "$name ended with $code (the game's resolution crash, if at the title)" 'install this release (its res-fix patches it); or set a size the display lists: .\tools\game-settings.ps1 -Profile vr (README.md, section 6)'
+            Add-CsResult WARN 'Run log' "$ran ended with $code (the game's resolution crash, if at the title)" 'install this release (its res-fix patches it); or set a size the display lists: .\tools\game-settings.ps1 -Profile vr (README.md, section 6)'
         } elseif ($code -eq '0xC0000005') {
-            Add-CsResult WARN 'Run log' "$name ended with $code (an access violation)" 'send that run log and the run-*-gamelogs folder with a bug report'
-        } else { Add-CsResult WARN 'Run log' "$name ended with $code" 'send that run log and the run-*-gamelogs folder with a bug report' }
+            Add-CsResult WARN 'Run log' "$ran ended with $code (an access violation)" 'send that run log and the run-*-gamelogs folder with a bug report'
+        } else { Add-CsResult WARN 'Run log' "$ran ended with $code" 'send that run log and the run-*-gamelogs folder with a bug report' }
     }
 }
 

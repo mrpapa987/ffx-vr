@@ -788,6 +788,17 @@ check('check-setup: Fahrenheit from the finder; a wrong override, an alpha and a
       '$fhAt = Find-FfxvrFh $game' in cs and "Add-CsResult FAIL 'Fahrenheit folder' $fhAt.Error" in cs
       and re.search(r"elseif \(\$i\.Verdict -eq 'old'\) \{\s*\$fhOk = \$false\s*Add-CsResult FAIL 'Version'", cs) is not None
       and "Add-CsResult FAIL 'Load order'" in cs and '-lt 12' not in cs)
+check('check-setup: the load order by the installer\'s rule (PASS only for an exact, single ffxvr line and no blank line), read with [IO.File]',
+      "$loR = Get-FfxvrLoadOrder ([IO.File]::ReadAllLines($ExecutionContext.SessionState.Path.GetUnresolvedProviderPathFromPSPath($lo), $FfxvrUtf8)) 'ffxvr'" in cs
+      and re.search(r"if \(\$null -eq \$loR -or -not \$loR\.Had\) \{ Add-CsResult FAIL 'Load order'[^\n]*\n\s*elseif \(\$loR\.Blank\) \{ Add-CsResult FAIL 'Load order'[^\n]*\n"
+                    r"\s*elseif \(\$loR\.Untidy\) \{ Add-CsResult FAIL 'Load order'[^\n]*\n\s*else \{ Add-CsResult PASS 'Load order'", cs) is not None
+      and not re.search(r'Get-Content[^\n]*\$lo\b', cs))
+check('check-setup: the last run\'s FFX-60fps crash says it is the last run\'s (with its time), and is a WARN when the installer runs it',
+      "$ran = \"the last run ($($last[0].LastWriteTime.ToString('yyyy-MM-dd HH:mm')), $name)\"" in cs
+      and "$rl = 'FAIL'; if ($FromInstaller) { $rl = 'WARN' }" in cs
+      and "Add-CsResult $rl 'Run log' \"$ran ended with $code (an access violation) in FFX-60fps" in cs
+      and cs.count("'Run log' \"$ran ended") == 6 and "'Run log' \"$name" not in cs
+      and len(re.findall(r"Add-CsResult FAIL 'Run log'", cs)) == 0)
 check('check-setup: .NET and Visual C++ x86 FAIL, x64 WARN (Get-FfxvrPrereqs)',
       'Get-FfxvrPrereqs (Get-CsProgramFilesX86) (Get-CsProgramFiles64)' in cs
       and re.search(r"elseif \(\$q\.Required\) \{ Add-CsResult FAIL \$q\.Short", cs) is not None
