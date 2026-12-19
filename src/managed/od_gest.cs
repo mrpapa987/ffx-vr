@@ -42,6 +42,9 @@ namespace FFXVR;
 // fury-count (ABI 76; native ffxvr_odvis.h, ffxvr_odf_patch): Lulu's countdown also without the art pack (plain), with Fury's hit
 // count ("x5", the game's own counter) at its right end; od_fury_hide2d (1: the game's Fury window hidden the Swordplay bar's way,
 // its call-site patch at 0x89B41B made at launch).
+// od-sword2 round 5 (native ffxvr_odstill.h; no ABI change): od_bushido_live (1: in Auron's Bushido window the game shows a dimmed
+// still picture of the battle instead of the live view; with this on the live view is shown there, so the sword in your hand
+// moves; pushed as ffxvr_odg_set's flag 64 when OFF).
 public sealed unsafe partial class FFXVRModule {
     private bool  _od_gestures = true, _od_gest_lulu = true, _od_gest_tidus = false, _od_gest_haptics = true;
     private int   _od_gest_auron = 2;   // 0 off, 1 slashes and punches, 2 strike the targets (ABI 52); default 2 since release 0.1.0-alpha.1 (was 0)
@@ -52,6 +55,7 @@ public sealed unsafe partial class FFXVRModule {
     private bool _od_tgt_art = true;                                                                      // ini od_targets_art (the local target art pack, <mod>\art\targets)
     private bool _od_tgt_badge = false;                                                                   // ini od_targets_badge (a small button letter; off: arrows only)
     private bool _od_tgt_hide2d = true, _od_tgt_hide_at_launch;                                           // ini od_targets_hide2d: hide the game's Bushido row (hooked at launch)
+    private bool _od_bushido_live = true;                                                                 // ini od_bushido_live: Bushido's still picture replaced by the live view (od-sword2 round 5)
     // the game's Bushido input row (0x892740, cdecl void(), called once from the battle UI at 0x89B411; prologue 55 8B EC 0F):
     // skipped while native says a strike-the-targets window's targets are drawn (ffxvr_odt_hide2d, ABI 56)
     private const int k_odt_row = 0x492740;                                                               // VA 0x892740
@@ -207,6 +211,7 @@ public sealed unsafe partial class FFXVRModule {
             case "od_targets_art":    pb(k, v, ref _od_tgt_art); return true;
             case "od_targets_badge":  pb(k, v, ref _od_tgt_badge); return true;
             case "od_targets_hide2d": pb(k, v, ref _od_tgt_hide2d); return true;
+            case "od_bushido_live":   pb(k, v, ref _od_bushido_live); return true;
             case "od_gest_haptics": pb(k, v, ref _od_gest_haptics); return true;
             case "od_circle_cm":    pf(k, v, ref _od_circle_cm, 1f, 20f); return true;
             case "od_slash_speed":  pf(k, v, ref _od_slash_speed, 0.8f, 5f); return true;
@@ -242,6 +247,7 @@ public sealed unsafe partial class FFXVRModule {
             $"od_targets_art={(_od_tgt_art ? 1 : 0)}\n" +
             $"od_targets_badge={(_od_tgt_badge ? 1 : 0)}\n" +
             $"od_targets_hide2d={(_od_tgt_hide2d ? 1 : 0)}\n" +
+            $"od_bushido_live={(_od_bushido_live ? 1 : 0)}\n" +
             $"od_gest_haptics={(_od_gest_haptics ? 1 : 0)}\n" +
             $"od_circle_cm={_od_circle_cm.ToString("0.#", ci)}\n" +
             $"od_slash_speed={_od_slash_speed.ToString("0.##", ci)}\n" +
@@ -269,7 +275,8 @@ public sealed unsafe partial class FFXVRModule {
     /// <summary>Every frame from push_all: the settings; "overdrives always ready".</summary>
     private void odg_push() {
         if (_fn_odg_set != null)
-            _fn_odg_set((_od_gestures ? 1 : 0) | (_od_gest_lulu ? 2 : 0) | (_od_gest_auron != 0 ? 4 : 0) | (_od_gest_tidus ? 8 : 0) | (_od_gest_haptics ? 16 : 0) | (_od_gest_auron == 2 ? 32 : 0),
+            _fn_odg_set((_od_gestures ? 1 : 0) | (_od_gest_lulu ? 2 : 0) | (_od_gest_auron != 0 ? 4 : 0) | (_od_gest_tidus ? 8 : 0) | (_od_gest_haptics ? 16 : 0) | (_od_gest_auron == 2 ? 32 : 0)
+                        | (_od_bushido_live ? 0 : 64),   // od-sword2 round 5: 64 = od_bushido_live OFF (unset is the default, on)
                         _od_circle_cm, _od_slash_speed, _od_lulu_stick);
         if (_fn_odv_set != null) _fn_odv_set(_od_visuals ? 1 : 0, _od_visual_size, (_od_bar_art ? 1 : 0) | (_od_bar_plate ? 2 : 0) | (_od_bar_hide2d ? 4 : 0) | (_od_bar_place == 1 ? 8 : 0) | (_od_bar_layer ? 0 : 16) | (_od_bar_force_hide ? 32 : 0) | (_od_hide2d_scenes ? 0 : 64) | (_od_fury_hide2d ? 128 : 0), _od_bar_dist, _od_bar_height);
         if (_fn_odt_set != null) _fn_odt_set(_od_tgt_pitch, _od_tgt_dist, _od_tgt_height, _od_tgt_size, _od_tgt_time, _od_tgt_spread, _od_tgt_art ? 1 : 0, _od_tgt_badge ? 1 : 0);
@@ -386,6 +393,8 @@ public sealed unsafe partial class FFXVRModule {
                  "Every target shows one big arrow: the way to cut (A down, B right, X left, Y up, L1 left, R1 right; the d-pad as itself). Tick this to also show the button's letter, small, at the bottom of the rim.");
         ui_same(); ui_check("od_targets_hide2d", "Hide the game's Bushido row##odt", ref _od_tgt_hide2d, UiTag.NextLaunch,
                  "From just before a strike-the-targets window opens until it closes, the game's own row of Bushido buttons is left out of the UI panel (it is drawn above the targets in the headset). The timer stays. Takes effect at the next launch (the patch and the detour are made at launch; their state: Developer > Logging & status).");
+        ui_same(); ui_check("od_bushido_live", "Keep the view live in Bushido##odt", ref _od_bushido_live, UiTag.None,
+                 "While you give Bushido's inputs the game shows a dimmed still picture of the battle; on: the live view is shown there instead (dimmed the same), so the sword in your hand and the world keep moving. Off: the game's still picture.");
 
         ui_grey(replay.Length > 0 ? "last Bushido seen: " + esc(replay) : "Replay last Bushido: after one Bushido this session");
     }

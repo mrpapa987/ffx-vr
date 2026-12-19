@@ -51,6 +51,7 @@
 #include "ffxvr_carry.h"   // carry: a game model's own draws at a VR hand: the slots, the identification, the move, the sphere's rule (pure logic)
 #include "ffxvr_wpnh.h"    // weapon hands: the held rule, the blend, the key triggers, the grips (pure logic; ABI 75)
 #include "ffxvr_odsword.h" // od-sword: the real sword in the overdrive windows: the hits measured on the sword as drawn (pure)
+#include "ffxvr_odstill.h" // od-sword2 round 5: the still of Auron's Bushido window recognised and given the live scene (pure)
 #include "ffxvr_sphere.h"   // sphere hands: the cloister spheres taken and placed by a grip, the labels, the press sequence (pure logic)
 #include "ffxvr_battlevis.h" // battle-vis: the battle research log (cmd: / vis: / fx:), the first-person battle body hide by identity (pure logic)
 #include "ffxvr_fxface.h"   // battle-vis build 2: fx_face_eyes, the effect code's matrices around one part run (pure logic)
@@ -6835,6 +6836,18 @@ static int g_odb_seq_state = 0;                       // 0 not asked, 1 patched,
 static int g_odb_entry_state = 0;                     // round 6 (case C): 0x89B360's entry at launch: 1 as expected, -1 not (something replaces it), 0 not read
 static odb::Win g_odt_win;                            // render thread: this Bushido window (Auron's states 1-10)
 static char g_odt_verdict[200] = "no Bushido window yet";
+// -- od-sword2 round 5: the still of Auron's Bushido window (ffxvr_odstill.h: the rule, and what the frame censuses showed) --------
+// While Bushido's input window is up the game throws each frame's finished scene away and shows a stored picture of an earlier
+// frame instead (it clears the scene target and draws the picture over it), so the sword carry had moved to the hand was never
+// seen. Just before that one draw the live scene, as the game resolved it a moment ago, is copied into the game's picture, and
+// its eye-2 twin into the picture's twin: the game's own draw (its shader and dimming) and our eye-2 replay of it then show the
+// live scene. No binding changes. All of it on the render thread: the D3D hooks, od_gest_tick (the gate, once a Present) and
+// managed's push (the setting); nothing is allocated, no lock is taken; outside the window each hook pays one test of g_odst_on.
+// (odst_draw, with the draw hook, does the work; od_gest_tick sets the gate; the window's odt: line has the counts.)
+static bool g_odst_setting = true;                            // ini od_bushido_live (ffxvr_odg_set's flag 64 means off)
+static bool g_odst_on = false; static int g_odst_word = 0;    // the last Present's gate for the frame now drawn; Auron's state behind it
+static odst::State g_odst_state; static odst::Track g_odst_trk; static odst::Stats g_odst_st;   // the state kept; this frame's tracking; this window's counts
+static bool g_odst_said_ok = false, g_odst_said_no = false;   // the two once-a-session lines
 static uint32_t g_odb_lay_frame = 0x80000000u;         // render thread: the Present that last drew the bar's own layer (round 5, review S-T2)
 static uint32_t g_odb_any_frame = 0x80000000u;         // render thread: the Present that last drew our Swordplay bar (the art, or its layer)
 static volatile LONG g_odb_barup = 0;                  // round 6 (review N-G2): our bar drawn in the last k_built_presents Presents (its fade): the plates stay hidden in 5-10
@@ -6983,13 +6996,14 @@ static void odt_win_line(double t) {
     char why[400] = ""; int k = 0;
     for (int i = 0; i < odb::k_why_n; ++i) if (w.why_n[i]) k = odg::fmt_append(why, sizeof(why), k, "%s%s %u", k ? ", " : "", odb::k_why_name[i], w.why_n[i]);
     if (k == 0) snprintf(why, sizeof(why), "none");
+    char still[640]; odst::line(still, sizeof(still), g_odst_st, g_odst_setting);   // od-sword2 round 5: the game's still and the live scene (ffxvr_odstill.h)
     diag("odt: frame %u: Bushido window %.1f s (Auron's states 1-10)%s: call site 0x89B411 %s | stub calls in states 3/4 %u (skipped %u), in other states %u (skipped %u) | "
          "Presents shown/hidden: states 1-2 %u/%u, 3 %u/%u, 4 %u/%u, 5-10 %u/%u, stale %u | shown in 3/4 because: %s | the Swordplay bar's stub (0x89B416, the drawer after it) calls %u | "
-         "the bauro scenes left out of %u of %u scene draws (%s) | battle UI entry %s | a UI pass captured in %u of %u Presents -> %s%s",
+         "the bauro scenes left out of %u of %u scene draws (%s) | the game's still (the freeze frame behind the inputs): %s | battle UI entry %s | a UI pass captured in %u of %u Presents -> %s%s",
          g_frames, t - w.t0, forced ? " FORCED HIDE (Developer)" : "", site > 0 ? "calls our stub" : site == 0 ? "REWRITTEN (no longer our stub)" : "not patched",
          c34 + k34, k34, co + ko, ko, w.pres[0][0], w.pres[0][1], w.pres[1][0], w.pres[1][1], w.pres[2][0], w.pres[2][1], w.pres[3][0], w.pres[3][1], w.unread, why,
          odb_since(&g_odb_patch_calls, w.snap[4]), odb_since(&g_odb_seq_hid[1], w.snap[9]), odb_since(&g_odb_seq_calls, w.snap[8]),
-         g_odb_seq_state != 1 ? "not patched" : InterlockedCompareExchange(&g_odb_scene_on, 0, 0) ? "on" : "off", odb_entry_name(odb_entry_now()), w.ui_pass, w.presents, g_odt_verdict,
+         g_odb_seq_state != 1 ? "not patched" : InterlockedCompareExchange(&g_odb_scene_on, 0, 0) ? "on" : "off", still, odb_entry_name(odb_entry_now()), w.ui_pass, w.presents, g_odt_verdict,
          ++g_odb_win_lines == 60 ? " (60 window lines this session: no more)" : "");
 }
 static const char* odb_patch_name(int st) {
@@ -7303,12 +7317,19 @@ static void od_gest_tick() {
         const bool fr = in.fresh && in.r.ok, other = in.r.lulu != 0 || in.r.tidus != 0 || in.r.wakka != 0;
         const LONG en = odb::enabled(g) ? 1 : 0; if (g_odt_enable != en) InterlockedExchange(&g_odt_enable, en);
         const int ev = g_odt_win.step(in.battle, fr, in.r.auron, in.t);
-        if (ev == 1) odt_win_snap();
+        if (ev == 1) { odt_win_snap(); g_odst_st = odst::Stats(); }   // (od-sword2 round 5: the still's counts are this window's)
         const bool hd = odb::hide_now(g, fr, in.r.auron, other);   // (the window line's; and the detour's answer, ffxvr_odt_hide2d)
         if (g_odt_hide2d != (hd ? 1 : 0)) InterlockedExchange(&g_odt_hide2d, hd ? 1 : 0);
         const LONG st = fr ? in.r.auron : 0; if (g_odt_row_st != st) InterlockedExchange(&g_odt_row_st, st);   // the questions' bucket
         if (fr) g_odt_win.note(in.r.auron, hd, odb::why_shown(g, fr, in.r.auron, other), g_ui_last_frame_had_pass);
         if (ev == 2) odt_win_line(in.t);
+    }
+    {   // od-sword2 round 5 (ffxvr_odstill.h): the gate for the frame the game draws next, and that frame's tracking starts empty.
+        // After the row's block: a window that opens at this Present has its counts reset first; one that closes has its line written.
+        g_odst_word = g_odst_state.step(in.fresh && in.r.ok, in.r.auron);
+        g_odst_on = odst::gate(g_odst_setting, in.battle, odt_view(), g_odg.cfg.on && g_odg.cfg.auron, g_odst_word);
+        g_odst_trk.begin();
+        if (g_odst_on) g_odst_st.gate_on(g_odst_word);
     }
     {   // od-bar-art: the game's Swordplay bar, the limit plates and the btidu scene (their call-site stubs): round 6, state-based: enabled from settled facts (odb_gate_tidus), then Tidus's state 1-10 (the stubs' own read)
         odb_art_frame(false);   // the F8 box (off: released) and F8's request to load
@@ -7410,12 +7431,14 @@ static void od_gest_tick() {
     }
 }
 /// Overdrive gestures (ABI 47): the settings, every frame from managed's push (render thread). flags: 1 od_gestures, 2 od_gest_lulu,
-/// 4 od_gest_auron (1 or 2), 8 od_gest_tidus, 16 od_gest_haptics, 32 od_gest_auron = 2 (strike the targets, ABI 52); circle_cm: od_circle_cm (1..20); slash_speed: od_slash_speed (m/s,
+/// 4 od_gest_auron (1 or 2), 8 od_gest_tidus, 16 od_gest_haptics, 32 od_gest_auron = 2 (strike the targets, ABI 52), 64 od_bushido_live = 0 (od-sword2 round 5: set means
+/// OFF, so the bit an older ffxvr.dll never sets is the default, on; no ABI change); circle_cm: od_circle_cm (1..20); slash_speed: od_slash_speed (m/s,
 /// 0.8..5); lulu_stick: od_lulu_stick (0 right, 1 left, 2 both).
 extern "C" __declspec(dllexport) void ffxvr_odg_set(int flags, float circle_cm, float slash_speed, int lulu_stick) {
     odg::Cfg& c = g_odg.cfg;
     c.on = (flags & 1) != 0; c.lulu = (flags & 2) != 0; c.auron = (flags & 4) != 0; c.tidus = (flags & 8) != 0; c.haptics = (flags & 16) != 0;
     c.auron_mode = (flags & 32) != 0 ? 2 : 1;   // ABI 52: od_gest_auron = 2, strike the targets
+    g_odst_setting = (flags & 64) == 0;         // od-sword2 round 5: od_bushido_live (Bushido's still replaced by the live scene; ffxvr_odstill.h)
     c.circle_r = odg::clampf(circle_cm, 1.f, 20.f) * 0.01f; c.slash_speed = odg::clampf(slash_speed, 0.8f, 5.f);
     c.lulu_stick = lulu_stick < 0 || lulu_stick > 2 ? 0 : lulu_stick; g_odg_lulu_stick = c.lulu_stick;
 }
@@ -9588,6 +9611,66 @@ static int carry_draw(const LightCb* lc) {
     }
     return 0;
 }
+/// od-sword2 round 5 (the globals and the story: with the Bushido window's, above; the rule: ffxvr_odstill.h).
+/// ffxvr_on_draw while the gate is on, for a draw that goes on to the game's Draw call: its target is noted, and when it is the
+/// still's draw (odst::judge) the live scene is copied into the still first. One context call (slot 0's view) for a candidate
+/// pass only: at most a few draws a frame.
+static void odst_draw(int idx) {
+    odst::Track& trk = g_odst_trk;
+    trk.write(g_cur_rtv_n > 0 ? g_cur_rtv0_tex : nullptr);
+    odst::Pass p; p.on = g_odst_on; p.overlay = g_overlay_phase; p.rt_n = g_cur_rtv_n; p.depth = g_cur_dsv != nullptr;
+    p.rt0 = g_cur_rtv0_tex; p.rt_w = g_cur_rtv0_w; p.rt_h = g_cur_rtv0_h; p.scene = g_scene_live_tex; p.scene_draws = g_scene_live_draws; p.draw = idx;
+    if (g_ctx == nullptr || !odst::candidate(p, trk)) return;
+    odst::Stats& st = g_odst_st; st.cand++;
+    ID3D11Texture2D* still = ps_tex(0);   // (the view really bound; a key, alive while it is bound for this draw)
+    D3D11_TEXTURE2D_DESC sd = {}; odst::Input in;
+    if (still != nullptr) {
+        still->GetDesc(&sd);
+        const auto it = g_twins.find(still);
+        in.tex = still; in.w = sd.Width; in.h = sd.Height; in.samples = sd.SampleDesc.Count;
+        in.rendered = (sd.BindFlags & D3D11_BIND_RENDER_TARGET) != 0 || (it != g_twins.end() && it->second.tex != nullptr);
+    }
+    const int v = odst::judge(p, trk, in);
+    if (v != odst::M_FREEZE) { st.miss[v]++; return; }
+    ID3D11Texture2D* live = static_cast<ID3D11Texture2D*>(const_cast<void*>(trk.live));   // the resolve's destination: no draw since, the game has just written it
+    D3D11_TEXTURE2D_DESC ld = {}; live->GetDesc(&ld);
+    odst::Tex ts, tl;
+    ts.w = sd.Width; ts.h = sd.Height; ts.samples = sd.SampleDesc.Count; ts.fmt = static_cast<uint32_t>(sd.Format); ts.gpu_write = sd.Usage == D3D11_USAGE_DEFAULT;
+    tl.w = ld.Width; tl.h = ld.Height; tl.samples = ld.SampleDesc.Count; tl.fmt = static_cast<uint32_t>(ld.Format); tl.gpu_write = ld.Usage == D3D11_USAGE_DEFAULT;
+    const int c = odst::copy_ok(ts, tl);
+    if (c != odst::C_OK) {   // nothing is done: the game's still stays
+        st.refused[c]++;
+        if (!g_odst_said_no) {
+            g_odst_said_no = true;
+            diag("odt: frame %u: Bushido's still was recognised but is NOT replaced (%s): the still %ux%u format %u samples %u mips %u usage %u bind 0x%X, the live scene %ux%u format %u samples %u; "
+                 "the game's still stays (said once a session; each window's odt: line counts them)", g_frames, odst::k_copy_name[c], sd.Width, sd.Height, static_cast<unsigned>(sd.Format), sd.SampleDesc.Count,
+                 sd.MipLevels, static_cast<unsigned>(sd.Usage), sd.BindFlags, ld.Width, ld.Height, static_cast<unsigned>(ld.Format), ld.SampleDesc.Count);
+        }
+        return;
+    }
+    // eye 2: the live scene's twin (ffxvr_on_resolve mirrored the resolve into it) into the still's twin, which the eye-2 replay of
+    // this draw samples (twin_srv); made now if the still has none, as ffxvr_on_copy does for a copy's destination. Without a twin
+    // of the live scene eye 2 gets eye 1's image (as ffxvr_on_copy); without one for the still the replay samples the still itself.
+    ID3D11Texture2D* live2 = nullptr; ID3D11Texture2D* still2 = nullptr;
+    if (g_stereo) {
+        { const auto it = g_twins.find(live); if (it != g_twins.end()) live2 = it->second.tex; }
+        Twin* tw = twin_of(still);   // (after the look-up above: it may add to the map)
+        if (tw != nullptr) still2 = tw->tex;
+    }
+    {
+        InEye2 guard;   // our copies are not mirrored (ffxvr_on_copy)
+        g_ctx->CopySubresourceRegion(still, 0, 0, 0, 0, live, 0, nullptr);   // (mip 0 only: the still's mip count need not be the scene's)
+        if (still2 != nullptr) g_ctx->CopySubresourceRegion(still2, 0, 0, 0, 0, live2 != nullptr ? live2 : live, 0, nullptr);
+    }
+    trk.write(still);   // written now: a second draw of it in this frame is left alone
+    st.replaced(g_frames, g_odst_word, !g_stereo || (still2 != nullptr && live2 != nullptr));
+    if (!g_odst_said_ok) {
+        g_odst_said_ok = true;
+        diag("odt: frame %u: Bushido's still is replaced by the live scene from here on (Auron's state %d, frame draw %d): the still %p %ux%u format %u mips %u usage %u bind 0x%X, eye-2 twin %s | "
+             "the live scene %p (the scene target's resolve), eye-2 twin %s (said once a session; each window's odt: line counts the frames)", g_frames, g_odst_word, idx, static_cast<void*>(still), sd.Width, sd.Height,
+             static_cast<unsigned>(sd.Format), sd.MipLevels, static_cast<unsigned>(sd.Usage), sd.BindFlags, still2 != nullptr ? "yes" : "NO", static_cast<void*>(live), live2 != nullptr ? "yes" : "NO");
+    }
+}
 /// Frame census only (review of od-sword2 round 3): a draw carry moved to a VR hand. It goes on to its scene-draw line like any
 /// other draw; this line before it says which slot took it, the game's own place of it and where its eye-1 image puts it now, its
 /// texture and its index buffer, so a census of an overdrive window names the weapon's draws (the body hide's notes name his body's).
@@ -9897,6 +9980,7 @@ extern "C" __declspec(dllexport) int ffxvr_on_draw(int which) {
         }
         if (g_ui_state == UI_DONE && g_cur_dsv != nullptr && g_cur_rtv_n > 0 && g_cur_rtv0_tex == g_scene_live_tex) g_bt_late_frame++;   // drawn after the eye images were taken (mode 0's lost glass)
     }
+    if (g_odst_on) odst_draw(idx);   // od-sword2 round 5: in Auron's Bushido window the game's still gets the live scene just before its draw
     bool eye2 = g_stereo && (g_cur_rtv_n > 0 || g_cur_dsv != nullptr);
     if (g_stereo && g_backbuffer && g_cur_rtv_n > 0 && g_cur_rtv0_tex == g_backbuffer) {
         g_bb_draws_seen++;
@@ -10711,6 +10795,7 @@ extern "C" __declspec(dllexport) void ffxvr_on_resolve(void* dst_res, unsigned d
         }
     }
     if (dst && src) {
+        if (g_odst_on) g_odst_trk.resolve(dst, src == g_scene_live_tex && g_scene_live_draws >= odst::k_scene_draws, g_draw_in_frame);   // od-sword2 round 5: the scene's last resolve is the live scene
         if (g_frame_live) {
             char a[96], b[96]; char t[200];
             D3D11_TEXTURE2D_DESC dd; dst->GetDesc(&dd); D3D11_TEXTURE2D_DESC sd; src->GetDesc(&sd);
@@ -10776,6 +10861,7 @@ extern "C" __declspec(dllexport) void ffxvr_on_clear_twin(void* view, int depth,
     if (!depth) {
         ID3D11Texture2D* ct = texture_of(static_cast<ID3D11View*>(view));
         if (ct && g_cleared_frame_n < 64) g_cleared_frame[g_cleared_frame_n++] = ct;
+        if (g_odst_on) g_odst_trk.clear(ct, ct != nullptr && ct == g_scene_live_tex);   // od-sword2 round 5: the scene thrown away after its resolve
         snapshot_if_scene(ct, 3);   // about to be wiped: last chance
     }
     if (g_scene_live_tex && g_scene_live_draws >= 20) {
@@ -10811,6 +10897,7 @@ extern "C" __declspec(dllexport) int ffxvr_on_copy(void* dst_res, unsigned dst_s
     if (dst) dst->Release();
     if (src) src->Release();
     if (dst == nullptr || src == nullptr) return 0;
+    if (g_odst_on) g_odst_trk.write(dst);   // od-sword2 round 5: written this frame (a picture the game takes now is not a stale one)
 
     if (g_frame_live) {
         D3D11_TEXTURE2D_DESC dd = {}, sd = {}; dst->GetDesc(&dd); src->GetDesc(&sd);

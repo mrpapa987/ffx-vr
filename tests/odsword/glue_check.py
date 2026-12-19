@@ -6,6 +6,9 @@ lines, puts them behind a few stand-ins (the controller state, the clock, diag) 
 result with g++. It checks what the od-sword2 rule promises at the glue's level: the matrix carry gets is the tuned grip's,
 the same in an overdrive's hold as before and after it; the hits get the drawn sword's line only inside the hold; one
 "overdrive hold" line is written. It runs Auron's Bushido, Tidus's Swordplay and a Bushido with weapon_hands_od_sword 0.
+od-sword2 round 5: the still of Auron's Bushido window. odst_draw and the lines the Present, the resolve, clear, copy and draw
+hooks got are cut out the same way and driven with the census frames of odsword_test.cpp: the live scene is copied into the
+still (and twin into twin) just before the still's draw in Auron's window, and nowhere else.
 Run by tests/odsword/run.sh. Usage: glue_check.py <repo root> <out dir>"""
 import os
 import subprocess
@@ -32,6 +35,20 @@ ba = find('in.hand[1].sword_tip = wpnh_tip_live(2); in.real_blade[1] = wpnh_blad
 ca, cb = find('static int carry_apply(carry::Slot& t, EyeImage* e) {'), find('/// ffxvr_on_draw, only while a slot is live')
 ei = find('struct EyeImage { ID3D11Buffer* cb;')
 na, nb = find('static void carry_census_note(int idx) {'), find('extern "C" __declspec(dllexport) int ffxvr_on_draw(int which) {')
+# od-sword2 round 5: the still's glue (its globals, odst_draw, and the one line or block each hook got)
+sg = find('static bool g_odst_setting = true;')
+sa, sb = find('static void odst_draw(int idx) {'), find('/// Frame census only (review of od-sword2 round 3)')
+s_present = find('g_odst_word = g_odst_state.step(in.fresh && in.r.ok, in.r.auron);')
+s_open = find('if (ev == 1) { odt_win_snap(); g_odst_st = odst::Stats(); }')
+s_draw = find('if (g_odst_on) odst_draw(idx);')
+s_resolve = find('if (g_odst_on) g_odst_trk.resolve(dst, src == g_scene_live_tex')
+s_clear = find('if (g_odst_on) g_odst_trk.clear(ct, ct != nullptr && ct == g_scene_live_tex);')
+s_copy = find('if (g_odst_on) g_odst_trk.write(dst);')
+s_set = find('g_odst_setting = (flags & 64) == 0;')
+s_line = find('char still[640]; odst::line(still, sizeof(still), g_odst_st, g_odst_setting);')
+tlines = open(os.path.join(root, 'tests', 'odsword', 'odsword_test.cpp'), encoding='utf-8').read().split('\n')
+fa = next(i for i, l in enumerate(tlines) if l.startswith('struct StillTex { char id;'))
+fb = next(i for i, l in enumerate(tlines) if l.startswith('/// What one replay found.'))
 
 head = r'''
 #include <cmath>
@@ -43,7 +60,9 @@ head = r'''
 #include "ffxvr_carry.h"
 #include "ffxvr_wpnh.h"
 #include "ffxvr_odsword.h"
+#include "ffxvr_odstill.h"
 #include "ffxvr_odtarget.h"
+#include <map>
 #define __declspec(x)
 typedef unsigned int UINT;
 struct LARGE_INTEGER { long long QuadPart; };
@@ -66,15 +85,23 @@ static carry::Slots g_carry;
 #include <vector>
 #include <mutex>
 static int g_ib_releases = 0;
-struct ID3D11Buffer { int unused; void Release() { g_ib_releases++; } }; struct ID3D11Texture2D { int unused; };
 enum DXGI_FORMAT { DXGI_FORMAT_UNKNOWN = 0 };
+enum D3D11_USAGE { D3D11_USAGE_DEFAULT = 0, D3D11_USAGE_IMMUTABLE = 1, D3D11_USAGE_DYNAMIC = 2, D3D11_USAGE_STAGING = 3 };
+enum { D3D11_BIND_SHADER_RESOURCE = 0x8, D3D11_BIND_RENDER_TARGET = 0x20 };
+struct D3D11_TEXTURE2D_DESC { UINT Width, Height, MipLevels, ArraySize; DXGI_FORMAT Format; struct { UINT Count, Quality; } SampleDesc; D3D11_USAGE Usage; UINT BindFlags, CPUAccessFlags, MiscFlags; };
+struct ID3D11Buffer { int unused; void Release() { g_ib_releases++; } };
+struct ID3D11Texture2D { D3D11_TEXTURE2D_DESC d; void GetDesc(D3D11_TEXTURE2D_DESC* o) { *o = d; } };
 struct FrameEv { char text[400]; }; static std::vector<FrameEv> g_frame_ev; static bool g_frame_live = false; static std::mutex g_mutex;
 static ID3D11Buffer g_ib_obj; static unsigned g_draw_n = 372, g_draw_start = 0;
 static bool g_in_eye2 = false;
 struct InEye2 { bool prev; InEye2() : prev(g_in_eye2) { g_in_eye2 = true; } ~InEye2() { g_in_eye2 = prev; } };
 static int g_cb_uploads = 0;
+struct GpuCopy { ID3D11Texture2D* dst; ID3D11Texture2D* src; UINT dst_sub, src_sub; bool guarded, whole; int at_draw; };   // a copy as the stand-in context got it
+static std::vector<GpuCopy> g_copies; static int g_draw_in_frame = 0;
 static struct Ctx { void UpdateSubresource(ID3D11Buffer*, UINT, const void*, const void*, UINT, UINT) { g_cb_uploads++; }
-                    void IAGetIndexBuffer(ID3D11Buffer** b, DXGI_FORMAT* f, UINT* o) { *b = &g_ib_obj; *f = DXGI_FORMAT_UNKNOWN; *o = 48; } } g_ctx_obj, *g_ctx = &g_ctx_obj;
+                    void IAGetIndexBuffer(ID3D11Buffer** b, DXGI_FORMAT* f, UINT* o) { *b = &g_ib_obj; *f = DXGI_FORMAT_UNKNOWN; *o = 48; }
+                    void CopySubresourceRegion(ID3D11Texture2D* d, UINT ds, UINT x, UINT y, UINT z, ID3D11Texture2D* s, UINT ss, const void* box) {
+                        g_copies.push_back({ d, s, ds, ss, g_in_eye2, x == 0 && y == 0 && z == 0 && box == nullptr, g_draw_in_frame }); } } g_ctx_obj, *g_ctx = &g_ctx_obj;
 static UINT palette_start(const uint8_t*, UINT) { return 0; }
 static int palette_slots(const uint8_t*, UINT, UINT) { return 0; }
 static bool carry_palm_now(int, float*, float*, float*) { return false; }
@@ -82,7 +109,19 @@ static float g_grip_R[9] = { 1, 0, 0, 0, 1, 0, 0, 0, 1 }, g_grip_o[3];
 static bool carry_grip_now(int, float* R9, float* o3, float* s) { memcpy(R9, g_grip_R, sizeof(g_grip_R)); memcpy(o3, g_grip_o, sizeof(g_grip_o)); *s = 11.4f; return true; }
 static bool g_carry_log_move = false; extern uint32_t g_wpnh_small;   // (defined in the cut-out weapon hands part)
 static ID3D11Texture2D g_tex_obj, *g_cur_rtv0_tex = &g_tex_obj, *g_scene_tex = &g_tex_obj, *g_scene_live_tex = nullptr;
-static ID3D11Texture2D* ps_tex(UINT) { return &g_tex_obj; }
+static ID3D11Texture2D* g_ps0 = &g_tex_obj;   // pixel shader slot 0's texture
+static ID3D11Texture2D* ps_tex(UINT) { return g_ps0; }
+// the still's glue: the output-merger state the hooks track, the twins, the 3D view (stood in for)
+static UINT g_cur_rtv_n = 1, g_cur_rtv0_w = 0, g_cur_rtv0_h = 0; static void* g_cur_dsv = nullptr; static bool g_overlay_phase = false, g_stereo = true; static uint32_t g_scene_live_draws = 0;
+struct Twin { ID3D11Texture2D* tex; };
+static std::map<ID3D11Texture2D*, Twin> g_twins; static ID3D11Texture2D g_twin_pool[8]; static int g_twins_made = 0; static bool g_twin_fail = false;
+static Twin* twin_of(ID3D11Texture2D* game) {   // (ffxvr_native.cpp twin_of: the texture's twin, made with its description if it has none)
+    auto it = g_twins.find(game); if (it != g_twins.end()) return it->second.tex != nullptr ? &it->second : nullptr;
+    if (g_twin_fail || g_twins_made >= 8) return nullptr;
+    Twin t = { &g_twin_pool[g_twins_made++] }; t.tex->d = game->d; return &(g_twins[game] = t);
+}
+static bool g_view = true; static bool odt_view() { return g_view; }
+static void odt_win_snap() {}
 static float g_hb_eye[3], g_hb_Rn[9]; static uint32_t g_hb_cam_frame = 0xFFFFFFFFu;
 // the automatic frame census (ffxvr_native.cpp frame_arm_auto), stood in for: what was asked, and at which push
 static int g_census_n = 0, g_census_refuse = 0; static char g_census_why[8][128]; static uint32_t g_census_frame[8];
@@ -233,6 +272,114 @@ static void carry_apply_checks() {
     g_eye2_cur = nullptr; g_frame_ev.clear();
     t = carry::Slot(); g_wpnh_draw = WpnhDraw(); g_cb_uploads = 0;
 }
+// -- od-sword2 round 5: the still of Auron's Bushido window, through the glue itself ------------------------------------------------
+static ID3D11Texture2D g_st_tex[128], g_st_twin[128], g_plain_tex;   // one texture per letter of the census table, and its eye-2 twin
+static ID3D11Texture2D* st_obj(char id) { return &g_st_tex[static_cast<unsigned char>(id) & 127]; }
+/// The census's textures as D3D objects: every one a render target the mod has twinned, but the resolves' destinations and the
+/// still (shader resources only; twinned, as textures a rendered image was resolved or copied into are).
+static void st_world() {
+    g_twins.clear(); g_twins_made = 0; g_twin_fail = false;
+    for (const StillTex& t : k_still_tex) {
+        ID3D11Texture2D* o = st_obj(t.id); memset(o, 0, sizeof(*o));
+        o->d.Width = t.w; o->d.Height = t.h; o->d.MipLevels = 1; o->d.ArraySize = 1; o->d.SampleDesc.Count = t.samples; o->d.Format = static_cast<DXGI_FORMAT>(t.id == 'h' ? 41 : t.id == 'i' ? 44 : 28);
+        o->d.Usage = D3D11_USAGE_DEFAULT; o->d.BindFlags = (t.id == 'e' || t.id == 'g' || t.id == 's') ? D3D11_BIND_SHADER_RESOURCE : (D3D11_BIND_SHADER_RESOURCE | D3D11_BIND_RENDER_TARGET);
+        ID3D11Texture2D* tw = &g_st_twin[static_cast<unsigned char>(t.id) & 127]; tw->d = o->d; g_twins[o] = Twin{ tw };
+    }
+    memset(&g_plain_tex, 0, sizeof(g_plain_tex)); g_plain_tex.d.Width = 512; g_plain_tex.d.Height = 512; g_plain_tex.d.SampleDesc.Count = 1; g_plain_tex.d.BindFlags = D3D11_BIND_SHADER_RESOURCE;   // a model's texture
+}
+static void st_present(int auron, bool battle = true, bool fresh = true) {
+    odg::FrameIn in; in.battle = battle; in.fresh = fresh; in.r.ok = true; in.r.auron = static_cast<int16_t>(auron);
+    t_still_open(g_odst_st.on[0] + g_odst_st.on[1] + g_odst_st.on[2] + g_odst_st.on[3] == 0 && auron != 0 ? 1 : 0);
+    t_still_present(in);
+    g_draw_in_frame = 0; g_scene_live_tex = nullptr; g_scene_live_draws = 0; g_cur_rtv0_tex = nullptr; g_cur_rtv_n = 0; g_cur_dsv = nullptr; g_frames++;
+}
+/// One census frame through the hooks' own lines, the way the game's calls reach them (the scene target found as the mod finds it).
+static void st_frame(const char* frame) {
+    uint32_t per[128] = {};
+    for (const char* p = frame; *p; ) {
+        if (*p == ' ') { ++p; continue; }
+        const char k = *p++;
+        if (k == '>') {
+            if (*p == '-') { ++p; g_cur_rtv0_tex = nullptr; g_cur_rtv_n = 0; g_cur_dsv = nullptr; g_cur_rtv0_w = g_cur_rtv0_h = 0; continue; }
+            ID3D11Texture2D* t = st_obj(*p++); g_cur_rtv0_tex = t; g_cur_rtv_n = 1; g_cur_dsv = nullptr; g_cur_rtv0_w = t->d.Width; g_cur_rtv0_h = t->d.Height;
+            if (*p == '+') { ++p; g_cur_dsv = &g_plain_tex; } else if (*p == '*') { ++p; g_cur_dsv = &g_plain_tex; g_cur_rtv_n = 2; }
+        }
+        else if (k == 'c') t_still_clear(st_obj(*p++));
+        else if (k == 'v') { ID3D11Texture2D* d = st_obj(*p++); ID3D11Texture2D* s = st_obj(*p++); t_still_resolve(d, s); }
+        else if (k == 'd') {
+            int n = 0; while (*p >= '0' && *p <= '9') n = n * 10 + (*p++ - '0');
+            g_ps0 = &g_plain_tex; if (*p == ':') { ++p; g_ps0 = st_obj(*p++); }
+            for (int i = 0; i < n; ++i) {
+                const int idx = g_draw_in_frame++;   // (ffxvr_on_draw: const int idx = g_draw_in_frame++)
+                t_still_draw(idx);
+                if (g_stereo && g_cur_dsv != nullptr && g_cur_rtv0_tex != nullptr) {   // (ffxvr_eye2_begin: the scene target is the one with the most depth-bound eye-2 draws)
+                    const uint32_t c = ++per[(g_cur_rtv0_tex - g_st_tex) & 127]; if (c > g_scene_live_draws) { g_scene_live_draws = c; g_scene_live_tex = g_cur_rtv0_tex; }
+                }
+            }
+        }
+    }
+}
+static void still_checks() {
+    printf("-- the still of Auron's Bushido window (odst_draw and the hooks' lines; the census frames of odsword_test.cpp)\n");
+    ID3D11Texture2D* still = st_obj('s'); ID3D11Texture2D* live = st_obj('e');
+    auto twin = [](ID3D11Texture2D* t) { auto it = g_twins.find(t); return it != g_twins.end() ? it->second.tex : nullptr; };
+    auto reset = [&]() { st_world(); g_copies.clear(); g_odst_state = odst::State(); g_odst_st = odst::Stats(); g_odst_said_ok = g_odst_said_no = false; g_odst_on = false; g_stereo = true; g_view = true; t_still_set(0); };
+    // 1. Auron's window (the 15:08 frame, then the 14:54 one, then the 15:08 one again): each frame both eyes' copies, just before the still's draw
+    reset(); int d0 = g_diags;
+    st_present(4); st_frame(k_still_frame[1]); const size_t n1 = g_copies.size();
+    bool ok = n1 == 2 && g_copies[0].dst == still && g_copies[0].src == live && g_copies[1].dst == twin(still) && g_copies[1].src == twin(live);
+    for (const GpuCopy& c : g_copies) ok = ok && c.guarded && c.whole && c.dst_sub == 0 && c.src_sub == 0 && c.at_draw == 261;   // (during draw 260's hook: the count is already past it)
+    check(ok, "Auron's window, the 15:08 frame: the live scene is copied into the still and its twin into the still's twin, under the guard, at the still's draw (260) and nowhere else");
+    st_present(4); st_frame(k_still_frame[3]); st_present(4); st_frame(k_still_frame[1]);
+    check(g_copies.size() == 6 && g_copies[2].at_draw == 235 && g_copies[4].dst == still && g_diags == d0 + 1 && strstr(g_last_diag, "Bushido's still is replaced by the live scene from here on (Auron's state 4, frame draw 260)")
+          && strstr(g_last_diag, "eye-2 twin yes") && !strstr(g_last_diag, "eye-2 twin NO"), "three window frames: two copies each (the 14:54 frame at its draw 234), and one log line for the session");
+    st_present(5); st_present(0);
+    char l[640]; t_still_line(l, sizeof(l)); printf("      %s\n", l);
+    check(strcmp(l, "replaced by the live scene in 3 of 4 frames (states 1-2 0/0, 3 0/0, 4 3/3, 5-10 0/1); matched but not copied 0") == 0 && !g_odst_on,
+          "the window's counts: 3 frames replaced in state 4, a state-5 Present with no still's draw counted as looked for, the gate off once his state is 0");
+    // 2. frames without the step, and Auron's window with the gate off: no copy, nothing tracked
+    reset(); st_present(4); st_frame(k_still_frame[0]); st_present(4); st_frame(k_still_frame[2]);
+    check(g_copies.empty() && g_odst_st.cand == 0 && g_odst_trk.nwrote > 10, "the gate on over the frame before his window and over Tidus's window: no copy (no pass is even a candidate)");
+    struct Off { const char* what; int auron, flags; bool battle, view, gest_on, gest_auron; };
+    const Off offs[6] = { { "his state 0", 0, 0, true, true, true, true }, { "his state 11", 11, 0, true, true, true, true }, { "od_bushido_live 0", 4, 64, true, true, true, true },
+                          { "no battle", 4, 0, false, true, true, true }, { "not the 3D view", 4, 0, true, false, true, true }, { "the gestures or Auron's off", 4, 0, true, true, true, false } };
+    bool none = true;
+    for (const Off& o : offs) {
+        reset(); t_still_set(o.flags); g_view = o.view; g_odg.cfg.on = o.gest_on; g_odg.cfg.auron = o.gest_auron;
+        st_present(o.auron, o.battle); st_frame(k_still_frame[1]);
+        const bool q = g_copies.empty() && !g_odst_on && g_odst_trk.nwrote == 0 && g_odst_st.cand == 0;
+        if (!q) { none = false; printf("      FAILED for: %s\n", o.what); }
+    }
+    g_odg.cfg.on = true; g_odg.cfg.auron = true;
+    check(none, "Auron's window frame with the gate off (his state 0 or 11, the setting off, no battle, not the 3D view, the gestures off): no copy, nothing tracked");
+    reset(); st_present(4); st_present(0, true, false); st_frame(k_still_frame[1]);
+    const bool kept = g_copies.size() == 2; g_copies.clear();
+    st_present(0, true, false); st_present(0, true, false); st_present(0, true, false); st_frame(k_still_frame[1]);
+    check(kept && g_copies.empty(), "a Present whose read of his state failed: the window's gate holds (the frame is replaced); after four of them it is off");
+    // 3. eye 2's ways
+    reset(); g_twins.erase(live); st_present(4); st_frame(k_still_frame[1]);
+    check(g_copies.size() == 2 && g_copies[1].dst == twin(still) && g_copies[1].src == live && g_odst_st.mono == 1, "no twin of the live scene: the still's twin gets eye 1's image (both eyes still match), counted");
+    reset(); g_twins.erase(still); still->d.BindFlags |= D3D11_BIND_RENDER_TARGET; st_present(4); st_frame(k_still_frame[1]);
+    check(g_copies.size() == 2 && g_twins_made == 1 && g_copies[1].dst == &g_twin_pool[0] && g_copies[1].src == twin(live) && g_odst_st.mono == 0, "a still that is a render target without a twin yet: its twin is made and filled from the live scene's twin");
+    reset(); g_twins.erase(still); st_present(4); st_frame(k_still_frame[1]);
+    check(g_copies.empty() && g_odst_st.miss[odst::M_PLAIN] == 1 && g_twins_made == 0, "a full-size texture in slot 0 that is neither a render target nor twinned (not a rendered image): left alone, counted");
+    reset(); g_stereo = false; st_present(4);
+    { g_scene_live_tex = st_obj('d'); g_scene_live_draws = 146; ID3D11Texture2D* d = st_obj('d'); g_cur_rtv0_tex = d; g_cur_rtv_n = 1; g_cur_rtv0_w = 2560; g_cur_rtv0_h = 1440; g_draw_in_frame = 200;
+      t_still_resolve(live, d); t_still_clear(d); g_ps0 = still; t_still_draw(g_draw_in_frame++); }
+    check(g_copies.size() == 1 && g_copies[0].dst == still && g_copies[0].src == live && g_odst_st.mono == 0, "stereo off: the one copy (there is no second eye)");
+    // 4. a copy D3D would not allow: nothing is done, said once
+    reset(); still->d.Format = static_cast<DXGI_FORMAT>(29); twin(still)->d.Format = static_cast<DXGI_FORMAT>(29); d0 = g_diags;
+    st_present(4); st_frame(k_still_frame[1]); st_present(4); st_frame(k_still_frame[1]);
+    check(g_copies.empty() && g_odst_st.refused[odst::C_FORMAT] == 2 && g_diags == d0 + 1 && strstr(g_last_diag, "NOT replaced (another format)"), "a still of another format than the scene's resolve: no copy in either frame, counted, one log line");
+    reset(); still->d.Usage = D3D11_USAGE_DYNAMIC; st_present(4); st_frame(k_still_frame[1]);
+    t_still_line(l, sizeof(l)); printf("      %s\n", l);
+    check(g_copies.empty() && g_odst_st.refused[odst::C_USAGE] == 1 && strstr(l, "replaced by the live scene in 0 of 1 frames") && strstr(l, "matched but not copied 1 (the still is not a texture the GPU may write 1)"),
+          "a still the GPU may not write (a dynamic texture): no copy; the window line says matched but not copied, and why");
+    // 5. the game writes the still this frame (a copy into it before its draw): left alone
+    reset(); st_present(4); t_still_copy(still); st_frame(k_still_frame[1]);
+    check(g_copies.empty() && g_odst_st.miss[odst::M_WRITTEN] == 1, "the frame in which the game copies into the still: left alone (written this frame)");
+    reset(); g_cur_rtv0_tex = &g_tex_obj; g_cur_rtv_n = 1; g_cur_dsv = nullptr; g_scene_live_tex = nullptr; g_ps0 = &g_tex_obj; g_twins.clear();
+}
 int main() {
     carry_apply_checks();
     g_odg.cfg.on = true; g_odg.cfg.auron = true; g_odg.cfg.auron_mode = 2; g_odg.cfg.tidus = true;
@@ -245,6 +392,7 @@ int main() {
     run(tidus, "Tidus's Swordplay, weapon_hands_od_sword 1");
     run(off, "Auron's Bushido, weapon_hands_od_sword 0");
     run(third, "Auron's Bushido again (his third hold of the session)");
+    still_checks();
     printf("glue: %d failed\n", g_fail);
     return g_fail ? 1 : 0;
 }
@@ -255,6 +403,17 @@ src += 'static void t_odg_tick() {\n    odg::FrameIn in;\n' + '\n'.join(lines[ga
 src += 'static void t_odv_build() {\n    odv::In in;\n' + '\n'.join(lines[va:va + 3]) + '\n}\n'
 src += 'static void t_odt_build() {\n    odt::In in;\n' + '\n'.join(lines[ba:ba + 2]) + '\n}\n'
 src += lines[ei] + '\nstatic EyeImage* g_eye2_cur = nullptr;\n' + '\n'.join(lines[ca:cb]) + '\n' + '\n'.join(lines[na:nb]) + '\n'
+# the still's glue: the globals (4 lines), odst_draw, then each hook's own line or block inside a function of the hook's local names
+src += '\n'.join(lines[sg:sg + 4]) + '\n' + '\n'.join(lines[sa:sb]) + '\n'
+src += 'static void t_still_present(const odg::FrameIn& in) {\n' + '\n'.join(lines[s_present:s_present + 4]) + '\n}\n'
+src += 'static void t_still_open(int ev) {\n' + lines[s_open] + '\n}\n'
+src += 'static void t_still_draw(int idx) {\n' + lines[s_draw] + '\n}\n'
+src += 'static void t_still_resolve(ID3D11Texture2D* dst, ID3D11Texture2D* src) {\n' + lines[s_resolve] + '\n}\n'
+src += 'static void t_still_clear(ID3D11Texture2D* ct) {\n' + lines[s_clear] + '\n}\n'
+src += 'static void t_still_copy(ID3D11Texture2D* dst) {\n' + lines[s_copy] + '\n}\n'
+src += 'static void t_still_set(int flags) {\n' + lines[s_set] + '\n}\n'
+src += 'static void t_still_line(char* out, size_t n) {\n' + lines[s_line] + '\n    snprintf(out, n, "%s", still);\n}\n'
+src += '\n'.join(tlines[fa:fb]) + '\n'
 src += 'static void t_all() { t_odt_tick(odg::FrameIn()); t_odg_tick(); t_odv_build(); t_odt_build(); }\n' + tail
 cpp, exe = os.path.join(out_dir, 'ffxvr_glue_check.cpp'), os.path.join(out_dir, 'ffxvr_glue_check')
 open(cpp, 'w', encoding='utf-8').write(src)

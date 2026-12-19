@@ -25,11 +25,11 @@
 //                render target, or the mod twinned it when a rendered image was copied into it), that is not the resolve's
 //                destination, and that NOTHING wrote this frame: no draw into it, no clear, no resolve, no copy the hooks saw.
 // Why the ordinary post passes cannot match (each census frame has 5 to 7 single draws into the scene target without depth;
-// tests/odsword replays the frames): their input is one of this frame's own post textures, drawn into earlier in the same frame
-// (and three of them are not cleared first, one samples a half-size texture, all but the dimming quad have draws between the
-// resolve and themselves). The dimming quad comes straight after a resolve but without a clear, and its texture is not a rendered
-// image. A full-size rendered image that nothing wrote this frame, drawn over the cleared scene target, is a freeze frame by
-// definition; the gate keeps the rule to Auron's window.
+// tests/odsword replays the frames): the post chain's five sample one of this frame's own post textures, drawn into earlier in
+// the same frame, and 1 to 12 draws lie between the scene's resolve and each of them (one, the bloom's, is not cleared first
+// either and its texture is half size). The dimming quad of an overdrive window comes straight after a resolve but without a
+// clear, and its texture is not a rendered image. So each fails two conditions at least. A full-size rendered image that nothing
+// wrote this frame, drawn over the cleared scene target, is a freeze frame by definition; the gate keeps the rule to Auron's window.
 //
 // Not known (one frame of state 4 per session was captured): in which of the states 1-10 the game shows the still, and how the
 // picture is taken (a draw into it or a copy). Neither matters to the rule: it acts on the frames that have the step, and the
