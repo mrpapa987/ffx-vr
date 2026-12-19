@@ -210,7 +210,8 @@ function Get-FfxvrFh([string]$Game) {
 #   old        1.0.0-<anything> (every alpha) and anything below 1.0.0                                FAIL: update Fahrenheit
 #   untested   1.1 and later, and a pre-release of a later 1.0.N                                      WARN
 #   unknown    empty, or not <number>.<number>.<number>[-<pre-release>]                               WARN
-# The cases tests\pins.py runs through its Python copy of this function (keep the three in step):
+# The cases tools\selftest-paths.ps1 runs on Windows, and tests\pins.py through its Python copy of this function (keep
+# the three in step):
 #   '1.0.0+4892fc6cb28402ca23b23b4f81d9cb02cdcc544b'  tested        '1.0.0-alpha12+7e85839aaaaaaaa'  old
 #   '1.0.0+4892fc6'                                   tested        '1.0.0-alpha3'                   old
 #   '1.0.0'                                           supported     '1.0.0-rc1+4892fc6'              old
@@ -384,8 +385,8 @@ function Get-FfxvrVcRedistRaw([string]$Arch = 'x86') {
 # Those values against the lowest version Fahrenheit needs ($FfxvrVcMin): 'missing' (no key, Installed is not 1, or a number
 # is absent), 'old' (below $Min) or 'ok'. Compared as one version, major.minor.build. (Fahrenheit 1.0.0's mod manager compares
 # the three numbers one by one instead, so it would call a later 14.60 with a build number below 37029 too old; we do not
-# copy that.) The cases tests\pins.py runs through its Python copy of this function (keep the three in step), with
-# $Min = '14.52.37029':
+# copy that.) The cases tools\selftest-paths.ps1 runs on Windows, and tests\pins.py through its Python copy of this
+# function (keep the three in step), with $Min = '14.52.37029':
 #   no key                        missing        Installed 1, 14.52.37029   ok
 #   Installed 0, 14.52.37029      missing        Installed 1, 14.52.37030   ok
 #   Installed 1, no Bld           missing        Installed 1, 14.60.100     ok

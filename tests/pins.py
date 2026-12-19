@@ -369,8 +369,10 @@ OLD_FH = [r'1\.0\.0-alpha\d+', r'\balpha1\d\b', r'7e85839', r'fahrenheit_release
 #  (1) Markdown under a heading whose title starts with "History" (to the next heading of the same or a higher level);
 #  (2) for the Fahrenheit alphas only: a line that also names 0.1.0-alpha.2, our last release for them (the sentences about
 #      what that release ran on, and about updating from it);
-#  (3) for the Fahrenheit alphas only: a row of the version-policy case table in tools/paths.ps1 that ends in "old".
+#  (3) for the Fahrenheit alphas only: a row of the version-policy case table that says "old": in the comment in
+#      tools/paths.ps1, and the same case in tools/selftest-paths.ps1.
 CASE_ROW_OLD = re.compile(r"^#\s+.*'1\.0\.0-alpha\d+[^']*'\s+old\b")
+SELFTEST_ROW_OLD = re.compile(r"^\s*@\('1\.0\.0-alpha\d+[^']*', 'old'\),?\s*$")
 
 
 def history_lines(text):
@@ -404,6 +406,8 @@ def old_names(rel, text=None, first_line=1):
                 if '0.1.0-alpha.2' in ln:
                     continue
                 if rel == 'tools/paths.ps1' and CASE_ROW_OLD.search(ln):
+                    continue
+                if rel == 'tools/selftest-paths.ps1' and SELFTEST_ROW_OLD.search(ln):
                     continue
                 out.append(f'{rel}:{n + first_line - 1} {p}')
     return out
@@ -718,6 +722,30 @@ check('Get-FfxvrLoadOrder compares trimmed, writes back exactly the id, and keep
 check('install-fahrenheit (it empties bin\\): both of its "is it closed" checks include Fahrenheit\'s mod manager',
       read('tools/install-fahrenheit.ps1').count("Assert-FfxvrGameClosed 'Fahrenheit''s files' $FfxvrModExes") == 2
       and len(re.findall(r'Assert-FfxvrGameClosed', read('tools/install-fahrenheit.ps1'))) == 2)
+
+# ---- tools/selftest-paths.ps1: the owner's one-time run of the same tables on Windows PowerShell 5.1
+st = read('tools/selftest-paths.ps1')
+st_verdict = set(re.findall(r"@\('([^']*)', '(tested|supported|old|untested|unknown)'\)", st))
+st_vc = set()
+for inst, vers_, want in re.findall(r"@\((\$null|\d), (\$null|'[\d.]+'), '(missing|old|ok)'\)", st):
+    st_vc.add(((None, None) if inst == '$null' else (int(inst), None if vers_ == '$null' else vers_.strip("'")), want))
+st_lo = {(a, b, c, d == 'yes', e == 'yes') for a, b, c, d, e in
+         re.findall(r"@\('(add|remove)', '([^']*)', '([^']*)', '(yes|no)', '(yes|no)'\)", st)}
+st_path = {(a, b == 'yes') for a, b in re.findall(r"@\('([^']*)', '(yes|no)'\)", st)}
+diff = []
+for name, got, want in (('the version policy', st_verdict, set(VERDICT_CASES)), ('Visual C++', st_vc, set(VC_CASES)),
+                        ('the load order', st_lo, set(LOADORDER_CASES)), ('full path', st_path, set(FULLPATH_CASES))):
+    if got != want:
+        diff.append(f'{name}: only in selftest {sorted(map(str, got - want))}, only in pins.py {sorted(map(str, want - got))}')
+check('tools/selftest-paths.ps1 runs the same four case tables as pins.py', not diff, '; '.join(diff) or
+      f'{len(st_verdict)} + {len(st_vc)} + {len(st_lo)} + {len(st_path)} cases')
+st_code = ps_code(st)
+check('selftest-paths.ps1 is read-only: it writes, deletes, installs and downloads nothing, and puts FFXVR_FH_DIR back',
+      re.search(r'(?i)\b(Set-Content|Add-Content|Out-File|New-Item|Remove-Item|Copy-Item|Move-Item|Rename-Item|Set-ItemProperty|New-ItemProperty|'
+                r'Start-Process|Invoke-WebRequest|Invoke-RestMethod|Expand-Archive|winget|WriteAll\w+|AppendAll\w+)\b', st_code) is None
+      and '} finally { $env:FFXVR_FH_DIR = $envBefore }' in st and '$envBefore = $env:FFXVR_FH_DIR' in st
+      and "Get-FfxvrVcState $raw '14.52.37029'" in st and 'exit $script:StFail' in st
+      and 'selftest-paths.ps1' not in pr.split('# ---------------------------------------------------------------- stage')[1])
 
 # ---- tools/run-ffx.ps1 (Play.cmd)
 rf = read('tools/run-ffx.ps1')

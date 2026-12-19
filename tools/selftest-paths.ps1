@@ -1,0 +1,194 @@
+# selftest-paths.ps1 - a check of tools\paths.ps1 to run once on Windows PowerShell 5.1 (a developer's tool; not in the
+# player zip). The Fahrenheit 1.0 changes to the scripts were written where no PowerShell could run them: this runs the
+# parts that can be tested without touching anything.
+#
+# READ-ONLY: it changes nothing, installs nothing and uses no network. It dot-sources paths.ps1 and runs its pure
+# functions over case tables. The same tables are in the comments next to those functions and in tests\pins.py, which
+# checks that they agree and runs Python copies of the functions over them:
+#   - the Fahrenheit version policy            Get-FfxvrFhVerdict
+#   - the Visual C++ version comparison        Get-FfxvrVcState
+#   - the load order's lines                   Get-FfxvrLoadOrder
+#   - "is this override a full path"           Test-FfxvrFullPath, and Find-FfxvrFh with a wrong FFXVR_FH_DIR (set for
+#                                              this process only, and put back)
+# Then it shows, without judging, what the detection finds on this PC. One line a case, PASS or FAIL, and a one-line
+# summary; the exit code is the number of FAIL lines.
+#
+# Run with:
+#   powershell -NoProfile -ExecutionPolicy Bypass -File .\tools\selftest-paths.ps1
+
+$ErrorActionPreference = 'Stop'
+. (Join-Path $PSScriptRoot 'paths.ps1')
+
+$script:StPass = 0
+$script:StFail = 0
+function Test-StCase([string]$What, [string]$Got, [string]$Want) {
+    if ($Got -ceq $Want) { $script:StPass++; Write-Host ('PASS  {0}: {1}' -f $What, $Got) }
+    else { $script:StFail++; Write-Host ('FAIL  {0}: got {1}, expected {2}' -f $What, $Got, $Want) -ForegroundColor Red }
+}
+function Get-StYesNo($Value) { if ($Value) { return 'yes' } else { return 'no' } }
+
+try {
+    Write-Host "selftest-paths: Windows PowerShell $($PSVersionTable.PSVersion); Fahrenheit $FfxvrFhVersion ($($FfxvrFhCommit.Substring(0, 7))), .NET $FfxvrDotnetMajor, Visual C++ $FfxvrVcMin"
+
+    # ---------------------------------------------------------------- the Fahrenheit version policy
+    Write-Host ''
+    Write-Host '[Get-FfxvrFhVerdict: the Fahrenheit version policy]'
+    $verdictCases = @(
+        @('1.0.0+4892fc6cb28402ca23b23b4f81d9cb02cdcc544b', 'tested'),
+        @('1.0.0+4892fc6', 'tested'),
+        @('1.0.0', 'supported'),
+        @('1.0.0+0123456789abcdef', 'supported'),
+        @('1.0.1+0123456', 'supported'),
+        @('1.0.12', 'supported'),
+        @(' 1.0.0 + 4892fc6 ', 'tested'),
+        @('', 'unknown'),
+        @('banana', 'unknown'),
+        @('1.0.0-alpha12+7e85839aaaaaaaa', 'old'),
+        @('1.0.0-alpha3', 'old'),
+        @('1.0.0-rc1+4892fc6', 'old'),
+        @('0.9.5+abcdef0', 'old'),
+        @('1.1.0+0123456', 'untested'),
+        @('2.0.0', 'untested'),
+        @('1.0.1-beta1', 'untested'),
+        @('1.0', 'unknown'),
+        @('1.0.0.0', 'unknown')
+    )
+    foreach ($c in $verdictCases) { Test-StCase ("'" + $c[0] + "'") (Get-FfxvrFhVerdict $c[0]) $c[1] }
+
+    # ---------------------------------------------------------------- the Visual C++ version comparison
+    # Each case: Installed, 'major.minor.build' ($null: the Bld value is absent), the answer. $null, $null: no registry key.
+    # The lowest version is given here (14.52.37029), so the table does not move with $FfxvrVcMin.
+    Write-Host ''
+    Write-Host '[Get-FfxvrVcState: the Visual C++ Redistributable against 14.52.37029, as one version]'
+    $vcCases = @(
+        @($null, $null, 'missing'),
+        @(0, '14.52.37029', 'missing'),
+        @(1, $null, 'missing'),
+        @(1, '14.52.37028', 'old'),
+        @(1, '14.51.99999', 'old'),
+        @(1, '13.99.99999', 'old'),
+        @(1, '14.52.37029', 'ok'),
+        @(1, '14.52.37030', 'ok'),
+        @(1, '14.60.100', 'ok'),
+        @(1, '15.0.0', 'ok'),
+        @(1, '14.44.35211', 'old'),
+        @(1, '14.100.0', 'ok')
+    )
+    foreach ($c in $vcCases) {
+        $raw = $null
+        $name = 'no key'
+        if ($null -ne $c[0]) {
+            $raw = @{ Installed = $c[0]; Major = 14; Minor = 52; Bld = $null }
+            $name = "Installed $($c[0]), no Bld"
+            if ($null -ne $c[1]) {
+                $part = "$($c[1])".Split('.')
+                $raw.Major = [int]$part[0]; $raw.Minor = [int]$part[1]; $raw.Bld = [int]$part[2]
+                $name = "Installed $($c[0]), $($c[1])"
+            }
+        }
+        Test-StCase $name (Get-FfxvrVcState $raw '14.52.37029') $c[2]
+    }
+
+    # ---------------------------------------------------------------- the load order's lines
+    # Each case: add or remove, the file's lines, the lines after, Had, Changed. _ stands for a space, | separates lines.
+    Write-Host ''
+    Write-Host '[Get-FfxvrLoadOrder: mods\loadorder with ffxvr added or removed (_ is a space, | a line break)]'
+    $loCases = @(
+        @('add', '', 'ffxvr', 'no', 'yes'),
+        @('add', 'ffxvr', 'ffxvr', 'yes', 'no'),
+        @('add', 'other|ffxvr', 'other|ffxvr', 'yes', 'no'),
+        @('add', 'other', 'other|ffxvr', 'no', 'yes'),
+        @('add', 'ffxvr_|other', 'ffxvr|other', 'yes', 'yes'),
+        @('add', '_FFXVR|other|ffxvr', 'ffxvr|other', 'yes', 'yes'),
+        @('add', 'other||ffxvr', 'other|ffxvr', 'yes', 'yes'),
+        @('add', '_other_|ffxvr', '_other_|ffxvr', 'yes', 'no'),
+        @('remove', 'other|ffxvr_', 'other', 'yes', 'yes'),
+        @('remove', 'other', 'other', 'no', 'no'),
+        @('remove', 'ffxvr', '', 'yes', 'yes')
+    )
+    foreach ($c in $loCases) {
+        $before = @()
+        if ($c[1] -ne '') { $before = @($c[1].Replace('_', ' ').Split('|')) }
+        $r = Get-FfxvrLoadOrder $before 'ffxvr' -Remove:($c[0] -eq 'remove')
+        $got = (@($r.Lines) -join '|').Replace(' ', '_') + ' Had ' + (Get-StYesNo $r.Had) + ' Changed ' + (Get-StYesNo $r.Changed)
+        $shown = '(no lines)'
+        if ($c[1] -ne '') { $shown = $c[1] }
+        Test-StCase ($c[0] + ' ' + $shown) $got ($c[2] + ' Had ' + $c[3] + ' Changed ' + $c[4])
+    }
+
+    # ---------------------------------------------------------------- an override must be a full path
+    Write-Host ''
+    Write-Host '[Test-FfxvrFullPath: a drive letter, a colon and a slash, or a share]'
+    $pathCases = @(
+        @('D:\Games\Fahrenheit', 'yes'),
+        @('d:/Games/Fahrenheit', 'yes'),
+        @('\\server\share\fh', 'yes'),
+        @('C:\', 'yes'),
+        @('\foo', 'no'),
+        @('C:foo', 'no'),
+        @('foo', 'no'),
+        @('..\fahrenheit', 'no'),
+        @('', 'no'),
+        @('C:', 'no')
+    )
+    foreach ($c in $pathCases) { Test-StCase ("'" + $c[0] + "'") (Get-StYesNo (Test-FfxvrFullPath $c[0])) $c[1] }
+
+    # The finder with a wrong FFXVR_FH_DIR: an error, never a fall back. The variable is set for this process only and put
+    # back (assigning $null removes it).
+    Write-Host ''
+    Write-Host '[Find-FfxvrFh: a wrong override is an error, not a fall back to <game>\fahrenheit]'
+    $envBefore = $env:FFXVR_FH_DIR
+    try {
+        foreach ($wrong in @('\ffxvr-selftest', 'C:ffxvr-selftest', 'C:\ffxvr-selftest-no-such-folder')) {
+            $env:FFXVR_FH_DIR = $wrong
+            $f = Find-FfxvrFh 'C:\ffxvr-selftest-no-such-game'
+            $got = 'no error'
+            if ($f.Error -and $f.Override -and -not $f.Found) { $got = 'an error' }
+            Test-StCase "FFXVR_FH_DIR = '$wrong'" $got 'an error'
+        }
+        $env:FFXVR_FH_DIR = $null
+        if ($FfxvrFhOverride) {
+            Write-Host '      (tools\paths.local.ps1 sets $FfxvrFhOverride: the case without an override is skipped)'
+        } else {
+            $f = Find-FfxvrFh 'C:\ffxvr-selftest-no-such-game'
+            $got = "$($f.Dir), found $(Get-StYesNo $f.Found), override $(Get-StYesNo $f.Override), error '$($f.Error)'"
+            Test-StCase 'no override' $got "C:\ffxvr-selftest-no-such-game\fahrenheit, found no, override no, error ''"
+        }
+    } finally { $env:FFXVR_FH_DIR = $envBefore }
+
+    # ---------------------------------------------------------------- what this PC has (shown, not judged)
+    Write-Host ''
+    Write-Host '[This PC: what the detection finds (shown, not judged, except that there are four rows)]'
+    $pre = @(Get-FfxvrPrereqs)
+    Test-StCase 'Get-FfxvrPrereqs gives four rows' "$($pre.Count)" '4'
+    foreach ($q in $pre) { Write-Host ('      {0,-15} {1,-8} {2}' -f $q.Short, $q.State, $q.Found) }
+    foreach ($arch in 'x86', 'x64') {
+        $reg = Get-FfxvrDotnetRegistered $arch
+        $list = @($reg | Where-Object { $_ })
+        $shown = 'none'
+        if ($list.Count -gt 0) { $shown = $list -join ' | ' }
+        Write-Host "      registered $arch .NET location(s): $shown"
+    }
+    $game = Find-FfxvrGame
+    if (-not $game) { Write-Host '      game folder: not found' }
+    else {
+        Write-Host "      game folder: $game"
+        $f = Find-FfxvrFh $game
+        if ($f.Error) { Write-Host "      Fahrenheit: $($f.Error)" }
+        else {
+            Write-Host "      Fahrenheit: $($f.Dir) (found: $(Get-StYesNo $f.Found); from $($f.Source))"
+            $dll = [IO.Path]::Combine($f.Dir, 'bin', 'fh.dll')
+            if (Test-Path -LiteralPath $dll) {
+                $pv = "$((Get-Item -LiteralPath $dll).VersionInfo.ProductVersion)"
+                Write-Host "      fh.dll: '$pv' -> $(Get-FfxvrFhVerdict $pv)"
+            }
+        }
+    }
+} catch {
+    $script:StFail++
+    Write-Host ("FAIL  the self-test stopped at line {0}: {1}" -f $_.InvocationInfo.ScriptLineNumber, $_.Exception.Message) -ForegroundColor Red
+}
+
+Write-Host ''
+Write-Host ('selftest-paths: {0} PASS, {1} FAIL' -f $script:StPass, $script:StFail)
+exit $script:StFail
