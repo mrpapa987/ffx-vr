@@ -908,6 +908,16 @@ ods::Line g_wpnh_line;                // od-sword2: ... the drawn blade's line i
 int      g_wpnh_sword_chr = -1;       // ... whose sword (0 Tidus, 2 Auron)
 float    g_wpnh_blade_m = 0.f; bool g_wpnh_len_grip = false;   // ... its blade's length and whether it is the grip's value (the lines' words)
 bool     g_wpnh_show_line = false;    // od-sword2 (Developer, the push's F_LINE): the measured line is drawn
+/// od-sword2 round 3: one carried weapon draw as it really went out, for the hold's mid-window log line (carry_apply fills it once
+/// when asked: `want`). Render space. eye: the camera of the draw's own eye-1 image; grip: the right controller's grip as carry
+/// placed it; target: the weapon's root target (after the camera check); game: the game's own root of that draw; seen: read back
+/// from the image after the move.
+struct WpnhDraw {
+    bool want = false, have = false, fixed = false, scene_rt = false; uint32_t frame = 0; unsigned got1 = 0, got2 = 0;
+    float grip[3] = {}, target[3] = {}, game[3] = {}, sc = 1.f, cam_off = 0.f, cam_rot = 0.f; carry::Seen seen;
+};
+WpnhDraw g_wpnh_draw;
+uint32_t g_wpnh_cam_fixed = 0;        // ... images placed by their own camera because it was not the published one (this session; expected 0)
 uint32_t g_wpnh_frame = 0xFFFFFFFFu;  // the last push's frame
 /// weapon-hands (review S2): the right hand's real weapon in an overdrive window, as the last push saw it (moved in the hand within
 /// the last 2 frames); false once managed has not pushed for a frame (a stale flag never hides a blade).
@@ -1289,6 +1299,7 @@ float   g_ref_W[16]; bool g_ref_valid = false;                   // that record'
 float   g_ref_pal[k_ref_slots][16];
 float   g_hb_P[3], g_hb_Rb[9], g_hb_sc = 1.f; bool g_hb_valid = false;   // first-person base: eye anchor, heading frame rows (right, up, back), units per metre
 float   g_hb_eye[3], g_hb_right[3], g_hb_fwd[3];                          // the eye in the world and the head's horizontal right / forward: the virtual shoulders hang off these
+float   g_hb_Rn[9] = {}; uint32_t g_hb_cam_frame = 0xFFFFFFFFu;           // od-sword2 round 3: that eye's view rotation (rows right, up, back) and the frame it was published in (carry's camera check)
 float   g_hb_mv[3] = {}; int g_hb_mode = -1;                              // VR hands v2: the manual offset as the world map uses it (mv0, mv1, -mv2) and the view
                                                                           // the base is for (0 the authored seat, 1 first person, 2 diorama, 3 third person), any view
 float   g_hb_dy = 0.f;                                                    // VR hands v2 (S2): how far the diorama / third-person floor lifted eye 1 (world units, + up)
@@ -2730,6 +2741,7 @@ static void build_override_view(const float v[12], float Vn[16], float In[16], f
     if (primary && xr) g_hb_dy = Pn[1] - pn_y_free;      // VR hands v2: the hands move with a floor-lifted eye (they are placed relative to it)
     if (primary && xr) {   // for the VR hands: where the eye is, and which way the head faces (horizontal)
         memcpy(g_hb_eye, Pn, sizeof(g_hb_eye));
+        if (!eye2) { memcpy(g_hb_Rn, Rn, sizeof(g_hb_Rn)); g_hb_cam_frame = g_frames; }   // od-sword2 round 3: eye 1's camera, for carry's check against the draw's own
         float f[3] = { -Rn[6], 0.f, -Rn[8] }; float l = sqrtf(f[0]*f[0] + f[2]*f[2]); if (l < 1e-4f) { f[0] = 0.f; f[2] = -1.f; l = 1.f; } f[0] /= l; f[2] /= l;
         g_hb_fwd[0] = f[0]; g_hb_fwd[1] = 0.f; g_hb_fwd[2] = f[2]; g_hb_right[0] = -f[2]; g_hb_right[1] = 0.f; g_hb_right[2] = f[0];   // right = forward x up
     }
@@ -9475,6 +9487,7 @@ static int carry_apply(carry::Slot& t, EyeImage* e) {
     float W[16]; memcpy(W, e->eye2.data() + wb, sizeof(W));   // the game's world matrix (write_camera leaves it)
     if (W[3] != e->world_pos[0] || W[7] != e->world_pos[1] || W[11] != e->world_pos[2]) return carry::R_LAYOUT;
     float D[16]; bool translated = false; float To[3] = {};
+    bool cam_fixed = false, grip_have = false; float cam_off = 0.f, cam_rot = 0.f, grip_o[3] = {}, grip_sc = 1.f;   // od-sword2 round 3 (F_GRIP)
     if (t.flags & carry::F_HAND) {
         float R[9], o[3], sc = 0.f, TR[9];
         if (!carry_palm_now(t.act_hand, R, o, &sc)) return carry::R_NO_HAND;
@@ -9484,7 +9497,17 @@ static int carry_apply(carry::Slot& t, EyeImage* e) {
         float R[9], o[3], sc = 0.f, TR[9], BR[9];
         if (!carry_grip_now(t.act_hand, R, o, &sc)) return carry::R_NO_GRIP;
         float Bo[3];
-        if (!carry::hand_target(R, o, sc, t.m, TR, To) || !carry::blend_target(W, TR, To, t.blend, BR, Bo) || !carry::anchor(BR, Bo, W, D, &translated)) return carry::R_LAYOUT;
+        if (!carry::hand_target(R, o, sc, t.m, TR, To)) return carry::R_LAYOUT;
+        // od-sword2 round 3: the grip came through the hands' base (the main camera's, as published); this draw is seen through the
+        // camera of its own image. One camera in first person, as far as the code says: then nothing here changes. If they differ,
+        // the target is carried over to the image's camera, so the weapon is where the hand is seen (ffxvr_carry.h cam_delta).
+        if (e->base + 320u <= e->size && g_hb_cam_frame == g_frames) {
+            float I1[16], dc[16]; memcpy(I1, e->eye1.data() + e->base + 256, sizeof(I1));
+            cam_fixed = carry::cam_delta(I1, g_hb_eye, g_hb_Rn, dc, &cam_off, &cam_rot);
+            if (cam_fixed) { carry::cam_apply(dc, TR, To); g_wpnh_cam_fixed++; }
+        }
+        if (!carry::blend_target(W, TR, To, t.blend, BR, Bo) || !carry::anchor(BR, Bo, W, D, &translated)) return carry::R_LAYOUT;
+        memcpy(grip_o, o, sizeof(grip_o)); grip_sc = sc; grip_have = true;
         memcpy(To, Bo, sizeof(Bo));
     }
     else { memcpy(D, t.m, sizeof(float) * 12); D[12] = D[13] = D[14] = 0.f; D[15] = 1.f; }
@@ -9499,6 +9522,13 @@ static int carry_apply(carry::Slot& t, EyeImage* e) {
     { InEye2 guard; g_ctx->UpdateSubresource(e->cb, 0, nullptr, e->eye1.data(), 0, 0); }   // our detour passes it through
     if (translated) t.st.translated++;
     if (e->world_small) g_wpnh_small++;
+    if (g_wpnh_draw.want && grip_have && &t == &g_carry.s[0]) {   // od-sword2 round 3: this weapon draw as it went out, once, for the hold's log line
+        WpnhDraw& wd = g_wpnh_draw;
+        wd.want = false; wd.frame = g_frames; wd.fixed = cam_fixed; wd.cam_off = cam_off; wd.cam_rot = cam_rot; wd.got1 = got1; wd.got2 = got2; wd.sc = grip_sc;
+        wd.scene_rt = g_cur_rtv0_tex != nullptr && (g_cur_rtv0_tex == g_scene_tex || g_cur_rtv0_tex == g_scene_live_tex);
+        memcpy(wd.grip, grip_o, sizeof(wd.grip)); memcpy(wd.target, To, sizeof(wd.target)); wd.game[0] = W[3]; wd.game[1] = W[7]; wd.game[2] = W[11];
+        wd.have = carry::seen(e->eye1.data(), e->size, e->base, &wd.seen);
+    }
     if (g_carry_log_move) {
         g_carry_log_move = false;
         bool rigid = false; const float ws = carry::m4_scale(W, &rigid);
@@ -15479,13 +15509,36 @@ struct WpnhHold {
     bool on = false, window = false; int chr = -1, battle = 0, why_not = 0, model_id = 0, slot = -1;   // model_id, slot: the weapon held (its record's model id, its actor)
     uint32_t frames = 0, moved = 0, not_moved = 0, sword = 0; float w_min = 1.f, aim_deg = -1.f; double t0 = 0.0;
     char desc[200] = "";
+    uint32_t win_frames = 0, cam_fixed0 = 0; bool probed = false;   // od-sword2 round 3: pushes with the window open; the camera-check count at the hold's start; the mid-window line written
 };
+constexpr uint32_t k_wpnh_probe_frame = 45;   // the mid-window line measures the draw this many pushes into the window (half a second at 90 Hz)
 WpnhHold g_wpnh_hold;
 static double wpnh_now() { LARGE_INTEGER q; QueryPerformanceCounter(&q); return g_qpf.QuadPart ? static_cast<double>(q.QuadPart) / static_cast<double>(g_qpf.QuadPart) : 0.0; }
 /// Both slots off (the game's own draws).
 static void wpnh_slots_off() {
     for (int h = 0; h < 2; ++h) { carry::Slot& t = g_carry.s[k_wpnh_slot[h]]; t.act = false; t.flags = 0; t.nk = 0; t.blend = 0.f; }
-    g_wpnh_real_blade = false; g_wpnh_tip = 0.f; g_wpnh_sword_chr = -1; g_wpnh_line = ods::Line(); g_wpnh_show_line = false; g_wpnh_hold.on = false;
+    g_wpnh_real_blade = false; g_wpnh_tip = 0.f; g_wpnh_sword_chr = -1; g_wpnh_line = ods::Line(); g_wpnh_show_line = false; g_wpnh_hold.on = false; g_wpnh_draw = WpnhDraw();
+}
+/// od-sword2 round 3: the mid-window line: one carried weapon draw as it really went out (g_wpnh_draw, filled by carry_apply), in
+/// game space (render space with x and y negated, as the wpn: lines). The numbers that tell "in the hand" from "somewhere else":
+/// the eye the draw was seen from against the grip (arm's length, well under 1.2 m), the root's place after the move against its
+/// target, where that lands on screen, and whether the draw's camera was the published one. With managed's log flag.
+static void wpnh_draw_line(const WpnhHold& hl, const WpnhDraw& d) {
+    if ((g_wpnh_flags & wpnh::F_LOG) == 0 || g_wpnh_lines >= 200) return;
+    g_wpnh_lines++;
+    const carry::Seen& s = d.seen;
+    const float sc = d.sc > 1e-3f ? d.sc : 11.4f;
+    auto dist = [](const float* a, const float* b) { const float x = a[0] - b[0], y = a[1] - b[1], z = a[2] - b[2]; return sqrtf(x * x + y * y + z * z); };
+    char on[160];
+    if (!s.pvw) snprintf(on, sizeof(on), "its P V W block is NOT its camera's product: the move cannot place it on screen");
+    else if (!(s.clip[3] > 1e-4f)) snprintf(on, sizeof(on), "BEHIND the eye (clip w %.2f)", static_cast<double>(s.clip[3]));
+    else snprintf(on, sizeof(on), "on screen at (%.2f %.2f) of -1..1, %.2f m deep", static_cast<double>(s.clip[0] / s.clip[3]), static_cast<double>(s.clip[1] / s.clip[3]), static_cast<double>(s.clip[3] / sc));
+    diag("wpnh: battle %d: overdrive hold (%s), %u frames into the window, game space: the draw's eye (%.2f %.2f %.2f) | the right grip (%.2f %.2f %.2f), %.2f m from that eye | the weapon's game root (%.2f %.2f %.2f), %.1f units from the grip | "
+         "its draw moved to (%.2f %.2f %.2f), %.2f units from its target, %s | blocks moved eye 1 0x%X / eye 2 0x%X (1 W, 2 VW, 4 W^-1, 8 PVW, 16 W^-1 V^-1), into %s | the draw's camera %s (%.2f units, %.4f in rotation) | his own body: %u draws hidden in the last frame%s",
+         hl.battle, hl.chr == 0 ? "Tidus" : hl.chr == 2 ? "Auron" : "?", hl.win_frames, -s.eye[0], -s.eye[1], s.eye[2], -d.grip[0], -d.grip[1], d.grip[2], static_cast<double>(dist(d.grip, s.eye) / sc),
+         -d.game[0], -d.game[1], d.game[2], static_cast<double>(dist(d.game, d.grip)), -s.moved[0], -s.moved[1], s.moved[2], static_cast<double>(dist(s.moved, d.target)), on, d.got1, d.got2,
+         d.scene_rt ? "the scene target" : "ANOTHER target", d.fixed ? "was NOT the published one: the sword placed by the draw's own" : "is the published one", static_cast<double>(d.cam_off), static_cast<double>(d.cam_rot), g_bh_hidden_last,
+         g_wpnh_lines == 200 ? " (no more wpnh: lines this session)" : "");
 }
 /// od-sword2: the hold's line, when the latch ends (why: the rule's reason at that push). With managed's log flag; it shares the
 /// wpnh: lines' cap. "not moved" says why carry left the draws at the game's hand (its verdict), or that the slot was off.
@@ -15499,8 +15552,10 @@ static void wpnh_hold_line(const WpnhHold& hl, int why, double now) {
         int k = snprintf(sw, sizeof(sw), "%s", hl.desc[0] ? hl.desc : "?");
         if (hl.aim_deg >= 0.f) odg::fmt_append(sw, sizeof(sw), k, ", %.0f deg off the pointing ray", static_cast<double>(hl.aim_deg));
     }
-    diag("wpnh: battle %d: overdrive hold (%s, weapon model 0x%04X, actor #%d): latched %u frames (%.1f s), a window opened: %s | the sword drawn in the hand in %u of them%s, weight min %.2f | hits measured on the sword in %u frames: %s | ended: %s%s",
-         hl.battle, hl.chr == 0 ? "Tidus" : hl.chr == 2 ? "Auron" : "?", static_cast<unsigned>(hl.model_id), hl.slot, hl.frames, now - hl.t0, hl.window ? "yes" : "NO", hl.moved, nm, static_cast<double>(hl.w_min), hl.sword, sw, wpnh::why_name(why),
+    char cf[140] = "";   // od-sword2 round 3: only when the camera check found a draw whose camera was not the published one
+    if (g_wpnh_cam_fixed != hl.cam_fixed0) snprintf(cf, sizeof(cf), " | %u weapon or armour images had a camera that was not the published one and were placed by their own", g_wpnh_cam_fixed - hl.cam_fixed0);
+    diag("wpnh: battle %d: overdrive hold (%s, weapon model 0x%04X, actor #%d): latched %u frames (%.1f s), a window opened: %s | the sword drawn in the hand in %u of them%s, weight min %.2f | hits measured on the sword in %u frames: %s | ended: %s%s%s",
+         hl.battle, hl.chr == 0 ? "Tidus" : hl.chr == 2 ? "Auron" : "?", static_cast<unsigned>(hl.model_id), hl.slot, hl.frames, now - hl.t0, hl.window ? "yes" : "NO", hl.moved, nm, static_cast<double>(hl.w_min), hl.sword, sw, wpnh::why_name(why), cf,
          g_wpnh_lines == 200 ? " (no more wpnh: lines this session)" : "");
 }
 static void wpnh_line(const wpnh::Sum& m, int battle) {
@@ -15594,10 +15649,17 @@ extern "C" __declspec(dllexport) int ffxvr_wpnh_set(const wpnh::Push* p, const u
     // od-sword2: the hold's log line (one per run of the latch)
     if (o.latched) {
         WpnhHold& hl = g_wpnh_hold;
-        if (!hl.on || hl.chr != p->chr || hl.battle != p->battle) { hl = WpnhHold(); hl.on = true; hl.chr = p->chr; hl.battle = p->battle; hl.t0 = wpnh_now(); }
+        if (!hl.on || hl.chr != p->chr || hl.battle != p->battle) { hl = WpnhHold(); hl.on = true; hl.chr = p->chr; hl.battle = p->battle; hl.t0 = wpnh_now(); hl.cam_fixed0 = g_wpnh_cam_fixed; g_wpnh_draw = WpnhDraw(); }
         hl.model_id = p->h[0].model_id; hl.slot = p->h[0].slot;   // (the blade axis was measured on one model per character: the line says which sword this was)
         hl.frames++;
         if (od_word >= 1) hl.window = true;
+        // od-sword2 round 3: half a second into the window one weapon draw is measured as it goes out (carry_apply), and written at
+        // the next push
+        if (od_word >= 1 && !hl.probed) {
+            hl.win_frames++;
+            if (g_wpnh_draw.have) { wpnh_draw_line(hl, g_wpnh_draw); hl.probed = true; g_wpnh_draw = WpnhDraw(); }
+            else if (hl.win_frames >= k_wpnh_probe_frame && (p->flags & wpnh::F_LOG) != 0) g_wpnh_draw.want = true;
+        }
         if (o.w[0] < hl.w_min) hl.w_min = o.w[0];
         if (g_wpnh_tip > 0.f) {
             if (hl.sword++ == 0) ods::describe(hl.desc, sizeof(hl.desc), p->chr, sword_line, blade_m, len_grip);
@@ -15606,7 +15668,7 @@ extern "C" __declspec(dllexport) int ffxvr_wpnh_set(const wpnh::Push* p, const u
                 hl.aim_deg = ods::angle_deg(odv::qrot(xh.grip_q, sword_line.d), odv::qrot(xh.aim_q, odg::v3(0.f, 0.f, -1.f)));
         }
     }
-    else if (g_wpnh_hold.on) { wpnh_hold_line(g_wpnh_hold, o.why, wpnh_now()); g_wpnh_hold.on = false; }
+    else if (g_wpnh_hold.on) { wpnh_hold_line(g_wpnh_hold, o.why, wpnh_now()); g_wpnh_hold.on = false; g_wpnh_draw = WpnhDraw(); }
     return bits;
 }
 /// F8 (Developer > Weapons): the state as 12 values (the weight of each hand, the reason, latched, the followed chr, the battle's

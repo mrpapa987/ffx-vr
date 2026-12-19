@@ -5,7 +5,9 @@
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
+#include <initializer_list>
 
+#include "ffxvr_carry.h"
 #include "ffxvr_odsword.h"
 #include "ffxvr_odtarget.h"
 
@@ -255,6 +257,102 @@ static void test_odv() {
     check(!odv::Vis::sword_tip_at(off, 1, &dummy) && !odv::Vis::sword_tip_at(in, 0, &dummy), "odv: no sword point without the sword, or for the left hand");
 }
 
+// -- carry: the move at the height of Auron's Bushido stance, and the draw's own camera (od-sword2 round 3) ----------------------------------
+// A constant-buffer image of the skinned layout as write_camera leaves it (the view at base, the near-variant projection at +64,
+// the inverse view at +256, the world family at base + 576: W, V W, W^-1, P V W, W^-1 V^-1), for a camera at `eye` with the view
+// rotation rows Rn and a model at W.
+static void image_of(uint8_t* img, uint32_t base, const float* eye, const float* Rn, const float* W) {
+    float V[16], I[16], Pj[16] = { 0.9f, 0, 0, 0,   0, 0.84f, 0, 0,   0, 0, -1.f, -1.f,   0, 0, -1.f, 0 }, Wi[16], t[16], PV[16];
+    carry::m4_identity(V); carry::m4_identity(I);
+    for (int r = 0; r < 3; ++r) {
+        for (int c = 0; c < 3; ++c) { V[r*4+c] = Rn[r*3+c]; I[r*4+c] = Rn[c*3+r]; }
+        V[r*4+3] = -(Rn[r*3]*eye[0] + Rn[r*3+1]*eye[1] + Rn[r*3+2]*eye[2]); I[r*4+3] = eye[r];
+    }
+    const uint32_t wb = base + carry::k_world_off;
+    std::memcpy(img + base, V, 64); std::memcpy(img + base + 64, Pj, 64); std::memcpy(img + base + 256, I, 64);
+    std::memcpy(img + wb, W, 64);
+    carry::m4_mul(V, W, t); std::memcpy(img + wb + 64, t, 64);
+    carry::m4_inverse(W, Wi); std::memcpy(img + wb + 128, Wi, 64);
+    carry::m4_mul(Pj, V, PV); carry::m4_mul(PV, W, t); std::memcpy(img + wb + 192, t, 64);
+    carry::m4_mul(Wi, I, t); std::memcpy(img + wb + 256, t, 64);
+}
+static void rot_rows(V3 axis, float ang, float* R) { float q[4]; quat_axis(axis, ang, q); const V3 x = odv::qrot(q, v3(1, 0, 0)), y = odv::qrot(q, v3(0, 1, 0)), z = odv::qrot(q, v3(0, 0, 1));
+    R[0] = x.x; R[1] = x.y; R[2] = x.z; R[3] = y.x; R[4] = y.y; R[5] = y.z; R[6] = z.x; R[7] = z.y; R[8] = z.z; }
+/// One carried draw: the weapon at `wy` units up (its game root), the eye `ey` up, the grip 0.45 m in front of the eye and a
+/// little down; carry's own chain (hand_target, blend_target, anchor, move_image) at full weight; then what the image holds.
+static bool carry_at(float ey, float wy, float scale, char* say, size_t n) {
+    static uint8_t img[1872]; std::memset(img, 0, sizeof(img));
+    const uint32_t base = 64; const float eye[3] = { 26.1f, ey, -11.5f };
+    float Rn[9]; rot_rows(v3(0.1f, 1.f, 0.05f), 2.6f, Rn);
+    float Rw[9]; rot_rows(v3(0.7f, 0.2f, 0.4f), 1.3f, Rw);
+    float W[16]; carry::m4_identity(W);
+    for (int r = 0; r < 3; ++r) for (int c = 0; c < 3; ++c) W[r*4+c] = Rw[c*3+r] * scale;
+    W[3] = 22.84f; W[7] = wy; W[11] = -9.95f;
+    image_of(img, base, eye, Rn, W);
+    // the grip: 5.1 units ahead of the eye along the view's forward (-row 2), 2 down; some hand rotation; the tuned grip of the test
+    float gR[9]; rot_rows(v3(0.3f, 0.5f, 0.2f), 0.8f, gR);
+    const float go[3] = { eye[0] - Rn[6] * 5.1f, eye[1] - Rn[7] * 5.1f - 2.f, eye[2] - Rn[8] * 5.1f };
+    float m[12]; wpnh::grip_matrix(k_auron, m);
+    float TR[9], To[3], BR[9], Bo[3], D[16]; bool tr = false;
+    if (!carry::hand_target(gR, go, 11.4f, m, TR, To) || !carry::blend_target(W, TR, To, 1.f, BR, Bo) || !carry::anchor(BR, Bo, W, D, &tr)) return false;
+    const unsigned got = carry::move_image(img, sizeof(img), base, 0, 0, D);
+    carry::Seen s; if (!carry::seen(img, sizeof(img), base, &s)) return false;
+    // where the target should be drawn: the camera's own projection of it
+    float V[16], Pj[16], PV[16]; std::memcpy(V, img + base, 64); std::memcpy(Pj, img + base + 64, 64); carry::m4_mul(Pj, V, PV);
+    float want[4]; for (int r = 0; r < 4; ++r) want[r] = PV[r*4]*To[0] + PV[r*4+1]*To[1] + PV[r*4+2]*To[2] + PV[r*4+3];
+    const float miss = len(v3(s.moved[0] - To[0], s.moved[1] - To[1], s.moved[2] - To[2]));
+    const float ndc = std::sqrt((s.clip[0] / s.clip[3] - want[0] / want[3]) * (s.clip[0] / s.clip[3] - want[0] / want[3]) + (s.clip[1] / s.clip[3] - want[1] / want[3]) * (s.clip[1] / s.clip[3] - want[1] / want[3]));
+    snprintf(say, n, "blocks 0x%X, the root %.4f units from its target, on screen %.5f from where the camera sees the target, %.2f m deep", got, static_cast<double>(miss), static_cast<double>(ndc), static_cast<double>(s.clip[3] / 11.4f));
+    const unsigned all = carry::B_W | carry::B_VW | carry::B_PVW;
+    return (got & all) == all && s.pvw && miss < 2e-3f && ndc < 2e-3f && s.clip[3] > 2.f && s.clip[3] < 9.f && !tr;
+}
+static void test_carry() {
+    char a[200], w[320];
+    for (float sc : { 1.f, 0.01f }) {
+        const bool g = carry_at(20.3f, 17.4f, sc, a, sizeof(a));
+        snprintf(w, sizeof(w), "carry on the ground (the weapon 17 units up, the model's scale %g): the moved draw is on the grip (%s)", static_cast<double>(sc), a); check(g, w);
+        const bool h = carry_at(50.7f, 48.25f, sc, a, sizeof(a));
+        snprintf(w, sizeof(w), "carry in the Bushido stance (the weapon 48 units up, the eye 50.7): the same (%s)", a); check(h, w);
+    }
+    // the camera check
+    float Rn[9]; rot_rows(v3(0.1f, 1.f, 0.05f), 2.6f, Rn);
+    const float eye[3] = { 26.1f, 50.7f, -11.5f };
+    float I[16]; carry::m4_identity(I); for (int r = 0; r < 3; ++r) { for (int c = 0; c < 3; ++c) I[r*4+c] = Rn[c*3+r]; I[r*4+3] = eye[r]; }
+    float d[16], off = -1.f, rot = -1.f;
+    float TR[9]; rot_rows(v3(0.3f, 0.5f, 0.2f), 0.8f, TR); float To[3] = { 24.f, 47.f, -7.f };
+    float TR0[9], To0[3]; std::memcpy(TR0, TR, sizeof(TR)); std::memcpy(To0, To, sizeof(To));
+    const bool same = carry::cam_delta(I, eye, Rn, d, &off, &rot);
+    check(!same && off == 0.f && rot < 1e-6f && d[0] == 1.f && d[3] == 0.f, "the draw's camera is the published one: no change is asked for (the old path, bit for bit)");
+    // the published camera 30.4 units higher than the one the draw is seen through (the picture the owner described)
+    const float pub[3] = { 26.1f, 81.1f, -11.5f };
+    const bool diff = carry::cam_delta(I, pub, Rn, d, &off, &rot);
+    carry::cam_apply(d, TR, To);
+    // seen through the draw's camera, the carried target is where the first was seen through the published one
+    bool ok = diff && std::fabs(off - 30.4f) < 1e-3f;
+    for (int r = 0; r < 3 && ok; ++r) {
+        const float a0 = Rn[r*3]*(To0[0] - pub[0]) + Rn[r*3+1]*(To0[1] - pub[1]) + Rn[r*3+2]*(To0[2] - pub[2]);
+        const float a1 = Rn[r*3]*(To[0] - eye[0]) + Rn[r*3+1]*(To[1] - eye[1]) + Rn[r*3+2]*(To[2] - eye[2]);
+        if (std::fabs(a0 - a1) > 1e-3f) ok = false;
+    }
+    for (int i = 0; i < 9 && ok; ++i) if (std::fabs(TR[i] - TR0[i]) > 1e-5f) ok = false;   // the same heading: the rotation stays
+    check(ok, "a published camera 30.4 units from the draw's: the target is carried over, and is seen in the same place through the draw's camera");
+    float Rp[9]; rot_rows(v3(0.1f, 1.f, 0.05f), 2.6f + 0.3f, Rp);
+    std::memcpy(TR, TR0, sizeof(TR)); std::memcpy(To, To0, sizeof(To));
+    const bool turned = carry::cam_delta(I, eye, Rp, d, &off, &rot); carry::cam_apply(d, TR, To);
+    ok = turned && rot > 0.01f;
+    for (int r = 0; r < 3 && ok; ++r) {
+        const float a0 = Rp[r*3]*(To0[0] - eye[0]) + Rp[r*3+1]*(To0[1] - eye[1]) + Rp[r*3+2]*(To0[2] - eye[2]);
+        const float a1 = Rn[r*3]*(To[0] - eye[0]) + Rn[r*3+1]*(To[1] - eye[1]) + Rn[r*3+2]*(To[2] - eye[2]);
+        if (std::fabs(a0 - a1) > 1e-3f) ok = false;
+    }
+    check(ok, "a published camera turned 0.3 rad from the draw's: carried over the same way");
+    const float near_eye[3] = { 26.1f + 0.015f, 50.7f, -11.5f };
+    check(!carry::cam_delta(I, near_eye, Rn, d) && carry::cam_delta(I, pub, Rn, d), "under 0.02 units and 0.0001 in rotation: the same camera");
+    float bad[16]; std::memcpy(bad, I, sizeof(bad)); bad[0] *= 1.5f;
+    float nanp[3] = { NAN, 0.f, 0.f };
+    check(!carry::cam_delta(bad, pub, Rn, d) && !carry::cam_delta(I, nanp, Rn, d) && !carry::cam_delta(nullptr, pub, Rn, d), "an inverse view that is not a camera's, or a published eye that is not finite: nothing is changed");
+}
+
 int main() {
     test_axes();
     test_measured();
@@ -263,6 +361,7 @@ int main() {
     test_rule(0, "Tidus's Swordplay");
     test_targets();
     test_odv();
+    test_carry();
     printf("%d checks, %d failed\n", g_n, g_fail);
     return g_fail ? 1 : 0;
 }

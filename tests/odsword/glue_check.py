@@ -29,6 +29,8 @@ ga = find('char sword_desc[240] = "";')
 gb = find('{ const float fw[3] = { 0.f, 0.f, -1.f };', ga)
 va = find('in.real_blade = wpnh_blade_live();   // weapon-hands (stage 2b): Tidus')
 ba = find('in.hand[1].sword_tip = wpnh_tip_live(2); in.real_blade[1] = wpnh_blade_live();')
+ca, cb = find('static int carry_apply(carry::Slot& t, EyeImage* e) {'), find('/// ffxvr_on_draw, only while a slot is live')
+ei = find('struct EyeImage { ID3D11Buffer* cb;')
 
 head = r'''
 #include <cmath>
@@ -47,14 +49,33 @@ struct LARGE_INTEGER { long long QuadPart; };
 static long long g_clock = 0;
 static void QueryPerformanceCounter(LARGE_INTEGER* q) { q->QuadPart = g_clock; }
 static LARGE_INTEGER g_qpf = { 9000 };   // the stand-in clock: 100 ticks a frame at 90 frames a second
-static char g_last_diag[2048]; static int g_diags = 0;
-static void diag(const char* f, ...) { va_list ap; va_start(ap, f); vsnprintf(g_last_diag, sizeof(g_last_diag), f, ap); va_end(ap); g_diags++; printf("      %s\n", g_last_diag); }
+static char g_last_diag[2048], g_mid_diag[2048]; static int g_diags = 0, g_mids = 0;
+static void diag(const char* f, ...) {
+    va_list ap; va_start(ap, f); vsnprintf(g_last_diag, sizeof(g_last_diag), f, ap); va_end(ap); g_diags++; printf("      %s\n", g_last_diag);
+    if (strstr(g_last_diag, "frames into the window")) { g_mids++; memcpy(g_mid_diag, g_last_diag, sizeof(g_mid_diag)); }
+}
+static uint32_t g_bh_hidden_last = 12;
 struct XrHand { bool grip_valid, grip_tracked, aim_valid; float grip_q[4], grip_p[3], aim_q[4], aim_p[3]; };
 static struct { bool ready; XrHand hand[2]; long long time; } g_vrpad;
 static uint32_t g_frames;
 static struct { bool ok; int tidus, auron; } g_od;
 static odg::Driver g_odg; static odt::Runner g_odt;
 static carry::Slots g_carry;
+// carry_apply's surroundings (D3D and the VR hands stood in for)
+#include <vector>
+struct ID3D11Buffer { int unused; }; struct ID3D11Texture2D { int unused; };
+static bool g_in_eye2 = false;
+struct InEye2 { bool prev; InEye2() : prev(g_in_eye2) { g_in_eye2 = true; } ~InEye2() { g_in_eye2 = prev; } };
+static int g_cb_uploads = 0;
+static struct Ctx { void UpdateSubresource(ID3D11Buffer*, UINT, const void*, const void*, UINT, UINT) { g_cb_uploads++; } } g_ctx_obj, *g_ctx = &g_ctx_obj;
+static UINT palette_start(const uint8_t*, UINT) { return 0; }
+static int palette_slots(const uint8_t*, UINT, UINT) { return 0; }
+static bool carry_palm_now(int, float*, float*, float*) { return false; }
+static float g_grip_R[9] = { 1, 0, 0, 0, 1, 0, 0, 0, 1 }, g_grip_o[3];
+static bool carry_grip_now(int, float* R9, float* o3, float* s) { memcpy(R9, g_grip_R, sizeof(g_grip_R)); memcpy(o3, g_grip_o, sizeof(g_grip_o)); *s = 11.4f; return true; }
+static bool g_carry_log_move = false; extern uint32_t g_wpnh_small;   // (defined in the cut-out weapon hands part)
+static ID3D11Texture2D g_tex_obj, *g_cur_rtv0_tex = &g_tex_obj, *g_scene_tex = &g_tex_obj, *g_scene_live_tex = nullptr;
+static float g_hb_eye[3], g_hb_Rn[9]; static uint32_t g_hb_cam_frame = 0xFFFFFFFFu;
 '''
 tail = r'''
 static int g_fail = 0;
@@ -80,12 +101,18 @@ static int frame(int motion, int cflags, int od, bool in_hold) {
     if (t.act && memcmp(t.m, m, sizeof(m)) != 0) g_same = false;   // the matrix carry draws the weapon with: the tuned grip's, bit for bit
     if (wpnh_tip_live(g_run.chr) > 0.f) { if (in_hold) g_live++; else g_live_out++; }
     if (t.act) g_carry.s[0].st.n[carry::V_MOVE] = 3;   // the frame's draws: carry moved the sword's segments
+    if (t.act && g_wpnh_draw.want) {   // ... and, asked, one of them as it went out (carry_apply's part, stood in for: the eye 50.7 units up, the grip 0.45 m from it)
+        WpnhDraw& wd = g_wpnh_draw; wd.want = false; wd.have = true; wd.frame = g_frames; wd.got1 = wd.got2 = 0x1F; wd.sc = 11.4f; wd.scene_rt = true;
+        const float eye[3] = { 26.1f, 50.7f, -11.5f }, grip[3] = { 26.1f, 48.7f, -6.77f }, game[3] = { 22.84f, 48.25f, -9.95f }, clip[4] = { 0.5f, -1.f, 4.9f, 5.f };
+        memcpy(wd.seen.eye, eye, sizeof(eye)); memcpy(wd.grip, grip, sizeof(grip)); memcpy(wd.target, grip, sizeof(grip)); memcpy(wd.seen.moved, grip, sizeof(grip));
+        memcpy(wd.game, game, sizeof(game)); memcpy(wd.seen.clip, clip, sizeof(clip)); wd.seen.pvw = true;
+    }
     g_frames++; g_clock += 100;
     return bits;
 }
 /// One battle: idle with the weapon in the hand, the overdrive (its skill motion, the wait, the window), its end, idle again.
 static void run(const Run& r, const char* name) {
-    g_run = r; g_same = true; g_live = g_live_out = 0;
+    g_run = r; g_same = true; g_live = g_live_out = 0; g_mids = 0; g_mid_diag[0] = 0;
     const int stance = r.chr == 2 ? 0xB0 : 0x79;
     char w[200]; printf("-- %s\n", name);
     for (int i = 0; i < 120; ++i) frame(0x10, 0, 0, false);
@@ -115,8 +142,57 @@ static void run(const Run& r, const char* name) {
     check(r.sword ? g_live == 440 && g_live_out == 0 : g_live == 0 && g_live_out == 0, r.sword ? "the sword's line is live for the hits only inside the hold" : "the setting off: the sword's line is never live");
     check(one_line, "one \"overdrive hold\" line at its end: the sword's model id, the frames latched and drawn, the line, the reason");
     check(g_wpnh_tip == 0.f && !wpnh_blade_live(), "after the hold: the hits are the hand's / the settings' blade again");
+    check(g_mids == 1 && strstr(g_mid_diag, "46 frames into the window") && strstr(g_mid_diag, "the draw's eye (-26.10 -50.70 -11.50)") && strstr(g_mid_diag, "0.45 m from that eye")
+          && strstr(g_mid_diag, "the weapon's game root (-22.84 -48.25 -9.95)") && strstr(g_mid_diag, "0.00 units from its target, on screen at (0.10 -0.20) of -1..1, 0.44 m deep")
+          && strstr(g_mid_diag, "eye 1 0x1F / eye 2 0x1F") && strstr(g_mid_diag, "into the scene target") && strstr(g_mid_diag, "the draw's camera is the published one") && strstr(g_mid_diag, "12 draws hidden"),
+          "one mid-window line, half a second in: the draw's eye, the grip and its distance, the game root, the moved draw on screen, the blocks, the target, the camera");
+}
+// -- carry_apply itself: the camera check in place ----------------------------------------------------------------------------------
+static const float k_Rn[9] = { -0.857f, 0.f, 0.515f,   0.f, 1.f, 0.f,   -0.515f, 0.f, -0.857f };   // a view rotation (rows right, up, back), unit to 3 digits
+static void image_of(std::vector<uint8_t>& img, const float* eye, const float* W) {
+    img.assign(1872, 0); const UINT base = 64, wb = base + carry::k_world_off;
+    float Rn[9]; memcpy(Rn, k_Rn, sizeof(Rn));
+    { const float n0 = sqrtf(Rn[0] * Rn[0] + Rn[2] * Rn[2]); Rn[0] /= n0; Rn[2] /= n0; Rn[6] = -Rn[2]; Rn[8] = Rn[0]; }
+    float V[16], I[16], Pj[16] = { 0.9f, 0, 0, 0,   0, 0.84f, 0, 0,   0, 0, -1.f, -1.f,   0, 0, -1.f, 0 }, Wi[16], t[16], PV[16];
+    carry::m4_identity(V); carry::m4_identity(I);
+    for (int r = 0; r < 3; ++r) { for (int c = 0; c < 3; ++c) { V[r*4+c] = Rn[r*3+c]; I[r*4+c] = Rn[c*3+r]; } V[r*4+3] = -(Rn[r*3]*eye[0] + Rn[r*3+1]*eye[1] + Rn[r*3+2]*eye[2]); I[r*4+3] = eye[r]; }
+    memcpy(&img[base], V, 64); memcpy(&img[base + 64], Pj, 64); memcpy(&img[base + 256], I, 64); memcpy(&img[wb], W, 64);
+    carry::m4_mul(V, W, t); memcpy(&img[wb + 64], t, 64); carry::m4_inverse(W, Wi); memcpy(&img[wb + 128], Wi, 64);
+    carry::m4_mul(Pj, V, PV); carry::m4_mul(PV, W, t); memcpy(&img[wb + 192], t, 64); carry::m4_mul(Wi, I, t); memcpy(&img[wb + 256], t, 64);
+    memcpy(g_hb_Rn, Rn, sizeof(Rn));   // (the published rotation: this view's)
+}
+static void carry_apply_checks() {
+    printf("-- carry_apply (the draw's own camera)\n");
+    const float eye[3] = { 26.1f, 50.7f, -11.5f }; float W[16]; carry::m4_identity(W); W[3] = 22.84f; W[7] = 48.25f; W[11] = -9.95f;
+    g_grip_o[0] = 24.f; g_grip_o[1] = 48.7f; g_grip_o[2] = -7.f;
+    ID3D11Buffer cb; carry::Slot& t = g_carry.s[0];
+    t = carry::Slot(); t.flags = carry::F_ON | carry::F_GRIP | carry::F_NEAR; t.act_hand = 1; t.blend = 1.f; wpnh::grip_matrix(k_auron, t.m);
+    auto fresh = [&](EyeImage& e) { image_of(e.eye1, eye, W); e.eye2 = e.eye1; e.cb = &cb; e.size = 1872; e.base = 64; e.frame = g_frames; e.kind = 1; e.has_world = true; e.world_small = false;
+                                    e.world_pos[0] = W[3]; e.world_pos[1] = W[7]; e.world_pos[2] = W[11]; e.carry_slot = 0; e.carry_v = 0; };
+    // 1. the published camera is the draw's own: exactly the move the chain without the check gives
+    EyeImage e; fresh(e); memcpy(g_hb_eye, eye, sizeof(eye)); g_hb_cam_frame = g_frames; g_wpnh_cam_fixed = 0; g_wpnh_draw = WpnhDraw(); g_wpnh_draw.want = true;
+    std::vector<uint8_t> ref = e.eye1;
+    { float TR[9], To[3], BR[9], Bo[3], D[16]; bool tr = false; carry::hand_target(g_grip_R, g_grip_o, 11.4f, t.m, TR, To); carry::blend_target(W, TR, To, 1.f, BR, Bo); carry::anchor(BR, Bo, W, D, &tr);
+      carry::move_image(ref.data(), 1872, 64, 0, 0, D); }
+    const int v1 = carry_apply(t, &e);
+    check(v1 == carry::V_MOVE && e.eye1 == ref && e.eye2 == ref && g_wpnh_cam_fixed == 0 && g_cb_uploads == 1, "the draw's camera is the published one: the image is moved exactly as before the check (every byte), nothing counted");
+    const float de = sqrtf((g_wpnh_draw.grip[0] - eye[0]) * (g_wpnh_draw.grip[0] - eye[0]) + (g_wpnh_draw.grip[1] - eye[1]) * (g_wpnh_draw.grip[1] - eye[1]) + (g_wpnh_draw.grip[2] - eye[2]) * (g_wpnh_draw.grip[2] - eye[2]));
+    check(g_wpnh_draw.have && !g_wpnh_draw.want && !g_wpnh_draw.fixed && g_wpnh_draw.seen.pvw && g_wpnh_draw.got1 == 0x1F && g_wpnh_draw.scene_rt && fabsf(g_wpnh_draw.seen.eye[1] - 50.7f) < 1e-4f && de > 3.f && de < 8.f
+          && fabsf(g_wpnh_draw.game[1] - 48.25f) < 1e-4f, "asked, the draw as it went out is captured for the log line (its eye, the grip, the game root, the blocks)");
+    // 2. the published camera 30.4 units higher than the draw's (the grip through that base is 30.4 too high for this draw)
+    EyeImage f; fresh(f); const float pub[3] = { eye[0], eye[1] + 30.4f, eye[2] }; memcpy(g_hb_eye, pub, sizeof(pub)); g_grip_o[1] += 30.4f; g_wpnh_draw = WpnhDraw(); g_wpnh_draw.want = true;
+    const int v2 = carry_apply(t, &f);
+    carry::Seen s; carry::seen(f.eye1.data(), 1872, 64, &s); carry::Seen s0; carry::seen(e.eye1.data(), 1872, 64, &s0);
+    const bool same_place = fabsf(s.clip[0] - s0.clip[0]) < 2e-3f && fabsf(s.clip[1] - s0.clip[1]) < 2e-3f && fabsf(s.clip[3] - s0.clip[3]) < 2e-3f;
+    check(v2 == carry::V_MOVE && g_wpnh_cam_fixed == 1 && same_place && g_wpnh_draw.fixed && fabsf(g_wpnh_draw.cam_off - 30.4f) < 1e-3f,
+          "a published camera 30.4 units above the draw's: the weapon is drawn where the hand is seen through the draw's camera (the same place on screen as in 1), and it is counted");
+    g_hb_cam_frame = g_frames - 1u; EyeImage h; fresh(h); g_wpnh_cam_fixed = 0;
+    carry_apply(t, &h); carry::Seen s2; carry::seen(h.eye1.data(), 1872, 64, &s2);
+    check(g_wpnh_cam_fixed == 0 && fabsf(s2.moved[1] - s.moved[1] - 30.4f) < 1e-2f, "no camera published this frame: no check (the target through the base, as before)");
+    t = carry::Slot(); g_wpnh_draw = WpnhDraw(); g_cb_uploads = 0;
 }
 int main() {
+    carry_apply_checks();
     g_odg.cfg.on = true; g_odg.cfg.auron = true; g_odg.cfg.auron_mode = 2; g_odg.cfg.tidus = true;
     g_vrpad.ready = true; g_vrpad.hand[1].grip_valid = true; g_vrpad.hand[1].aim_valid = true;
     // the stand-in controller: the grip's rotation the identity, the pointing ray 60 degrees from the grip's -Z toward its -Y (a
@@ -135,6 +211,7 @@ src += 'static void t_odt_tick(const odg::FrameIn& gi) {\n    odt::In ti;\n' + '
 src += 'static void t_odg_tick() {\n    odg::FrameIn in;\n' + '\n'.join(lines[ga:gb]) + '\n}\n'
 src += 'static void t_odv_build() {\n    odv::In in;\n' + '\n'.join(lines[va:va + 3]) + '\n}\n'
 src += 'static void t_odt_build() {\n    odt::In in;\n' + '\n'.join(lines[ba:ba + 2]) + '\n}\n'
+src += lines[ei] + '\n' + '\n'.join(lines[ca:cb]) + '\n'
 src += 'static void t_all() { t_odt_tick(odg::FrameIn()); t_odg_tick(); t_odv_build(); t_odt_build(); }\n' + tail
 cpp, exe = os.path.join(out_dir, 'ffxvr_glue_check.cpp'), os.path.join(out_dir, 'ffxvr_glue_check')
 open(cpp, 'w', encoding='utf-8').write(src)
