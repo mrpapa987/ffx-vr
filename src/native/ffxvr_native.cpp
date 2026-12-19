@@ -9579,6 +9579,24 @@ static int carry_draw(const LightCb* lc) {
     }
     return 0;
 }
+/// Frame census only (review of od-sword2 round 3): a draw carry moved to a VR hand. It goes on to its scene-draw line like any
+/// other draw; this line before it says which slot took it, the game's own place of it and where its eye-1 image puts it now, its
+/// texture and its index buffer, so a census of an overdrive window names the weapon's draws (the body hide's notes name his body's).
+static void carry_census_note(int idx) {
+    const EyeImage* e = g_eye2_cur;
+    if (!g_frame_live || e == nullptr || e->carry_slot <= 0 || g_ctx == nullptr) return;
+    const UINT wb = e->base + carry::k_world_off;
+    float W[16] = {};
+    if (wb + 64 <= e->size && e->eye1.size() == e->size) memcpy(W, e->eye1.data() + wb, sizeof(W));
+    ID3D11Buffer* b = nullptr; DXGI_FORMAT f = DXGI_FORMAT_UNKNOWN; UINT o = 0; g_ctx->IAGetIndexBuffer(&b, &f, &o);
+    const uint32_t ibk = static_cast<uint32_t>(reinterpret_cast<uintptr_t>(b)); if (b) b->Release();   // the pointer as a key only
+    ID3D11Texture2D* t0 = ps_tex(0);
+    FrameEv ev;
+    snprintf(ev.text, sizeof(ev.text), "      carry: frame draw %d MOVED to the VR hand (slot %d) | world (%.2f %.2f %.2f) -> (%.2f %.2f %.2f) | s0 %p | ib %08X +%u, DrawIndexed %u from %u",
+             idx, e->carry_slot - 1, e->world_pos[0], e->world_pos[1], e->world_pos[2], W[3], W[7], W[11], static_cast<void*>(t0), ibk, o, g_draw_n, g_draw_start);
+    std::lock_guard<std::mutex> lock(g_mutex);
+    if (g_frame_ev.size() < 2000) g_frame_ev.push_back(ev);
+}
 extern "C" __declspec(dllexport) int ffxvr_on_draw(int which) {
     if (g_in_eye2) return 0;
     g_dream_eye_now = false; g_dream_blend_now = nullptr;   // set again below for a mode-2 dream layer only
@@ -9604,6 +9622,7 @@ extern "C" __declspec(dllexport) int ffxvr_on_draw(int which) {
     if (g_wpn.live(g_frames)) wpn_probe_draw(idx, lc);   // the weapon capture (log only; armed frames)
     const int carried = g_carry.any_live(g_frames) ? carry_draw(lc) : 0;   // carry: a carried model's draw moved to the VR hand (1), or skipped (-1: the test mode)
     if (carried < 0) return -1;
+    if (carried > 0 && g_frame_live) carry_census_note(idx);   // (a census frame only)
     if (lc != nullptr && g_eye2_cur == nullptr && g_shadow_cam == 1 && g_fp_self_shadow == 0 && fp_hiding && g_fp_solo < 0 && lc->has_world && g_cur_dsv == nullptr
         && g_fp_have_pos && g_xr_want && !g_ovr_suspend && !g_screen3d_now && !g_backdrop_room) {
         // fp_self_shadow 0: the player's own shadow is hidden, in the whole-body modes only: fp_body_mode 0 without the VR hands
@@ -15511,9 +15530,31 @@ struct WpnhHold {
     uint32_t frames = 0, moved = 0, not_moved = 0, sword = 0; float w_min = 1.f, aim_deg = -1.f; double t0 = 0.0;
     char desc[200] = "";
     uint32_t win_frames = 0, cam_diff0 = 0; bool probed = false;   // od-sword2 round 3: pushes with the window open; the camera measurement's count at the hold's start; the mid-window line written
+    bool census = false;                                           // review of round 3: this hold is one of the session's few with frame censuses (wpnh_census)
 };
 constexpr uint32_t k_wpnh_probe_frame = 45;   // the mid-window line measures the draw this many pushes into the window (half a second at 90 Hz)
 WpnhHold g_wpnh_hold;
+// Review of round 3: the frame census of an overdrive hold (ffxvr_frame_auto.log, the existing automatic census: every target, clear,
+// resolve and draw of one frame, with the body hide's and carry's notes). The owner's 13:41 log shows his body's draws hidden and
+// the sword's draws moved on every frame of Auron's window while he saw the sword on Auron's body: so something else drew what
+// he saw, and only a list of the frame's draws can say what. Two frames a hold, with managed's log flag: its first (before the
+// window: the comparison) and the one the mid-window line measures. The first k_wpnh_census_holds holds of each character a session.
+constexpr uint32_t k_wpnh_census_holds = 2;
+uint32_t g_wpnh_census_holds[2] = {};         // holds that asked for a census this session: [0] Tidus, [1] Auron
+/// Asks for a census (the existing rule: armed now, live from the next Present, written at the one after; while another census
+/// is armed or live it waits its turn, or is refused when one waits already). Here: a flag and one log line.
+static void wpnh_census(const WpnhHold& hl, bool window) {
+    const int k = hl.chr == 2 ? 1 : 0;
+    char why[112];
+    snprintf(why, sizeof(why), "weapon hands: %s's overdrive hold, battle %d: %s", hl.chr == 0 ? "Tidus" : hl.chr == 2 ? "Auron" : "?", hl.battle,
+             window ? "in the window (the frame of the mid-window line)" : "its first frame (before the window)");
+    const bool ok = frame_arm_auto(why, 1);
+    if (g_wpnh_lines < 200) {
+        g_wpnh_lines++;
+        diag("wpnh: battle %d: overdrive hold (%s): frame census %s: %s (hold %u of %u with a census this session for him)", hl.battle, hl.chr == 0 ? "Tidus" : hl.chr == 2 ? "Auron" : "?",
+             window ? "in the window" : "at its start", ok ? "asked for: the draws of the frame after the next Present go to ffxvr_frame_auto.log" : "NOT taken (another census was waiting)", g_wpnh_census_holds[k], k_wpnh_census_holds);
+    }
+}
 static double wpnh_now() { LARGE_INTEGER q; QueryPerformanceCounter(&q); return g_qpf.QuadPart ? static_cast<double>(q.QuadPart) / static_cast<double>(g_qpf.QuadPart) : 0.0; }
 /// Both slots off (the game's own draws).
 static void wpnh_slots_off() {
@@ -15653,11 +15694,16 @@ extern "C" __declspec(dllexport) int ffxvr_wpnh_set(const wpnh::Push* p, const u
         if (!hl.on || hl.chr != p->chr || hl.battle != p->battle) { hl = WpnhHold(); hl.on = true; hl.chr = p->chr; hl.battle = p->battle; hl.t0 = wpnh_now(); hl.cam_diff0 = g_wpnh_cam_diff; g_wpnh_draw = WpnhDraw(); }
         hl.model_id = p->h[0].model_id; hl.slot = p->h[0].slot;   // (the blade axis was measured on one model per character: the line says which sword this was)
         hl.frames++;
+        if (hl.frames == 1 && (p->flags & wpnh::F_LOG) != 0 && g_wpnh_census_holds[p->chr == 2 ? 1 : 0] < k_wpnh_census_holds) {   // review of round 3: the hold's two frame censuses
+            g_wpnh_census_holds[p->chr == 2 ? 1 : 0]++; hl.census = true;
+            wpnh_census(hl, false);   // its first frame: before the window (the comparison)
+        }
         if (od_word >= 1) hl.window = true;
         // od-sword2 round 3: half a second into the window one weapon draw is measured as it goes out (carry_apply), and written at
         // the next push
         if (od_word >= 1 && !hl.probed) {
             hl.win_frames++;
+            if (hl.census && hl.win_frames == k_wpnh_probe_frame - 1u) wpnh_census(hl, true);   // ... and the frame the line below measures (armed a push earlier: live a Present later)
             if (g_wpnh_draw.have) { wpnh_draw_line(hl, g_wpnh_draw); hl.probed = true; g_wpnh_draw = WpnhDraw(); }
             else if (hl.win_frames >= k_wpnh_probe_frame && (p->flags & wpnh::F_LOG) != 0) g_wpnh_draw.want = true;
         }

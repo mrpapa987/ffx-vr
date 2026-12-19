@@ -31,6 +31,7 @@ va = find('in.real_blade = wpnh_blade_live();   // weapon-hands (stage 2b): Tidu
 ba = find('in.hand[1].sword_tip = wpnh_tip_live(2); in.real_blade[1] = wpnh_blade_live();')
 ca, cb = find('static int carry_apply(carry::Slot& t, EyeImage* e) {'), find('/// ffxvr_on_draw, only while a slot is live')
 ei = find('struct EyeImage { ID3D11Buffer* cb;')
+na, nb = find('static void carry_census_note(int idx) {'), find('extern "C" __declspec(dllexport) int ffxvr_on_draw(int which) {')
 
 head = r'''
 #include <cmath>
@@ -63,11 +64,17 @@ static odg::Driver g_odg; static odt::Runner g_odt;
 static carry::Slots g_carry;
 // carry_apply's surroundings (D3D and the VR hands stood in for)
 #include <vector>
-struct ID3D11Buffer { int unused; }; struct ID3D11Texture2D { int unused; };
+#include <mutex>
+static int g_ib_releases = 0;
+struct ID3D11Buffer { int unused; void Release() { g_ib_releases++; } }; struct ID3D11Texture2D { int unused; };
+enum DXGI_FORMAT { DXGI_FORMAT_UNKNOWN = 0 };
+struct FrameEv { char text[400]; }; static std::vector<FrameEv> g_frame_ev; static bool g_frame_live = false; static std::mutex g_mutex;
+static ID3D11Buffer g_ib_obj; static unsigned g_draw_n = 372, g_draw_start = 0;
 static bool g_in_eye2 = false;
 struct InEye2 { bool prev; InEye2() : prev(g_in_eye2) { g_in_eye2 = true; } ~InEye2() { g_in_eye2 = prev; } };
 static int g_cb_uploads = 0;
-static struct Ctx { void UpdateSubresource(ID3D11Buffer*, UINT, const void*, const void*, UINT, UINT) { g_cb_uploads++; } } g_ctx_obj, *g_ctx = &g_ctx_obj;
+static struct Ctx { void UpdateSubresource(ID3D11Buffer*, UINT, const void*, const void*, UINT, UINT) { g_cb_uploads++; }
+                    void IAGetIndexBuffer(ID3D11Buffer** b, DXGI_FORMAT* f, UINT* o) { *b = &g_ib_obj; *f = DXGI_FORMAT_UNKNOWN; *o = 48; } } g_ctx_obj, *g_ctx = &g_ctx_obj;
 static UINT palette_start(const uint8_t*, UINT) { return 0; }
 static int palette_slots(const uint8_t*, UINT, UINT) { return 0; }
 static bool carry_palm_now(int, float*, float*, float*) { return false; }
@@ -75,14 +82,23 @@ static float g_grip_R[9] = { 1, 0, 0, 0, 1, 0, 0, 0, 1 }, g_grip_o[3];
 static bool carry_grip_now(int, float* R9, float* o3, float* s) { memcpy(R9, g_grip_R, sizeof(g_grip_R)); memcpy(o3, g_grip_o, sizeof(g_grip_o)); *s = 11.4f; return true; }
 static bool g_carry_log_move = false; extern uint32_t g_wpnh_small;   // (defined in the cut-out weapon hands part)
 static ID3D11Texture2D g_tex_obj, *g_cur_rtv0_tex = &g_tex_obj, *g_scene_tex = &g_tex_obj, *g_scene_live_tex = nullptr;
+static ID3D11Texture2D* ps_tex(UINT) { return &g_tex_obj; }
 static float g_hb_eye[3], g_hb_Rn[9]; static uint32_t g_hb_cam_frame = 0xFFFFFFFFu;
+// the automatic frame census (ffxvr_native.cpp frame_arm_auto), stood in for: what was asked, and at which push
+static int g_census_n = 0, g_census_refuse = 0; static char g_census_why[8][128]; static uint32_t g_census_frame[8];
+static bool frame_arm_auto(const char* reason, int prio = 2) {
+    (void)prio;
+    if (g_census_refuse) return false;
+    if (g_census_n < 8) { snprintf(g_census_why[g_census_n], sizeof(g_census_why[0]), "%s", reason); g_census_frame[g_census_n] = g_frames; }
+    g_census_n++; return true;
+}
 '''
 tail = r'''
 static int g_fail = 0;
 static void check(bool ok, const char* what) { if (!ok) g_fail++; printf("%s  %s\n", ok ? "PASS" : "FAIL", what); }
 static const float k_auron[7] = { 3.5f, 0.1f, 0.f, 68.f, -20.f, -122.f, 120.f }, k_tidus[7] = { 1.4f, -0.1f, 0.f, 71.f, -18.f, -139.f, 100.f };
-struct Run { int chr, battle; const float* grip; bool sword; };
-static Run g_run; static bool g_same; static int g_live, g_live_out;
+struct Run { int chr, battle; const float* grip; bool sword, census; };
+static Run g_run; static bool g_same; static int g_live, g_live_out; static uint32_t g_fill_frame;
 static int frame(int motion, int cflags, int od, bool in_hold) {
     wpnh::Push p; memset(&p, 0, sizeof(p));
     p.bytes = static_cast<int32_t>(sizeof(p)); p.flags = wpnh::F_ON | wpnh::F_OD | wpnh::F_LOG | (g_run.sword ? wpnh::F_SWORD : 0);
@@ -102,7 +118,7 @@ static int frame(int motion, int cflags, int od, bool in_hold) {
     if (wpnh_tip_live(g_run.chr) > 0.f) { if (in_hold) g_live++; else g_live_out++; }
     if (t.act) g_carry.s[0].st.n[carry::V_MOVE] = 3;   // the frame's draws: carry moved the sword's segments
     if (t.act && g_wpnh_draw.want) {   // ... and, asked, one of them as it went out (carry_apply's part, stood in for: the eye 50.7 units up, the grip 0.45 m from it)
-        WpnhDraw& wd = g_wpnh_draw; wd.want = false; wd.have = true; wd.frame = g_frames; wd.got1 = wd.got2 = 0x1F; wd.sc = 11.4f; wd.scene_rt = true;
+        WpnhDraw& wd = g_wpnh_draw; wd.want = false; wd.have = true; wd.frame = g_frames; g_fill_frame = g_frames; wd.got1 = wd.got2 = 0x1F; wd.sc = 11.4f; wd.scene_rt = true;
         const float eye[3] = { 26.1f, 50.7f, -11.5f }, grip[3] = { 26.1f, 48.7f, -6.77f }, game[3] = { 22.84f, 48.25f, -9.95f }, clip[4] = { 0.5f, -1.f, 4.9f, 5.f };
         memcpy(wd.seen.eye, eye, sizeof(eye)); memcpy(wd.grip, grip, sizeof(grip)); memcpy(wd.target, grip, sizeof(grip)); memcpy(wd.seen.moved, grip, sizeof(grip));
         memcpy(wd.game, game, sizeof(game)); memcpy(wd.seen.clip, clip, sizeof(clip)); wd.seen.pvw = true;
@@ -112,7 +128,8 @@ static int frame(int motion, int cflags, int od, bool in_hold) {
 }
 /// One battle: idle with the weapon in the hand, the overdrive (its skill motion, the wait, the window), its end, idle again.
 static void run(const Run& r, const char* name) {
-    g_run = r; g_same = true; g_live = g_live_out = 0; g_mids = 0; g_mid_diag[0] = 0;
+    g_run = r; g_same = true; g_live = g_live_out = 0; g_mids = 0; g_mid_diag[0] = 0; g_fill_frame = 0;
+    const int c0 = g_census_n;
     const int stance = r.chr == 2 ? 0xB0 : 0x79;
     char w[200]; printf("-- %s\n", name);
     for (int i = 0; i < 120; ++i) frame(0x10, 0, 0, false);
@@ -146,6 +163,14 @@ static void run(const Run& r, const char* name) {
           && strstr(g_mid_diag, "the weapon's game root (-22.84 -48.25 -9.95)") && strstr(g_mid_diag, "0.00 units from its target, on screen at (0.10 -0.20) of -1..1, 0.44 m deep")
           && strstr(g_mid_diag, "eye 1 0x1F / eye 2 0x1F") && strstr(g_mid_diag, "into the scene target") && strstr(g_mid_diag, "the draw's camera is the published one") && strstr(g_mid_diag, "12 draws hidden"),
           "one mid-window line, half a second in: the draw's eye, the grip and its distance, the game root, the moved draw on screen, the blocks, the target, the camera");
+    // the hold's two frame censuses (the first two holds of a character a session): asked at the hold's first push and one push before
+    // the draw the mid-window line measures (a census is live from the Present after its arm: the same frame)
+    char who[80]; snprintf(who, sizeof(who), "weapon hands: %s's overdrive hold, battle %d", r.chr == 0 ? "Tidus" : "Auron", r.battle);
+    if (r.census)
+        check(g_census_n == c0 + 2 && strstr(g_census_why[c0], who) && strstr(g_census_why[c0], "its first frame (before the window)") && strstr(g_census_why[c0 + 1], who)
+              && strstr(g_census_why[c0 + 1], "in the window") && g_census_frame[c0 + 1] + 1u == g_fill_frame && strlen(g_census_why[c0 + 1]) < 112,
+              "two frame censuses asked for: the hold's first frame, and the frame the mid-window line measures");
+    else check(g_census_n == c0 && g_mids == 1, "a third hold of the same character this session: no frame census (the mid-window line is still written)");
 }
 // -- carry_apply itself: the camera measurement in place (it changes nothing about the draw) -------------------------------------
 static const float k_Rn[9] = { -0.857f, 0.f, 0.515f,   0.f, 1.f, 0.f,   -0.515f, 0.f, -0.857f };   // a view rotation (rows right, up, back), unit to 3 digits
@@ -191,6 +216,19 @@ static void carry_apply_checks() {
     g_hb_cam_frame = g_frames - 1u; EyeImage h; fresh(h); g_wpnh_cam_diff = 0; g_wpnh_draw = WpnhDraw(); g_wpnh_draw.want = true;
     carry_apply(t, &h);
     check(g_wpnh_cam_diff == 0 && h.eye1 == ref2 && !g_wpnh_draw.cam_diff && g_wpnh_draw.cam_off == 0.f, "no camera published this frame: nothing measured, the same image");
+    // the census note of a moved draw (a census frame only): the slot, the game's place and the moved one, the texture, the index buffer
+    g_eye2_cur = &f; f.carry_slot = 1; g_frame_ev.clear(); g_frame_live = false; carry_census_note(131);
+    const bool quiet = g_frame_ev.empty();
+    g_frame_live = true; g_ib_releases = 0; carry_census_note(131); g_frame_live = false;
+    carry::Seen sf; carry::seen(f.eye1.data(), 1872, 64, &sf);
+    char want[160]; snprintf(want, sizeof(want), "world (22.84 48.25 -9.95) -> (%.2f %.2f %.2f)", static_cast<double>(sf.moved[0]), static_cast<double>(sf.moved[1]), static_cast<double>(sf.moved[2]));
+    if (!g_frame_ev.empty()) printf("%s\n", g_frame_ev[0].text);
+    check(quiet && g_frame_ev.size() == 1 && strstr(g_frame_ev[0].text, "carry: frame draw 131 MOVED to the VR hand (slot 0)") && strstr(g_frame_ev[0].text, want)
+          && strstr(g_frame_ev[0].text, "+48, DrawIndexed 372 from 0") && g_ib_releases == 1 && strlen(g_frame_ev[0].text) < 300,
+          "a census frame: one note for a moved draw (the slot, the game's place and the moved one, the texture, the index buffer); no census: nothing");
+    f.carry_slot = 0; g_frame_live = true; carry_census_note(132); g_frame_live = false;
+    check(g_frame_ev.size() == 1, "a draw no slot took: no note");
+    g_eye2_cur = nullptr; g_frame_ev.clear();
     t = carry::Slot(); g_wpnh_draw = WpnhDraw(); g_cb_uploads = 0;
 }
 int main() {
@@ -200,10 +238,11 @@ int main() {
     // the stand-in controller: the grip's rotation the identity, the pointing ray 60 degrees from the grip's -Z toward its -Y (a
     // turn of -60 degrees about X): (0, -0.87, -0.5), below the handle's own line as on a real controller
     g_vrpad.hand[1].grip_q[3] = 1.f; g_vrpad.hand[1].aim_q[0] = -0.5f; g_vrpad.hand[1].aim_q[3] = 0.8660254f;
-    const Run auron = { 2, 1, k_auron, true }, tidus = { 0, 2, k_tidus, true }, off = { 2, 3, k_auron, false };
+    const Run auron = { 2, 1, k_auron, true, true }, tidus = { 0, 2, k_tidus, true, true }, off = { 2, 3, k_auron, false, true }, third = { 2, 4, k_auron, true, false };
     run(auron, "Auron's Bushido, weapon_hands_od_sword 1");
     run(tidus, "Tidus's Swordplay, weapon_hands_od_sword 1");
     run(off, "Auron's Bushido, weapon_hands_od_sword 0");
+    run(third, "Auron's Bushido again (his third hold of the session)");
     printf("glue: %d failed\n", g_fail);
     return g_fail ? 1 : 0;
 }
@@ -213,7 +252,7 @@ src += 'static void t_odt_tick(const odg::FrameIn& gi) {\n    odt::In ti;\n' + '
 src += 'static void t_odg_tick() {\n    odg::FrameIn in;\n' + '\n'.join(lines[ga:gb]) + '\n}\n'
 src += 'static void t_odv_build() {\n    odv::In in;\n' + '\n'.join(lines[va:va + 3]) + '\n}\n'
 src += 'static void t_odt_build() {\n    odt::In in;\n' + '\n'.join(lines[ba:ba + 2]) + '\n}\n'
-src += lines[ei] + '\n' + '\n'.join(lines[ca:cb]) + '\n'
+src += lines[ei] + '\nstatic EyeImage* g_eye2_cur = nullptr;\n' + '\n'.join(lines[ca:cb]) + '\n' + '\n'.join(lines[na:nb]) + '\n'
 src += 'static void t_all() { t_odt_tick(odg::FrameIn()); t_odg_tick(); t_odv_build(); t_odt_build(); }\n' + tail
 cpp, exe = os.path.join(out_dir, 'ffxvr_glue_check.cpp'), os.path.join(out_dir, 'ffxvr_glue_check')
 open(cpp, 'w', encoding='utf-8').write(src)
