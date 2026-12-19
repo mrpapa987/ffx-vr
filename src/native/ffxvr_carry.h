@@ -301,55 +301,45 @@ inline bool small_world_ok(const uint8_t* img, uint32_t size, uint32_t base, flo
     return true;
 }
 
-// -- the draw's own camera (F_GRIP; od-sword2 round 3, 19 Dec 2026) ---------------------------------------------------------------
+// -- the draw's own camera (F_GRIP; od-sword2 round 3, 19 Dec 2026): measured, never acted on ---------------------------------------
 // carry's F_GRIP target is the controller's grip put into the world through the hands' base, which the frame's main camera
 // publishes; the draw itself is seen through the camera in its own constant-buffer image. In first person every 3D upload of a
-// frame gets the same view (one eye base, one head pose), so the two are one camera and the model lands in the hand. The owner's
-// 19 Dec report (Auron's sword not in the hand in his Bushido window, while the trail, drawn from the same grip, was) is what the
-// picture would be if they were not one camera for that draw, and nothing read in the code shows how they could differ. So the
-// target is checked against the draw's camera: when the image's camera is the published one (within k_cam_tol_*: always, as far
-// as the code says) nothing changes, bit for bit; when it is not, the target frame is carried over to the image's camera, so
-// the model is where the hand is SEEN whatever view that draw has. The glue counts and logs both cases.
+// frame gets its view from the same eye base and head pose (build_override_view replaces the base of every camera, the main one
+// or not), so the two are one camera and the model lands in the hand. Round 3 moved the target when they differed; its review
+// took that out again:
+//   - the difference it was built for (another base for that one draw) cannot arise in first person by that construction, and
+//     the owner's 13:41 log shows the weapon's draws moved and his body's draws hidden on every frame of the window: what he saw
+//     on Auron's body is not these draws at all (docs/design-notes.md "What happened for Auron");
+//   - the difference that CAN arise is a head pose (or stick turn) taken between two command lists of one frame (a stick-
+//     reprojection extra). The hand's place in the world does not depend on the head pose, so for that case carrying the target
+//     over to the other camera would move the weapon against the scene by the head's movement: wrong.
+// So this is a measurement for the log only (cam_differs): the glue counts the images whose camera was not the published one
+// (expected: none) and the mid-window line says by how much. Nothing about the draw depends on it.
 constexpr float k_cam_tol_units = 0.02f;   // world units between the two eyes (1.8 mm at 11.4 units a metre)
 constexpr float k_cam_tol_rot = 1e-4f;     // the largest element of (R_img^T R_pub - 1): 0.006 degrees
 /// I: the inverse-view block of the draw's eye-1 image (row-major 4 x 4, the camera's axes as columns, its eye in 3, 7, 11).
 /// eye_pub, Rn_pub: the published camera's eye and its view rotation (3 x 3, rows: right, up, back), the same eye's. Returns
-/// true when the cameras differ by more than the tolerances; delta (4 x 4, rigid) then takes a world frame placed for the
-/// published camera to the frame that is seen the same through the image's: p' = eye_img + R_img^T R_pub (p - eye_pub).
-/// off / rot: the measured differences. False (delta the identity): the same camera, or an input that is not usable.
-inline bool cam_delta(const float* I, const float* eye_pub, const float* Rn_pub, float* delta, float* off = nullptr, float* rot = nullptr) {
-    m4_identity(delta);
+/// true when the cameras differ by more than the tolerances. off / rot (may be null): the measured differences (units between
+/// the eyes; the largest element of R_img^T R_pub - 1), 0 when nothing could be measured. False: the same camera, or an input
+/// that is not usable (a block that is not a camera's inverse view, a published eye that is not finite).
+inline bool cam_differs(const float* I, const float* eye_pub, const float* Rn_pub, float* off = nullptr, float* rot = nullptr) {
     if (off) *off = 0.f;
     if (rot) *rot = 0.f;
     if (I == nullptr || eye_pub == nullptr || Rn_pub == nullptr || !m4_affine(I) || !finite3(eye_pub)) return false;
     for (int i = 0; i < 9; ++i) if (!std::isfinite(Rn_pub[i])) return false;
     bool rigid = false; const float s = m4_scale(I, &rigid, 1e-3f);
-    if (!rigid || std::fabs(s - 1.f) > 1e-3f) return false;   // not a camera's inverse view: nothing is decided on it
-    float Q[9]; float rmax = 0.f;
+    if (!rigid || std::fabs(s - 1.f) > 1e-3f) return false;   // not a camera's inverse view: nothing is said about it
+    float rmax = 0.f;
     for (int r = 0; r < 3; ++r) for (int c = 0; c < 3; ++c) {
-        Q[r*3+c] = I[r*4+0]*Rn_pub[0*3+c] + I[r*4+1]*Rn_pub[1*3+c] + I[r*4+2]*Rn_pub[2*3+c];
-        const float d = std::fabs(Q[r*3+c] - (r == c ? 1.f : 0.f)); if (d > rmax) rmax = d;
+        const float q = I[r*4+0]*Rn_pub[0*3+c] + I[r*4+1]*Rn_pub[1*3+c] + I[r*4+2]*Rn_pub[2*3+c];
+        const float d = std::fabs(q - (r == c ? 1.f : 0.f)); if (d > rmax) rmax = d;
     }
     const float dx = I[3] - eye_pub[0], dy = I[7] - eye_pub[1], dz = I[11] - eye_pub[2];
     const float d = std::sqrt(dx*dx + dy*dy + dz*dz);
+    if (!std::isfinite(d) || !std::isfinite(rmax)) return false;
     if (off) *off = d;
     if (rot) *rot = rmax;
-    if (!std::isfinite(d) || !std::isfinite(rmax)) return false;
-    if (!(d > k_cam_tol_units) && !(rmax > k_cam_tol_rot)) return false;
-    for (int r = 0; r < 3; ++r) {
-        for (int c = 0; c < 3; ++c) delta[r*4+c] = Q[r*3+c];
-        delta[r*4+3] = I[r*4+3] - (Q[r*3+0]*eye_pub[0] + Q[r*3+1]*eye_pub[1] + Q[r*3+2]*eye_pub[2]);
-    }
-    return true;
-}
-/// A target frame (rotation R 3 x 3 with the axes as columns, origin o) carried over by cam_delta's delta.
-inline void cam_apply(const float* delta, float* R, float* o) {
-    float Rn[9], on[3];
-    for (int r = 0; r < 3; ++r) {
-        for (int c = 0; c < 3; ++c) Rn[r*3+c] = delta[r*4+0]*R[0*3+c] + delta[r*4+1]*R[1*3+c] + delta[r*4+2]*R[2*3+c];
-        on[r] = delta[r*4+0]*o[0] + delta[r*4+1]*o[1] + delta[r*4+2]*o[2] + delta[r*4+3];
-    }
-    memcpy(R, Rn, sizeof(Rn)); memcpy(o, on, sizeof(on));
+    return d > k_cam_tol_units || rmax > k_cam_tol_rot;
 }
 /// What one carried draw really got (the glue's log line): read from its eye-1 image after the move.
 struct Seen {

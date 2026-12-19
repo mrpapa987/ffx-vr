@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: MIT
-"""The weapon hands' glue (ffxvr_native.cpp: ffxvr_wpnh_set and the four places that read the sword's line), compiled and
+"""The weapon hands' glue (ffxvr_native.cpp: ffxvr_wpnh_set, the four places that read the sword's line, carry_apply), compiled and
 run on Linux. ffxvr_native.cpp itself needs Windows and D3D, so this script cuts those pieces out of it by their first
 lines, puts them behind a few stand-ins (the controller state, the clock, diag) and the real pure headers, and builds the
 result with g++. It checks what the od-sword2 rule promises at the glue's level: the matrix carry gets is the tuned grip's,
@@ -147,7 +147,7 @@ static void run(const Run& r, const char* name) {
           && strstr(g_mid_diag, "eye 1 0x1F / eye 2 0x1F") && strstr(g_mid_diag, "into the scene target") && strstr(g_mid_diag, "the draw's camera is the published one") && strstr(g_mid_diag, "12 draws hidden"),
           "one mid-window line, half a second in: the draw's eye, the grip and its distance, the game root, the moved draw on screen, the blocks, the target, the camera");
 }
-// -- carry_apply itself: the camera check in place ----------------------------------------------------------------------------------
+// -- carry_apply itself: the camera measurement in place (it changes nothing about the draw) -------------------------------------
 static const float k_Rn[9] = { -0.857f, 0.f, 0.515f,   0.f, 1.f, 0.f,   -0.515f, 0.f, -0.857f };   // a view rotation (rows right, up, back), unit to 3 digits
 static void image_of(std::vector<uint8_t>& img, const float* eye, const float* W) {
     img.assign(1872, 0); const UINT base = 64, wb = base + carry::k_world_off;
@@ -162,33 +162,35 @@ static void image_of(std::vector<uint8_t>& img, const float* eye, const float* W
     memcpy(g_hb_Rn, Rn, sizeof(Rn));   // (the published rotation: this view's)
 }
 static void carry_apply_checks() {
-    printf("-- carry_apply (the draw's own camera)\n");
+    printf("-- carry_apply (the draw's own camera: measured, never acted on)\n");
     const float eye[3] = { 26.1f, 50.7f, -11.5f }; float W[16]; carry::m4_identity(W); W[3] = 22.84f; W[7] = 48.25f; W[11] = -9.95f;
     g_grip_o[0] = 24.f; g_grip_o[1] = 48.7f; g_grip_o[2] = -7.f;
     ID3D11Buffer cb; carry::Slot& t = g_carry.s[0];
     t = carry::Slot(); t.flags = carry::F_ON | carry::F_GRIP | carry::F_NEAR; t.act_hand = 1; t.blend = 1.f; wpnh::grip_matrix(k_auron, t.m);
     auto fresh = [&](EyeImage& e) { image_of(e.eye1, eye, W); e.eye2 = e.eye1; e.cb = &cb; e.size = 1872; e.base = 64; e.frame = g_frames; e.kind = 1; e.has_world = true; e.world_small = false;
                                     e.world_pos[0] = W[3]; e.world_pos[1] = W[7]; e.world_pos[2] = W[11]; e.carry_slot = 0; e.carry_v = 0; };
-    // 1. the published camera is the draw's own: exactly the move the chain without the check gives
-    EyeImage e; fresh(e); memcpy(g_hb_eye, eye, sizeof(eye)); g_hb_cam_frame = g_frames; g_wpnh_cam_fixed = 0; g_wpnh_draw = WpnhDraw(); g_wpnh_draw.want = true;
-    std::vector<uint8_t> ref = e.eye1;
-    { float TR[9], To[3], BR[9], Bo[3], D[16]; bool tr = false; carry::hand_target(g_grip_R, g_grip_o, 11.4f, t.m, TR, To); carry::blend_target(W, TR, To, 1.f, BR, Bo); carry::anchor(BR, Bo, W, D, &tr);
-      carry::move_image(ref.data(), 1872, 64, 0, 0, D); }
+    // the move the chain gives for the grip as it is now, with no camera in it at all: what every image must be, byte for byte
+    auto chain = [&](std::vector<uint8_t>& ref) { float TR[9], To[3], BR[9], Bo[3], D[16]; bool tr = false; carry::hand_target(g_grip_R, g_grip_o, 11.4f, t.m, TR, To);
+                                                  carry::blend_target(W, TR, To, 1.f, BR, Bo); carry::anchor(BR, Bo, W, D, &tr); carry::move_image(ref.data(), 1872, 64, 0, 0, D); };
+    // 1. the published camera is the draw's own
+    EyeImage e; fresh(e); memcpy(g_hb_eye, eye, sizeof(eye)); g_hb_cam_frame = g_frames; g_wpnh_cam_diff = 0; g_wpnh_draw = WpnhDraw(); g_wpnh_draw.want = true;
+    std::vector<uint8_t> ref = e.eye1; chain(ref);
     const int v1 = carry_apply(t, &e);
-    check(v1 == carry::V_MOVE && e.eye1 == ref && e.eye2 == ref && g_wpnh_cam_fixed == 0 && g_cb_uploads == 1, "the draw's camera is the published one: the image is moved exactly as before the check (every byte), nothing counted");
+    check(v1 == carry::V_MOVE && e.eye1 == ref && e.eye2 == ref && g_wpnh_cam_diff == 0 && g_cb_uploads == 1, "the draw's camera is the published one: the image is the chain's move (every byte), nothing counted");
     const float de = sqrtf((g_wpnh_draw.grip[0] - eye[0]) * (g_wpnh_draw.grip[0] - eye[0]) + (g_wpnh_draw.grip[1] - eye[1]) * (g_wpnh_draw.grip[1] - eye[1]) + (g_wpnh_draw.grip[2] - eye[2]) * (g_wpnh_draw.grip[2] - eye[2]));
-    check(g_wpnh_draw.have && !g_wpnh_draw.want && !g_wpnh_draw.fixed && g_wpnh_draw.seen.pvw && g_wpnh_draw.got1 == 0x1F && g_wpnh_draw.scene_rt && fabsf(g_wpnh_draw.seen.eye[1] - 50.7f) < 1e-4f && de > 3.f && de < 8.f
+    check(g_wpnh_draw.have && !g_wpnh_draw.want && !g_wpnh_draw.cam_diff && g_wpnh_draw.seen.pvw && g_wpnh_draw.got1 == 0x1F && g_wpnh_draw.scene_rt && fabsf(g_wpnh_draw.seen.eye[1] - 50.7f) < 1e-4f && de > 3.f && de < 8.f
           && fabsf(g_wpnh_draw.game[1] - 48.25f) < 1e-4f, "asked, the draw as it went out is captured for the log line (its eye, the grip, the game root, the blocks)");
-    // 2. the published camera 30.4 units higher than the draw's (the grip through that base is 30.4 too high for this draw)
+    // 2. the published camera 30.4 units higher than the draw's, and the grip with it: counted and reported, and the image is still
+    //    exactly the chain's move for that grip (round 3 moved the target here; the review took that out)
     EyeImage f; fresh(f); const float pub[3] = { eye[0], eye[1] + 30.4f, eye[2] }; memcpy(g_hb_eye, pub, sizeof(pub)); g_grip_o[1] += 30.4f; g_wpnh_draw = WpnhDraw(); g_wpnh_draw.want = true;
+    std::vector<uint8_t> ref2 = f.eye1; chain(ref2);
     const int v2 = carry_apply(t, &f);
-    carry::Seen s; carry::seen(f.eye1.data(), 1872, 64, &s); carry::Seen s0; carry::seen(e.eye1.data(), 1872, 64, &s0);
-    const bool same_place = fabsf(s.clip[0] - s0.clip[0]) < 2e-3f && fabsf(s.clip[1] - s0.clip[1]) < 2e-3f && fabsf(s.clip[3] - s0.clip[3]) < 2e-3f;
-    check(v2 == carry::V_MOVE && g_wpnh_cam_fixed == 1 && same_place && g_wpnh_draw.fixed && fabsf(g_wpnh_draw.cam_off - 30.4f) < 1e-3f,
-          "a published camera 30.4 units above the draw's: the weapon is drawn where the hand is seen through the draw's camera (the same place on screen as in 1), and it is counted");
-    g_hb_cam_frame = g_frames - 1u; EyeImage h; fresh(h); g_wpnh_cam_fixed = 0;
-    carry_apply(t, &h); carry::Seen s2; carry::seen(h.eye1.data(), 1872, 64, &s2);
-    check(g_wpnh_cam_fixed == 0 && fabsf(s2.moved[1] - s.moved[1] - 30.4f) < 1e-2f, "no camera published this frame: no check (the target through the base, as before)");
+    check(v2 == carry::V_MOVE && f.eye1 == ref2 && f.eye2 == ref2 && ref2 != ref && g_wpnh_cam_diff == 1 && g_wpnh_draw.cam_diff && fabsf(g_wpnh_draw.cam_off - 30.4f) < 1e-3f && fabsf(g_wpnh_draw.target[1] - (48.7f + 30.4f)) < 0.5f,
+          "a published camera 30.4 units above the draw's: counted and reported (30.4 units), and the image is the chain's move all the same (the measurement moves nothing)");
+    // 3. no camera published this frame: nothing measured, the same image
+    g_hb_cam_frame = g_frames - 1u; EyeImage h; fresh(h); g_wpnh_cam_diff = 0; g_wpnh_draw = WpnhDraw(); g_wpnh_draw.want = true;
+    carry_apply(t, &h);
+    check(g_wpnh_cam_diff == 0 && h.eye1 == ref2 && !g_wpnh_draw.cam_diff && g_wpnh_draw.cam_off == 0.f, "no camera published this frame: nothing measured, the same image");
     t = carry::Slot(); g_wpnh_draw = WpnhDraw(); g_cb_uploads = 0;
 }
 int main() {

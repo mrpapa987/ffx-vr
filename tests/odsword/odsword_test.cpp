@@ -314,43 +314,23 @@ static void test_carry() {
         const bool h = carry_at(50.7f, 48.25f, sc, a, sizeof(a));
         snprintf(w, sizeof(w), "carry in the Bushido stance (the weapon 48 units up, the eye 50.7): the same (%s)", a); check(h, w);
     }
-    // the camera check
+    // the camera measurement (for the log only: carry::cam_differs; nothing is moved by it)
     float Rn[9]; rot_rows(v3(0.1f, 1.f, 0.05f), 2.6f, Rn);
     const float eye[3] = { 26.1f, 50.7f, -11.5f };
     float I[16]; carry::m4_identity(I); for (int r = 0; r < 3; ++r) { for (int c = 0; c < 3; ++c) I[r*4+c] = Rn[c*3+r]; I[r*4+3] = eye[r]; }
-    float d[16], off = -1.f, rot = -1.f;
-    float TR[9]; rot_rows(v3(0.3f, 0.5f, 0.2f), 0.8f, TR); float To[3] = { 24.f, 47.f, -7.f };
-    float TR0[9], To0[3]; std::memcpy(TR0, TR, sizeof(TR)); std::memcpy(To0, To, sizeof(To));
-    const bool same = carry::cam_delta(I, eye, Rn, d, &off, &rot);
-    check(!same && off == 0.f && rot < 1e-6f && d[0] == 1.f && d[3] == 0.f, "the draw's camera is the published one: no change is asked for (the old path, bit for bit)");
-    // the published camera 30.4 units higher than the one the draw is seen through (the picture the owner described)
-    const float pub[3] = { 26.1f, 81.1f, -11.5f };
-    const bool diff = carry::cam_delta(I, pub, Rn, d, &off, &rot);
-    carry::cam_apply(d, TR, To);
-    // seen through the draw's camera, the carried target is where the first was seen through the published one
-    bool ok = diff && std::fabs(off - 30.4f) < 1e-3f;
-    for (int r = 0; r < 3 && ok; ++r) {
-        const float a0 = Rn[r*3]*(To0[0] - pub[0]) + Rn[r*3+1]*(To0[1] - pub[1]) + Rn[r*3+2]*(To0[2] - pub[2]);
-        const float a1 = Rn[r*3]*(To[0] - eye[0]) + Rn[r*3+1]*(To[1] - eye[1]) + Rn[r*3+2]*(To[2] - eye[2]);
-        if (std::fabs(a0 - a1) > 1e-3f) ok = false;
-    }
-    for (int i = 0; i < 9 && ok; ++i) if (std::fabs(TR[i] - TR0[i]) > 1e-5f) ok = false;   // the same heading: the rotation stays
-    check(ok, "a published camera 30.4 units from the draw's: the target is carried over, and is seen in the same place through the draw's camera");
+    float off = -1.f, rot = -1.f;
+    check(!carry::cam_differs(I, eye, Rn, &off, &rot) && off == 0.f && rot < 1e-6f, "the draw's camera is the published one: no difference (0 units, 0 in rotation)");
+    const float pub[3] = { 26.1f, 81.1f, -11.5f };   // the published camera 30.4 units higher than the one the draw is seen through
+    check(carry::cam_differs(I, pub, Rn, &off, &rot) && std::fabs(off - 30.4f) < 1e-3f && rot < 1e-6f, "a published camera 30.4 units from the draw's: a difference of 30.4 units, none in rotation");
     float Rp[9]; rot_rows(v3(0.1f, 1.f, 0.05f), 2.6f + 0.3f, Rp);
-    std::memcpy(TR, TR0, sizeof(TR)); std::memcpy(To, To0, sizeof(To));
-    const bool turned = carry::cam_delta(I, eye, Rp, d, &off, &rot); carry::cam_apply(d, TR, To);
-    ok = turned && rot > 0.01f;
-    for (int r = 0; r < 3 && ok; ++r) {
-        const float a0 = Rp[r*3]*(To0[0] - eye[0]) + Rp[r*3+1]*(To0[1] - eye[1]) + Rp[r*3+2]*(To0[2] - eye[2]);
-        const float a1 = Rn[r*3]*(To[0] - eye[0]) + Rn[r*3+1]*(To[1] - eye[1]) + Rn[r*3+2]*(To[2] - eye[2]);
-        if (std::fabs(a0 - a1) > 1e-3f) ok = false;
-    }
-    check(ok, "a published camera turned 0.3 rad from the draw's: carried over the same way");
+    check(carry::cam_differs(I, eye, Rp, &off, &rot) && off == 0.f && rot > 0.01f, "a published camera turned 0.3 rad from the draw's: a difference in rotation, none in place");
     const float near_eye[3] = { 26.1f + 0.015f, 50.7f, -11.5f };
-    check(!carry::cam_delta(I, near_eye, Rn, d) && carry::cam_delta(I, pub, Rn, d), "under 0.02 units and 0.0001 in rotation: the same camera");
+    check(!carry::cam_differs(I, near_eye, Rn) && carry::cam_differs(I, pub, Rn), "under 0.02 units and 0.0001 in rotation: the same camera");
     float bad[16]; std::memcpy(bad, I, sizeof(bad)); bad[0] *= 1.5f;
     float nanp[3] = { NAN, 0.f, 0.f };
-    check(!carry::cam_delta(bad, pub, Rn, d) && !carry::cam_delta(I, nanp, Rn, d) && !carry::cam_delta(nullptr, pub, Rn, d), "an inverse view that is not a camera's, or a published eye that is not finite: nothing is changed");
+    off = rot = -1.f;
+    check(!carry::cam_differs(bad, pub, Rn, &off, &rot) && off == 0.f && rot == 0.f && !carry::cam_differs(I, nanp, Rn) && !carry::cam_differs(nullptr, pub, Rn),
+          "an inverse view that is not a camera's, or a published eye that is not finite: no difference is claimed (0, 0)");
 }
 
 int main() {
