@@ -6819,7 +6819,6 @@ static volatile LONG g_odb_sc[2][2] = {};
 static const volatile int16_t* g_odb_word = nullptr;   // 0x133D734 (rebased: Tidus's state), set with the patch
 static uintptr_t g_odb_site = 0;                       // 0x89B416 (rebased) once patched
 static volatile LONG g_odb_bg_calls = 0, g_odb_bg_hidden = 0;
-static volatile LONG g_odt_bg_hidden = 0;                 // od-sword2 round 4: the limit plates skipped under Auron's rule (his Bushido window)
 static int g_odb_bg_state = 0;                         // the plates' patch: 0 not asked, 1 patched, -2 the call not found as expected, -3 VirtualProtect
 static uintptr_t g_odb_bg_fn = 0, g_odb_bg_site = 0;   // 0x8A1CE0 and its call site (rebased)
 static odb::Win g_odb_win;                             // render thread: this Swordplay window as the hide saw it (ffxvr_odbar.h)
@@ -6857,12 +6856,6 @@ static uint32_t __cdecl odb_bg_stub() {
     InterlockedIncrement(&g_odb_bg_calls);
     const int16_t w = g_odb_word != nullptr ? *g_odb_word : 0;
     if (odb::plates_hide(InterlockedCompareExchange(&g_odb_enable, 0, 0) != 0, w, InterlockedCompareExchange(&g_odb_barup, 0, 0) != 0) || ((w == 3 || w == 4) && InterlockedCompareExchange(&g_odb_force, 0, 0))) { InterlockedIncrement(&g_odb_bg_hidden); return 0; }   // (review N-G2: shown in the intro)
-    // od-sword2 round 4: Auron's Bushido too. TODrawLimitBG's black bands lie over the top and bottom of the view on the UI panel,
-    // which is composited over the 3D image whatever its depth: the real sword in the hand was under them, and only our own
-    // targets and trail (drawn over the panel) showed. Skipped in his states 3-10 while his row's hide is on (the row's own
-    // facts: g_odt_enable, or the Present's answer g_odt_hide2d), as for Tidus and Lulu; shown in his intro (1-2).
-    const int16_t aw = g_odt_word != nullptr ? *g_odt_word : 0;   // (FFX.exe's own data: always mapped)
-    if (odb::plates_hide_auron(InterlockedCompareExchange(&g_odt_enable, 0, 0) != 0 || InterlockedCompareExchange(&g_odt_hide2d, 0, 0) != 0, aw) || ((aw == 3 || aw == 4) && InterlockedCompareExchange(&g_odb_force, 0, 0))) { InterlockedIncrement(&g_odt_bg_hidden); return 0; }
     return reinterpret_cast<uint32_t(__cdecl*)()>(g_odb_bg_fn)();
 }
 /// Round 6: the battle UI's scene draws (the game's main thread, from 0x89B3C3 and 0x89B513; cdecl(i, layer, flag) as TOSeqDraw,
@@ -6937,7 +6930,6 @@ static void odt_win_snap() {
     g_odt_win.snap[2] = static_cast<uint32_t>(InterlockedCompareExchange(&g_odt_sc[1][0], 0, 0)); g_odt_win.snap[3] = static_cast<uint32_t>(InterlockedCompareExchange(&g_odt_sc[1][1], 0, 0));
     g_odt_win.snap[4] = static_cast<uint32_t>(InterlockedCompareExchange(&g_odb_patch_calls, 0, 0));
     g_odt_win.snap[8] = static_cast<uint32_t>(InterlockedCompareExchange(&g_odb_seq_calls, 0, 0)); g_odt_win.snap[9] = static_cast<uint32_t>(InterlockedCompareExchange(&g_odb_seq_hid[1], 0, 0));
-    g_odt_win.snap[10] = static_cast<uint32_t>(InterlockedCompareExchange(&g_odb_bg_calls, 0, 0)); g_odt_win.snap[11] = static_cast<uint32_t>(InterlockedCompareExchange(&g_odt_bg_hidden, 0, 0));   // od-sword2 round 4: the limit plates
 }
 /// Round 6 (case C): 0x89B360's entry, `cmp dword [0x133C948], 0` (83 3D, the relocated address, 00) then `je` (0F 84): 1 as in this
 /// exe, 0 something else (a hook replacing the battle UI: the patches inside it would never run), -1 unreadable.
@@ -6993,12 +6985,11 @@ static void odt_win_line(double t) {
     if (k == 0) snprintf(why, sizeof(why), "none");
     diag("odt: frame %u: Bushido window %.1f s (Auron's states 1-10)%s: call site 0x89B411 %s | stub calls in states 3/4 %u (skipped %u), in other states %u (skipped %u) | "
          "Presents shown/hidden: states 1-2 %u/%u, 3 %u/%u, 4 %u/%u, 5-10 %u/%u, stale %u | shown in 3/4 because: %s | the Swordplay bar's stub (0x89B416, the drawer after it) calls %u | "
-         "the bauro scenes left out of %u of %u scene draws (%s) | the limit plates (the black bands, 0x8A1CE0): %s, calls %u (skipped %u) | battle UI entry %s | a UI pass captured in %u of %u Presents -> %s%s",
+         "the bauro scenes left out of %u of %u scene draws (%s) | battle UI entry %s | a UI pass captured in %u of %u Presents -> %s%s",
          g_frames, t - w.t0, forced ? " FORCED HIDE (Developer)" : "", site > 0 ? "calls our stub" : site == 0 ? "REWRITTEN (no longer our stub)" : "not patched",
          c34 + k34, k34, co + ko, ko, w.pres[0][0], w.pres[0][1], w.pres[1][0], w.pres[1][1], w.pres[2][0], w.pres[2][1], w.pres[3][0], w.pres[3][1], w.unread, why,
          odb_since(&g_odb_patch_calls, w.snap[4]), odb_since(&g_odb_seq_hid[1], w.snap[9]), odb_since(&g_odb_seq_calls, w.snap[8]),
-         g_odb_seq_state != 1 ? "not patched" : InterlockedCompareExchange(&g_odb_scene_on, 0, 0) ? "on" : "off",
-         g_odb_bg_state == 1 ? "patched" : "not patched", odb_since(&g_odb_bg_calls, w.snap[10]), odb_since(&g_odt_bg_hidden, w.snap[11]), odb_entry_name(odb_entry_now()), w.ui_pass, w.presents, g_odt_verdict,
+         g_odb_seq_state != 1 ? "not patched" : InterlockedCompareExchange(&g_odb_scene_on, 0, 0) ? "on" : "off", odb_entry_name(odb_entry_now()), w.ui_pass, w.presents, g_odt_verdict,
          ++g_odb_win_lines == 60 ? " (60 window lines this session: no more)" : "");
 }
 static const char* odb_patch_name(int st) {

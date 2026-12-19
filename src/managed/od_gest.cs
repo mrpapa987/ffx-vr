@@ -264,7 +264,7 @@ public sealed unsafe partial class FFXVRModule {
         ui_check("od_bar_layer", "Overdrive bar in front on its own layer##odbd", ref _od_bar_layer, UiTag.Dev,
                  "On: with the bar in front of you, Tidus's bar and Lulu's countdown are their own layer in the headset, over the game's UI panel (which would otherwise draw over them). Off: drawn into the 3D image as in the round-4 build.");
         ui_check("od_bar_force_hide", "Force-hide the game's Swordplay bar, Bushido row and Fury window in states 3-4 (test)##odbd", ref _od_bar_force_hide, UiTag.Dev,
-                 "A test: the game's Swordplay bar, its plates (the black bands, in Auron's Bushido too), Auron's Bushido row and Lulu's Fury window (and their window scenes) are skipped whenever that character's state is 3 or 4, whatever the hide decides (needs \"Hide the game's Swordplay bar\" / od_targets_hide2d / \"Hide the game's Fury window\" on at launch: the patches). If the game's UI still shows with this on, these drawers are not what draws it. The window's odb: / odt: / odf: line says FORCED HIDE.");
+                 "A test: the game's Swordplay bar, its plates, Auron's Bushido row and Lulu's Fury window (and their window scenes) are skipped whenever that character's state is 3 or 4, whatever the hide decides (needs \"Hide the game's Swordplay bar\" / od_targets_hide2d / \"Hide the game's Fury window\" on at launch: the patches). If the game's UI still shows with this on, these drawers are not what draws it. The window's odb: / odt: / odf: line says FORCED HIDE.");
     }
     /// <summary>Every frame from push_all: the settings; "overdrives always ready".</summary>
     private void odg_push() {
