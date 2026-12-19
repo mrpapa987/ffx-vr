@@ -9091,3 +9091,25 @@ feature switched off.
 many players, and Fahrenheit's compatibility guide gives a setting for each.
 
 **Not done here (deferred):** the list is in `fahrenheit-1.0.md`, "Deferred".
+
+**After the review of Phase 2 (19 Dec 2026).** An independent review found no blocker; these were changed:
+- *winget can fail without ending the install.* Each call is in a `try`; a winget that cannot start, ends with an error
+  code or leaves a part missing is recorded for that part, and after the second look one line names what is still
+  missing and the download page of exactly that part. Its piped output is read as UTF-8 (`[Console]::OutputEncoding`
+  for the call, put back in a `finally`). A part in state `unknown` is not offered. The x86 .NET runtime with the SDK
+  or the x64 runtime present (winget may take those for it) could not be tried here: it is on the owner's list.
+- *`-Force` does not override an older Fahrenheit.* `-Force` exists for "it is there, but the check does not see it".
+  An alpha's version was read from its own `fh.dll`, and a mod built for .NET 11 cannot load into it, so that stop is
+  final and the `-Force` hint is not printed with it.
+- *The load order is read and written as Fahrenheit reads it:* UTF-8 without BOM, line by line, untrimmed
+  (`Get-FfxvrLoadOrder` in `paths.ps1`). A line that is `ffxvr` once trimmed is ours: no duplicate, written back as
+  exactly `ffxvr`. Blank lines are dropped (Fahrenheit takes one for a mod with no name and does not start). Other
+  mods' lines are not touched, non-ASCII ids included (`Set-Content -Encoding ascii` had turned those into `?`).
+- *Hook failures are the last run's.* `Check setup.cmd` says so with the log's time; at the end of `Install.cmd` they
+  are WARN, since only a new run can clear them.
+- *Smaller:* `Install.cmd -NonInteractive` is a real switch; an override must be a full path (`D:\...` or a share;
+  `\foo` and `C:foo` are refused); `install-fahrenheit.ps1` also refuses while the mod manager is open; the Special K
+  line says what it cannot detect.
+- *`tools/selftest-paths.ps1`:* the owner runs it once on Windows. It runs the pure functions of `paths.ps1` over the
+  same case tables as `tests/pins.py` (which checks that the tables agree), so the PowerShell itself is tested, not
+  only its Python copy.

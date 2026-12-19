@@ -164,13 +164,26 @@ The owner built Phase 1 and ran it in the headset on Fahrenheit 1.0.0 (18 Dec 20
 game runs. Phase 2's scripts were written without PowerShell at hand (read, and checked by `tests/pins.py`'s static
 checks): **they have not run yet.** First, for Phase 2:
 
+- [ ] `powershell -NoProfile -ExecutionPolicy Bypass -File .\tools\selftest-paths.ps1` (read-only, no network, a few
+      seconds): every line PASS, and "0 FAIL" at the end. It runs the version policy, the Visual C++ comparison, the
+      load order's lines and the override's "full path" test over the same case tables as `tests/pins.py`, on the real
+      Windows PowerShell 5.1, and then lists what the detection finds on the PC (four rows): compare those with what
+      is installed.
 - [ ] `Check setup.cmd` on the PC as it is: the Fahrenheit folder and version (PASS), the four ".NET and Visual C++"
       rows, "Hooks" (PASS, with "all N of its start-up hooks are in"), "Crash logs", "Other tools".
 - [ ] `Install.cmd` with everything there: installs, `'ffxvr' already in mods\loadorder`. With Fahrenheit's mod manager
       open: refuses. With `-NonInteractive` and something missing: no question, nothing installed.
 - [ ] `Install.cmd` on a Fahrenheit alpha (a copy): stops with the update steps and changes nothing.
-- [ ] The offer, if a PC without one of the four can be had (or a test PC): the list, `y`, winget's messages, the
-      second look. `winget show` for the four ids.
+- [ ] The offer, if a PC without one of the four can be had (or a test PC): the list, `y`, winget's messages (readable
+      progress bars), the second look. `winget show` for the four ids.
+- [ ] **The x86 .NET runtime beside the SDK** (the case that could not be checked here): remove the x86 .NET 11
+      runtime, keep the SDK (and the x64 runtime), run `Install.cmd`, say yes. Either winget installs the x86 runtime
+      and the install goes on, or (if winget takes the SDK or the x64 runtime for it and installs nothing) the output
+      ends with one line ".NET 11 x86: NOT installed: ..." that names the download page, and the install stops with
+      the same page. Send the whole output either way.
+- [ ] `Install.cmd -Force` on the alpha copy: still stops, and says that `-Force` does not change that.
+- [ ] A `mods\loadorder` with `ffxvr ` (a space after it) and another mod's line: `Install.cmd` adds no second line,
+      and the file ends with exactly `ffxvr`.
 - [ ] `Play.cmd`: the game starts (the game's full path as the argument), the logs are collected under
       `fahrenheit\...` as before, and a run with a crash log copies its `.log` and no `.dmp`.
 - [ ] Fahrenheit in a folder of its own with `FFXVR_FH_DIR` (optional): Install, Check setup, Play.

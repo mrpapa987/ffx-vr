@@ -214,7 +214,10 @@ It finds the game through Steam, checks the list in section 1, copies the mod in
 - **What is only a warning:** a missing x64 .NET 11 runtime or x64 Visual C++ Redistributable. Only Fahrenheit's own
   launcher and mod manager need those.
 - **The offer:** everything missing of those four is listed in one question, "Install them now? [y/N]". It installs
-  only on `y` (`-InstallPrereqs` says yes up front, for a script; with no console to ask in it never installs).
+  only on `y`. For a script: `install-mod.ps1 -InstallPrereqs` is that yes, so with it the missing parts are installed
+  without a question. Without it, and with no console to ask in (or with `-NonInteractive`), nothing is installed.
+- **If winget fails** for one of them, the install goes on with the others, and one line names what is still missing
+  and the page to download it from yourself.
 - **It does not run while** the game or Fahrenheit's mod manager is open: close them first.
 - It never deletes or replaces Fahrenheit's own files.
 

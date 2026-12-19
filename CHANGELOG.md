@@ -34,11 +34,14 @@ Your `ffxvr.ini` is kept.
 - **`Install.cmd` checks what Fahrenheit 1.0 needs and offers to install it.** That is the .NET 11 runtime and the Visual
   C++ Redistributable (14.52.37029 or later), each in x86 and x64. Everything missing is listed in one question: what it
   is, that it comes from Microsoft through winget (the Windows package manager), each exact command, and that Windows may
-  show a UAC prompt. Then it asks "Install them now? [y/N]". Only `y` installs (Enter or `n` installs nothing and prints
-  the commands and the download pages); then it checks again. winget's own messages are shown, then its exit code.
-  Without winget it gives the download pages. `install-mod.ps1 -InstallPrereqs` says yes up front for scripts
-  (`-InstallDotNet` still works); with no console to ask in (the input redirected, or PowerShell started with
-  `-NonInteractive`) it never asks and never installs.
+  show a UAC prompt. Then it asks "Install them now? [y/N]". Only `y` installs. Enter or `n` installs nothing: the
+  commands are in the list above the question, and when a required (x86) part is missing it also prints that part's
+  download page. After a `y` it checks again. winget's own messages are shown, then its exit code. If winget cannot
+  start, ends with an error or leaves a part missing, the install goes on with the other parts, and one line names what
+  is still missing and its download page. Without winget it gives the download pages. For scripts,
+  `install-mod.ps1 -InstallPrereqs` is the yes: it installs the missing parts without asking (`-InstallDotNet` still
+  works). Without it, and with no console to ask in (the input redirected, `Install.cmd -NonInteractive`, or PowerShell
+  started with `-NonInteractive`), it never asks and never installs.
 - **x86 is required, x64 is recommended.** The game is 32-bit, so without the x86 parts the mod cannot load, and
   `Install.cmd` installs nothing until they are there. The x64 parts are only for Fahrenheit's own launcher and mod
   manager: without them `Install.cmd` only warns.
@@ -59,8 +62,9 @@ Your `ffxvr.ini` is kept.
 - **`Check setup.cmd`** now shows where Fahrenheit is and its version (1.0.x passes, an alpha is a FAIL with the update
   steps, 1.1 or later is a WARN); the .NET 11 runtime and the Visual C++ Redistributable (x86 missing: FAIL; x64
   missing: WARN); a WARN when Fahrenheit's mod manager is open; a FAIL when the newest Fahrenheit log or FFX VR's shows a
-  hook that could not be installed; the newest crash log (its name and time); and a note when RivaTuner (RTSS) or
-  Special K is running (they hook the same Direct3D calls: if you have problems, close it and try again).
+  hook that could not be installed (it says that this is from the last run's log; at the end of `Install.cmd` it is
+  only a WARN, as a new run has to clear it); the newest crash log (its name and time); and a note when RivaTuner (RTSS)
+  or Special K is running (they hook the same Direct3D calls: if you have problems, close it and try again).
 - **F7 and F8.** F7 opens Fahrenheit's own settings screen (new in Fahrenheit 1.0; FFX-60fps uses F7 too). F8 is still
   FFX VR's menu.
 - **Fahrenheit's mod manager** (new in Fahrenheit 1.0) is not needed. It can install FFX VR too (*Mods > Install Mod*,
