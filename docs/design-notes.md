@@ -9238,7 +9238,7 @@ sections after the note are the record of the search, and their open questions a
 > *The log:* each Bushido's `odt:` window line has "the game's still (the freeze frame behind the inputs): replaced by
 > the live scene in N of M frames (states 1-2 a/b, 3 a/b, 4 a/b, 5-10 a/b); matched but not copied K", with the reasons
 > when K is not 0. Once a session: "Bushido's still is replaced by the live scene from here on", with the picture's
-> description.
+> description. In a frame census: an "od-still:" line before the still's draw.
 
 *What this section said first, and why it was wrong.* It said nothing refused him and that the 13 Dec turn alone had put his
 sword on the old line. The owner then tested the build without the turn: Tidus's Swordplay is right; in Auron's Bushido
@@ -9391,23 +9391,32 @@ two seed tables and the push flags agree. Round 3 and its review: `odsword_test.
 with the weapon 17 and 48 units up (the same result), and `cam_differs`; `glue_check.py` also cuts out `carry_apply` and
 the census note and runs them: with the published camera 30.4 units off the image is still the chain's move byte for
 byte (counted and reported), the mid-window line is written once a hold, the two censuses are asked for at the hold's
-first push and one push before the measured draw, and a third hold of a character asks for none. These run behind
+first push and one push before the measured draw, and a third hold of a character asks for none. Round 5 (the still):
+`odsword_test.cpp` replays four frames of the censuses, written down as events, through `odst::Track` and `odst::judge`
+(the still's draw found once, at the census's draw number, in Auron's two window frames; every other draw into the scene
+target refused both as a pass and by its input; nothing with the gate off), and checks each condition, the copy's check
+and the line's text on their own; `glue_check.py` cuts out `odst_draw` and the line each hook got and drives them with the
+same frames: both copies under the guard at the still's draw, none elsewhere, the eye-2 fallbacks, the refusals, one
+log line a session. These run behind
 stand-ins for D3D, the controllers and the census: they test the glue's logic, not what the game draws.
 
 **To check in the headset** (first person, `diag_weapon` on):
 1. *Tidus, Swordplay* (tick "Tidus: swing for Swordplay"): look at the sword before the overdrive. When the bar appears and
    when it goes the sword must not move in the hand at all. A swing and a flick of the wrist each press once; the white
    trail leaves the sword's tip and the burst sits 60 cm up the blade.
-2. *Auron, Bushido* (strike the targets), once, with `diag_weapon` on: is the sword in the right hand through the window,
-   as in the battle? (It was not at 13:41.) Either way, look at these in the window and say what you see:
-   - where your eyes are: on the ground where he stood, or lifted about 2.6 m with his leap;
-   - his body: around you (you are inside it), or away from you; solid in the world, or a flat picture that turns with
-     your head; lit as usual, or glowing in a darkened scene;
-   - whether the scene goes dark, and whether a dark band or bars hang in front of you;
-   - your right hand: nothing but the trail, or a dim sword under it.
+2. *Auron, Bushido* (strike the targets), with `diag_weapon` on and "Keep the view live in Bushido" ticked (round 5):
+   - through the inputs the sword is in your right hand and moves with it, as in the rest of the battle; the scene is
+     dimmed but live (turn your head: the world stays where it is and does not come with you);
+   - watch the start and the end of the window: does the picture freeze or jump for a moment at either;
+   - does anything in the dimmed scene look wrong (the game may prepare the attack behind its still);
+   - cut plates with the middle of the blade and with its outer third; both cut.
 
-   Then send `ffxvr_diag.log` and `ffxvr_frame_auto.log` (the two censuses of the hold are in it). If the sword is in the
-   hand: cut plates with the middle of the blade and with its outer third; both cut.
+   Then look for the `odt:` line of that Bushido in `ffxvr_diag.log`: "the game's still (the freeze frame behind the
+   inputs): replaced by the live scene in N of M frames (states 1-2 a/b, 3 a/b, 4 a/b, 5-10 a/b)". N should be most of
+   state 4's frames. If the sword still froze, or the line says "NOT recognised", or "matched but not copied" with a
+   number other than 0, send `ffxvr_diag.log` and `ffxvr_frame_auto.log` (the mid-window census has an "od-still:" line
+   at the still's draw when the copy was made, and the window's pictures show what was presented). Untick the box and do one more Bushido to see the game's still again
+   (the sword frozen in it): that is the comparison.
 3. Tick F8 > Developer > Weapons > "Show the line the hits are measured on" and repeat both: the pink line lies on the
    blade from the hilt to the tip. Sideways from the hilt: a wrong axis. Short of the tip or past it: the blade length.
 4. Optional, Tidus: write down `weapon_grip_tidus`, press "reset to the built-in guess": the sword should lie along the

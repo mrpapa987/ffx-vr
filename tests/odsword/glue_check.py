@@ -363,6 +363,10 @@ static void still_checks() {
     check(g_copies.size() == 2 && g_twins_made == 1 && g_copies[1].dst == &g_twin_pool[0] && g_copies[1].src == twin(live) && g_odst_st.mono == 0, "a still that is a render target without a twin yet: its twin is made and filled from the live scene's twin");
     reset(); g_twins.erase(still); st_present(4); st_frame(k_still_frame[1]);
     check(g_copies.empty() && g_odst_st.miss[odst::M_PLAIN] == 1 && g_twins_made == 0, "a full-size texture in slot 0 that is neither a render target nor twinned (not a rendered image): left alone, counted");
+    reset(); g_frame_ev.clear(); g_frame_live = true; st_present(4); st_frame(k_still_frame[3]); g_frame_live = false;
+    if (!g_frame_ev.empty()) printf("%s\n", g_frame_ev[0].text);
+    check(g_frame_ev.size() == 1 && strstr(g_frame_ev[0].text, "od-still: frame draw 234 is Bushido's still: the live scene") && strlen(g_frame_ev[0].text) < 300, "a census frame: one note at the still's draw (the copy is not one of the game's events); no census: none");
+    g_frame_ev.clear();
     reset(); g_stereo = false; st_present(4);
     { g_scene_live_tex = st_obj('d'); g_scene_live_draws = 146; ID3D11Texture2D* d = st_obj('d'); g_cur_rtv0_tex = d; g_cur_rtv_n = 1; g_cur_rtv0_w = 2560; g_cur_rtv0_h = 1440; g_draw_in_frame = 200;
       t_still_resolve(live, d); t_still_clear(d); g_ps0 = still; t_still_draw(g_draw_in_frame++); }

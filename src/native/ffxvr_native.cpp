@@ -9664,6 +9664,13 @@ static void odst_draw(int idx) {
     }
     trk.write(still);   // written now: a second draw of it in this frame is left alone
     st.replaced(g_frames, g_odst_word, !g_stereo || (still2 != nullptr && live2 != nullptr));
+    if (g_frame_live) {   // a census frame: the copy is not one of the game's events, so it is noted before the draw's own lines
+        FrameEv ev;
+        snprintf(ev.text, sizeof(ev.text), "      od-still: frame draw %d is Bushido's still: the live scene %p copied into its texture %p (eye 2: %p into %p) before the draw", idx,
+                 static_cast<void*>(live), static_cast<void*>(still), static_cast<void*>(still2 != nullptr ? (live2 != nullptr ? live2 : live) : nullptr), static_cast<void*>(still2));
+        std::lock_guard<std::mutex> lock(g_mutex);
+        if (g_frame_ev.size() < 2000) g_frame_ev.push_back(ev);
+    }
     if (!g_odst_said_ok) {
         g_odst_said_ok = true;
         diag("odt: frame %u: Bushido's still is replaced by the live scene from here on (Auron's state %d, frame draw %d): the still %p %ux%u format %u mips %u usage %u bind 0x%X, eye-2 twin %s | "
