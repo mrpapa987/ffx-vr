@@ -9113,3 +9113,18 @@ many players, and Fahrenheit's compatibility guide gives a setting for each.
 - *`tools/selftest-paths.ps1`:* the owner runs it once on Windows. It runs the pure functions of `paths.ps1` over the
   same case tables as `tests/pins.py` (which checks that the tables agree), so the PowerShell itself is tested, not
   only its Python copy.
+
+**After the second review (19 Dec 2026).** No blocker again; these were changed:
+- *One rule for the load order, everywhere.* `check-setup.ps1`, `install-texture-pack.ps1` and `build-mod.ps1` still read
+  `mods\loadorder` the old way. All four scripts now go through `Get-FfxvrLoadOrder` and `[IO.File]` with UTF-8 without
+  BOM. Its comparisons are ordinal (an id is a folder name), and it takes `-Before <id>` for the texture pack, whose
+  line goes before `ffxvr` (or first of all), as it always did. `Check setup.cmd` passes the load order only for an
+  exact `ffxvr` line and no blank line; anything else is a FAIL that `Install.cmd` puts right.
+- *`Install.cmd` as a command.* It returned `pause`'s 0 whatever the installer said. Now the installer's exit code is
+  saved on the line after the PowerShell call (a `set` resets ERRORLEVEL in a `.cmd`) and returned, the installer ends
+  with an explicit `exit 0`, and with `-NonInteractive` among the arguments there is no "Press any key". The arguments
+  are only ever expanded inside double quotes, so a path with a space or an `&` is safe.
+- *The last run's FFX-60fps crash* is worded and counted like the hook lines: "the last run (time, file)", a WARN at the
+  end of an install.
+- *Smaller:* "winget stopped with an error" (the catch also takes an error after it started); `install-fahrenheit.ps1`
+  also waits for `fhstart.exe` to be closed; an override must be a full path, and the README says so.

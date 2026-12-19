@@ -102,7 +102,8 @@ The alpha releases of Fahrenheit do not work with them: the tools stop and say s
 
 Fahrenheit 1.0 can also live in a folder of its own. The tools use `<game>\fahrenheit` unless you name another
 folder: `$env:FFXVR_FH_DIR = 'D:\Games\Fahrenheit'`, or the line `$FfxvrFhOverride = 'D:\Games\Fahrenheit'` in
-`tools\paths.local.ps1`. It must be the folder with `bin\fhstage0.exe` in it; the tools stop if it is not.
+`tools\paths.local.ps1`. It must be a full path (`D:\...` or `\\server\share\...`) to the folder with
+`bin\fhstage0.exe` in it; the tools stop if it is not.
 
 ### Building Fahrenheit from source (optional)
 

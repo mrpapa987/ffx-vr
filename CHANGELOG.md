@@ -62,7 +62,9 @@ Your `ffxvr.ini` is kept.
 - `Play.cmd` gives Fahrenheit the game's full path, so it also works with Fahrenheit in a folder of its own.
 - **`Check setup.cmd`** now shows where Fahrenheit is and its version (1.0.x passes, an alpha is a FAIL with the update
   steps, 1.1 or later is a WARN); the .NET 11 runtime and the Visual C++ Redistributable (x86 missing: FAIL; x64
-  missing: WARN); a WARN when Fahrenheit's mod manager is open; a FAIL when the newest Fahrenheit log or FFX VR's shows a
+  missing: WARN); a WARN when Fahrenheit's mod manager is open; a FAIL when the `ffxvr` line in `mods\loadorder` is
+  missing or not exactly `ffxvr`, or the file has a blank line (`Install.cmd` puts both right); a FAIL when the newest
+  Fahrenheit log or FFX VR's shows a
   hook that could not be installed (it says that this is from the last run's log; at the end of `Install.cmd` it is
   only a WARN, as a new run has to clear it); the newest crash log (its name and time); and a note when RivaTuner (RTSS)
   or Special K is running (they hook the same Direct3D calls: if you have problems, close it and try again).

@@ -49,8 +49,16 @@ configuration (16 October 2026, on a source build of Fahrenheit) is in "History"
   rejected` lines, and our own `NOT queued` and `hook guard:` lines. Each is a FAIL that says it is from the last run's
   log, with its time. At the end of `Install.cmd` the same lines are WARN: only a new run can clear them, so they do not
   count against the install.
-- **Other tools.** RivaTuner (RTSS) and Special K hook the same Direct3D calls. `check-setup.ps1` prints an INFO line
-  when one is running: if you have problems, close it and try again.
+  The last run's crash in FFX-60fps (from `logs\run-*.txt`) is worded and counted the same way.
+- **The load order.** `mods\loadorder` is read and written as Fahrenheit reads it: UTF-8 without BOM, a line a mod id,
+  untrimmed. One function has the rule, `Get-FfxvrLoadOrder` in `tools/paths.ps1`, and `install-mod.ps1`,
+  `build-mod.ps1`, `install-texture-pack.ps1` and `check-setup.ps1` all use it: a line that is our id once trimmed is
+  ours and is written back as exactly the id, once; blank lines go (Fahrenheit 1.0 does not start with one); every
+  other line stays as it is. `check-setup.ps1` says PASS only for an exact `ffxvr` line in a file without a blank line.
+- **Other tools.** RivaTuner (RTSS) and Special K hook the same Direct3D calls. `check-setup.ps1` always prints an INFO
+  line about them: RTSS when it is running; Special K when it is running or its `SpecialK32.dll` is in the game
+  folder (a Special K DLL there under another name, such as `dxgi.dll`, is not detected, and the line says so); and
+  "not found running" otherwise. When one is found: if you have problems, close it and try again.
 
 ### History: the October 2026 game patch and the Fahrenheit alphas
 

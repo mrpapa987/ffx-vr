@@ -171,7 +171,8 @@ Fahrenheit 1.0 has its own launcher, `fhstart.exe`, which opens its mod manager.
 Fahrenheit 1.0 can also live in a folder of its own, outside the game folder. `<game folder>\fahrenheit\` is the only
 place FFX VR is tested with. To use another, tell the tools where it is: create `tools\paths.local.ps1` containing the
 line `$FfxvrFhOverride = 'D:\Games\Fahrenheit'` (the folder that has `bin` in it), or set `FFXVR_FH_DIR` for one
-window. Every tool then uses that folder, and stops with a message if `bin\fhstage0.exe` is not in it.
+window. It must be a full path: a drive letter first (`D:\...`), or a network share (`\\server\share\...`). Every tool
+then uses that folder, and stops with a message if the path is not a full one or `bin\fhstage0.exe` is not in it.
 
 Developers can build Fahrenheit from source: see `INSTALL-ALPHA.md` in the
 [FFX VR repository](https://github.com/mrpapa987/ffx-vr).

@@ -182,8 +182,13 @@ checks): **they have not run yet.** First, for Phase 2:
       ends with one line ".NET 11 x86: NOT installed: ..." that names the download page, and the install stops with
       the same page. Send the whole output either way.
 - [ ] `Install.cmd -Force` on the alpha copy: still stops, and says that `-Force` does not change that.
-- [ ] A `mods\loadorder` with `ffxvr ` (a space after it) and another mod's line: `Install.cmd` adds no second line,
-      and the file ends with exactly `ffxvr`.
+- [ ] A `mods\loadorder` with `ffxvr ` (a space after it) and another mod's line: `Check setup.cmd` says FAIL for the
+      load order; `Install.cmd` adds no second line and writes that line again as exactly `ffxvr`, in the place where
+      it was (the other mod's line is not touched); then `Check setup.cmd` says PASS. The same with a blank line in
+      the file: FAIL, then gone after `Install.cmd`.
+- [ ] `Install.cmd -NonInteractive` from a terminal: no "Press any key" at the end, and `echo %ERRORLEVEL%` (in cmd) is
+      0 after an install and 1 after a stop. A double-click still waits for a key. From a folder whose path has a
+      space and an `&` in it too.
 - [ ] `Play.cmd`: the game starts (the game's full path as the argument), the logs are collected under
       `fahrenheit\...` as before, and a run with a crash log copies its `.log` and no `.dmp`.
 - [ ] Fahrenheit in a folder of its own with `FFXVR_FH_DIR` (optional): Install, Check setup, Play.
