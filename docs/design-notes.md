@@ -9137,6 +9137,10 @@ many players, and Fahrenheit's compatibility guide gives a setting for each.
 
 ## The sword as drawn: the overdrive sword keeps its grip (branch `od-sword2`, 19 Dec 2026; ABI 79 kept)
 
+> **Status, 19 Dec 13:41 (the owner's test of this branch):** Tidus's Swordplay is right. Auron's Bushido is NOT: the sword
+> is not in his hand in the window. The cause is not found; "What happened for Auron" below says what is known and what was
+> added to find it.
+
 **The owner's report** (19 Dec, in the headset, on the 13 Dec rule): "swords in overdrive only works with Tidus, but the
 sword angle gets weird once the overdrive bar appears, it should continue to be what it was in battle. For Auron I can move
 his sword well in battle but once overdrive starts it goes back to the laser pointer thingy". This replaces his 13 Dec rule
@@ -9163,28 +9167,57 @@ a sword that changes its angle when a window opens reads as broken.
    stays hidden while the sword is in the hand, and a round fought with the sword no longer lets the settings' blade fade
    in for the end's 0.35 s once the latch lets go (`Runner::end_real`).
 
-**What happened for Auron** (the log of that session, battle 3, Dragon Fang; nothing in the rule or in carry refused him):
-- The latch held. The battle's `wpnh:` line has the hand-back "the overdrive window ended 1", which `Rule::step` counts
-  only for a latch that saw its window and ends with the weapon's target at 1. His motions were 0x78, 0x79 (skill), then
-  0xB0 (special) for the whole window, exactly as the latch expects; his root never moved, so rule 5 never came up.
-- The weapon's draws were moved to the hand on every frame of it. The `odt:` window line says "right the real sword in
-  621 of 621 samples", and that flag needs carry's moved count within 2 frames. The battle's "draws moved: weapon 6787" is
-  Tidus's 4 segments for about 666 frames plus Auron's 3 for about 1356 (the frames between his takes and hand-backs),
-  which leaves no room for a round of 621 frames without moves. The key set did not change in 0xB0 (the dump there
-  matches all 3 draws, 0.00 from the drawn root).
-- "(0 overdrive windows)" in that line was a counting slip, the same for Tidus's Swordplay in battle 2: a window was
-  counted only when the *take* began under the latch, and both swords were already in the hand. It now counts a window
-  that opens under the latch.
-- During the window he hangs 30 units up (Dragon Fang's leap; the first-person view rides his head, the palms follow, the
-  weapon's root sits still 2 to 3 units from the right palm). That displacement is harmless: carry's target is the grip
-  pose through the same base the hands use.
-- So what differed from the rest of the battle was only the 13 Dec turn itself: `ods::force` laid the model's +x on the
-  grip's -Z through the grip's origin (blade pitch 0). His tuned blade points 37 degrees away from that, so the sword
-  swung 37 degrees (its tip about 76 cm) onto the old glowing blade's line when the overdrive began, with the right
-  trail drawn along it. That is the "laser pointer" line. For Tidus the same turn used the wrong model axis (below), so
-  his sword went across the pointing ray: "the angle gets weird".
-- The log cannot show pixels, so it cannot tell "the sword on the old line" from "the sword out of view". The rule above
-  removes the turn either way, and the new `wpnh: ... overdrive hold` line settles what is left (below).
+**What happened for Auron: not settled** (corrected 19 Dec, after the owner's test of this branch at 13:41).
+
+*What this section said first, and why it was wrong.* It said nothing refused him and that the 13 Dec turn alone had put his
+sword on the old line. The owner then tested the build without the turn: Tidus's Swordplay is right; in Auron's Bushido
+window his right hand holds "thin line or streaks only" (the targets' trail) and the sword is "on Auron's body, not my
+hand". So the sword was not in his hand on the 13 Dec build either, and "the turn" explained nothing for Auron. The mistake
+was to take carry's count of moved draws as proof of what was seen.
+
+*What the two logs do show* (08:09 battle 3, 13:41 battle 1; Dragon Fang both times, Auron just swapped in):
+- The latch holds and carry reports the weapon's three draws moved on every frame of the hold (13:41: "the sword drawn in
+  the hand in 954 of 954", the targets' line "the real sword in 633 of 633 samples"). The draws dumped mid-window are the
+  same three as in idle, each with an eye image, 0.00 from the drawn root; no other draw uses the weapon's index buffers.
+- For the whole window (his motion 0xB0) his model is drawn about 31 units above his root: the weapon's root stays at
+  y -48.25 (game space; -17.4 in idle), the armour's at -46.8, and his root does not move. The palms, which the log puts
+  into game space through the hands' base, rise with it (y -15 to -46) and sit 1 to 3.6 units from the game's own weapon
+  root. So the hands' base rises about 30 units: with `fp_head_anchor` 1 the eye base is the root's column at the height of
+  the head sub-position, and that sub-position rises with the model.
+- "(0 overdrive windows)" was a counting slip, fixed (a window is counted when it opens under the latch).
+
+*What the code says about the view and the hand* (the hypothesis: the rendered eye and the base carry uses are not the same
+thing during 0xB0). Read through, they are the same thing:
+- The rendered eye: `build_override_view` (ffxvr_native.cpp) takes the eye base `P` from `fp_eye_base` (the followed actor's
+  position plus the smoothed head offset, `fp_head_up` above it), for every 3D camera upload of the frame alike in first
+  person, and builds each eye image's view from `P` plus the head pose.
+- The hands' base: the same call copies that very `P` to `g_hb_P` (and the heading frame to `g_hb_Rb`) for the frame's main
+  camera. `carry_grip_now` (carry's F_GRIP target), `odv_to_render` (the trail, the targets, the pink line) and
+  `ffxvr_wpn_hands` (the log's palms) all go through `g_hb_*`.
+- Nothing else writes `g_hb_P` in a battle, the head offset is pushed once a frame, and neither the eye jumps nor the event
+  hold change `P` between the two uses. So when the head sub-position rises 30 units the eye rises 30 units and the grip's
+  place in the world rises with it. By the code the sword is drawn at the hand, 2.6 m up or not, and carry's own maths gives
+  the same result at that height (unit test: all five blocks moved, the root on its target on screen).
+- So the code does not explain what the owner saw, and the hypothesis is not confirmed. What is not proven either way: where
+  the eye of the weapon's own draw really was, where the moved draw landed on screen, and whether what the owner sees as the
+  sword is these three draws at all.
+
+*What was built for it* (round 3):
+- **The draw's own camera** (`carry::cam_delta`, `cam_apply`; `carry_apply`): the grip target is checked against the camera
+  in the draw's own eye-1 image (its inverse-view block) before the move. The same camera as the published one (within
+  0.02 units and 0.0001 in rotation: always, by the reading above): nothing changes, the image is moved byte for byte as
+  before (the glue check compares them). A different camera: the target is carried over to the draw's camera, so the weapon
+  is where the hand is seen through the view that draw has, whatever base the model's animation gave it. If the hypothesis
+  is right in a way the reading missed, this is the fix; if not, it never acts. The view itself is not changed.
+- **One line half a second into the window** (`wpnh: ... overdrive hold (Auron), N frames into the window`), read back
+  from one weapon draw as it went out: the eye of its own image, the right grip as carry placed it and its distance from
+  that eye in metres (arm's length, well under 1.2 m, when the sword is in the hand), the weapon's game root, where the
+  moved draw's root is against its target and on screen, which blocks were rewritten (1 W, 2 VW, 4 W^-1, 8 PVW,
+  16 W^-1 V^-1) in each eye, the target it was drawn into, whether its camera was the published one, and how many of his
+  body's draws were hidden. The hold's end line says how many images were placed by their own camera (nothing when none).
+  Reading it: the grip far from the eye or "was NOT the published one" is the base; a missing 8 or "NOT its camera's
+  product" is the image's layout; "ANOTHER target" is the pass; all of them in order with the sword still not in the
+  hand means the sword the owner sees is not these draws.
 
 **The model's blade axis** now gives the hits their direction, so it was checked against the same log:
 - The grip places the frame the weapon's *draws* use. Auron's sword (w022) is drawn in its weapon bone's own frame: the
@@ -9240,19 +9273,24 @@ readers of the line out of `ffxvr_native.cpp`, compiles them behind stand-ins an
 Bushido with `weapon_hands_od_sword` 0 through them: the matrix carry gets is the tuned grip's on every frame, the line is
 live only in the hold (never with 0, where the right blade stays hidden all the same), one hold line is written. (It is the
 only compile those lines get here: the whole file needs MSVC.) `tests/pins.py` pins that the turn is gone and that the
-two seed tables and the push flags agree.
+two seed tables and the push flags agree. Round 3: `odsword_test.cpp` runs carry's chain on a built image with the weapon
+17 and 48 units up (the same result), and `cam_delta` / `cam_apply`; `glue_check.py` also cuts out `carry_apply` and
+runs it: the same camera gives the old image byte for byte, a published camera 30.4 units off gives the weapon where the
+hand is seen, and the mid-window line is written once a hold.
 
 **To check in the headset** (first person, `diag_weapon` on):
 1. *Tidus, Swordplay* (tick "Tidus: swing for Swordplay"): look at the sword before the overdrive. When the bar appears and
    when it goes the sword must not move in the hand at all. A swing and a flick of the wrist each press once; the white
    trail leaves the sword's tip and the burst sits 60 cm up the blade.
-2. *Auron, Bushido* (strike the targets): the sword stays as in the battle through the leap and the window, with no
-   glowing blade in the right hand (the left keeps its gold one). Cut plates with the middle of the blade and with its
-   outer third: both cut. The faint trail sweeps along the blade.
+2. *Auron, Bushido* (strike the targets): is the sword in the right hand through the window, as in the battle? (It was
+   not at 13:41.) Either way, look at three things in the window and say what you see: where your eyes are (on the ground
+   where he stood, or lifted about 2.6 m), whether his body is visible and where, and where the sword is against your hand
+   and against his. Then send the `N frames into the window` line. If the sword is in the hand: cut plates with the
+   middle of the blade and with its outer third; both cut.
 3. Tick F8 > Developer > Weapons > "Show the line the hits are measured on" and repeat both: the pink line lies on the
    blade from the hilt to the tip. Sideways from the hilt: a wrong axis. Short of the tip or past it: the blade length.
 4. Optional, Tidus: write down `weapon_grip_tidus`, press "reset to the built-in guess": the sword should lie along the
    fist (blade out of the thumb's side). Put the tuned numbers back.
 
-If something is off, the lines to send: `wpnh: ... overdrive hold`, the `odt:` / `odg:` window lines and the battle's
-`wpnh:` line.
+If something is off, the lines to send: both `wpnh: ... overdrive hold` lines (the one in the window and the one at its
+end), the `odt:` / `odg:` window lines and the battle's `wpnh:` line.
