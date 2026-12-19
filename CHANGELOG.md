@@ -5,16 +5,67 @@ All notable changes for players. Versions follow [Semantic Versioning](https://s
 
 ## 0.2.0-alpha.1 - unreleased
 
-Moves FFX VR to **Fahrenheit 1.0.0** and **.NET 11**. It will not run on Fahrenheit 1.0.0-alpha12; 0.1.0-alpha.2 stays the
-last release for that. It also brings everything listed under 0.1.0-alpha.3 below, which is not released on its own. Work
-in progress: the install and Check setup changes for Fahrenheit 1.0 come next.
+Moves FFX VR to **Fahrenheit 1.0.0** and **.NET 11**. It also brings the sword swings in Swordplay and Bushido, the easier
+extras and the controller fixes of GitHub #4. (Those were written for a 0.1.0-alpha.3, which was never released: they
+first ship here.) It does not run on the older alpha releases of Fahrenheit; 0.1.0-alpha.2 stays the last release for those.
 
-### Changed
+**Requires** FINAL FANTASY X/X-2 HD Remaster (Steam, after the 1 October 2026 patch), **Fahrenheit 1.0.0** (the official
+release, `fahrenheit_release_windows_v1.0.0.zip`; a later 1.0.x also works), the **.NET 11 runtime** and the **Visual C++
+Redistributable 14.52.37029 or later** (x86 required, x64 recommended; `Install.cmd` offers to install what is missing),
+and a Quest 3 with Virtual Desktop's VDXR OpenXR runtime (SSW Disabled, the game's V-Sync off). Recommended on an RTX
+3080 Ti class GPU: the game at 2560x1440, Virtual Desktop at 90 Hz and FFX-60fps at `fps=90`.
+
+**Updating from 0.1.0-alpha.2 or older:** Fahrenheit has to be updated too. Your saves, settings and mods are kept.
+
+1. Close the game. Delete the folder `<game folder>\fahrenheit\bin`. Only `bin`.
+2. Download `fahrenheit_release_windows_v1.0.0.zip` from Fahrenheit's releases page and extract it into
+   `<game folder>\fahrenheit\`, so that its `bin` folder becomes `<game folder>\fahrenheit\bin`.
+3. Extract the new FFX VR zip and double-click its `Install.cmd`. It offers to install what Fahrenheit 1.0 needs.
+4. Double-click `Check setup.cmd` (no FAIL lines), then `Play.cmd`.
+
+Your `ffxvr.ini` is kept.
+
+### Fahrenheit 1.0.0
 
 - Built against Fahrenheit 1.0.0 (`Fahrenheit.Sdk` 1.0.0, commit 4892fc6). Building the mod needs the .NET 11 SDK
   (`winget install Microsoft.DotNet.SDK.11`); `tools\build-mod.ps1` says so when it is missing.
 - The build tools only deploy or pack a build for .NET 11, never an older one left in `bin\`, and never the NuGet
   packages that Fahrenheit's SDK now writes on every build.
+- **`Install.cmd` checks what Fahrenheit 1.0 needs and offers to install it.** That is the .NET 11 runtime and the Visual
+  C++ Redistributable (14.52.37029 or later), each in x86 and x64. Everything missing is listed in one question: what it
+  is, that it comes from Microsoft through winget (the Windows package manager), each exact command, and that Windows may
+  show a UAC prompt. Then it asks "Install them now? [y/N]". Only `y` installs (Enter or `n` installs nothing and prints
+  the commands and the download pages); then it checks again. winget's own messages are shown, then its exit code.
+  Without winget it gives the download pages. `install-mod.ps1 -InstallPrereqs` says yes up front for scripts
+  (`-InstallDotNet` still works); with no console to ask in (the input redirected, or PowerShell started with
+  `-NonInteractive`) it never asks and never installs.
+- **x86 is required, x64 is recommended.** The game is 32-bit, so without the x86 parts the mod cannot load, and
+  `Install.cmd` installs nothing until they are there. The x64 parts are only for Fahrenheit's own launcher and mod
+  manager: without them `Install.cmd` only warns.
+- **`Install.cmd` stops at an older Fahrenheit** (an alpha) and prints the update steps above. It never deletes or
+  replaces Fahrenheit's files itself. Without any Fahrenheit it names the zip to download and where to extract it.
+- **`Install.cmd` does not run while the game or Fahrenheit's mod manager is open.** The manager writes the load order
+  again when you press Play in it, from the list it read when it started, and would drop a mod installed meanwhile.
+- `Install.cmd` makes `mods\loadorder` when Fahrenheit's zip brought none (1.0.0's does not).
+- **`Play.cmd` copies Fahrenheit's crash logs of that run** into the run's log folder and says so. Fahrenheit 1.0 writes
+  `<game folder>\fahrenheit\crash\*.log` and `*.dmp` when the game crashes, and also for an error that the game or a
+  driver went on to handle, so **one can appear without a crash**; the game can look frozen for up to a minute while it
+  is written. **They contain your Windows user name** (in folder paths): look at a `.log` before you post it publicly.
+  `Play.cmd` never copies a `.dmp`: send one only privately, when asked.
+- `Play.cmd` gives Fahrenheit the game's full path, so it also works with Fahrenheit in a folder of its own.
+- **`Check setup.cmd`** now shows where Fahrenheit is and its version (1.0.x passes, an alpha is a FAIL with the update
+  steps, 1.1 or later is a WARN); the .NET 11 runtime and the Visual C++ Redistributable (x86 missing: FAIL; x64
+  missing: WARN); a WARN when Fahrenheit's mod manager is open; a FAIL when the newest Fahrenheit log or FFX VR's shows a
+  hook that could not be installed; the newest crash log (its name and time); and a note when RivaTuner (RTSS) or
+  Special K is running (they hook the same Direct3D calls: if you have problems, close it and try again).
+- **F7 and F8.** F7 opens Fahrenheit's own settings screen (new in Fahrenheit 1.0; FFX-60fps uses F7 too). F8 is still
+  FFX VR's menu.
+- **Fahrenheit's mod manager** (new in Fahrenheit 1.0) is not needed. It can install FFX VR too (*Mods > Install Mod*,
+  then pick `mod\ffxvr\ffxvr.manifest.json`), but that is not the tested way. Close it before you run `Install.cmd`,
+  and start VR with `Play.cmd`, which collects the logs.
+- **Fahrenheit in another folder.** `<game folder>\fahrenheit\` stays the default and the only tested place. A
+  Fahrenheit kept elsewhere can be named with `FFXVR_FH_DIR` or `$FfxvrFhOverride` in `tools\paths.local.ps1`; every
+  tool then uses it, and stops with a message if `bin\fhstage0.exe` is not there.
 
 ### Fixed
 
@@ -25,11 +76,6 @@ in progress: the install and Check setup changes for Fahrenheit 1.0 come next.
   skipped, its feature is off for the session, and the log says which. A few seconds after launch it checks that every
   hook went in, and if one did not, it names it in `ffxvr_diag.log` and the FFX VR log (then look at Fahrenheit's
   `core.log` too). If the F8 window can still open, it also shows a red line.
-
-## 0.1.0-alpha.3 - unreleased
-
-### Fixed
-
 - **The VR controllers did nothing when another game controller was registered on the PC** (GitHub #4), even one that is
   not a gamepad: a PlayStation or Nintendo pad without Steam Input, vJoy, a SpaceMouse, a button box or pedals. The game
   binds the controller it finds first and reads only that one, so the VR controllers came second and were ignored (the F8
@@ -84,28 +130,24 @@ in progress: the install and Check setup changes for Fahrenheit 1.0 come next.
   checked against a SHA-256 pinned in the script; any other file is refused (before, the first download's hash was
   trusted and recorded).
 
-### Install
-
-- **`Install.cmd` offers to install the .NET 10 x86 runtime** when it is missing: it says what it would install
-  (Microsoft's .NET 10 Runtime, x86, 32-bit: the game is 32-bit), from where (Microsoft, through winget, the Windows
-  package manager), the exact command, the size and that Windows may show a UAC prompt, and asks "Install it now? [y/N]".
-  Only `y` installs it (Enter or `n` installs nothing and prints the command and Microsoft's download page); then it
-  checks again and carries on with the install. Without winget (an older Windows 10) it gives the download page.
-  winget's own messages are shown while it runs, then its exit code (also in hex, to look up). If the x86 runtime is
-  still missing afterwards, it says so (naming the 64-bit runtime when that is installed: winget may take it for this
-  package) and gives the download page. `install-mod.ps1 -InstallDotNet` says yes up front for scripts; with no console
-  to ask in (the input redirected, or PowerShell started with `-NonInteractive`) it never asks and never installs.
-  `Check setup.cmd` stays read-only and says Install.cmd can install it.
-
 ### SteamVR
 
-- **The Steam Frame is confirmed working** (GitHub #1): a tester ran 0.1.0-alpha.2 on a Steam Frame over SteamVR's
-  OpenXR runtime (2.19.7), with Fahrenheit 1.0.0-alpha12, no FFX-60fps and no PC controller. The Frame's own controller
-  binding loaded with its touch sensors, and the controllers worked from the start. The Valve Index controllers are
+- **The Steam Frame is confirmed working** (GitHub #1): a tester ran FFX VR 0.1.0-alpha.2 (on Fahrenheit 1.0.0-alpha12)
+  on a Steam Frame over SteamVR's OpenXR runtime (2.19.7), with no FFX-60fps and no PC controller. The Frame's own
+  controller binding loaded with its touch sensors, and the controllers worked from the start. The Valve Index controllers are
   still untested, and SteamVR stays experimental beyond the Steam Frame. Quest + Virtual Desktop (VDXR) is still the main
   tested setup.
 - The `xipad:` and `imgui pad:` lines in the log, the F8 status and F8 > Controls' checkbox now say "the VR controllers"
   instead of "the Quest controllers" (they work the same on a Steam Frame): "Use the VR controllers as the gamepad".
+
+### Known issues
+
+- Fahrenheit's F7 settings screen is untested in the headset: use it on the monitor.
+- Fahrenheit can write a crash log, and hold the game for up to a minute, for an error that did not crash the game.
+- Installing FFX VR through Fahrenheit's mod manager is untested: use `Install.cmd`.
+- SteamVR beyond the Steam Frame, and FFX-60fps builds newer than the one tested: as in 0.1.0-alpha.2 (below).
+- Each character's weapon grip is a first guess; some weapons may sit oddly in your hand.
+- Stick turning can still show some ghosting at 120 Hz with `fps=60` (none at 90 Hz with `fps=90`).
 
 ## 0.1.0-alpha.2 - 12 December 2026
 
@@ -207,7 +249,7 @@ Developer-only: GPU phase timers on the `perf:` line and an "eye 2 off for 5 s" 
 - SteamVR (Steam Frame, Valve Index) is experimental: the new bindings have not been tried on SteamVR yet. Please report
   how they work.
   - (Since then, the Steam Frame has been confirmed working by a tester; the Valve Index is still untested. See
-    0.1.0-alpha.3.)
+    0.2.0-alpha.1.)
 - Newer FFX-60fps builds than the one tested can crash the game at startup (above).
 - Each character's weapon grip is a first guess; some weapons may sit oddly in your hand.
 - Stick turning can still show some ghosting at 120 Hz with `fps=60` (none at 90 Hz with `fps=90`).
