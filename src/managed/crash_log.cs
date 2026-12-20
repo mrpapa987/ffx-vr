@@ -109,9 +109,12 @@ public sealed unsafe partial class FFXVRModule {
         finally { t_fce_busy = false; }
     }
 
-    /// <summary>Into ffxvr_diag.log when the native helper is bound (its writer opens and closes the file per line).</summary>
+    /// <summary>Into ffxvr_diag.log once the native helper is bound, its ABI checked and its log folder given (its writer opens
+    /// and closes the file per line). Not before: these handlers are process-wide (any thread's exception), and load_native
+    /// binds ffxvr_diag_line before the ABI check and before ffxvr_log_dir. A line in that gap would reach a DLL not yet
+    /// checked, and would be its first: its logs would settle on the mod folder for the whole session (log_dir.cs).</summary>
     private void crash_diag(string s) {
-        if (_fn_diag_line == null) return;
+        if (_fn_diag_line == null || _log_dir_used.Length == 0) return;
         d7_log(s);
     }
 }

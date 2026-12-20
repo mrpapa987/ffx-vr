@@ -1050,6 +1050,8 @@ check('C: the session folder is the newest logs\\yyyyMMdd_HHmmss (UTC) holding o
       and 'mod_context.Paths.ModDir.Parent?.Parent?.FullName' in ld_cs and 'Path.Join(fh, "logs")' in ld_cs
       and 'Process.GetCurrentProcess().StartTime.ToUniversalTime()' in ld_cs
       and "$FfxvrModuleLog = 'FFXVR.FFXVRModule.log'" in paths and 'class FFXVRModule : FhModule' in mod_cs)
+check('C: the developer last-words lines reach native only after ffxvr_log_dir answered (they are process-wide; ffxvr_diag_line is bound before the ABI check)',
+      'if (_fn_diag_line == null || _log_dir_used.Length == 0) return;' in crash_cs and '_log_dir_used = r == 1 ? _log_dir : mod_dir;' in ld_cs)
 check('C: a session folder named after "now" is never taken (an older session from a time the clock was ahead), in log_dir.cs and in the tools',
       'DateTime hi = DateTime.UtcNow.AddSeconds(2);' in ld_cs and 'if (t < lo || t > hi) { stale = Path.GetFileName(d); continue; }' in ld_cs
       and '$s.TimeUtc -ge $SinceUtc -and $s.TimeUtc -le $hi' in paths)
