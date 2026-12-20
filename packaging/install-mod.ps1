@@ -2,8 +2,11 @@
 #
 # Copies mod\ffxvr\ from the zip into Fahrenheit's mods folder (<game>\fahrenheit\mods\ffxvr\; a Fahrenheit kept somewhere
 # else is named with FFXVR_FH_DIR or $FfxvrFhOverride, tools\paths.ps1) and adds 'ffxvr' to Fahrenheit's load order
-# (mods\loadorder; made here when Fahrenheit's zip brought none). Your settings (ffxvr.ini) and anything else in that folder are kept,
-# so installing a newer zip over an older one is safe. The shipped hand packs (hands\generic-glove\,
+# (mods\loadorder; made here when Fahrenheit's zip brought none). Anything else in that folder is kept, so installing a newer
+# zip over an older one is safe. Your settings are not in it since 0.2.0-alpha.1: they are in Fahrenheit's global state file
+# for the mod, <fahrenheit>\state\global\ffxvr\FFXVR.FFXVRModule, which this script never creates, changes or deletes (only
+# -ResetLogging edits it); an old ffxvr.ini is moved there by the mod itself at its next start (tools\paths.ps1
+# Get-FfxvrSettingsFile). The shipped hand packs (hands\generic-glove\,
 # hands\generic\) are replaced; a hand pack folder of your own under hands\ is never touched. Neither is fmvdepth\ (FMV depth
 # made on your PC by convert-fmv-depth.ps1, private): not even -Uninstall -Purge deletes it. The optional target art
 # (ffxvr-target-art-<version>.zip extracted into the same folder as this zip: mod\ffxvr\art\targets\ and art\odbar\) is copied
@@ -16,12 +19,16 @@
 # manager (fhmodmgr.exe: it would overwrite the load order) is running. It never deletes or changes Fahrenheit's own files.
 # It ends with tools\check-setup.ps1's full list (Check setup.cmd).
 #
-#   -Uninstall     remove the mod's files and its load-order line (ffxvr.ini, logs and your own hand packs are kept, and listed)
-#   -Purge         with -Uninstall: also delete the whole mod folder (settings, logs, captures, your own hand packs, named
-#                  first), except fmvdepth\ (FMV depth made on this PC: hours to remake), which is kept and named; delete
-#                  that folder yourself if you no longer want it
-#   -ResetLogging  set every diagnostic in an existing ffxvr.ini to off (tools\set-logging.ps1 -Profile Release;
-#                  a timestamped .bak is made first). A fresh install needs nothing: its defaults are all off.
+#   -Uninstall     remove the mod's files and its load-order line (logs, captures and your own hand packs are kept, and
+#                  listed; so are your settings, in Fahrenheit's state folder: the end of the output says where)
+#   -Purge         with -Uninstall: also delete the whole mod folder (an old ffxvr.ini, logs, captures, your own hand packs,
+#                  named first), except fmvdepth\ (FMV depth made on this PC: hours to remake), which is kept and named;
+#                  delete that folder yourself if you no longer want it. The settings file in Fahrenheit's state folder is
+#                  never deleted here either: the output says where it is (delete or rename it with the game closed to start
+#                  from the defaults)
+#   -ResetLogging  set every diagnostic in the settings to off (tools\set-logging.ps1 -Profile Release, on the file
+#                  Get-FfxvrSettingsFile names; a timestamped .bak is made first). A fresh install needs nothing: its
+#                  defaults are all off.
 #   -DeleteLogs    delete the mod's own old logs, dumps and captures from the mod folder (since 0.2.0-alpha.1 its logs are
 #                  written into Fahrenheit's logs\<session>\ folders instead, which Fahrenheit leaves for you to delete;
 #                  what is left in the mod folder: captures, and logs from older versions: ffxvr_*.log,
@@ -187,6 +194,12 @@ if ($Uninstall) {
         $left | Sort-Object Length -Descending | Select-Object -First 8 | ForEach-Object { Write-Host ('  {0,12:N0} KB  {1}' -f ($_.Length / 1KB), $_.Name) }
         Write-Host '  To remove them too: install-mod.ps1 -Uninstall -Purge'
         if ($depthNote) { Write-Host "  Also kept: $depthNote" }
+    }
+    # The settings are in Fahrenheit's state folder since 0.2.0-alpha.1, not in the mod folder: never deleted here.
+    $sfU = Get-FfxvrSettingsFile $fh
+    if ($sfU.StateExists) {
+        Write-Host "Your settings are kept in Fahrenheit's state folder: $($sfU.StatePath)"
+        Write-Host '  (a reinstall finds them there; to start from the defaults instead, delete or rename that file with the game closed)'
     }
     exit 0
 }
@@ -470,21 +483,33 @@ elseif ($loNew.Changed) { Write-Host "  '$modId' already in mods\loadorder (the 
 else { Write-Host "  '$modId' already in mods\loadorder" }
 
 # ---------------------------------------------------------------- logging
-# A fresh install has no ffxvr.ini: the mod's defaults have every diagnostic off. An ini kept from an earlier (tester or
-# developer) install may still have them on; -ResetLogging turns them off.
+# A fresh install has no settings: the mod's defaults have every diagnostic off. Settings kept from an earlier (tester or
+# developer) install may still have them on; -ResetLogging turns them off. Where they are: paths.ps1 Get-FfxvrSettingsFile
+# (Fahrenheit's global state file, or an old ffxvr.ini not moved yet). Nothing here creates or overwrites them.
 Write-Host ''
-Write-Host '[logging]'
-$ini = Join-Path $dest 'ffxvr.ini'
-if ($ResetLogging -and (Test-Path -LiteralPath $ini)) {
-    & (Join-Path $PSScriptRoot 'set-logging.ps1') -Profile Release -IniPath $ini
-} elseif (Test-Path -LiteralPath $ini) {
-    $on = Get-FfxvrDiagOn ([IO.File]::ReadAllText($ini))
+Write-Host '[settings and logging]'
+$sf = Get-FfxvrSettingsFile $fh
+$sfText = ''
+if ($sf.Error) { Write-Host "  The settings could not be read: $($sf.Error). They are left as they are." }
+elseif ($sf.Kind -eq 'state') { Write-Host "  your settings are kept, in Fahrenheit's global state: $($sf.StatePath)"; $sfText = $sf.Text }
+elseif ($sf.Kind -eq 'ini') {
+    Write-Host "  your settings are kept: still in the old $($sf.IniPath); at its next start FFX VR moves them into"
+    Write-Host "  Fahrenheit's global state ($($sf.StatePath)) and renames the old file to ffxvr.ini.migrated"
+    $sfText = $sf.Text
+}
+elseif ($sf.Kind -eq 'damaged') { Write-Host "  $($sf.StatePath) looks damaged: at its next start FFX VR keeps it as a .bad copy and uses the defaults" }
+else { Write-Host "  no settings yet: the defaults (diagnostics all off); FFX VR keeps them in $($sf.StatePath) from the first change" }
+if ($sfText -and $ResetLogging) {
+    & (Join-Path $PSScriptRoot 'set-logging.ps1') -Profile Release -IniPath $sf.Path
+} elseif ($sfText) {
+    $on = Get-FfxvrDiagOn $sfText
     if ($on.Count -gt 0) {
-        Write-Host ('  WARNING: your ffxvr.ini has diagnostics on: ' + ($on -join ', '))
+        Write-Host ('  WARNING: your settings have diagnostics on: ' + ($on -join ', '))
         Write-Host '           They write large logs and cost frame time. Turn them off with:'
         Write-Host '             powershell -ExecutionPolicy Bypass -File .\tools\install-mod.ps1 -ResetLogging'
     } else { Write-Host '  diagnostics: all off' }
-} else { Write-Host '  no ffxvr.ini yet: the defaults (diagnostics all off) are used, and the mod writes the file at the first settings change' }
+}
+Write-Host '  Change settings in F8 in the game. To start again from the defaults: with the game closed, delete or rename that file.' 
 if ($DeleteLogs) { Remove-ModLogs }
 else {
     $logs = Get-ModLogFiles; $sz = ($logs | Measure-Object Length -Sum).Sum
@@ -492,12 +517,12 @@ else {
 }
 
 # ---------------------------------------------------------------- settings kept from an older build
-# A kept ffxvr.ini holds every key, so a default that changed does not reach it. 0.1.0-alpha.1: VR hands are on by default
+# Kept settings hold every key, so a default that changed does not reach them. 0.1.0-alpha.1: VR hands are on by default
 # (vr_hands, 0 before). Nothing is changed here: the note only says what the player has and where the switch is.
-if ((Test-Path -LiteralPath $ini) -and ([IO.File]::ReadAllText($ini) -match '(?m)^\s*vr_hands\s*=\s*0\s*$')) {
+if ($sfText -and ((Get-FfxvrSettingsPart $sfText).Text -match '(?m)^\s*vr_hands\s*=\s*0\s*$')) {
     Write-Host ''
-    Write-Host '[settings]'
-    Write-Host '  Your kept ffxvr.ini has VR hands off (vr_hands=0, the default before 0.1.0-alpha.1). A fresh install has them on.'
+    Write-Host '[settings kept from an older version]'
+    Write-Host '  Your kept settings have VR hands off (vr_hands=0, the default before 0.1.0-alpha.1). A fresh install has them on.'
     Write-Host '  To turn them on: F8 > Hands > "VR hands: your own hands at the controllers".'
     Write-Host '  The cloister sphere grab and tap to press need them.'
 }

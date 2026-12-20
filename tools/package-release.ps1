@@ -30,8 +30,9 @@
 #                              top holds no file), reads *.manifest.json there and copies that folder into
 #                              mods\<manifest Id>\, overwriting files of the same name and deleting none (its
 #                              src\modmgr\src\manager.cs, install_mod). So: exactly ffxvr\ at the top, no file beside it, and
-#                              nothing the player keeps in the mod folder (no ffxvr.ini: it would overwrite the player's
-#                              settings; no logs, captures, art, fmvdepth). No Fahrenheit DLL (its guide: never).
+#                              nothing the player keeps in the mod folder (no old ffxvr.ini; no logs, captures, art,
+#                              fmvdepth). The settings are in Fahrenheit's state folder since 0.2.0-alpha.1, which no zip
+#                              of ours holds. No Fahrenheit DLL (its guide: never).
 #                              It skips Install.cmd's checks: docs\release.md says what a manager user loses.
 #   dist\ffxvr-target-art-<label>.zip (+ .sha256)   OPTIONAL, a separate download: the owner's AI-generated art, never in
 #                              the repository or in the mod's zip: the Bushido target art pack (the medallions), from

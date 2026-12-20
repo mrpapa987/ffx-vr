@@ -197,7 +197,7 @@ $need = @('Install.cmd', 'Check setup.cmd', 'Play.cmd', 'README.md', 'TESTING.md
           'tools/install-mod.ps1', 'tools/check-setup.ps1', 'tools/run-ffx.ps1', 'tools/paths.ps1')
 $missing = @($need | Where-Object { $names -notcontains ($root + $_) })
 if ($missing.Count -gt 0) { Stop-Here "the zip is missing: $($missing -join ', ')" }
-$bad = @($names | Where-Object { $_ -match '/art/' -or ($_ -match '\.pdb$' -and $_ -ne ($root + 'mod/ffxvr/ffxvr.pdb')) -or $_ -match '\.(ini|log|dmp)$' -or $_ -match 'paths\.local\.ps1$' })
+$bad = @($names | Where-Object { $_ -match '/art/' -or ($_ -match '\.pdb$' -and $_ -ne ($root + 'mod/ffxvr/ffxvr.pdb')) -or $_ -match '\.(ini|log|dmp)$' -or $_ -match 'paths\.local\.ps1$' -or $_ -match '(^|/)(state/|FFXVR\.FFXVRModule$)' })
 if ($bad.Count -gt 0) { Stop-Here "the zip holds files that must not ship: $($bad -join ', ')" }
 Ok "zip contents ($($names.Count) entries: the launchers, the mod (with ffxvr.pdb), the tools; no art, settings or logs)"
 
@@ -224,7 +224,8 @@ if ($haveArt) {
 # --- 4. smoke test ----------------------------------------------------------------------------------------------------------
 Step 'Smoke test the zip'
 Note 'Before publishing, try the zip the way a tester will (docs\release.md section 7, step 5, has the full list):'
-Note '  1. Move your own <game>\fahrenheit\mods\ffxvr folder aside (so the install is fresh, with no ffxvr.ini).'
+Note '  1. Move your own <game>\fahrenheit\mods\ffxvr folder and <game>\fahrenheit\state\global\ffxvr\FFXVR.FFXVRModule aside'
+Note '     (so the install is fresh, with no settings; the old ffxvr.ini is in the mod folder, the settings since 0.2.0-alpha.1 in that file).'
 Note "  2. Extract dist\ffx-vr-$Version.zip somewhere else; double-click Install.cmd, then Check setup.cmd, then Play.cmd."
 Note '  3. Also start once without the headset; then tools\install-mod.ps1 -Uninstall -Purge.'
 Note '  4. Put your own mod folder back (or run Install.cmd over it).'

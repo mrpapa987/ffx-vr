@@ -51,10 +51,10 @@ if (Test-Path -LiteralPath $ffxvrLocal) { . $ffxvrLocal }
 $FfxvrRootExes = @('FFX', 'FFX-2', 'FFX&X-2_LAUNCHER', 'FFX&X-2_Will', 'fhstage0')
 $FfxvrUtf8     = New-Object Text.UTF8Encoding $false
 
-# The mod's diagnostic ffxvr.ini keys (tools\set-logging.ps1, install-mod.ps1), with the value each logging profile writes
+# The mod's diagnostic settings keys (tools\set-logging.ps1, install-mod.ps1), with the value each logging profile writes
 # ($null: that profile leaves the key as it is):
-#   Release = a fresh install: every diagnostic off (also what the mod uses for an absent key, except diag_verbose in an ini
-#             older than ini_rev 2, which the mod reads as 1);
+#   Release = a fresh install: every diagnostic off (also what the mod uses for an absent key, except diag_verbose in a
+#             settings text older than ini_rev 2, which the mod reads as 1);
 #   Verbose = more logging only, for a player's bug report: the periodic lines and the load: lines; no extra hooks, patches
 #             or samplers;
 #   Dev     = the developer's set, hooks and profilers included (they cost frame time and change how the game runs).
@@ -86,9 +86,10 @@ $FfxvrHandPacks = @('generic-glove', 'generic')
 # from the game: no tool may package, copy or collect it, and no tool deletes it - install-mod -Uninstall -Purge included,
 # which keeps it and says so.
 $FfxvrFmvDepthDir = 'fmvdepth'
-# What the mod writes into its folder besides its DLLs, settings (ffxvr.ini*) and bone_labels.txt: captures and dumps; and,
-# before 0.2.0-alpha.1 (or when Fahrenheit's session logs folder is not found), its logs. The .prev.log names are from before
-# 0.2.0-alpha.1 (no longer written): listed so -DeleteLogs clears old ones.
+# What the mod writes into its folder besides its DLLs and bone_labels.txt: captures and dumps; and, before 0.2.0-alpha.1 (or
+# when Fahrenheit's session logs folder is not found), its logs. The .prev.log names are from before 0.2.0-alpha.1 (no longer
+# written): listed so -DeleteLogs clears old ones, and so is ffxvr.ini.tmp, the old settings' temp file. (The settings
+# themselves are no longer in the mod folder since 0.2.0-alpha.1: Get-FfxvrSettingsFile below.)
 $FfxvrLogPatterns = @(   # install-mod -DeleteLogs deletes exactly these
                       'ffxvr_diag.log', 'ffxvr_diag.prev.log', 'ffxvr_native.log', 'ffxvr_trace.log', 'ffxvr_stacks.log',
                       'ffxvr_frame.log', 'ffxvr_frame_auto.log', 'ffxvr_frame_auto.prev.log', 'ffxvr_cbdump_*.txt', 'ffxvr_bones_*.bin',
@@ -145,11 +146,132 @@ function Get-FfxvrLogSession([string]$Fh, [datetime]$SinceUtc = [datetime]::MinV
     return $null
 }
 
-# The diagnostics an ffxvr.ini text has on, as the mod reads them: @('diag_load=1', ...). A key listed twice counts as
-# its last value; an absent key is off, except diag_verbose in an ini older than ini_rev 2 (the mod reads it as 1).
+# FFX VR's settings (0.2.0-alpha.1). Fahrenheit 1.0 gives each module one global state file (its docs\design\state.md; its
+# src\core\paths.cs and mods.cs): <fahrenheit>\state\global\<mod id>\<module's full type name>, no extension; ours is
+# <fahrenheit>\state\global\ffxvr\FFXVR.FFXVRModule. Fahrenheit opens it before the module's init (made empty the first
+# time), read and write, sharing read and write but not delete, and never closes it: while the game runs a tool can read
+# it (opened with read-write sharing, as Read-FfxvrSettingsText does) but must not write it (the mod rewrites it). FFX VR
+# keeps the text that was ffxvr.ini in it, under a [settings] header (src\managed\settings_state.cs); at its first start
+# after the update it moves an old mods\ffxvr\ffxvr.ini in, once, and renames that file to ffxvr.ini.migrated.
+$FfxvrModuleType = 'FFXVR.FFXVRModule'
+
+# The settings part of a settings text, by the mod's rule (settings_state.cs gs_split): every line before the first section
+# header ('[name]' alone on a line, spaces around it allowed) that is not [settings] (any letter case), without the
+# [settings] lines themselves. An old ffxvr.ini has no header: all of it is the settings part. Returns an object: Text (the
+# settings part), Keys (its key lines: not blank, not starting with '#', with an '='; the mod counts the same), End (the
+# index, in $Text -split "`n", of the first line after the settings part: the line count when there is none) and Rest
+# (a later section is there). The cases tools\selftest-paths.ps1 runs, and tests\pins.py through its Python copy (keep the
+# three in step); | separates lines:
+#   ''                                  keys 0   rest no
+#   'a=1|b=2'                           keys 2   rest no
+#   '[settings]|a=1|# c=3'              keys 1   rest no
+#   '[settings]|a=1|[grips]|g=1'        keys 1   rest yes
+#   '[SETTINGS]|a=1|[settings]|b=2'     keys 2   rest no
+#   'a=1|[other]|b=2|[settings]|c=3'    keys 1   rest yes
+#   ' [grips] |a=1'                     keys 0   rest yes
+function Get-FfxvrSettingsPart([string]$Text) {
+    $lines = "$Text" -split "`n", 0
+    $keep = New-Object System.Collections.Generic.List[string]
+    $keys = 0; $end = $lines.Count
+    for ($i = 0; $i -lt $lines.Count; $i++) {
+        $t = $lines[$i].Trim()
+        $hdr = ($t.Length -ge 2 -and $t[0] -eq '[' -and $t[$t.Length - 1] -eq ']')
+        if ($hdr -and -not [string]::Equals($t, '[settings]', [StringComparison]::OrdinalIgnoreCase)) { $end = $i; break }
+        if ($hdr) { continue }
+        $keep.Add($lines[$i])
+        if ($t.Length -gt 0 -and $t[0] -ne '#' -and $t.IndexOf('=') -ge 0) { $keys++ }
+    }
+    return [pscustomobject]@{ Text = ($keep.ToArray() -join "`n"); Keys = $keys; End = $end; Rest = ($end -lt $lines.Count) }
+}
+
+# Does a settings text look damaged, by the mod's rule (settings_state.cs gs_damaged)? A NUL anywhere, or text in which no
+# line is a setting (an '=' after its first character), a comment ('#' or ';') or a section header. Blank is not damaged.
+# The mod copies a damaged file to <file>.bad (never over an existing one) and starts from the defaults. The cases (the same
+# three places; | separates lines, \0 stands for a NUL):
+#   ''                    fine       'garbage|more'        damaged
+#   '[settings]'          fine       'a=1|\0'              damaged
+#   'a=1'                 fine       'x|=1'                damaged
+#   '# only a comment'    fine
+function Test-FfxvrSettingsDamaged([string]$Text) {
+    if ("$Text".IndexOf([char]0) -ge 0) { return $true }
+    $any = $false
+    foreach ($raw in ("$Text" -split "`n")) {
+        $t = $raw.Trim()
+        if ($t.Length -eq 0) { continue }
+        if ($t[0] -eq '#' -or $t[0] -eq ';' -or $t.IndexOf('=') -gt 0 -or ($t[0] -eq '[' -and $t[$t.Length - 1] -eq ']')) { return $false }
+        $any = $true
+    }
+    return $any
+}
+
+# Which file holds the settings that the mod will use at its next start, by its rule (settings_state.cs gs_open), from the
+# key counts of the global state file's settings part ($StateKeys, 0 when it is absent), whether it looks damaged, and the
+# old ffxvr.ini's key count ($IniKeys, 0 when it is absent or has a NUL in it):
+#   'state'    the global state file has settings (an old ffxvr.ini next to the mod is ignored)
+#   'ini'      it has none (or is damaged: the mod sets it aside) and the old ffxvr.ini has some: moved in at the next start
+#   'damaged'  it is damaged and there is no old ffxvr.ini to take its place: the defaults at the next start
+#   'none'     neither has settings: the defaults; the mod writes the global state file at the first change
+# The cases (the same three places): state keys, damaged, ini keys -> kind
+#   0 no 0 none      5 no 0 state     5 no 7 state     0 no 7 ini
+#   0 yes 7 ini      0 yes 0 damaged  3 yes 0 damaged  3 yes 7 ini
+function Get-FfxvrSettingsKind([int]$StateKeys, [bool]$StateDamaged, [int]$IniKeys) {
+    if ($StateDamaged) { if ($IniKeys -gt 0) { return 'ini' } else { return 'damaged' } }
+    if ($StateKeys -gt 0) { return 'state' }
+    if ($IniKeys -gt 0) { return 'ini' }
+    return 'none'
+}
+
+# A settings file's text, read as the mod reads it (UTF-8, or what a byte order mark says), shared for reading and writing:
+# it works while the game runs and holds the global state file open. Throws when the file cannot be read.
+function Read-FfxvrSettingsText([string]$Path) {
+    $fs = New-Object IO.FileStream($Path, [IO.FileMode]::Open, [IO.FileAccess]::Read, ([IO.FileShare]::ReadWrite -bor [IO.FileShare]::Delete))
+    try {
+        $sr = New-Object IO.StreamReader($fs, $FfxvrUtf8, $true)
+        try { return $sr.ReadToEnd() } finally { $sr.Dispose() }
+    } finally { $fs.Dispose() }
+}
+
+# Where FFX VR's settings are for Fahrenheit's folder $Fh: the one helper every tool uses to read or change them. Never
+# writes. Returns an object:
+#   Path       the file the tools read and change: the global state file, or the old ffxvr.ini while it is not moved yet
+#              (Kind 'ini'); for Kind 'none' and 'damaged' the global state file (a new one goes there)
+#   Kind       Get-FfxvrSettingsKind: 'state', 'ini', 'damaged' or 'none'
+#   Where      the file in words, from Fahrenheit's folder ('state\global\ffxvr\FFXVR.FFXVRModule')
+#   StatePath, IniPath   the two files; StateExists, IniExists; StateKeys, IniKeys; StateDamaged
+#   Text       the text of Path (Kind 'state' or 'ini'), else ''
+#   Migrated   the names of the old ffxvr.ini.migrated* files in the mod folder (the mod's one-time move left them)
+#   Error      '' or why a file could not be read (then Kind is not to be trusted)
+function Get-FfxvrSettingsFile([string]$Fh) {
+    $state = $null; $ini = $null
+    if ($Fh) { try { $state = [IO.Path]::Combine($Fh, 'state', 'global', 'ffxvr', $FfxvrModuleType); $ini = [IO.Path]::Combine($Fh, 'mods', 'ffxvr', 'ffxvr.ini') } catch { $state = $null } }
+    $o = [pscustomobject]@{ Path = $state; Kind = 'none'; Where = "state\global\ffxvr\$FfxvrModuleType"; StatePath = $state; IniPath = $ini
+                            StateExists = $false; IniExists = $false; StateKeys = 0; IniKeys = 0; StateDamaged = $false; Text = ''; Migrated = @(); Error = '' }
+    if (-not $state) { $o.Error = 'Fahrenheit''s folder is not known'; return $o }
+    $stText = ''; $iniText = ''
+    if (Test-Path -LiteralPath $state -PathType Leaf) {
+        $o.StateExists = $true
+        try { $stText = Read-FfxvrSettingsText $state } catch { $o.Error = "could not read $state ($($_.Exception.Message))"; return $o }
+        $o.StateDamaged = Test-FfxvrSettingsDamaged $stText
+        $o.StateKeys = (Get-FfxvrSettingsPart $stText).Keys
+    }
+    if (Test-Path -LiteralPath $ini -PathType Leaf) {
+        $o.IniExists = $true
+        try { $iniText = Read-FfxvrSettingsText $ini } catch { $o.Error = "could not read $ini ($($_.Exception.Message))"; return $o }
+        if ($iniText.IndexOf([char]0) -lt 0) { $o.IniKeys = (Get-FfxvrSettingsPart $iniText).Keys }
+    }
+    $o.Migrated = @(Get-ChildItem -LiteralPath (Split-Path -Parent $ini) -File -Filter 'ffxvr.ini.migrated*' -ErrorAction SilentlyContinue | ForEach-Object { $_.Name })
+    $o.Kind = Get-FfxvrSettingsKind $o.StateKeys $o.StateDamaged $o.IniKeys
+    if ($o.Kind -eq 'ini') { $o.Path = $ini; $o.Where = 'mods\ffxvr\ffxvr.ini'; $o.Text = $iniText }
+    elseif ($o.Kind -eq 'state') { $o.Text = $stText }
+    return $o
+}
+
+# The diagnostics a settings text has on, as the mod reads them: @('diag_load=1', ...). Only its settings part counts
+# (Get-FfxvrSettingsPart). A key listed twice counts as its last value; an absent key is off, except diag_verbose in a text
+# older than ini_rev 2 (the mod reads it as 1).
 function Get-FfxvrDiagOn([string]$Text) {
     $kv = @{}
-    foreach ($raw in ($Text -split "`n")) {
+    foreach ($raw in ((Get-FfxvrSettingsPart $Text).Text -split "`n")) {
         $line = $raw.Trim(); $eq = $line.IndexOf('=')
         if ($line.Length -eq 0 -or $line[0] -eq '#' -or $eq -lt 0) { continue }
         $kv[$line.Substring(0, $eq).Trim()] = $line.Substring($eq + 1).Trim()
@@ -159,7 +281,7 @@ function Get-FfxvrDiagOn([string]$Text) {
     foreach ($k in $FfxvrDiagKeys.Keys) {
         if ($kv.ContainsKey($k)) {
             if (@('0', 'false', 'no', 'off') -notcontains $kv[$k].ToLowerInvariant()) { $on += "$k=$($kv[$k])" }
-        } elseif ($k -eq 'diag_verbose' -and $rev -lt 2) { $on += 'diag_verbose (absent in an ini older than rev 2: read as 1)' }
+        } elseif ($k -eq 'diag_verbose' -and $rev -lt 2) { $on += 'diag_verbose (absent in settings older than rev 2: read as 1)' }
     }
     return ,$on
 }
@@ -631,8 +753,8 @@ function Assert-FfxvrWritable([string]$Dir) {
     catch [UnauthorizedAccessException] {
         Write-Host ''
         Write-Host "Windows denied write access to: $Dir"
-        Write-Host 'Do not run as administrator (Fahrenheit refuses to start elevated, and the mod writes its'
-        Write-Host 'settings there while you play). Check that folder''s permissions, or move the game to a'
+        Write-Host 'Do not run as administrator (Fahrenheit refuses to start elevated, and it and the mod write their'
+        Write-Host 'settings, state and logs there while you play). Check that folder''s permissions, or move the game to a'
         Write-Host 'Steam library on another drive (Steam: the game > Properties > Installed Files > Move install folder).'
         exit 1
     }

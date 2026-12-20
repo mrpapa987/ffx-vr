@@ -10,8 +10,9 @@
 # and its Steam build; Fahrenheit (where it is: tools\paths.ps1 Find-FfxvrFh; bin\fhstage0.exe, its version: 1.0.x, an alpha
 # is a FAIL; the usual extraction mistakes; its mod manager left open); what Fahrenheit 1.0 needs installed (the .NET 11
 # runtime and the Visual C++ Redistributable: x86 a FAIL when missing, x64 a WARN); the 32-bit OpenXR runtime and implicit
-# API layers; the installed mod (files, version against this zip, the load order, diagnostics left on); Fahrenheit's newest
-# session log and FFX VR's (a hook that could not be installed) and its newest crash log; FFX-60fps (found or not, fps=, its
+# API layers; the installed mod (files, version against this zip, the load order, where its settings are and whether the old
+# ffxvr.ini was moved, diagnostics left on); Fahrenheit's newest session log and FFX VR's (a hook that could not be
+# installed) and its newest crash log; FFX-60fps (found or not, fps=, its
 # dbghelp.dll loader); GameSetting.ini (V-Sync, the resolution); the Virtual Desktop Streamer; RivaTuner (RTSS) running,
 # and Special K running or its SpecialK32.dll in the game folder (an INFO line is always printed, found or not; a
 # Special K DLL in the game folder under another name is not detected); the PC's game controllers (GitHub #4: one that
@@ -433,13 +434,25 @@ function Invoke-FfxvrSetupCheck {
             elseif ($loR.Blank) { Add-CsResult FAIL 'Load order' 'mods\loadorder has a blank line (Fahrenheit 1.0 does not start with one in the file)' "$fixLo (it takes the blank line out)" }
             elseif ($loR.Untidy) { Add-CsResult FAIL 'Load order' "the 'ffxvr' line in mods\loadorder is not exactly 'ffxvr' (spaces around it, other letter case, or there twice): Fahrenheit takes each line as it is" "$fixLo (it writes the line again)" }
             else { Add-CsResult PASS 'Load order' "'ffxvr' is in mods\loadorder" }
-            $ini = Join-Path $dest 'ffxvr.ini'
-            if (Test-Path -LiteralPath $ini) {
+            # The settings (0.2.0-alpha.1): Fahrenheit's global state file for the mod, or the old ffxvr.ini until the mod's
+            # next start moves it there (paths.ps1 Get-FfxvrSettingsFile, the mod's own rule). Read shared: the game may run.
+            $sf = Get-FfxvrSettingsFile $fh
+            $sfMig = ''
+            if ($sf.Migrated.Count -gt 0) { $sfMig = '; moved there from ffxvr.ini (the old file is kept as mods\ffxvr\' + ($sf.Migrated -join ', ') + ')' }
+            if ($sf.Error) { Add-CsResult WARN 'Settings' $sf.Error 'close whatever holds the file, then run Check setup.cmd again' }
+            elseif ($sf.Kind -eq 'state') {
+                $sfOld = ''; if ($sf.IniExists) { $sfOld = '; an old mods\ffxvr\ffxvr.ini is still there and is ignored' }
+                Add-CsResult INFO 'Settings' ("in Fahrenheit's global state, $($sf.Where) ($($sf.StateKeys) keys)$sfMig$sfOld") '' 'change them in F8; edit that file by hand only with the game closed'
+            }
+            elseif ($sf.Kind -eq 'ini') { Add-CsResult INFO 'Settings' ("still in the old mods\ffxvr\ffxvr.ini ($($sf.IniKeys) keys): FFX VR moves them into Fahrenheit's global state ($($sf.Where)) at its next start, and renames the old file to ffxvr.ini.migrated") }
+            elseif ($sf.Kind -eq 'damaged') { Add-CsResult WARN 'Settings' ("$($sf.Where) looks damaged (not a settings text): at its next start FFX VR keeps it as a .bad copy next to it and uses the defaults") 'nothing to do, unless you want the file: copy it somewhere else with the game closed' }
+            else { Add-CsResult PASS 'Settings' ("none saved yet (the defaults); FFX VR keeps them in Fahrenheit's global state, $($sf.Where)$sfMig") }
+            if (-not $sf.Error -and $sf.Text) {
                 $on = @()
-                try { $on = Get-FfxvrDiagOn ([IO.File]::ReadAllText($ini)) } catch { }
-                if ($on.Count -gt 0) { Add-CsResult WARN 'Diagnostics' ('on in ffxvr.ini: ' + ($on -join ', ')) 'powershell -ExecutionPolicy Bypass -File .\tools\install-mod.ps1 -ResetLogging (big logs, slower frames)' }
+                try { $on = Get-FfxvrDiagOn $sf.Text } catch { }
+                if ($on.Count -gt 0) { Add-CsResult WARN 'Diagnostics' ('on in the settings: ' + ($on -join ', ')) 'powershell -ExecutionPolicy Bypass -File .\tools\install-mod.ps1 -ResetLogging (big logs, slower frames)' }
                 else { Add-CsResult PASS 'Diagnostics' 'all off' }
-            } else { Add-CsResult PASS 'Settings' 'no ffxvr.ini yet (the defaults)' }
+            }
             # the extras (0.2.0-alpha.1): read only, INFO either way
             $hd = Join-Path $dest 'hands'; $own = @()
             if (Test-Path -LiteralPath $hd) {

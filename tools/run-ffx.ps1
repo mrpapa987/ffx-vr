@@ -2,7 +2,8 @@
 #
 # Launches Final Fantasy X through the Fahrenheit loader and captures all output
 # into logs\ in this repository, plus any log files the game or Fahrenheit write
-# during the run, and a copy of the mod's settings (ffxvr.ini).
+# during the run, and a copy of the mod's settings (Fahrenheit's global state file for the mod; before the mod's first
+# start after 0.2.0-alpha.1, the old ffxvr.ini: tools\paths.ps1 Get-FfxvrSettingsFile).
 #
 # Fahrenheit is found by tools\paths.ps1 (Get-FfxvrFh: <game>\fahrenheit, or the folder FFXVR_FH_DIR / $FfxvrFhOverride
 # names) and started as  fhstage0.exe "<full path to FFX.exe>", so it works wherever Fahrenheit is.
@@ -159,13 +160,18 @@ foreach ($f in $found) {
     Write-Host ('collected: ' + $rel)
 }
 
-# The mod's settings as they are now, beside the logs (ffxvr.ini is no log: the date filter above never takes it).
-$iniSrc = Join-Path $modDir 'ffxvr.ini'
-if (Test-Path -LiteralPath $iniSrc) {
-    $iniTo = Join-Path $collected 'fahrenheit\mods\ffxvr'
-    New-Item -ItemType Directory -Force -Path $iniTo | Out-Null
-    Copy-Item -LiteralPath $iniSrc -Destination $iniTo -Force -ErrorAction SilentlyContinue
-    Write-Host 'collected: fahrenheit\mods\ffxvr\ffxvr.ini (the settings)'
+# The mod's settings as they are now, beside the logs (no log: the date filter above never takes them). Wherever they are
+# (tools\paths.ps1 Get-FfxvrSettingsFile), read shared (the game may still be closing) and written under the same relative
+# path below fahrenheit\.
+$sf = $null
+try { $sf = Get-FfxvrSettingsFile $fh } catch { $sf = $null }
+if ($sf -and -not $sf.Error -and $sf.Text) {
+    try {
+        $sfTo = Join-Path $collected ('fahrenheit\' + $sf.Where)
+        New-Item -ItemType Directory -Force -Path (Split-Path -Parent $sfTo) | Out-Null
+        [IO.File]::WriteAllText($sfTo, $sf.Text, $FfxvrUtf8)
+        Write-Host ('collected: fahrenheit\' + $sf.Where + ' (the settings)')
+    } catch { Write-Host "settings not collected: $($_.Exception.Message)" }
 }
 
 # This run's Fahrenheit session logs folder, zipped as a whole (Fahrenheit's install-structure doc: zip the session's folder

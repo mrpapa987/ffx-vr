@@ -11,6 +11,7 @@
 #   - a session logs folder's name as a time   Get-FfxvrLogSessionTime (Fahrenheit's logs\<yyyyMMdd_HHmmss>\)
 #   - "is this override a full path"           Test-FfxvrFullPath, and Find-FfxvrFh with a wrong FFXVR_FH_DIR (set for
 #                                              this process only, and put back)
+#   - the settings in the global state file    Get-FfxvrSettingsPart, Test-FfxvrSettingsDamaged, Get-FfxvrSettingsKind
 # Then it shows, without judging, what the detection finds on this PC. One line a case, PASS or FAIL, and a one-line
 # summary; the exit code is the number of FAIL lines.
 #
@@ -147,6 +148,46 @@ try {
         Test-StCase ("'" + $c[0] + "'") $got $c[1]
     }
 
+    # ---------------------------------------------------------------- the settings (0.2.0-alpha.1)
+    Write-Host ''
+    Write-Host '[Get-FfxvrSettingsPart: the settings part of the global state file (| a line break)]'
+    $partCases = @(
+        @('', '0', 'no'),
+        @('a=1|b=2', '2', 'no'),
+        @('[settings]|a=1|# c=3', '1', 'no'),
+        @('[settings]|a=1|[grips]|g=1', '1', 'yes'),
+        @('[SETTINGS]|a=1|[settings]|b=2', '2', 'no'),
+        @('a=1|[other]|b=2|[settings]|c=3', '1', 'yes'),
+        @(' [grips] |a=1', '0', 'yes')
+    )
+    foreach ($c in $partCases) {
+        $r = Get-FfxvrSettingsPart ($c[0] -replace '\|', "`n")
+        Test-StCase ("'" + $c[0] + "'") "keys $($r.Keys) rest $(Get-StYesNo $r.Rest)" "keys $($c[1]) rest $($c[2])"
+    }
+    Write-Host ''
+    Write-Host '[Test-FfxvrSettingsDamaged: not a settings text (| a line break, \0 a NUL)]'
+    $dmgCases = @(
+        @('', 'fine'),
+        @('[settings]', 'fine'),
+        @('a=1', 'fine'),
+        @('# only a comment', 'fine'),
+        @('garbage|more', 'damaged'),
+        @('a=1|\0', 'damaged'),
+        @('x|=1', 'damaged')
+    )
+    foreach ($c in $dmgCases) {
+        $t = ($c[0] -replace '\|', "`n").Replace('\0', [string][char]0)
+        $got = 'fine'; if (Test-FfxvrSettingsDamaged $t) { $got = 'damaged' }
+        Test-StCase ("'" + $c[0] + "'") $got $c[1]
+    }
+    Write-Host ''
+    Write-Host '[Get-FfxvrSettingsKind: which file the mod uses at its next start (state keys, damaged, ini keys)]'
+    $kindCases = @(
+        @(0, 'no', 0, 'none'), @(5, 'no', 0, 'state'), @(5, 'no', 7, 'state'), @(0, 'no', 7, 'ini'),
+        @(0, 'yes', 7, 'ini'), @(0, 'yes', 0, 'damaged'), @(3, 'yes', 0, 'damaged'), @(3, 'yes', 7, 'ini')
+    )
+    foreach ($c in $kindCases) { Test-StCase ("{0} {1} {2}" -f $c[0], $c[1], $c[2]) (Get-FfxvrSettingsKind $c[0] ($c[1] -eq 'yes') $c[2]) $c[3] }
+
     # ---------------------------------------------------------------- an override must be a full path
     Write-Host ''
     Write-Host '[Test-FfxvrFullPath: a drive letter, a colon and a slash, or a share]'
@@ -213,6 +254,9 @@ try {
                 $pv = "$((Get-Item -LiteralPath $dll).VersionInfo.ProductVersion)"
                 Write-Host "      fh.dll: '$pv' -> $(Get-FfxvrFhVerdict $pv)"
             }
+            $sf = Get-FfxvrSettingsFile $f.Dir
+            if ($sf.Error) { Write-Host "      settings: $($sf.Error)" }
+            else { Write-Host "      settings: $($sf.Kind), $($sf.Path) (state keys $($sf.StateKeys), old ffxvr.ini keys $($sf.IniKeys), migrated: $(Get-StYesNo ($sf.Migrated.Count -gt 0)))" }
         }
     }
 } catch {
