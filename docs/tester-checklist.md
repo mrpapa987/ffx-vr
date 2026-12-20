@@ -108,7 +108,7 @@ As above. Also worth noting:
 
 - Without the headset ticked, the game plays on the monitor as usual.
 - The FFX VR window is open when the game starts for the first time; **F8** hides it and shows it again. It has a header with **Headset**, **Recentre**, a status line, a frame / GPU / VRAM line
-  and the version (`FFX VR 0.1.0-alpha.2+<commit>`), then the tabs **View, Controls, Battle, Overdrives, Movies,
+  and the version (`FFX VR 0.2.0-alpha.1+<commit>`), then the tabs **View, Controls, Battle, Overdrives, Movies,
   Hands**. There should be **no** amber "log: N on" in the header and **no** Developer tab.
 - Tick **Headset**: the 3D picture appears in the headset at the next 3D scene. It starts in the **seat** view.
 - In the headset the F8 menu is a panel in the room, about 1 m ahead. Hold the **left grip**, then press the **left

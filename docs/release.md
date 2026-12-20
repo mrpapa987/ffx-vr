@@ -217,14 +217,16 @@ which becomes the release notes: delete `fahrenheit\bin`, extract the new Fahren
 `Check setup.cmd`, `Play.cmd`; saves, settings and mods are kept.
 
 Also record the exact FFX-60fps commit the mod was tested with, and the
-game version (Steam build id).
+game version (Steam build id). FFX-60fps (20 Dec 2026): the owner's build of 18 October 2026; a tester (issue #3)
+found that the public pre-release 0.4 (17 October 2026) works, and the player docs suggest it when the game closes at
+startup with a newer one.
 
 ## 5. Before the first tag
 
 - [x] LICENSE (ours) + THIRD-PARTY-NOTICES (OpenXR Apache-2.0; credits for the rest) at the repo root
 - [x] both copied into the release zip by the packaging script
 - [x] `tools/package-release.ps1`: builds, assembles the zip from a clean folder (never from the live mod folder - it has the ini, logs and captures), writes a SHA-256 next to it
-- [x] version: one place (`ffxvr.csproj` `<Version>`, now `0.1.0-alpha.2`) flowing into the assembly's informational version,
+- [x] version: one place (`ffxvr.csproj` `<Version>`, now `0.2.0-alpha.1`) flowing into the assembly's informational version,
   the manifest, and (through `src/native/ffxvr_version.h`, written by build-mod) the native DLL's `ffxvr_build_info`; both
   shown in the F8 overlay's header (the version, the native one in its tooltip), in the Developer tab, and at the top of
   `ffxvr_diag.log`; package-release names the zip from it.
@@ -299,6 +301,11 @@ public tag, have a second person run them on a separate install.
 `Install.cmd`, `Check setup.cmd` and `Play.cmd` at its root and `tools\check-setup.ps1`; the steps below are unchanged,
 with `0.1.0-alpha.2` for the version.
 
+**For 0.2.0-alpha.1 (December 2026)** the same delivery (a pre-release), now on Fahrenheit 1.0.0 and .NET 11, with a
+second asset, `ffxvr.zip`, for Fahrenheit's mod manager. The work is on the branch `release-0.2`: `publish-release.ps1`
+works only on a clean `master`, so `release-0.2` is merged into `master` first (by the owner). Run step 2 with
+`FFXVR_RELEASE=1`. What has been tried in the headset so far, and what not: `docs/fahrenheit-1.0.md`, "Phase 3".
+
 **The script (from 0.1.0-alpha.2): `tools\publish-release.ps1`** (or double-click `tools\Publish-Release.cmd`) does steps
 4-8 and step 1's CHANGELOG date, asking before anything that can't be taken back. It checks for a clean master that is up
 to date with GitHub and an unused tag; dates the CHANGELOG entry and commits it ("Release <version>"); removes this
@@ -313,19 +320,22 @@ at the zip. `-DryRun` does everything up to the notes and stops. A stopped run c
 and a tag it made on the same commit (pushed or not) is reused, so a run that stopped after the push only makes the GitHub
 release. You still do steps 1 (the version and the CHANGELOG entry), 2 (the checks) and 3 (build and try it) yourself.
 
-1. **Version.** Set `<Version>` in `src/managed/ffxvr.csproj` (e.g. `0.1.0-alpha.2`); move the CHANGELOG entry from
+1. **Version.** Set `<Version>` in `src/managed/ffxvr.csproj` (e.g. `0.2.0-alpha.1`); move the CHANGELOG entry from
    "unreleased" to the date. Commit. Nothing else holds the version.
-2. **Checks.** `python3 tests/pins.py` exits 0 (it needs only Python 3: the versions, the Fahrenheit zip name, the
-   prerequisites and the docs agree, and every tools `.ps1` passes its static checks). Section 5's printf greps print
+2. **Checks.** The pins with the release switch exit 0: `FFXVR_RELEASE=1 python3 tests/pins.py` (Git Bash or WSL; in
+   PowerShell `$env:FFXVR_RELEASE = '1'; python tests/pins.py`). It needs only Python 3: the versions, the Fahrenheit
+   zip name, the prerequisites and the docs agree, and every tools `.ps1` passes its static checks; with
+   `FFXVR_RELEASE=1` a placeholder still in a doc (a one-token `NAME_TBD`, such as the `FFX60FPS_VERSION_TBD` once used
+   for the FFX-60fps version) is a FAIL instead of a SKIP. Also `bash tests/odsword/run.sh` (g++). Section 5's printf greps print
    nothing but the known hits; `git status` is clean; `git ls-files` has nothing
    new that should not be public (no art, no game data, no personal paths); the docs' relative links and image paths
    resolve; every F8 label the docs quote is in the code.
 3. **Build and try it** on the game PC (`tools\build-mod.ps1`).
 4. **Package**, from the clean, committed checkout (no tag is needed yet: the zip is named by `-Version`):
-   `powershell -ExecutionPolicy Bypass -File .\tools\package-release.ps1 -Version 0.1.0-alpha.2`
-   (it warns if `-Version` is not the csproj's, or if the tree is dirty). Out: `dist\ffx-vr-0.1.0-alpha.2.zip` and its
+   `powershell -ExecutionPolicy Bypass -File .\tools\package-release.ps1 -Version 0.2.0-alpha.1`
+   (it warns if `-Version` is not the csproj's, or if the tree is dirty). Out: `dist\ffx-vr-0.2.0-alpha.1.zip` and its
    `.sha256`, `dist\ffxvr.zip` (for Fahrenheit's mod manager) and its `.sha256`, and, when a target art pack is in the game's mod folder (`art\targets\`, or `-ArtDir`; the bar art
-   `art\odbar\`, or `-BarArtDir`), `dist\ffxvr-target-art-0.1.0-alpha.2.zip` and its `.sha256` (its listing shows which
+   `art\odbar\`, or `-BarArtDir`), `dist\ffxvr-target-art-0.2.0-alpha.1.zip` and its `.sha256` (its listing shows which
    packs went in). Read the listing it prints: `Install.cmd`, `Check setup.cmd`, `Play.cmd`, `README.md`, `TESTING.md`,
    `LICENSE`, `THIRD-PARTY-NOTICES`, `docs\img\` (two PNGs), `mod\ffxvr\` (seven files, `ffxvr.pdb` among them, and the two hand packs),
    `tools\` (with `check-setup.ps1`); no `art\` in the mod zip.
@@ -341,10 +351,10 @@ release. You still do steps 1 (the version and the CHANGELOG entry), 2 (the chec
    `paths.local.ps1`: if the game is found through that file, set `FFXVR_GAME_DIR` for the test.
    If anything needs a fix: fix, commit, package again. Nothing has been published yet.
 6. **Tag and push**, only after the smoke test passed, on the commit that was packaged:
-   `git tag -a v0.1.0-alpha.2 -m "FFX VR 0.1.0-alpha.2"`, `git push origin master`, `git push origin v0.1.0-alpha.2`.
+   `git tag -a v0.2.0-alpha.1 -m "FFX VR 0.2.0-alpha.1"`, `git push origin master`, `git push origin v0.2.0-alpha.1`.
 7. **GitHub**: make the repository public and check that Issues are enabled (section 5's GitHub item; the whole history
    and every commit's author e-mail become public with it).
-8. **GitHub release** from the tag: title `FFX VR 0.1.0-alpha.2`, tick "Set as a pre-release", body from
+8. **GitHub release** from the tag: title `FFX VR 0.2.0-alpha.1`, tick "Set as a pre-release", body from
    `.github/release-template.md` + the CHANGELOG entry + the SHA-256 values; attach the mod zip, its `.sha256`, `ffxvr.zip`
    and its `.sha256`, the art zip and its `.sha256`. The art zip is AI-generated art: the release notes say so (the template has the sentence).
 9. **Your own setup afterwards.** The release defaults are for players; for development keep (or restore) the diagnostics
