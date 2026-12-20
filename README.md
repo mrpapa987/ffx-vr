@@ -208,6 +208,18 @@ Quest buttons above are here:
 
 Other controllers on SteamVR get SteamVR's own remapping of the Quest layout.
 
+## Other tools: RivaTuner, Special K, administrator
+
+These follow Fahrenheit's compatibility guide (`Check setup.cmd` checks the first and the last):
+
+- **RivaTuner Statistics Server (RTSS, also MSI Afterburner's overlay):** turn on *Setup > General > Compatibility
+  properties > "Use Microsoft Detours API hooking"*. Without it Fahrenheit's screens (F7, the save and load screen) and
+  FFX VR's F8 window do not show.
+- **Special K:** turn its crash handler (`UseCrashHandler`) off for the game. Fahrenheit may still write crash logs for
+  errors that are not crashes while it runs: say so in a bug report. Use mainline Special K, not the old UnX.
+- **Never run the game or Fahrenheit as administrator** (it does not work). If `FFX.exe` shows a small shield, untick
+  *Properties > Compatibility > "Run this program as an administrator"*.
+
 ## Known issues
 
 - **Stick turning can still ghost** (a faint double image while turning with the right stick). Turning

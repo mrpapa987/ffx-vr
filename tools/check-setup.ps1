@@ -236,7 +236,7 @@ function Invoke-FfxvrSetupCheck {
     # -------- this folder
     Write-CsSection 'This folder'
     $adm = Test-CsAdmin
-    if ($adm -eq $true) { Add-CsResult WARN 'Administrator' 'this window runs as administrator' 'run the game and the tools normally, not "Run as administrator" (the mod is tested that way; its docs say Fahrenheit does not start elevated)' }
+    if ($adm -eq $true) { Add-CsResult WARN 'Administrator' 'this window runs as administrator' 'run the game and the tools normally, not "Run as administrator": Fahrenheit''s compatibility guide says it does not work as administrator and is not supported that way, and a game started from here would be elevated too' }
     elseif ($adm -eq $false) { Add-CsResult PASS 'Administrator' 'not elevated' }
     else { Add-CsResult INFO 'Administrator' 'could not be checked here' }
     if ($here -match '[\[\]]') {
@@ -333,6 +333,25 @@ function Invoke-FfxvrSetupCheck {
             }
         }
     }
+    # Windows' "Run this program as an administrator" (the file's Properties > Compatibility; the small shield on its icon)
+    # on FFX.exe or Fahrenheit's stage 0: Fahrenheit's compatibility guide says the game and Fahrenheit must never run as
+    # administrator (it does not work). Windows keeps that choice as RUNASADMIN in the program's AppCompatFlags\Layers
+    # value, for this user (HKCU) or for all users (HKLM). Read only.
+    $elev = @()
+    $progs = @()
+    if ($game) { $progs += (Join-Path $game 'FFX.exe') }
+    if ($fh) { $progs += (Join-Path $fh 'bin\fhstage0.exe') }
+    foreach ($lk in @('HKCU:\Software\Microsoft\Windows NT\CurrentVersion\AppCompatFlags\Layers', 'HKLM:\SOFTWARE\Microsoft\Windows NT\CurrentVersion\AppCompatFlags\Layers')) {
+        $vals = Get-CsRegValues $lk
+        if ($null -eq $vals) { continue }
+        foreach ($n in $vals.Keys) {
+            if (-not (@($progs | Where-Object { [string]::Equals("$n", $_, [StringComparison]::OrdinalIgnoreCase) }).Count -gt 0)) { continue }
+            if ("$($vals[$n])" -match '(?i)\bRUNASADMIN\b') { $elev += [IO.Path]::GetFileName("$n") }
+        }
+    }
+    if ($elev.Count -gt 0) {
+        Add-CsResult FAIL 'Run as admin' (((@($elev | Sort-Object -Unique)) -join ', ') + ' is set to run as administrator (Windows compatibility setting)') 'right-click it > Properties > Compatibility, untick "Run this program as an administrator" (also under "Change settings for all users"): Fahrenheit does not work as administrator'
+    } elseif ($progs.Count -gt 0) { Add-CsResult PASS 'Run as admin' 'FFX.exe and Fahrenheit are not set to run as administrator' }
     # Fahrenheit's mod manager (1.0) writes mods\loadorder again when Play is pressed in it, from the list it read when it
     # started: Install.cmd refuses while it is open.
     if ($procs -contains 'fhmodmgr') { Add-CsResult WARN 'Mod manager' 'Fahrenheit''s mod manager (fhmodmgr.exe) is open' 'close it before you run Install.cmd: when you press Play in it, it writes the load order again from the list it read when it started' }
@@ -584,7 +603,7 @@ function Invoke-FfxvrSetupCheck {
     $other = 0
     if (@($procs | Where-Object { $_ -eq 'RTSS' }).Count -gt 0) {
         $other++
-        Add-CsResult INFO 'RivaTuner (RTSS)' 'running (RivaTuner Statistics Server; MSI Afterburner''s overlay is this too). It hooks the same Direct3D calls as Fahrenheit' '' 'if you have problems (no F7 or F8 window, no save screen), close it and try again. Fahrenheit''s compatibility guide: turn on "Use Microsoft Detours API hooking" in its Setup > General > Compatibility properties'
+        Add-CsResult INFO 'RivaTuner (RTSS)' 'running (RivaTuner Statistics Server; MSI Afterburner''s overlay is this too). It hooks the same Direct3D calls as Fahrenheit' '' 'Fahrenheit needs one setting in it: Setup > General > Compatibility properties > "Use Microsoft Detours API hooking" turned on. Without it Fahrenheit''s own screens (F7, its save and load screen) and the F8 window do not show. If you have problems even so, close it and try again'
     }
     # Special K: its own program running (SKIF), or its DLL under its own name next to FFX.exe. A Special K DLL placed in
     # the game folder under another name (dxgi.dll, d3d11.dll: a "local" install) is not told apart from other tools'
@@ -594,7 +613,7 @@ function Invoke-FfxvrSetupCheck {
     if ($game -and (Test-Path -LiteralPath (Join-Path $game 'SpecialK32.dll'))) { $sk += 'SpecialK32.dll is in the game folder' }
     if ($sk.Count -gt 0) {
         $other++
-        Add-CsResult INFO 'Special K' (($sk -join '; ') + '. It hooks the same Direct3D calls as Fahrenheit') '' 'if you have problems (crashes, crash logs without a crash), close it (or take it out of the game folder) and try again. Fahrenheit''s compatibility guide: turn UseCrashHandler off for the game in Special K'
+        Add-CsResult INFO 'Special K' (($sk -join '; ') + '. It hooks the same Direct3D calls as Fahrenheit') '' 'Fahrenheit asks for Special K''s crash handler to be off for the game (UseCrashHandler, in SKIF or the game''s Special K settings). Even then Special K can make Fahrenheit write crash logs and dumps for errors that are not crashes: say that you use it in a bug report. Use mainline Special K, not the old UnX for this game (no longer supported). If you have problems, close it (or take it out of the game folder) and try again'
     }
     if ($other -eq 0) { Add-CsResult INFO 'Other tools' 'RivaTuner (RTSS) and Special K: not found running (a Special K DLL in the game folder under another name, such as dxgi.dll or d3d11.dll, is not detected by this check)' }
     elseif ($sk.Count -eq 0) { Add-CsResult INFO 'Special K' 'not found running (a Special K DLL in the game folder under another name, such as dxgi.dll or d3d11.dll, is not detected by this check)' }

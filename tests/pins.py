@@ -841,7 +841,7 @@ check('check-setup: .NET and Visual C++ x86 FAIL, x64 WARN (Get-FfxvrPrereqs)',
 check('check-setup: WARN while fhmodmgr runs; INFO for RTSS, Special K and the newest crash log',
       "if ($procs -contains 'fhmodmgr') { Add-CsResult WARN 'Mod manager'" in cs and "Add-CsResult INFO 'RivaTuner (RTSS)'" in cs
       and "Add-CsResult INFO 'Special K'" in cs and "Add-CsResult INFO 'Crash logs'" in cs
-      and cs.count('if you have problems') == 2 and 'your user name' in cs
+      and cs.lower().count('if you have problems') == 2 and 'your user name' in cs
       and cs.count('under another name, such as dxgi.dll or d3d11.dll, is not detected by this check') == 2
       and "Join-Path $game 'SpecialK32.dll'" in cs and re.search(r'^exit \$c\.FAIL\s*$', cs, re.M) is not None)
 # The log lines it looks for are the ones our hook guard writes (src/managed/hook_guard.cs) and Fahrenheit 1.0.0 writes
@@ -1086,6 +1086,16 @@ check('C: the player docs no longer send people to ffxvr_diag.prev.log or the mo
       not prev and all('fahrenheit-logs' in read(rel) for rel in ('README.md', 'packaging/README-zip.md', 'docs/tester-checklist.md',
                                                                   'INSTALL-ALPHA.md', '.github/ISSUE_TEMPLATE/bug_report.yml')),
       ', '.join(prev) or 'ok')
+
+# ---- D. RivaTuner, Special K and administrator: guide-compat's advice, in our words
+check('D: check-setup gives RivaTuner\'s Detours setting and Special K\'s crash-handler setting (and UnX), and FAILs a RUNASADMIN compatibility flag',
+      '"Use Microsoft Detours API hooking" turned on' in cs and "crash handler to be off for the game (UseCrashHandler" in cs and 'not the old UnX' in cs
+      and r"'HKCU:\Software\Microsoft\Windows NT\CurrentVersion\AppCompatFlags\Layers'" in cs
+      and r"'HKLM:\SOFTWARE\Microsoft\Windows NT\CurrentVersion\AppCompatFlags\Layers'" in cs
+      and "-match '(?i)\\bRUNASADMIN\\b'" in cs and "Add-CsResult FAIL 'Run as admin'" in cs and "(Join-Path $fh 'bin\\fhstage0.exe')" in cs)
+miss = [f'{rel}: {s}' for rel in ('docs/setup.md', 'README.md', 'packaging/README-zip.md')
+        for s in ('Use Microsoft Detours API hooking', 'UseCrashHandler', 'Run this program as an administrator') if s not in read(rel)]
+check('D: setup.md, README.md and the zip\'s README give the same three pieces of advice', not miss, '; '.join(miss) or 'ok')
 
 print()
 print('FAILED: %d check(s)' % fails if fails else 'All pins pass')

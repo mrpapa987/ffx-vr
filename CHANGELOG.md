@@ -95,6 +95,12 @@ FFX VR now follows what Fahrenheit 1.0's guides ask of a mod (error reporting, d
   zip of that folder is the whole bug report. `ffxvr_diag.prev.log` is gone (every session keeps its own folder). Only
   when that folder cannot be found does the mod write into its own folder, as before, and the log's first line says so.
   Pictures and other captures stay in the mod folder.
+- **RivaTuner, Special K, administrator** (Fahrenheit's compatibility guide): `Check setup.cmd`, the README and the zip's
+  README now give the settings Fahrenheit needs. RivaTuner (RTSS): turn on "Use Microsoft Detours API hooking"
+  (*Setup > General > Compatibility properties*), or Fahrenheit's screens (F7, save and load) and F8 do not show.
+  Special K: turn its crash handler (`UseCrashHandler`) off for the game; crash logs without a crash can still appear
+  while it runs. `Check setup.cmd` now also fails when Windows is set to run `FFX.exe` or Fahrenheit's `fhstage0.exe` as
+  administrator (*Properties > Compatibility*), which Fahrenheit does not support.
 - **`Play.cmd` zips that folder for you** when the game closes (`logs\run-<date>-<time>-fahrenheit-logs-<session>.zip`)
   and names it; `Check setup.cmd` names the newest session in which FFX VR ran and reads FFX VR's logs there.
 

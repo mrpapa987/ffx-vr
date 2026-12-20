@@ -66,10 +66,19 @@ configuration (16 October 2026, on a source build of Fahrenheit) is in "History"
   `build-mod.ps1`, `install-texture-pack.ps1` and `check-setup.ps1` all use it: a line that is our id once trimmed is
   ours and is written back as exactly the id, once; blank lines go (Fahrenheit 1.0 does not start with one); every
   other line stays as it is. `check-setup.ps1` says PASS only for an exact `ffxvr` line in a file without a blank line.
-- **Other tools.** RivaTuner (RTSS) and Special K hook the same Direct3D calls. `check-setup.ps1` always prints an INFO
-  line about them: RTSS when it is running; Special K when it is running or its `SpecialK32.dll` is in the game
-  folder (a Special K DLL there under another name, such as `dxgi.dll`, is not detected, and the line says so); and
-  "not found running" otherwise. When one is found: if you have problems, close it and try again.
+- **Other tools** (Fahrenheit's `docs/guides/guide-compat.md`, in our words). RivaTuner (RTSS) and Special K hook the
+  same Direct3D calls. **RivaTuner** must have *Setup > General > Compatibility properties >
+  "Use Microsoft Detours API hooking"* on: without it Fahrenheit's user interface (F7, its save and load screen) does not show, and neither does
+  F8. **Special K**: its crash handler (`UseCrashHandler`) must be off for the game; Fahrenheit may still write crash logs
+  and dumps for exceptions that are not crashes while it runs (unavoidable, says upstream). Fahrenheit supports mainline
+  Special K, not UnX (Untitled Project X, no longer maintained). `check-setup.ps1` always prints an INFO line about
+  them: RTSS when it is running (with the Detours setting); Special K when it is running or its `SpecialK32.dll` is in
+  the game folder (with the crash-handler setting; a Special K DLL there under another name, such as `dxgi.dll`, is not
+  detected, and the line says so); and "not found running" otherwise. Still a problem: close it and try again.
+- **Never as administrator** (guide-compat: it does not work and is not supported). `check-setup.ps1` WARNs when its own
+  window is elevated, and FAILs when Windows is set to run `FFX.exe` or `bin\fhstage0.exe` as administrator (the
+  file's *Properties > Compatibility*, kept as `RUNASADMIN` under `AppCompatFlags\Layers` in HKCU or HKLM), with the fix:
+  untick "Run this program as an administrator".
 
 ### History: the October 2026 game patch and the Fahrenheit alphas
 
