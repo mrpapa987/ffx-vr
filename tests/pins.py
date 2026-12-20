@@ -1233,6 +1233,18 @@ writes_state = [f'{rel}:{n}' for rel in ('packaging/install-mod.ps1', 'tools/che
 check('settings: install-mod never creates, overwrites or deletes the settings (only set-logging writes them) and says where they are kept',
       not writes_state and 'your settings are kept, in Fahrenheit' in im2 and "Your settings are kept in Fahrenheit's state folder" in im2
       and "-Profile Release -IniPath $sf.Path" in im2, ', '.join(writes_state) or 'ok')
+# Review of the round: a failed migration leaves no unverified copy behind; a header line of the ini cannot cut keys off;
+# one rolling set-logging backup; -Purge keeps an old ffxvr.ini that has not been moved yet.
+mig_catch = gs_mig[gs_mig.find('catch (Exception e) {', i_w):i_mv]
+check('settings: a failed migration puts the state file back as it was (no settings) before holding the session; header lines of the ini go in as comments',
+      'gs_write_all(_gs_rest.Length > 0 ? gs_compose("") : "");' in mig_catch and mig_catch.find('gs_write_all(') < mig_catch.find('return -2;')
+      and 0 <= gs_mig.find('text = gs_headers_commented(text);') < i_w and 'private static string gs_headers_commented(string text)' in ss_cs
+      and re.search(r'gs_set_aside\(bytes, .*?\)\) \{ _gs_hold = true; return null; \}[\s\S]{0,400}?try \{ gs_write_all\(""\); \}', gs_open) is not None)
+check('settings: set-logging keeps one rolling <file>.set-logging.bak (not a new file in the state folder at every run) and refuses a damaged text',
+      '$bak = "$ini.set-logging.bak"' in sl and 'Get-Date' not in sl[sl.find('# ---------------------------------------------------------------- write'):]
+      and 'if (Test-FfxvrSettingsDamaged $text) {' in sl)
+check('settings: install-mod -Uninstall -Purge keeps an old ffxvr.ini (settings not moved yet), found through Get-FfxvrSettingsFile',
+      '$sfP = Get-FfxvrSettingsFile $fh' in im2 and '-not ($keepIni -and $_.Name -eq $iniName)' in im2 and 'if ($depthNote -or $keepIni) {' in im2)
 check('settings: check-setup prints where the settings are and whether ffxvr.ini was moved',
       "Add-CsResult INFO 'Settings' (\"in Fahrenheit's global state" in cs and '$sf.Migrated.Count -gt 0' in cs
       and "still in the old mods\\ffxvr\\ffxvr.ini" in cs)

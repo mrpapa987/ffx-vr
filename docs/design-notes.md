@@ -9475,6 +9475,30 @@ place; Fahrenheit's F7 is not used), when they are saved and what the text looks
 **Tools**: `tools\paths.ps1` `Get-FfxvrSettingsFile` applies the mod's rule (`Get-FfxvrSettingsKind`: the state file
 with settings, else an old ini with settings, else none, a damaged state file counting as none) and is the only way the
 tools find the settings; `Read-FfxvrSettingsText` reads shared. `set-logging.ps1` edits that file's settings part (game
-closed, a `.bak` next to it), `check-setup.ps1` prints where the settings are and whether they were moved, `run-ffx.ps1`
+closed, one rolling `<file>.set-logging.bak` next to it), `check-setup.ps1` prints where the settings are and whether they were moved, `run-ffx.ps1`
 collects them, `install-mod.ps1` never writes them and says where they are. `tests/pins.py` pins the store, the rename
 (never a delete), the helper's use and that nothing writes `ffxvr.ini` any more.
+
+**Review of the round (same day).** Changes after an independent review of the five commits:
+- a migration whose write or read-back fails now puts the state file back as it was (empty, or only its later
+  sections) before holding the session. Before, a copy that was written but failed the compare stayed in the state
+  file, so the next launch took it for the settings ("both present: the state file wins") instead of trying again;
+- a line of the old ini that reads as a section header (`[name]`, never a key for `ini_kv`) goes in as a comment
+  (`# [name]`): as a header it would have ended the settings part and hidden every key after it (and made the
+  read-back fail at every launch);
+- an old ini with keys and NUL bytes is still not moved, but now says so in F8 (amber) and in `ffxvr_diag.log`, not
+  only in an Info line: from the first save on, the defaults in the state file win over it;
+- a damaged state file is emptied as soon as its `.bad` copy is made and flushed, so a session that then saves nothing
+  (a failed migration) does not leave it to be copied again, as `.bad-<time>`, at every launch;
+- a load that throws shows an amber F8 line too (it saves nothing that session);
+- `set-logging.ps1` keeps one rolling copy, `<file>.set-logging.bak`, instead of a new timestamped `.bak` at every
+  run: the copies would pile up in Fahrenheit's state folder, and each differs from the file only in the diagnostic
+  keys that run changed. It also refuses a damaged file given with `-IniPath`;
+- `install-mod.ps1 -Uninstall -Purge` keeps an old `ffxvr.ini` (settings the mod has not moved yet) and names it, so
+  "-Purge never deletes settings" holds before the first start too; `ffxvr.ini.migrated` still goes with the folder.
+- kept as it was, on purpose: the `.bad` copy in `state\global\ffxvr\`. It is made only when the file is damaged, never
+  read, sits next to the file it rescues, and nothing in Fahrenheit 1.0.0 lists or cleans that folder; in the mod
+  folder it would go with `-Purge`. The unbuffered second FileStream on Fahrenheit's handle is kept too: Fahrenheit's
+  own stream is buffered (4 KB), and whether a re-read after `Seek(0)` comes from its buffer depends on .NET's
+  internals; with `bufferSize` 1 every read and write is one system call at an explicit offset. Neither stream is ever
+  disposed, and both stay referenced by the module, so the shared handle is never finalized.

@@ -271,7 +271,7 @@ checks): **they have not run yet.** First, for Phase 2:
       ignored. (4) **hand edit**, game closed: change a value in Notepad, start: it is used. (5) **while running**:
       Notepad on the state file (does it open? can it save? either way the game must not lose settings);
       `set-logging.ps1 -Profile Verbose` refuses; `Check setup.cmd` reads it. (6) `set-logging.ps1 -Profile Dev` then
-      `-Profile Release` with the game closed, before and after the move (the right file each time, a `.bak` next to
+      `-Profile Release` with the game closed, before and after the move (the right file each time, one `.set-logging.bak` next to
       it). (7) **reset**: rename the state file with the game closed: defaults, and a new file at the first change.
       (8) **damaged**: put a few NUL bytes in a copy (a hex editor) with the game closed: one start, `.bad` beside it,
       amber line in F8, defaults. (9) `Install.cmd` over the install and `-Uninstall` / `-Uninstall -Purge`: the state

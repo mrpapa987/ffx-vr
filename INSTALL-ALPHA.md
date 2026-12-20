@@ -316,4 +316,4 @@ diagnostics (also build-7's hooks and watchdog, the load profiler's sampler, bat
 HD-cache pool hooks and the ntdll reservation patch: they cost frame time and change how the game runs; the research
 logs under F8 > Developer > Inspect, for spheres, weapons and battle commands, are separate switches it leaves alone) and
 `.\tools\set-logging.ps1 -Profile Release` turns them all off again. Both edit the settings in place (the global state
-file, or an old `ffxvr.ini` the mod has not moved yet) with the game closed, and keep a timestamped `.bak` next to it. The F8 overlay's header shows an amber "log: N on" while any is on (hover it for the list).
+file, or an old `ffxvr.ini` the mod has not moved yet) with the game closed, and keep a copy of the file as it was next to it (`<file>.set-logging.bak`, one, replaced each time). The F8 overlay's header shows an amber "log: N on" while any is on (hover it for the list).

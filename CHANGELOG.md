@@ -108,11 +108,12 @@ FFX VR now follows what Fahrenheit 1.0's guides ask of a mod (error reporting, d
   - **Editing by hand:** only with the game closed (the game holds the file open while it runs). Notepad opens it.
   - **Starting again from the defaults:** with the game closed, delete or rename that file. `Install.cmd` and
     `install-mod.ps1 -Uninstall` (also with `-Purge`) never create, change or delete it, so an update or a reinstall
-    keeps your settings.
+    keeps your settings. `-Purge` also keeps an old `ffxvr.ini` the mod has not moved yet.
   - A damaged settings file (after a power cut, say) is kept as `FFXVR.FFXVRModule.bad` next to it, and the defaults
     are used. The `ffxvr.ini.bak` copies are not made any more; old ones can be deleted.
   - `tools\set-logging.ps1` and `install-mod.ps1 -ResetLogging` work before and after the move: they change whichever
-    file the mod will read at its next start.
+    file the mod will read at its next start, with the game closed, and keep one copy of it as it was next to it
+    (`<file>.set-logging.bak`, replaced at each run).
   - Fahrenheit's F7 settings screen is not used for FFX VR's settings yet: a mod cannot change or save a value there.
     Questions for Fahrenheit's developers are in `docs/fahrenheit-1.0.md`.
 - **RivaTuner, Special K, administrator** (Fahrenheit's compatibility guide): `Check setup.cmd`, the README and the zip's
