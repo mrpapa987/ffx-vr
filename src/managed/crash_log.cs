@@ -28,7 +28,7 @@ namespace FFXVR;
 // Both write to the module log and, once the native helper is bound, to ffxvr_diag.log (d7_log), and never throw. The
 // module log gets the multi-line exception text unstamped, ffxvr_diag.log stamps every line: they line up by the first line.
 // The native side's counterpart (the CRT's fatal paths, ffxvr_native.cpp crash_hooks_install) follows the same setting: it
-// travels as bit 2 of ffxvr_log_config's first argument (logging.cs log_push), before ffxvr_init, which installs them.
+// travels as the value 2 in ffxvr_log_config's first argument (logging.cs log_push), before ffxvr_init, which installs them.
 public sealed unsafe partial class FFXVRModule {
 
     private const int k_fce_max = 20;                // sites a session, and again sites a start window

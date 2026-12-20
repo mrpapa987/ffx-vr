@@ -8,6 +8,7 @@
 #   - the Fahrenheit version policy            Get-FfxvrFhVerdict
 #   - the Visual C++ version comparison        Get-FfxvrVcState
 #   - the load order's lines                   Get-FfxvrLoadOrder
+#   - a session logs folder's name as a time   Get-FfxvrLogSessionTime (Fahrenheit's logs\<yyyyMMdd_HHmmss>\)
 #   - "is this override a full path"           Test-FfxvrFullPath, and Find-FfxvrFh with a wrong FFXVR_FH_DIR (set for
 #                                              this process only, and put back)
 # Then it shows, without judging, what the detection finds on this PC. One line a case, PASS or FAIL, and a one-line
@@ -124,6 +125,26 @@ try {
         $shown = '(no lines)'
         if ($c[1] -ne '') { $shown = $c[1] }
         Test-StCase ($c[0] + ' ' + $shown) $got ($c[2] + ' Had ' + $c[3] + ' Changed ' + $c[4])
+    }
+
+    # ---------------------------------------------------------------- a session logs folder's name (0.2.0-alpha.1)
+    Write-Host ''
+    Write-Host '[Get-FfxvrLogSessionTime: a folder under Fahrenheit''s logs, named yyyyMMdd_HHmmss (UTC)]'
+    $sessCases = @(
+        @('20261220_134501', '2026-12-20 13:45:01'),
+        @('20270101_000000', '2027-01-01 00:00:00'),
+        @('notes', 'none'),
+        @('20261220_134501_2', 'none'),
+        @('20261220_1345', 'none'),
+        @('20261340_000000', 'none'),
+        @(' 20261220_134501', 'none'),
+        @('2026122_1345011', 'none')
+    )
+    foreach ($c in $sessCases) {
+        $st = Get-FfxvrLogSessionTime $c[0]
+        $got = 'none'
+        if ($null -ne $st) { $got = $st.ToString('yyyy-MM-dd HH:mm:ss', [Globalization.CultureInfo]::InvariantCulture) }
+        Test-StCase ("'" + $c[0] + "'") $got $c[1]
     }
 
     # ---------------------------------------------------------------- an override must be a full path

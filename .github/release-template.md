@@ -44,6 +44,6 @@ SHA-256: `[paste from ffxvr-target-art-X.Y.Z.zip.sha256]`
 [from the CHANGELOG / README]
 
 **Bugs:** please report them in this repository's Issues with the output of `Check setup.cmd` and the logs from
-`Play.cmd` (`tools\run-ffx.ps1`), never to
+`Play.cmd` (`tools\run-ffx.ps1`; above all the zip of Fahrenheit's logs folder of that session, which it makes), never to
 the Fahrenheit or FFX-60fps projects. Fahrenheit's crash logs (`fahrenheit\crash\*.log`) contain your Windows user
 name: look before you post one, and send a `.dmp` only privately. Unofficial fan mod; not affiliated with Square Enix. No game files included.

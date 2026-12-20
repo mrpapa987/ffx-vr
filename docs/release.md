@@ -31,6 +31,9 @@ building anything:
         controls.png, controls-chords.png   the controller diagrams (the .svg sources stay in the repository)
       mod/ffxvr/
         ffxvr.dll, ffxvr.deps.json, ffxvr.runtimeconfig.json, ffxvr.manifest.json
+        ffxvr.pdb               (0.2.0-alpha.1) the managed DLL's debug information: Fahrenheit's distribution guide asks
+                                for it ("required to properly analyze crashes"); path-mapped, so it names no folder of
+                                the PC that built it (below)
         ffxvr_native.dll
         openxr_loader.dll       Khronos OpenXR loader, 32-bit (Apache-2.0)
         hands/generic-glove/, hands/generic/   our generic hand packs (hand.json, right.glb; MIT). A fresh install
@@ -76,8 +79,16 @@ git-ignored. The script builds with `build-mod.ps1 -NoDeploy` (works without the
 installed), takes the managed files from the build folder that has the manifest, and
 assembles everything in a fresh staging folder, never from the live mod folder (that has the
 ini, logs and captures). `-SkipBuild` packs the existing build but refuses if any source
-file is newer than the DLLs. It warns if a packed DLL contains a `C:\Users\<name>\` path
-(debug-info paths; ours are `C:\projects\FFX-VR\...`, which is fine).
+file is newer than the DLLs.
+
+**No personal paths (0.2.0-alpha.1).** `ffxvr.csproj` maps the repository root to `/_/` (`PathMap`: the pdb's source file
+names, the pdb path in the DLL, every `[CallerFilePath]` string) and turns Source Link off (its table would be keyed by the
+local path); the native project links with `/PDBALTPATH:%_PDB%` (the DLL names only `ffxvr_native.pdb`). Before zipping,
+`package-release.ps1` reads every file of `mod\ffxvr\` (as Latin-1 and as UTF-16 at both alignments; a portable pdb's
+path parts as length-prefixed strings) and prints each DLL's CodeView pdb path. It **refuses to package** when a file holds
+the builder's user folder (`$env:USERPROFILE`), a `\Users\<name>\` path (only a note for `openxr_loader.dll`, Khronos's
+prebuilt binary, which is shipped as it is), or when one of our DLLs names its pdb by a full local path. Rebuild from a
+clean `bin\` / `obj\` if it does.
 
 **The optional target art zip.** Next to the mod's zip, `package-release.ps1` also makes
 `ffxvr-target-art-<label>.zip` (+ `.sha256`) when an art pack is on the packing PC: the Bushido target art (in
@@ -95,7 +106,8 @@ mod draws its plain overdrive bar."). Without a pack the step prints a note and 
 (a guard fails the package on any `art\` folder there). Attach it to the GitHub release as a separate, optional download.
 **Nexus and other hosts ask whether a file contains AI-generated content: tick that disclosure for the art zip.**
 
-Not in the zip: `ffxvr.ini` (the mod writes it on first run), `.pdb`, logs, captures, bone
+Not in the zip: `ffxvr.ini` (the mod writes it on first run), `ffxvr_native.pdb` (deferred: `docs/fahrenheit-1.0.md`),
+Fahrenheit or any of its DLLs (its distribution guide: never), logs, captures, bone
 labels, `.bak`, the target art packs (a separate optional zip, above); Fahrenheit and FFX-60fps (separate projects, own licences and releases; the
 README sends players to them). The README puts the HD texture pack last, as an optional
 "later" step: most players won't start with it.
@@ -196,7 +208,8 @@ game version (Steam build id).
   target placement (`od_targets_dist2` 0.76, `od_targets_size` 1.6, `od_targets_time` 2)
 - [x] debug-only defaults: every diagnostic off for a fresh install (diag_load_lines 1 -> 0; the new diag_verbose gates
   the periodic lines, the legacy markers' 1 s "window:" line, the camera trace and Ctrl+F9's 100 MB dump);
-  `ffxvr_diag.log` per session and capped at 4 MB (64 MB while any diagnostic is on); `tools/set-logging.ps1 -Profile
+  `ffxvr_diag.log` per session and capped at 4 MB (64 MB while any diagnostic is on; since 0.2.0-alpha.1 in Fahrenheit's
+  `logs\<session>\` folder, so no `.prev.log`); `tools/set-logging.ps1 -Profile
   Release|Verbose|Dev` (players are pointed at Verbose: more logging, no hooks; Dev is the developer's set); hands_dev was
   already 0
 - [x] `git ls-files` audit (2 Nov 2026): no personal paths, no game files, captures or binaries; three research notes

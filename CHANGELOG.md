@@ -89,6 +89,14 @@ FFX VR now follows what Fahrenheit 1.0's guides ask of a mod (error reporting, d
   words" FFX VR wrote at a crash (0.1.0-alpha.2's headset-start crash logging) are now a developer option, off by default:
   F8 > Developer > Logging & status > "crash last words" (`diag_crash_lastwords`, at the next launch).
   `tools\set-logging.ps1 -Profile Release` turns it off.
+- **FFX VR's logs are in Fahrenheit's logs folder for the session.** Fahrenheit 1.0 gives every game session a folder of
+  its own, `<game folder>\fahrenheit\logs\<date>_<time>\` (the session's start, in UTC), with its own logs and one per
+  mod. `ffxvr_diag.log`, `ffxvr_native.log` and FFX VR's other logs now go there too, instead of the mod folder, so one
+  zip of that folder is the whole bug report. `ffxvr_diag.prev.log` is gone (every session keeps its own folder). Only
+  when that folder cannot be found does the mod write into its own folder, as before, and the log's first line says so.
+  Pictures and other captures stay in the mod folder.
+- **`Play.cmd` zips that folder for you** when the game closes (`logs\run-<date>-<time>-fahrenheit-logs-<session>.zip`)
+  and names it; `Check setup.cmd` names the newest session in which FFX VR ran and reads FFX VR's logs there.
 
 ### Fixed
 
@@ -145,8 +153,8 @@ FFX VR now follows what Fahrenheit 1.0's guides ask of a mod (error reporting, d
   "Keep the view live in Bushido" (`od_bushido_live`, on by default) turns it off. It applies in a battle in the
   headset's 3D view with the overdrive gestures and Auron's on. Not yet tested in the headset. Each Bushido's `odt:`
   line in `ffxvr_diag.log` says in how many frames the still was replaced. With `diag_weapon` on, a Bushido also writes
-  pictures of the window (`od_auron_b*_img_*.bmp`) beside `ffxvr_diag.log` and two frame lists in
-  `ffxvr_frame_auto.log`.
+  pictures of the window (`od_auron_b*_img_*.bmp`, in the mod folder) and two frame lists in `ffxvr_frame_auto.log` (in
+  the session's logs folder).
 - **Tidus's sword in your hand, the built-in grip:** it was a quarter turn off, so the sword did not lie along the fist
   until you tuned it in F8 > Developer > Weapons. A `weapon_grip_tidus` line that still holds the old built-in numbers
   is read as the new ones; a grip you tuned is kept.

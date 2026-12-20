@@ -355,5 +355,5 @@ Log ''
 Log ('=' * 70)
 Log 'Done. Now run:  tools\run-ffx.ps1'
 Log '  Logging: tools\set-logging.ps1 -Profile Dev turns the diagnostics on (Release: off, as a fresh install).'
-Log '  Logs and captures land beside the mod DLL and are collected by run-ffx when the game exits.'
+Log '  Logs land in Fahrenheit''s logs\<session>\ folder, captures beside the mod DLL; run-ffx collects both when the game exits.'
 Log "Log: $log"

@@ -442,7 +442,10 @@ function Invoke-FfxvrSetupCheck {
     } else { Add-CsResult INFO 'Installed' 'not checked: no Fahrenheit folder' }
 
     # -------- Fahrenheit's newest session log and FFX VR's in it: a hook that could not be installed. Fahrenheit 1.0 writes
-    # logs\<session>\core.log and one log a module (ours: FFXVR.FFXVRModule.log). Its core\handles.cs logs
+    # logs\<session>\core.log and one log a module (ours: FFXVR.FFXVRModule.log); since 0.2.0-alpha.1 FFX VR's own
+    # ffxvr_diag.log is there too (the FFXVR*.log filter below takes it as well). The session: the newest one in which FFX VR
+    # ran (tools\paths.ps1 Get-FfxvrLogSession: Fahrenheit's mod manager and launcher make session folders of their own,
+    # with a core.log but without our module log); with none, the newest core.log, as before. Its core\handles.cs logs
     # "MH_CreateHook() failed for <name> - <status>", "MH_EnableHook() failed for ...", "MH_RemoveHook() failed while
     # inserting ..." and "Late insertion rejected. (<address>, <name>)"; from 1.0 it applies every mod's hooks before its own
     # and stops at the first that fails. FFX VR's hook guard (src\managed\hook_guard.cs) logs "hook <name> NOT queued: ..."
@@ -452,9 +455,14 @@ function Invoke-FfxvrSetupCheck {
     # number of FAIL lines).
     Write-CsSection 'Fahrenheit logs'
     if ($fh) {
-        $core = @(Get-ChildItem -LiteralPath (Join-Path $fh 'logs') -Directory -ErrorAction SilentlyContinue |
-                  ForEach-Object { Get-Item -LiteralPath (Join-Path $_.FullName 'core.log') -ErrorAction SilentlyContinue } |
-                  Sort-Object LastWriteTime -Descending | Select-Object -First 1)
+        $sessR = Get-FfxvrLogSession $fh
+        $core = @()
+        if ($sessR) { $core = @(Get-Item -LiteralPath (Join-Path $sessR.Dir 'core.log') -ErrorAction SilentlyContinue) }
+        if ($core.Count -eq 0) {
+            $core = @(Get-ChildItem -LiteralPath (Join-Path $fh 'logs') -Directory -ErrorAction SilentlyContinue |
+                      ForEach-Object { Get-Item -LiteralPath (Join-Path $_.FullName 'core.log') -ErrorAction SilentlyContinue } |
+                      Sort-Object LastWriteTime -Descending | Select-Object -First 1)
+        }
         if ($core.Count -eq 0) { Add-CsResult INFO 'Hooks' 'no Fahrenheit session log yet (logs\<session>\core.log is written when the game runs through Fahrenheit 1.0)' }
         else {
             $sess = $core[0].Directory
@@ -470,7 +478,7 @@ function Invoke-FfxvrSetupCheck {
                 Add-CsResult $hl 'Hooks' "Fahrenheit could not install a hook into the game, in the last run's log ($run): `"$first`"$more" 'close other programs that change the game (to test: FFX-60fps moved out of the game folder, RivaTuner, Special K), start the game again with Play.cmd, and send this output and that run''s logs with a bug report' 'Fahrenheit stops at the first hook that fails, so some of its own (saves, file loading, its F7 and F8 windows) and FFX VR''s may be missing'
             }
             $t2 = ''
-            foreach ($ml in @(Get-ChildItem -LiteralPath $sess.FullName -File -Filter 'FFXVR*.log' -ErrorAction SilentlyContinue)) { try { $t2 += (Read-CsLatin1 $ml.FullName) + "`n" } catch { } }
+            foreach ($ml in @(Get-ChildItem -LiteralPath $sess.FullName -File -Filter 'FFXVR*.log' -ErrorAction SilentlyContinue | Where-Object { @($FfxvrModuleLog, $FfxvrDiagLog) -contains $_.Name })) { try { $t2 += (Read-CsLatin1 $ml.FullName) + "`n" } catch { } }
             $nq = [regex]::Matches($t2, 'hook ([^\r\n]*?) NOT queued: its first bytes are ([^\r\n,]*)')
             if ($nq.Count -gt 0) {
                 $bad++
@@ -483,6 +491,10 @@ function Invoke-FfxvrSetupCheck {
                 Add-CsResult $hl 'Hooks' "these hooks of FFX VR were not installed, in the last run's log ($run): $($ni.Groups[1].Value)" 'start the game again with Play.cmd; if it says so again, send this output and that run''s logs with a bug report' 'some of Fahrenheit''s own hooks (saves, file loading) may be missing too'
             }
             if ($bad -gt 0 -and $FromInstaller) { Write-CsLine '        note: that is the log of a run before this install, so it is a WARN here and does not count against the install. Start the game with Play.cmd, then Check setup.cmd reads the new run''s log' }
+            $diagIn = Test-Path -LiteralPath (Join-Path $sess.FullName $FfxvrDiagLog)
+            $sessNote = 'for a bug report, zip this whole folder (Play.cmd does: logs\run-*-fahrenheit-logs-*.zip)'
+            if (-not $diagIn) { $sessNote += "; $FfxvrDiagLog is not in it (an FFX VR older than 0.2.0 writes it into the mod folder; otherwise the FFX VR log says why)" }
+            Add-CsResult INFO 'Session logs' "$($sess.FullName) ($run)" '' $sessNote
             if ($bad -eq 0) {
                 $all = [regex]::Match($t2, 'hook guard: all (\d+) hook targets')
                 if ($all.Success) { Add-CsResult PASS 'Hooks' "no hook failures in the last run's log ($run); FFX VR's own check: all $($all.Groups[1].Value) of its start-up hooks are in" }
@@ -638,8 +650,8 @@ function Invoke-FfxvrSetupCheck {
         } elseif ($code -eq '0xC0000409') {
             Add-CsResult WARN 'Run log' "$ran ended with $code (the game's resolution crash, if at the title)" 'install this release (its res-fix patches it); or set a size the display lists: .\tools\game-settings.ps1 -Profile vr (README.md, section 6)'
         } elseif ($code -eq '0xC0000005') {
-            Add-CsResult WARN 'Run log' "$ran ended with $code (an access violation)" 'send that run log and the run-*-gamelogs folder with a bug report'
-        } else { Add-CsResult WARN 'Run log' "$ran ended with $code" 'send that run log and the run-*-gamelogs folder with a bug report' }
+            Add-CsResult WARN 'Run log' "$ran ended with $code (an access violation)" 'send that run log, its run-*-gamelogs folder and its run-*-fahrenheit-logs-*.zip (Fahrenheit''s session logs folder) with a bug report'
+        } else { Add-CsResult WARN 'Run log' "$ran ended with $code" 'send that run log, its run-*-gamelogs folder and its run-*-fahrenheit-logs-*.zip (Fahrenheit''s session logs folder) with a bug report' }
     }
 }
 

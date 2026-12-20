@@ -292,16 +292,21 @@ double tap of the left menu button** (its menu).
 | Blurry, or a lower resolution than usual | The F8 overlay says "Game renders at ..., below the headset's per-eye ..." when this is the cause. Two ways to get there: (1) the monitor was off or asleep when the game started: in fullscreen the game then only got Virtual Desktop's virtual display, often 1920x1080. Keep the monitor on when you start the game, raise the virtual display's resolution in the Virtual Desktop Streamer if your version offers it, or use a 4K HDMI/DisplayPort dummy plug. (2) The game's own resolution is set lower than the headset's per-eye size (for example 2560x1440 from `game-settings.ps1 -Profile vr` with a high Virtual Desktop quality preset): raise it with `game-settings.ps1 -Width 3200 -Height 1800`, or lower the quality preset. |
 | Everything broke after a Steam update | A game patch moves the addresses Fahrenheit hooks. Wait for a Fahrenheit release that supports the new version (and an FFX VR update that names it). |
 
-For a bug report (an issue in this repository, never on Fahrenheit's pages), send the newest
-`logs\run-*.txt` and the `logs\run-*-gamelogs` folder next to it, plus a description of what you saw.
+For a bug report (an issue in this repository, never on Fahrenheit's pages), send the zip of Fahrenheit's logs folder
+of that session (`run-ffx.ps1` makes it: `logs\run-*-fahrenheit-logs-<session>.zip`; the folder is
+`<game folder>\fahrenheit\logs\<yyyyMMdd_HHmmss>\`, the session's start in UTC), the newest `logs\run-*.txt` and the
+`logs\run-*-gamelogs` folder next to it, plus a description of what you saw.
 `run-ffx.ps1` copies that run's `fahrenheit\crash\*.log` files into the gamelogs folder (never a `.dmp`). They contain
 your Windows user name: look before you post one publicly, and send a `.dmp` only privately.
 [docs/tester-checklist.md](docs/tester-checklist.md) lists what to try and what to send back.
 
 ### Logging
 
-A fresh install logs little: `ffxvr_diag.log` (events and errors, per session, at most 4 MB; the
-session before is `ffxvr_diag.prev.log`) and `ffxvr_native.log`. With the game closed:
+A fresh install logs little: `ffxvr_diag.log` (events and errors, at most 4 MB a session) and `ffxvr_native.log`, both
+in Fahrenheit's logs folder for the session (`<game folder>\fahrenheit\logs\<session>\`, next to Fahrenheit's own logs
+and the module log; in the mod folder only when that folder is not found, and the log's first line says so). FFX VR
+installs no crash handler of its own for players; `diag_crash_lastwords` (F8 > Developer) is a developer's option, and
+Fahrenheit's `--extdbg` switch is never for normal play. With the game closed:
 `.\tools\set-logging.ps1 -Profile Verbose` only logs more (the periodic summaries and the load: lines; log cap
 64 MB): that is the one to ask testers for. `.\tools\set-logging.ps1 -Profile Dev` turns on the developer's
 diagnostics (also build-7's hooks and watchdog, the load profiler's sampler, battle-transition lines, the

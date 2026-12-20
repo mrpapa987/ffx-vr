@@ -10,7 +10,9 @@ body:
 
         The quickest reports to fix come with logs: start the game with `Play.cmd` (`tools\run-ffx.ps1`), reproduce
         the problem, quit through the game's menu, then double-click `Check setup.cmd` and attach its output
-        (`logs\setup-check-*.txt`), the newest `logs\run-*.txt` and the `logs\run-*-gamelogs` folder (zipped).
+        (`logs\setup-check-*.txt`), the zip of Fahrenheit's logs folder of that session
+        (`logs\run-*-fahrenheit-logs-*.zip`, which `Play.cmd` makes), the newest `logs\run-*.txt` and the
+        `logs\run-*-gamelogs` folder (zipped). If the game crashed: Fahrenheit's crash log (below).
   - type: input
     id: mod_version
     attributes:
@@ -73,9 +75,11 @@ body:
     attributes:
       label: Logs
       description: |
-        Drag in the zipped `logs\run-*-gamelogs` folder and the `logs\run-*.txt` of that run (or, without
-        run-ffx, `ffxvr_diag.log`, `ffxvr_diag.prev.log` and `ffxvr_native.log` from
-        `<game>\fahrenheit\mods\ffxvr\`, and Fahrenheit's newest `fahrenheit\logs\` folder). If asked for more
+        Drag in that run's `logs\run-*-fahrenheit-logs-*.zip` (Fahrenheit's logs folder of the session: its logs,
+        the FFX VR module log and FFX VR's `ffxvr_diag.log` and `ffxvr_native.log`), the zipped
+        `logs\run-*-gamelogs` folder and the `logs\run-*.txt` (or, without run-ffx, zip the session's folder under
+        `<game>\fahrenheit\logs\` yourself: one folder per game session, named after its start time in UTC; the
+        newest is the last session). If asked for more
         detail: with the game closed run `tools\set-logging.ps1 -Profile Verbose`, reproduce, attach the logs, then
         `tools\set-logging.ps1 -Profile Release`.
 

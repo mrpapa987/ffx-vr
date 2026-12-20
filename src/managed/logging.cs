@@ -5,7 +5,8 @@ namespace FFXVR;
 // Release prep: the logging profile and the version (docs/release.md section 5; tools/set-logging.ps1).
 //
 // What a fresh install logs (no ffxvr.ini: every diag_* key at its code default, all off):
-//   ffxvr_diag.log   started fresh each session (the previous one is kept as ffxvr_diag.prev.log), capped at 4 MB a session
+//   ffxvr_diag.log   one file a session in Fahrenheit's logs\<session>\ folder (log_dir.cs; the mod folder if that is not
+//                    found; no .prev.log since 0.2.0-alpha.1: each session has its own folder), capped at 4 MB a session
 //                    (64 MB while any diagnostic is on; ffxvr_native.cpp diag_open_ex). It opens with the versions and the
 //                    diagnostics that are on (log_hello), then only events: the headset session, view-mode changes, errors,
 //                    loading holds ("sr: hold"), the perf: line every 30 s, one sr: summary per headset session, settings notes.
@@ -86,7 +87,7 @@ public sealed unsafe partial class FFXVRModule {
     /// <summary>From push_all, every frame: diag_verbose and the cap, sent only when they change. The cap is never lowered during
     /// a session (review S2): native closes a log that is already past a lowered cap until the next start (diag_close), so unticking
     /// Developer after a long verbose session would silence every later line, errors included. The cap is only a size guard.
-    /// The first argument's bit 2 is diag_crash_lastwords as it was at launch (_nl_at, menu_launch_snapshot): the native
+    /// The first argument's value 2 is diag_crash_lastwords as it was at launch (_nl_at, menu_launch_snapshot): the native
     /// last-words handlers (developer only) are installed by ffxvr_init when it is set, and never otherwise. The first call
     /// (log_native_loaded, in load_native) comes before ffxvr_init. No ABI change: the argument was a 0 / 1 flag.</summary>
     private void log_push() {
@@ -124,9 +125,10 @@ public sealed unsafe partial class FFXVRModule {
                  "For developers only, off by default and in every player's install. Fahrenheit's own crash logs and dumps (the crash folder next to its bin folder) and its per-session logs folder are the normal way to report a crash; Fahrenheit's guide asks mods not to install exception handlers of their own. On: at the next launch, the managed unhandled / first-chance exception lines and the native DLL's CRT fatal-path handlers (invalid parameter, terminate, abort, pure call).");
         if (_now >= _log_size_at) {
             _log_size_at = _now + 1.0;
-            try { var fi = new FileInfo(Path.Combine(Path.GetDirectoryName(_ini_path) ?? ".", "ffxvr_diag.log")); _log_size = fi.Exists ? fi.Length : -1; } catch { _log_size = -1; }
+            string dir = _log_dir_used.Length > 0 ? _log_dir_used : (Path.GetDirectoryName(_ini_path) ?? ".");   // (log_dir.cs)
+            try { var fi = new FileInfo(Path.Combine(dir, "ffxvr_diag.log")); _log_size = fi.Exists ? fi.Length : -1; } catch { _log_size = -1; }
         }
         ui_grey(_log_size < 0 ? "ffxvr_diag.log: not written yet this session"
-                                         : I($"ffxvr_diag.log: {_log_size / 1024} KB this session (cap {Math.Max(log_cap_mb(), _log_cap_max)} MB, never lowered before the next start; the previous session is ffxvr_diag.prev.log)"));
+                                         : I($"ffxvr_diag.log: {_log_size / 1024} KB this session (cap {Math.Max(log_cap_mb(), _log_cap_max)} MB, never lowered before the next start), in {(_log_dir_used.Length > 0 && _log_dir_used == _log_dir ? "Fahrenheit's " + _log_dir_note : "the mod folder")}"));
     }
 }

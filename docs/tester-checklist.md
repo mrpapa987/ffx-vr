@@ -273,9 +273,11 @@ Desktop at 90 Hz and `-Fps 90` (FFX-60fps at 90), V-Sync off, the mod's anti-ali
 ## What to send back, and how
 
 1. **The logs.** Start the game with `Play.cmd` (`tools\run-ffx.ps1`) every time. When the game closes it copies that run's logs
-   into the `logs\` folder next to `tools\`: `logs\run-<date>-<time>.txt` (the console) and
-   `logs\run-<date>-<time>-gamelogs\` (the mod's `ffxvr_diag.log` and `ffxvr_native.log`, Fahrenheit's logs,
-   `fps60.log`, and a copy of your settings, `ffxvr.ini`). Zip the whole `logs\` folder.
+   into the `logs\` folder next to `tools\`: `logs\run-<date>-<time>.txt` (the console),
+   `logs\run-<date>-<time>-fahrenheit-logs-<session>.zip` (**Fahrenheit's logs folder of that session, zipped**: what
+   Fahrenheit asks for with a bug report; it holds Fahrenheit's logs, the FFX VR module log and the mod's own
+   `ffxvr_diag.log` and `ffxvr_native.log`) and `logs\run-<date>-<time>-gamelogs\` (the same logs loose, `fps60.log`,
+   that run's crash logs, and a copy of your settings, `ffxvr.ini`). Zip the whole `logs\` folder.
 2. **If you did not use `run-ffx.ps1`**: `ffxvr.ini` from `<game folder>\fahrenheit\mods\ffxvr\` as well (it holds the
    mod's settings only).
 3. **What `install-mod.ps1` printed, and the output of `Check setup.cmd`** (`logs\setup-check-*.txt`, in the zipped
@@ -304,12 +306,15 @@ verbose log grows up to 64 MB a session):
 powershell -ExecutionPolicy Bypass -File .\tools\set-logging.ps1 -Profile Release
 ```
 
-The verbose log only writes more to `ffxvr_diag.log` in `<game folder>\fahrenheit\mods\ffxvr\`; it changes nothing
-else about how the game runs.
+The verbose log only writes more to `ffxvr_diag.log` (in the session's folder under `<game folder>\fahrenheit\logs\`);
+it changes nothing else about how the game runs.
 
 **If the game crashes or freezes**: note what you were doing, and send the logs of that run all the same (`run-ffx.ps1`
-still collects them once the game's window is gone; if it did not, send `ffxvr_diag.log` and `ffxvr_diag.prev.log`
-from the mod folder and the newest folder under `<game folder>\fahrenheit\logs\`).
+still collects them once the game's window is gone). If it did not: zip that session's folder under
+`<game folder>\fahrenheit\logs\` yourself (one folder per game session, named after the date and time it started, in
+UTC: the newest one is the last session) and send that zip, with Fahrenheit's crash log (below). FFX VR installs no
+crash handler of its own: Fahrenheit's crash logs and the session folder are what we need. (F8 > Developer has a "crash
+last words" option for the developer: leave it off.)
 
 **Fahrenheit's crash logs.** Fahrenheit 1.0 writes a crash log and a dump into `<game folder>\fahrenheit\crash\` (a
 `.log` and a `.dmp`, named after the time).

@@ -143,7 +143,8 @@ Don't double-click the `.ps1` files: they open in Notepad. In a terminal in that
 `powershell -ExecutionPolicy Bypass -File .\tools\install-mod.ps1` and `... .\tools\run-ffx.ps1`.
 **Something's wrong? Double-click `Check setup.cmd` and send its output** with your bug report.
 
-Uninstall with `install-mod.ps1 -Uninstall` (add `-Purge` to delete the settings and logs too).
+Uninstall with `install-mod.ps1 -Uninstall` (add `-Purge` to delete the settings and captures too; the logs are in
+Fahrenheit's `logs\` folder, one folder a session, which Fahrenheit leaves for you to delete).
 Building from source (testers and developers): see [INSTALL-ALPHA.md](INSTALL-ALPHA.md).
 
 The files are not code-signed: Windows SmartScreen may show "Windows protected your PC" when you double-click a `.cmd`
@@ -299,14 +300,19 @@ a pack (`install-mod.ps1 -Uninstall` keeps it; `-Purge` names it before deleting
 Please report problems **here, in this repository's [Issues](https://github.com/mrpapa987/ffx-vr/issues)**,
 never to the Fahrenheit or FFX-60fps projects: they are not responsible for this mod.
 
-1. Start the game with `tools\run-ffx.ps1`; when it closes, it collects the logs into the `logs\`
-   folder next to `tools\`.
-2. Attach the newest `logs\run-*.txt` and the `logs\run-*-gamelogs` folder (zipped), and say what you
-   did and what you saw. The FFX VR version is shown at the top of the F8 overlay.
+1. Start the game with `Play.cmd` (`tools\run-ffx.ps1`); when it closes, it collects the logs into the `logs\`
+   folder next to `tools\`, and zips **Fahrenheit's logs folder of that session**.
+2. Attach that zip (`logs\run-*-fahrenheit-logs-*.zip`), the newest `logs\run-*.txt`, the `logs\run-*-gamelogs` folder
+   (zipped) and the output of `Check setup.cmd`, and say what you did and what you saw. The FFX VR version is shown at
+   the top of the F8 overlay. If the game crashed, Fahrenheit's crash log (above) is what we need most.
 
-By default the mod keeps only a small log: `ffxvr_diag.log` in the mod folder (startup, versions,
-headset and view events, errors; started fresh each session, at most 4 MB; the session before is
-`ffxvr_diag.prev.log`) and `ffxvr_native.log` (a small status snapshot). If we ask for more detail,
+**Where the logs are.** Fahrenheit 1.0 keeps one folder per game session under `<game folder>\fahrenheit\logs\`, named
+after the date and time the session started (UTC, e.g. `20261220_134501`): Fahrenheit's own logs, one log per module
+(ours: `FFXVR.FFXVRModule.log`) and, since 0.2.0, FFX VR's own logs. A bug report is that folder, zipped (`Play.cmd`
+does it for you). FFX VR installs no crash handler of its own: Fahrenheit's crash logs are the crash reports.
+
+By default the mod keeps only a small log: `ffxvr_diag.log` in that session folder (startup, versions,
+headset and view events, errors; at most 4 MB a session) and `ffxvr_native.log` (a small status snapshot). If we ask for more detail,
 turn on the verbose log with the game closed (it only logs more; nothing else changes), play until the
 problem shows, and turn it off again afterwards (its log grows up to 64 MB a session):
 

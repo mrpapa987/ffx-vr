@@ -86,11 +86,62 @@ $FfxvrHandPacks = @('generic-glove', 'generic')
 # from the game: no tool may package, copy or collect it, and no tool deletes it - install-mod -Uninstall -Purge included,
 # which keeps it and says so.
 $FfxvrFmvDepthDir = 'fmvdepth'
-# What the mod writes into its folder besides its DLLs, settings (ffxvr.ini*) and bone_labels.txt: logs, dumps, captures.
+# What the mod writes into its folder besides its DLLs, settings (ffxvr.ini*) and bone_labels.txt: captures and dumps; and,
+# before 0.2.0-alpha.1 (or when Fahrenheit's session logs folder is not found), its logs. The .prev.log names are from before
+# 0.2.0-alpha.1 (no longer written): listed so -DeleteLogs clears old ones.
 $FfxvrLogPatterns = @(   # install-mod -DeleteLogs deletes exactly these
                       'ffxvr_diag.log', 'ffxvr_diag.prev.log', 'ffxvr_native.log', 'ffxvr_trace.log', 'ffxvr_stacks.log',
                       'ffxvr_frame.log', 'ffxvr_frame_auto.log', 'ffxvr_frame_auto.prev.log', 'ffxvr_cbdump_*.txt', 'ffxvr_bones_*.bin',
                       'img_*.bmp', 'seq_*.bmp', 'ui_atlas_*.dds', 'battle_atlas.dds', 'ffxvr.ini.tmp')
+
+# Fahrenheit 1.0's per-session logs (its docs\design\install-structure.md, "logs"; its src\core\paths.cs and module.cs):
+# <fahrenheit>\logs\<yyyyMMdd_HHmmss>\, one folder per game session, named after the time (UTC) at which the framework
+# started, holding one log per module, named after the module's full type name (ours: $FfxvrModuleLog), and the framework's
+# own (core.log). A bug report is that folder, zipped. Since 0.2.0-alpha.1 FFX VR writes its own logs there too
+# ($FfxvrDiagLog, ffxvr_native.log, ...: src\managed\log_dir.cs). Fahrenheit's mod manager and launcher make session folders
+# as well, without our module's log: Get-FfxvrLogSession skips those. run-ffx.ps1 and check-setup.ps1 use these.
+$FfxvrModuleLog = 'FFXVR.FFXVRModule.log'
+$FfxvrDiagLog   = 'ffxvr_diag.log'
+
+# A session folder's name as its time (UTC), or $null when the name is not one ('yyyyMMdd_HHmmss', exactly). The cases
+# tools\selftest-paths.ps1 runs, and tests\pins.py through its Python copy (keep the three in step):
+#   '20261220_134501'    2026-12-20 13:45:01        '20261220_1345'      none
+#   '20270101_000000'    2027-01-01 00:00:00        '20261340_000000'    none
+#   'notes'              none                       ' 20261220_134501'   none
+#   '20261220_134501_2'  none                       '2026122_1345011'    none
+function Get-FfxvrLogSessionTime([string]$Name) {
+    if ("$Name" -notmatch '^\d{8}_\d{6}$') { return $null }
+    $t = [datetime]::MinValue
+    $st = [Globalization.DateTimeStyles]::AssumeUniversal -bor [Globalization.DateTimeStyles]::AdjustToUniversal
+    if (-not [datetime]::TryParseExact($Name, 'yyyyMMdd_HHmmss', [Globalization.CultureInfo]::InvariantCulture, $st, [ref]$t)) { return $null }
+    return $t
+}
+
+# The session folders under <fahrenheit>\logs ($Fh: Fahrenheit's folder), newest first: each an object with Dir (its full
+# path), Name, TimeUtc and Ours ($FfxvrModuleLog is in it: FFX VR ran in that session). An empty array when there are none.
+function Get-FfxvrLogSessions([string]$Fh) {
+    $out = @()
+    if (-not $Fh) { return ,$out }
+    $root = $null
+    try { $root = [IO.Path]::Combine($Fh, 'logs') } catch { return ,$out }
+    foreach ($d in @(Get-ChildItem -LiteralPath $root -Directory -ErrorAction SilentlyContinue | Sort-Object Name -Descending)) {
+        $t = Get-FfxvrLogSessionTime $d.Name
+        if ($null -eq $t) { continue }
+        $out += [pscustomobject]@{ Dir = $d.FullName; Name = $d.Name; TimeUtc = $t; Ours = (Test-Path -LiteralPath (Join-Path $d.FullName $FfxvrModuleLog)) }
+    }
+    return ,$out
+}
+
+# The newest session folder in which FFX VR ran (Get-FfxvrLogSessions' Ours), or with -SinceUtc only one that started at or
+# after that time (a run's start: the folder's name is cut to the second, so the caller allows a second or two). $null
+# when there is none.
+function Get-FfxvrLogSession([string]$Fh, [datetime]$SinceUtc = [datetime]::MinValue) {
+    $all = Get-FfxvrLogSessions $Fh   # (assigned, not @(...): the function returns its array as one object)
+    foreach ($s in $all) {
+        if ($s.Ours -and $s.TimeUtc -ge $SinceUtc) { return $s }
+    }
+    return $null
+}
 
 # The diagnostics an ffxvr.ini text has on, as the mod reads them: @('diag_load=1', ...). A key listed twice counts as
 # its last value; an absent key is off, except diag_verbose in an ini older than ini_rev 2 (the mod reads it as 1).

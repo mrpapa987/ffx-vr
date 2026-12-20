@@ -1017,6 +1017,76 @@ for rel in old_scan + ['CHANGELOG.md', 'docs/fahrenheit-1.0.md', 'docs/design-no
             ext.append(f'{rel}:{n}')
 check('B: nothing advises --extdbg (a line that names it also says never / must not)', not ext, ', '.join(ext) or 'none')
 
+# ---- C. our logs in Fahrenheit's per-session logs folder (install-structure.md "logs"; its src/core/paths.cs, module.cs)
+ld_cs = read('src/managed/log_dir.cs')
+native_code = re.sub(r'//[^\n]*', '', native)
+logs_native = ['ffxvr_diag.log', 'ffxvr_native.log', 'ffxvr_trace.log', 'ffxvr_stacks.log', 'ffxvr_cbdump_%02d.txt']
+bad = [n for n in logs_native if not re.search(r'L"%s\\\\' + re.escape(n) + r'", log_dir\(\)', native_code)]
+bad += [n for n in logs_native + ['ffxvr_frame_auto.log', 'ffxvr_frame.log'] if re.search(r'L"%s\\\\' + re.escape(n) + r'", g_dir\b', native_code)]
+check('C: the native logs are written into log_dir() (Fahrenheit\'s session folder, else the mod folder), the frame census too; no .prev.log',
+      not bad and 'L"%s\\\\%s", log_dir(), g_frame_dest_live == FD_AUTO ? L"ffxvr_frame_auto.log" : L"ffxvr_frame.log"' in native_code
+      and 'prev.log' not in native_code and 'const wchar_t* log_dir() { return g_log_dir_state == 1 ? g_log_dir : g_dir; }' in native,
+      ', '.join(bad) or 'ok')
+check('C: captures stay in the mod folder (g_dir): the BMP / DDS dumps and the bone captures',
+      re.search(r'L"%s\\\\%ls", g_dir, name\)', native_code) is not None and 'L"%s\\\\ffxvr_bones_%d.bin", g_dir' in native_code
+      and 'L"%s\\\\%s", g_dir, name)' in native_code)
+check('C: ffxvr_log_dir (ABI 80) takes the folder once, before the first line; a line before it settles on the mod folder and says so',
+      'extern "C" __declspec(dllexport) int ffxvr_log_dir(const wchar_t* dir)' in native
+      and 'if (g_log_dir_state != 0 || g_log_state != 0) return -1;' in native
+      and 'const bool early = InterlockedCompareExchange(&g_log_dir_state, 2, 0) == 0;' in native
+      and 'this line came before the mod named Fahrenheit\'s session logs folder' in native and 'constexpr int FFXVR_ABI = 80;' in native)
+ln_body = mod_cs[mod_cs.find('private void load_native('):mod_cs.find('private void clear_native_fns(')]
+after_ok = ln_body[ln_body.find('_native_ok = true;'):]
+check('C: managed finds the folder at init before loading the native DLL, and gives it to the DLL as the first call after the ABI check',
+      0 <= init_body.find('log_dir_find(mod_context);') < init_body.find('load_native(mod_context);')
+      and re.match(r'_native_ok = true;\s*log_dir_push\(mod_context\.Paths\.ModDir\.FullName\);', after_ok) is not None
+      and '_fn_log_dir = (delegate* unmanaged[Cdecl]<char*, int>)req("ffxvr_log_dir");' in mod_cs and '_fn_log_dir = null;' in mod_cs
+      and 'const int k_abi = 80;' in mod_cs)
+check('C: the session folder is the newest logs\\yyyyMMdd_HHmmss (UTC) holding our module log, not older than the game process',
+      'string mine = _module_type_name + ".log";' in ld_cs and '"yyyyMMdd_HHmmss"' in ld_cs and 'AssumeUniversal' in ld_cs
+      and 'mod_context.Paths.ModDir.Parent?.Parent?.FullName' in ld_cs and 'Path.Join(fh, "logs")' in ld_cs
+      and 'Process.GetCurrentProcess().StartTime.ToUniversalTime()' in ld_cs
+      and "$FfxvrModuleLog = 'FFXVR.FFXVRModule.log'" in paths and 'class FFXVRModule : FhModule' in mod_cs)
+# The session folder's name as a time: a Python copy of Get-FfxvrLogSessionTime run over the case table written next to it
+# in tools/paths.ps1, which tools/selftest-paths.ps1 also runs.
+import datetime as _dt
+
+
+def session_time(name):
+    if not re.fullmatch(r'\d{8}_\d{6}', name):
+        return 'none'
+    try:
+        return _dt.datetime.strptime(name, '%Y%m%d_%H%M%S').strftime('%Y-%m-%d %H:%M:%S')
+    except ValueError:
+        return 'none'
+
+
+SESS_CASES = [('20261220_134501', '2026-12-20 13:45:01'), ('20270101_000000', '2027-01-01 00:00:00'), ('notes', 'none'),
+              ('20261220_134501_2', 'none'), ('20261220_1345', 'none'), ('20261340_000000', 'none'), (' 20261220_134501', 'none'),
+              ('2026122_1345011', 'none')]
+fn_src = paths[paths.find('function Get-FfxvrLogSessionTime'):paths.find('function Get-FfxvrLogSessions')]
+cmt = paths[paths.find("# A session folder's name as its time"):paths.find('function Get-FfxvrLogSessionTime')]
+in_cmt = re.findall(r"'([^']*)'\s+(\d{4}-\d\d-\d\d \d\d:\d\d:\d\d|none)", cmt)
+st_src = read('tools/selftest-paths.ps1')
+in_st = re.findall(r"@\('([^']*)', '(\d{4}-\d\d-\d\d \d\d:\d\d:\d\d|none)'\)", st_src[st_src.find('$sessCases'):])
+bad = [f'{c!r}: {session_time(c)} vs {w}' for c, w in SESS_CASES if session_time(c) != w]
+check(f'C: Get-FfxvrLogSessionTime over {len(SESS_CASES)} cases; the same table in paths.ps1\'s comment and in selftest-paths.ps1',
+      not bad and sorted(in_cmt) == sorted(SESS_CASES) and sorted(in_st) == sorted(SESS_CASES)
+      and "-notmatch '^\\d{8}_\\d{6}$'" in fn_src and "'yyyyMMdd_HHmmss'" in fn_src and 'AdjustToUniversal' in fn_src,
+      '; '.join(bad) or f'{len(in_cmt)} in the comment, {len(in_st)} in the selftest')
+check('C: run-ffx names this run\'s session folder (Get-FfxvrLogSession since the run started) and zips it into logs\\',
+      "$sess = Get-FfxvrLogSession $fh ($startTime.ToUniversalTime().AddSeconds(-2))" in rf
+      and '[IO.Compression.ZipFile]::CreateFromDirectory($sess.Dir, $sessZip' in rf and '-fahrenheit-logs-' in rf)
+check('C: check-setup reads the newest session in which FFX VR ran (Get-FfxvrLogSession), its module log and ffxvr_diag.log, and names it',
+      '$sessR = Get-FfxvrLogSession $fh' in cs and '@($FfxvrModuleLog, $FfxvrDiagLog) -contains $_.Name' in cs
+      and "Add-CsResult INFO 'Session logs'" in cs)
+prev = [f'{rel}:{n}' for rel in player_docs for n, ln in enumerate(read(rel).splitlines(), 1)
+        if 'prev.log' in ln and not re.search(r'(?i)\bno `?\.prev\.log|is gone', ln)]   # (saying it is gone is fine)
+check('C: the player docs no longer send people to ffxvr_diag.prev.log or the mod folder for the logs; they say to zip the session folder',
+      not prev and all('fahrenheit-logs' in read(rel) for rel in ('README.md', 'packaging/README-zip.md', 'docs/tester-checklist.md',
+                                                                  'INSTALL-ALPHA.md', '.github/ISSUE_TEMPLATE/bug_report.yml')),
+      ', '.join(prev) or 'ok')
+
 print()
 print('FAILED: %d check(s)' % fails if fails else 'All pins pass')
 sys.exit(1 if fails else 0)

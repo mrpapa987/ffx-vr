@@ -7,6 +7,12 @@
 # Fahrenheit is found by tools\paths.ps1 (Get-FfxvrFh: <game>\fahrenheit, or the folder FFXVR_FH_DIR / $FfxvrFhOverride
 # names) and started as  fhstage0.exe "<full path to FFX.exe>", so it works wherever Fahrenheit is.
 #
+# Session logs (0.2.0-alpha.1): Fahrenheit 1.0 writes each game session's logs into a folder of its own,
+# <fahrenheit>\logs\<yyyyMMdd_HHmmss>\ (core.log, one log per module: ours is FFXVR.FFXVRModule.log), and FFX VR now writes
+# its own logs there too (ffxvr_diag.log, ffxvr_native.log, ...). After the run this finds that folder (tools\paths.ps1
+# Get-FfxvrLogSession: the newest one with FFX VR's module log that started during this run), names it and zips it into
+# logs\run-<date>-<time>-fahrenheit-logs-<session>.zip: what Fahrenheit's guide asks for with a bug report.
+#
 # Crash logs: Fahrenheit 1.0's stage 0 writes <fahrenheit>\crash\<time>.log and .dmp when the game crashes, and also for an
 # access violation or C++ exception that the game or a driver went on to handle (so one can appear without a crash; the
 # game may look frozen for 20 to 60 seconds while it is written). This run's .log files are copied next to the other
@@ -104,8 +110,9 @@ finally {
 }
 
 # Gather the logs and captures this run wrote (UI atlas dumps are .dds, bone captures .bin). They
-# only appear in four places: the game folder itself (fps60.log), Fahrenheit's logs\<run>\ and crash\,
-# and the VR mod's folder. The rest of the game folder is not walked: a texture pack under
+# only appear in four places: the game folder itself (fps60.log), Fahrenheit's logs\<session>\ (its logs and, since
+# 0.2.0-alpha.1, FFX VR's) and crash\, and the VR mod's folder (captures; FFX VR's logs only when it could not find the
+# session folder, or from an older FFX VR). The rest of the game folder is not walked: a texture pack under
 # Fahrenheit's mods holds tens of thousands of files. Paths are kept relative to the game folder (a file in Fahrenheit's
 # folder: under fahrenheit\, wherever Fahrenheit is), so two files with the same name don't overwrite each other.
 $collected = Join-Path $logDir "run-$stamp-gamelogs"
@@ -161,8 +168,31 @@ if (Test-Path -LiteralPath $iniSrc) {
     Write-Host 'collected: fahrenheit\mods\ffxvr\ffxvr.ini (the settings)'
 }
 
+# This run's Fahrenheit session logs folder, zipped as a whole (Fahrenheit's install-structure doc: zip the session's folder
+# for a bug report). Its name is the session's start in UTC, cut to the second: 2 s of slack.
+$sess = $null; $sessZip = $null
+try { $sess = Get-FfxvrLogSession $fh ($startTime.ToUniversalTime().AddSeconds(-2)) } catch { $sess = $null }
+if ($sess) {
+    $sessZip = Join-Path $logDir ("run-$stamp-fahrenheit-logs-" + $sess.Name + '.zip')
+    try {
+        Add-Type -AssemblyName System.IO.Compression.FileSystem
+        if (Test-Path -LiteralPath $sessZip) { Remove-Item -LiteralPath $sessZip -Force }
+        [IO.Compression.ZipFile]::CreateFromDirectory($sess.Dir, $sessZip, [IO.Compression.CompressionLevel]::Optimal, $true)
+    } catch {
+        Write-Host "WARNING: could not zip $($sess.Dir): $($_.Exception.Message)"
+        $sessZip = $null
+    }
+}
+
 Write-Host ''
 Write-Host "Console output: $log"
+if ($sess) {
+    Write-Host "Fahrenheit's logs of this run (Fahrenheit's core.log, the FFX VR module log, ffxvr_diag.log): $($sess.Dir)"
+    if ($sessZip) { Write-Host "  zipped for a bug report: $sessZip" }
+} else {
+    Write-Host "Fahrenheit's logs of this run: no session folder with FFX VR's log ($FfxvrModuleLog) started during this run under"
+    Write-Host "  $(Join-Path $fh 'logs') (the mod did not load?). Check setup.cmd looks at the newest one."
+}
 # 0.1.0-alpha.2: a run that ended with an error code points at the setup check (it reads this run's log too)
 if ($runCode) { Write-Host "The game ended with an error code. Something's wrong? Double-click Check setup.cmd (or run tools\check-setup.ps1) and send its output." }
 # Fahrenheit's crash logs (1.0): say so, and what they are. One can be there although the game did not crash.

@@ -45,7 +45,17 @@ configuration (16 October 2026, on a source build of Fahrenheit) is in "History"
   `run-ffx.ps1` copies that run's `crash\*.log` into the run's gamelogs folder and never a `.dmp`.
   `check-setup.ps1` names the newest one.
 - **Logs.** Fahrenheit 1.0 writes `<fahrenheit>\logs\<session>\core.log` and one log a module (ours:
-  `FFXVR.FFXVRModule.log`). `check-setup.ps1` reads the newest session for a hook that could not be installed:
+  `FFXVR.FFXVRModule.log`). The session folder is named after the time the framework started, in UTC
+  (`yyyyMMdd_HHmmss`); Fahrenheit's mod manager and launcher make such folders too, without our module log. Since
+  0.2.0-alpha.1 FFX VR writes its own logs there as well (`ffxvr_diag.log`, `ffxvr_native.log`, `ffxvr_trace.log`,
+  `ffxvr_stacks.log`, `ffxvr_frame.log`, `ffxvr_frame_auto.log`, `ffxvr_cbdump_NN.txt`): the module finds the folder at
+  init (`src/managed/log_dir.cs`: the newest session folder that holds our module log, not older than the game
+  process) and hands it to the native DLL (`ffxvr_log_dir`, ABI 80) before the DLL writes its first line. Not found: the
+  mod folder, as before, and `ffxvr_diag.log`'s first line says so. There is no `.prev.log` any more. Captures (`img_*.bmp`,
+  `seq_*.bmp`, `*.dds`, `ffxvr_bones_*.bin`), the hand packs, the art and `fmvdepth\` stay in the mod folder: they are not
+  logs. `run-ffx.ps1` names that run's session folder and zips it (`logs\run-*-fahrenheit-logs-<session>.zip`: the
+  bug report Fahrenheit's docs ask for); `tools/paths.ps1` `Get-FfxvrLogSession` finds it.
+  `check-setup.ps1` reads the newest session in which FFX VR ran for a hook that could not be installed:
   Fahrenheit's `MH_CreateHook() failed`, `MH_EnableHook() failed`, `MH_RemoveHook() failed` and `Late insertion
   rejected` lines, and our own `NOT queued` and `hook guard:` lines. Each is a FAIL that says it is from the last run's
   log, with its time. At the end of `Install.cmd` the same lines are WARN: only a new run can clear them, so they do not
@@ -759,7 +769,7 @@ case stage 0 does not capture (a fail-fast 0xC0000409 at the headset start, cras
 neither DLL subscribes or sets anything. Fahrenheit's error-reporting guide asks mods not to install exception handlers or
 build an error-reporting system of their own, so this is a developer's tool only: `tools\set-logging.ps1 -Profile
 Release` turns it off, `-Profile Dev` on, and a player's bug report is Fahrenheit's crash log and dump (`crash\`) and the
-session's folder under `logs\`. The setting reaches the native DLL as bit 2 of `ffxvr_log_config`'s first argument, sent
+session's folder under `logs\`. The setting reaches the native DLL as the value 2 in `ffxvr_log_config`'s first argument, sent
 before `ffxvr_init` (which installs the handlers); a change during a session waits for the next launch. Never use
 Fahrenheit's `--extdbg` switch in normal play: it turns stage 0's crash reporting off, and upstream gives no help with
 errors seen while it is on.

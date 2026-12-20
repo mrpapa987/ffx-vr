@@ -115,7 +115,7 @@ static void diag_close(FILE* f);
 // lines, the camera trace in ffxvr_trace.log) and the Ctrl+F9 constant-buffer dump need it.
 static volatile LONG g_log_verbose = 0;
 static volatile LONG g_log_cap_mb  = 4;
-/// crash-1440, developer only since 0.2.0-alpha.1 (fh-compliance B): ini diag_crash_lastwords as it was at launch, bit 2 of
+/// crash-1440, developer only since 0.2.0-alpha.1 (fh-compliance B): ini diag_crash_lastwords as it was at launch, the value 2 in
 /// ffxvr_log_config's first argument (managed sends it before ffxvr_init). ffxvr_init installs this DLL's CRT fatal-path
 /// handlers (crash_hooks_install) only when it is 1; otherwise none is ever installed. Fahrenheit's error-reporting guide asks
 /// mods not to install exception handlers of their own: its stage 0 reports crashes.
@@ -301,6 +301,19 @@ int     g_dump_index  = 0;
 bool    g_f9_was_down = false;
 DWORD   g_last_beat   = 0;
 wchar_t g_dir[MAX_PATH] = {};
+// fh-compliance C (0.2.0-alpha.1, ABI 80): where this DLL's logs go. Fahrenheit 1.0 keeps one folder per game session,
+// <fahrenheit>\logs\<yyyyMMdd_HHmmss>\ (UTC; its docs/design/install-structure.md: one log per module plus the framework's,
+// and a bug report is that folder zipped). The managed side finds it (log_dir.cs) and hands it over with ffxvr_log_dir right
+// after the ABI check, before any other export is called; nothing in this DLL writes a line before that (DllMain only
+// stores g_dir; the first lines are res-fix's and xipad's, called from init after load_native). The log files go there:
+// ffxvr_diag.log, ffxvr_native.log, ffxvr_trace.log, ffxvr_stacks.log, ffxvr_frame.log, ffxvr_frame_auto.log and the
+// ffxvr_cbdump_NN.txt dumps. A log written before a folder is given (state 0), or with none found, uses the mod folder for
+// the whole session, and the log's first line says so. Captures and assets stay in g_dir, the mod folder: the pictures
+// (img_*.bmp, seq_*.bmp, od_auron_*.bmp), the texture dumps (*.dds), the bone captures (ffxvr_bones_*.bin), hands\, art\,
+// fmvdepth\ and openxr_loader.dll.
+wchar_t g_log_dir[MAX_PATH] = {};
+volatile LONG g_log_dir_state = 0;   // 0 not given yet, 1 Fahrenheit's session folder (g_log_dir), 2 the mod folder (fallback)
+const wchar_t* log_dir() { return g_log_dir_state == 1 ? g_log_dir : g_dir; }
 
 // ---------------------------------------------------------------- helpers
 
@@ -3124,7 +3137,7 @@ static void census_write(UINT size) {
 
 static void census_dump() {
     wchar_t path[MAX_PATH];
-    _snwprintf_s(path, _TRUNCATE, L"%s\\ffxvr_stacks.log", g_dir);
+    _snwprintf_s(path, _TRUNCATE, L"%s\\ffxvr_stacks.log", log_dir());
     FILE* f = nullptr;
     if (_wfopen_s(&f, path, L"a") != 0 || f == nullptr) return;
     fprintf(f, "call stacks of constant buffer writes (any path) to %u..%u byte buffers, one frame: %zu distinct\n",
@@ -4215,14 +4228,13 @@ extern "C" __declspec(dllexport) void ffxvr_draw_args(int kind, unsigned n, unsi
 static void frame_dump() {
     frame_flush_draws();
     wchar_t path[MAX_PATH];
-    _snwprintf_s(path, _TRUNCATE, L"%s\\%s", g_dir, g_frame_dest_live == FD_AUTO ? L"ffxvr_frame_auto.log" : L"ffxvr_frame.log");
+    _snwprintf_s(path, _TRUNCATE, L"%s\\%s", log_dir(), g_frame_dest_live == FD_AUTO ? L"ffxvr_frame_auto.log" : L"ffxvr_frame.log");
     // Opened shared (fire-haze.md 6): _wfopen_s denies sharing, so a log viewer holding the file made the open fail and the frame
     // was lost without a word. Our own writes are serialised by g_mutex (the caller holds it).
-    static bool s_auto_rotated = false;   // od-guard: the automatic censuses are now up to 4 a session (the baseline, 2 slow, the
-    if (g_frame_dest_live == FD_AUTO && !s_auto_rotated) {   // first shatter): the session's first one starts the file fresh, the
-        s_auto_rotated = true;                               // previous session's is kept as ffxvr_frame_auto.prev.log
-        wchar_t prev[MAX_PATH]; _snwprintf_s(prev, _TRUNCATE, L"%s\\ffxvr_frame_auto.prev.log", g_dir);
-        MoveFileExW(path, prev, MOVEFILE_REPLACE_EXISTING);
+    static bool s_auto_fresh = false;   // od-guard: the automatic censuses are up to 4 a session (the baseline, 2 slow, the first
+    if (g_frame_dest_live == FD_AUTO && !s_auto_fresh) {   // shatter): the session's first one starts the file fresh. fh-compliance C:
+        s_auto_fresh = true;                               // no .prev.log any more (each session has its own logs folder; in the
+        DeleteFileW(path);                                 // mod-folder fallback the last session's file goes)
     }
     FILE* f = _wfsopen(path, L"a", _SH_DENYNO);
     if (f == nullptr) diag("census: could not open %ls (errno %d): frame %u lost", g_frame_dest_live == FD_AUTO ? L"ffxvr_frame_auto.log" : L"ffxvr_frame.log", errno, g_frame_live_frame);
@@ -5185,7 +5197,7 @@ void heartbeat(bool force) {
 
     if (g_log_verbose) {   // one appended line per beat: the camera as a time series (diag_verbose=1 only)
         wchar_t tpath[MAX_PATH];
-        _snwprintf_s(tpath, _TRUNCATE, L"%s\\ffxvr_trace.log", g_dir);
+        _snwprintf_s(tpath, _TRUNCATE, L"%s\\ffxvr_trace.log", log_dir());
         FILE* t = nullptr;
         if (_wfopen_s(&t, tpath, L"a") == 0 && t != nullptr) {
             const float* c = g_cam;
@@ -5201,7 +5213,7 @@ void heartbeat(bool force) {
     }
 
     wchar_t path[MAX_PATH];
-    _snwprintf_s(path, _TRUNCATE, L"%s\\ffxvr_native.log", g_dir);
+    _snwprintf_s(path, _TRUNCATE, L"%s\\ffxvr_native.log", log_dir());
 
     FILE* f = nullptr;
     if (_wfopen_s(&f, path, L"w") != 0 || f == nullptr) return;
@@ -5306,7 +5318,7 @@ void heartbeat(bool force) {
 
 void dump_capture() {
     wchar_t path[MAX_PATH];
-    _snwprintf_s(path, _TRUNCATE, L"%s\\ffxvr_cbdump_%02d.txt", g_dir, g_dump_index++);
+    _snwprintf_s(path, _TRUNCATE, L"%s\\ffxvr_cbdump_%02d.txt", log_dir(), g_dump_index++);
 
     FILE* f = nullptr;
     if (_wfopen_s(&f, path, L"w") != 0 || f == nullptr) return;
@@ -5633,7 +5645,7 @@ static void opaque_release(int slot);   // frees one preview copy (g_opaque), de
 
 // The export set's version. ffxvr.dll requires every export it binds and this exact number (module.cs k_abi):
 // bump it whenever an export is added, removed or changes its signature, in the same commit as the managed side.
-constexpr int FFXVR_ABI = 79;   // 2: + ffxvr_diag_keepalive, ffxvr_eye2_same_inputs; 3: + ffxvr_view_smooth_set, ffxvr_lowres_status, - ffxvr_anchor_set; 4: + ffxvr_xr_debug; 5: + ffxvr_draw_skip_ranges (ffxvr_draw_skip kept as a shim); 6: + ffxvr_diag7_set, ffxvr_diag_line, ffxvr_main_note, ffxvr_motion_cols; 7: + ffxvr_bb_resized; 8: ffxvr_bb_resized(w, h, phase); 9 (branch cursors, merged): + ffxvr_cursor_game, ffxvr_cursor_skip; 10 (C3, merged): + ffxvr_cursor_look, ffxvr_markers_kinds, ffxvr_cursor_atlas_dump (the branch numbered those 7 and 8); 11: + ffxvr_game_callers, ffxvr_va_stats (load diagnostics); 12: + ffxvr_haptics_set; 13: + ffxvr_va_watch, ffxvr_va_report; 14: + ffxvr_va_regions (HD cluster cache build); 15: + ffxvr_bt_set, ffxvr_bt_status (battle transition build); 16: ffxvr_bt_set's mode | 0x100 = a user view action; 17: + ffxvr_prof_set, ffxvr_prof_mark, ffxvr_prof_phase, ffxvr_prof_report, ffxvr_lock_release_set, ffxvr_lock_release_status (load lock build); 18: + ffxvr_dream_set, ffxvr_dream_status (dream overlay build); 19: + ffxvr_shadow_set, ffxvr_shadow_status (shadow camera build); 20: + ffxvr_uidepth_set, ffxvr_uidepth_status (adaptive UI panel build); 21: ffxvr_imgui_layer_set(on, force_show, min_draws, menu), + ffxvr_imgui_status (save UI build); 22: + ffxvr_haze_set, ffxvr_haze_status (heat haze build); 23: + ffxvr_load_info (loads build: the lock release on every load, the load: lines); 24: load_lock_release 0/1/2, ffxvr_load_info 60 values (holders per load kind), ffxvr_prof_mark bit 2 = the main thread's wait-all (loads review); 25: + ffxvr_sr_set, ffxvr_sr_gate, ffxvr_sr_status, ffxvr_turn_keys (stickrep: display-rate stick reprojection, the loading keepalive); 26: + ffxvr_log_config, ffxvr_build_info (release prep: the session log, diag_verbose, the version); 27: + ffxvr_pre_resolve, ffxvr_hands2_set, ffxvr_hands2_status, ffxvr_hands2_cal (VR hands v2, S1); 28: + ffxvr_hands2_pack, VrHandsCfg + rest_curl, scale (views used), ffxvr_hands2_status 17 values (VR hands v2, S2); 29: VrHandsPackDesc + stamp (88 B), ffxvr_hands2_status 21 values, + ffxvr_hands2_pack_error (VR hands v2, S3: user packs); 30: + ffxvr_hands2_tap_set, ffxvr_hands2_tap_status (VR hands: the tap gesture); 31: tap flags 8 / 16, ffxvr_hands2_tap_status 18 values (the grip-armed push); 32: + ffxvr_ride_set (chocobo riding: the rider / mount roots for the body hide); 33: + ffxvr_ride_stats, ffxvr_ride_set's cap is the fixed riding hide radius, the tap gate's game bit 32 = riding; 34: + ffxvr_shadow_guard_install, ffxvr_shadow_budget_set, ffxvr_shadow_pool_status (the ShadowManager pool guard and distance budget); 35: the budget in casters per pass, the pool status 7 values (review 2); 36: + ffxvr_slow_set, ffxvr_slow_status (the slow-GPU guard, od-guard); 37: + ffxvr_fp_self_set, ffxvr_fp_others_set (the body hide's nearest-root ownership on foot, the step margin capped and reset on a re-pick: NPCs vanishing in first-person cutscenes); 38: + ffxvr_cpu_report (cpu-lean: managed's per-frame Stopwatch sections and GC counts for the cpu: line), ffxvr_hands2_set returns whether the coming frame can draw the hands, ffxvr_fp_self_set whether it uses the other actors' roots, tap game bits 0x200 (nothing read) / 0x400 (only the battle bit); 39: ffxvr_fp_others_set(xyz, heads, n): the other actors' head sub-positions for the shared-anchor ties (npc-anchor: a draw tied with another actor's root is resolved by model identity); 40: + ffxvr_fp_ib_set (npc-anchor round 2: the exact owner of a matched draw by its index buffer and offset); 41: + ffxvr_fmv3d_set, ffxvr_fmv3d_text (fmv-relief S3: FMVs in 3D); 42: ffxvr_fmv3d_set(on, amount, flags, offset, range, pop, smooth) (the "3D movie" mapping); 43: + its edge band (the window rule: only pop-out is feathered); 44: + ffxvr_eye_jump_set, ffxvr_eye_event (eye jumps: the blink on a one-step eye move, the battle heading toward the enemies; 45: + ffxvr_move_gate_set, ffxvr_grip_set, ffxvr_imgui_pad_find, ffxvr_imgui_pad_set, ffxvr_imgui_xstate, ffxvr_imgui_xcaps, ffxvr_ctl_text (Quest-only controls: the walk gate, quick-squeeze grips, the ImGui feed, merged on top of 44); 46: + ffxvr_bt_tag_step, ffxvr_bt_tag_hold (battle tag: a swap hands the eyes on where the two cross); 47: + ffxvr_dmg_walk, ffxvr_dmg_queue, ffxvr_dmg_set, ffxvr_dmg_cfg, ffxvr_dmg_skip, ffxvr_dmg_status (3D damage numbers; 48: + ffxvr_odg_set, ffxvr_odg_text (overdrive gestures, roadmap 4.3, merged on top of 47); 49: + ffxvr_odv_set (overdrive visuals); 50: + ffxvr_dmg_anchor (the 0x794AB0 damage anchor port); 51: + ffxvr_fp_event (fix-eye: the first-person event hold) (merged on top of 50); 52: + ffxvr_odt_set, ffxvr_odt_practice, ffxvr_odg_set flag 32 (od_gest_auron = 2), ffxvr_odg_text 4 / 5 (strike the targets, Practice targets); 53: ffxvr_odt_set(pitch, dist, height, size, time_mult) (od_targets_time: the countdown's stretch); 54: ffxvr_odt_set(..., time_mult, spread) (od_targets_spread: the two spots); 55: ffxvr_odt_set(..., spread, art), ffxvr_odg_text 6 (od_targets_art: the local target art pack); 56: ffxvr_odt_set(..., art, badge), + ffxvr_odt_hide2d (arrows only with an optional letter badge; the game's Bushido row hidden during a targets window); 57: + ffxvr_odt_row_patch, ffxvr_odt_row_stat (the row's call-site patch and its diagnostics); 58: + ffxvr_panel_set, ffxvr_panel_state, ffxvr_panel_place (vr-menu S2: the F8 window's own panel fixed in the room, its grab and resize; XrHost copy_crop / clear_rect); 59: + ffxvr_panel_pointer (vr-menu S3: the laser pointer, ImGui's mouse from the controllers); 60: ffxvr_panel_pointer(mode, in, nin, out, n) (S3 review B1: ImGui's mouse handed back after pointing, vptr::Feed); 61: + ffxvr_menu_hold (vr-menu S4: the left menu button held opens / closes the F8 window); 62: ffxvr_menu_hold -> ffxvr_menu_chord(on) (S4 after the owner's test: Virtual Desktop takes the button's long press, so the left grip + the left menu button instead); 63: + ffxvr_sph_hands (the sphere-hands capture: the drawn hands' positions for the research log); 64: + ffxvr_sph_set, ffxvr_sph_status (sphere hands stages 1 + 2: the labels, the grab, the press sequence); 65: + ffxvr_wpn_probe, ffxvr_wpn_report, ffxvr_wpn_hands, ffxvr_wpn_phase (the weapon-hands capture: the weapon models' draws, the VR hands' frames and the battle motion classes for the research log); 66: + ffxvr_carry_set, ffxvr_carry_status (carry: a game model's own draws moved to a VR hand; the carried cloister sphere in the palm); 67: + ffxvr_sph_fast_set, ffxvr_sph_fast_exec (the fast sphere sequence: the game's exec-frames answer multiplied while a grab sequence of ours runs; the sphere in the palm through the sequence); 68: + ffxvr_fp_battle_due, ffxvr_fp_battle_set, ffxvr_bvis_frame, ffxvr_bvis_cmd, ffxvr_bvis_status (battle-vis: the battle research log, cmd: / vis: / fx: lines; the first-person battle body hide by the followed model's index-buffer keys; after the review, before 68 was ever delivered: ffxvr_fp_battle_set(q, n, gen, flags, roots, owners, n_roots, pick, who), the owners' table slots and "attached to the followed actor" flags; review round 2: flag 16 of that call, no shape change); 69: + ffxvr_bch_frame, ffxvr_bch_decide, ffxvr_fxf_frame, ffxvr_fxf_begin, ffxvr_fxf_end (battle-vis build 2: the battle camera's hide skipped while the mod draws a battle in VR, battle_cam_hide; the effect sprites aimed at the eyes, fx_face_eyes; after the review, before 69 was ever delivered: ffxvr_bch_decide(i, k, v, queue_bits, fx_cam), + ffxvr_fxf_camcopy, ffxvr_fxf_frame's hook | 16 and tenth value); 70: + ffxvr_late3d_set (late3d: a late 3D layer, Holy's target drawn alone after the post-processing, is not the UI pass; late_3d_layer); 71: ffxvr_odv_set(on, size, bar), + ffxvr_odb_patch, ffxvr_odg_text 7 (od-bar-art: the overdrive bar art from a local pack, the game's Swordplay bar's call-site patch); 72: ffxvr_odv_set(on, size, bar, dist, height), bar | 8 = od_bar_place 1 (od-bar-art round 4: the bar straight out in front, od_bar_dist, od_bar_height); 73: + ffxvr_perf_set, ffxvr_perf_text (perf-gpu: sr_skip_busy, the busy-GPU gate for the extra frames; the 5 s eye-2 test; XrHost::before_end); 74: ffxvr_gesture_set(enabled, tilt_gain, pan_gain, pan_accel) (grab-pan: gest_pan_gain, gest_pan_accel); 75: + ffxvr_wpnh_set, ffxvr_wpnh_status (weapon-hands: the weapon in the right controller, the armour model in the left, in first-person battles; carry::F_GRIP); 76: + ffxvr_odf_patch, ffxvr_odv_set's bar | 128 = od_fury_hide2d, ffxvr_odg_text 7 + the Fury window (fury-count: Fury's hit count by the countdown, the game's Fury window's call-site patch); 77: + ffxvr_res_patch (res-fix: the game's Esc-menu resolution label at 0x6FCCFD and the video page's apply at 0x6FF2C3, safe for a Resolution the display does not list; after the review, before 77 was ever delivered: its return carries the apply's state in the second byte); 78: + ffxvr_xipad_patch (xipad: the Quest controllers at startup with no PC controller: the main loop's input update call at 0x62F350 and 0x6240E0's IsXInputDevice call at 0x624167, so a virtual XInput pad object for slot 0 is added through the game's own 0x6240E0 when the game has none and the VR pad is live; ffxvr_ctl_text 3, its state; 79: + ffxvr_xipad_set (issue #4: vr_pad_first, the VR controllers swapped into the game's pad slot 0 when a DirectInput pad holds it; ffxvr_ctl_text 3 names the device in slot 0)
+constexpr int FFXVR_ABI = 80;   // 2: + ffxvr_diag_keepalive, ffxvr_eye2_same_inputs; 3: + ffxvr_view_smooth_set, ffxvr_lowres_status, - ffxvr_anchor_set; 4: + ffxvr_xr_debug; 5: + ffxvr_draw_skip_ranges (ffxvr_draw_skip kept as a shim); 6: + ffxvr_diag7_set, ffxvr_diag_line, ffxvr_main_note, ffxvr_motion_cols; 7: + ffxvr_bb_resized; 8: ffxvr_bb_resized(w, h, phase); 9 (branch cursors, merged): + ffxvr_cursor_game, ffxvr_cursor_skip; 10 (C3, merged): + ffxvr_cursor_look, ffxvr_markers_kinds, ffxvr_cursor_atlas_dump (the branch numbered those 7 and 8); 11: + ffxvr_game_callers, ffxvr_va_stats (load diagnostics); 12: + ffxvr_haptics_set; 13: + ffxvr_va_watch, ffxvr_va_report; 14: + ffxvr_va_regions (HD cluster cache build); 15: + ffxvr_bt_set, ffxvr_bt_status (battle transition build); 16: ffxvr_bt_set's mode | 0x100 = a user view action; 17: + ffxvr_prof_set, ffxvr_prof_mark, ffxvr_prof_phase, ffxvr_prof_report, ffxvr_lock_release_set, ffxvr_lock_release_status (load lock build); 18: + ffxvr_dream_set, ffxvr_dream_status (dream overlay build); 19: + ffxvr_shadow_set, ffxvr_shadow_status (shadow camera build); 20: + ffxvr_uidepth_set, ffxvr_uidepth_status (adaptive UI panel build); 21: ffxvr_imgui_layer_set(on, force_show, min_draws, menu), + ffxvr_imgui_status (save UI build); 22: + ffxvr_haze_set, ffxvr_haze_status (heat haze build); 23: + ffxvr_load_info (loads build: the lock release on every load, the load: lines); 24: load_lock_release 0/1/2, ffxvr_load_info 60 values (holders per load kind), ffxvr_prof_mark bit 2 = the main thread's wait-all (loads review); 25: + ffxvr_sr_set, ffxvr_sr_gate, ffxvr_sr_status, ffxvr_turn_keys (stickrep: display-rate stick reprojection, the loading keepalive); 26: + ffxvr_log_config, ffxvr_build_info (release prep: the session log, diag_verbose, the version); 27: + ffxvr_pre_resolve, ffxvr_hands2_set, ffxvr_hands2_status, ffxvr_hands2_cal (VR hands v2, S1); 28: + ffxvr_hands2_pack, VrHandsCfg + rest_curl, scale (views used), ffxvr_hands2_status 17 values (VR hands v2, S2); 29: VrHandsPackDesc + stamp (88 B), ffxvr_hands2_status 21 values, + ffxvr_hands2_pack_error (VR hands v2, S3: user packs); 30: + ffxvr_hands2_tap_set, ffxvr_hands2_tap_status (VR hands: the tap gesture); 31: tap flags 8 / 16, ffxvr_hands2_tap_status 18 values (the grip-armed push); 32: + ffxvr_ride_set (chocobo riding: the rider / mount roots for the body hide); 33: + ffxvr_ride_stats, ffxvr_ride_set's cap is the fixed riding hide radius, the tap gate's game bit 32 = riding; 34: + ffxvr_shadow_guard_install, ffxvr_shadow_budget_set, ffxvr_shadow_pool_status (the ShadowManager pool guard and distance budget); 35: the budget in casters per pass, the pool status 7 values (review 2); 36: + ffxvr_slow_set, ffxvr_slow_status (the slow-GPU guard, od-guard); 37: + ffxvr_fp_self_set, ffxvr_fp_others_set (the body hide's nearest-root ownership on foot, the step margin capped and reset on a re-pick: NPCs vanishing in first-person cutscenes); 38: + ffxvr_cpu_report (cpu-lean: managed's per-frame Stopwatch sections and GC counts for the cpu: line), ffxvr_hands2_set returns whether the coming frame can draw the hands, ffxvr_fp_self_set whether it uses the other actors' roots, tap game bits 0x200 (nothing read) / 0x400 (only the battle bit); 39: ffxvr_fp_others_set(xyz, heads, n): the other actors' head sub-positions for the shared-anchor ties (npc-anchor: a draw tied with another actor's root is resolved by model identity); 40: + ffxvr_fp_ib_set (npc-anchor round 2: the exact owner of a matched draw by its index buffer and offset); 41: + ffxvr_fmv3d_set, ffxvr_fmv3d_text (fmv-relief S3: FMVs in 3D); 42: ffxvr_fmv3d_set(on, amount, flags, offset, range, pop, smooth) (the "3D movie" mapping); 43: + its edge band (the window rule: only pop-out is feathered); 44: + ffxvr_eye_jump_set, ffxvr_eye_event (eye jumps: the blink on a one-step eye move, the battle heading toward the enemies; 45: + ffxvr_move_gate_set, ffxvr_grip_set, ffxvr_imgui_pad_find, ffxvr_imgui_pad_set, ffxvr_imgui_xstate, ffxvr_imgui_xcaps, ffxvr_ctl_text (Quest-only controls: the walk gate, quick-squeeze grips, the ImGui feed, merged on top of 44); 46: + ffxvr_bt_tag_step, ffxvr_bt_tag_hold (battle tag: a swap hands the eyes on where the two cross); 47: + ffxvr_dmg_walk, ffxvr_dmg_queue, ffxvr_dmg_set, ffxvr_dmg_cfg, ffxvr_dmg_skip, ffxvr_dmg_status (3D damage numbers; 48: + ffxvr_odg_set, ffxvr_odg_text (overdrive gestures, roadmap 4.3, merged on top of 47); 49: + ffxvr_odv_set (overdrive visuals); 50: + ffxvr_dmg_anchor (the 0x794AB0 damage anchor port); 51: + ffxvr_fp_event (fix-eye: the first-person event hold) (merged on top of 50); 52: + ffxvr_odt_set, ffxvr_odt_practice, ffxvr_odg_set flag 32 (od_gest_auron = 2), ffxvr_odg_text 4 / 5 (strike the targets, Practice targets); 53: ffxvr_odt_set(pitch, dist, height, size, time_mult) (od_targets_time: the countdown's stretch); 54: ffxvr_odt_set(..., time_mult, spread) (od_targets_spread: the two spots); 55: ffxvr_odt_set(..., spread, art), ffxvr_odg_text 6 (od_targets_art: the local target art pack); 56: ffxvr_odt_set(..., art, badge), + ffxvr_odt_hide2d (arrows only with an optional letter badge; the game's Bushido row hidden during a targets window); 57: + ffxvr_odt_row_patch, ffxvr_odt_row_stat (the row's call-site patch and its diagnostics); 58: + ffxvr_panel_set, ffxvr_panel_state, ffxvr_panel_place (vr-menu S2: the F8 window's own panel fixed in the room, its grab and resize; XrHost copy_crop / clear_rect); 59: + ffxvr_panel_pointer (vr-menu S3: the laser pointer, ImGui's mouse from the controllers); 60: ffxvr_panel_pointer(mode, in, nin, out, n) (S3 review B1: ImGui's mouse handed back after pointing, vptr::Feed); 61: + ffxvr_menu_hold (vr-menu S4: the left menu button held opens / closes the F8 window); 62: ffxvr_menu_hold -> ffxvr_menu_chord(on) (S4 after the owner's test: Virtual Desktop takes the button's long press, so the left grip + the left menu button instead); 63: + ffxvr_sph_hands (the sphere-hands capture: the drawn hands' positions for the research log); 64: + ffxvr_sph_set, ffxvr_sph_status (sphere hands stages 1 + 2: the labels, the grab, the press sequence); 65: + ffxvr_wpn_probe, ffxvr_wpn_report, ffxvr_wpn_hands, ffxvr_wpn_phase (the weapon-hands capture: the weapon models' draws, the VR hands' frames and the battle motion classes for the research log); 66: + ffxvr_carry_set, ffxvr_carry_status (carry: a game model's own draws moved to a VR hand; the carried cloister sphere in the palm); 67: + ffxvr_sph_fast_set, ffxvr_sph_fast_exec (the fast sphere sequence: the game's exec-frames answer multiplied while a grab sequence of ours runs; the sphere in the palm through the sequence); 68: + ffxvr_fp_battle_due, ffxvr_fp_battle_set, ffxvr_bvis_frame, ffxvr_bvis_cmd, ffxvr_bvis_status (battle-vis: the battle research log, cmd: / vis: / fx: lines; the first-person battle body hide by the followed model's index-buffer keys; after the review, before 68 was ever delivered: ffxvr_fp_battle_set(q, n, gen, flags, roots, owners, n_roots, pick, who), the owners' table slots and "attached to the followed actor" flags; review round 2: flag 16 of that call, no shape change); 69: + ffxvr_bch_frame, ffxvr_bch_decide, ffxvr_fxf_frame, ffxvr_fxf_begin, ffxvr_fxf_end (battle-vis build 2: the battle camera's hide skipped while the mod draws a battle in VR, battle_cam_hide; the effect sprites aimed at the eyes, fx_face_eyes; after the review, before 69 was ever delivered: ffxvr_bch_decide(i, k, v, queue_bits, fx_cam), + ffxvr_fxf_camcopy, ffxvr_fxf_frame's hook | 16 and tenth value); 70: + ffxvr_late3d_set (late3d: a late 3D layer, Holy's target drawn alone after the post-processing, is not the UI pass; late_3d_layer); 71: ffxvr_odv_set(on, size, bar), + ffxvr_odb_patch, ffxvr_odg_text 7 (od-bar-art: the overdrive bar art from a local pack, the game's Swordplay bar's call-site patch); 72: ffxvr_odv_set(on, size, bar, dist, height), bar | 8 = od_bar_place 1 (od-bar-art round 4: the bar straight out in front, od_bar_dist, od_bar_height); 73: + ffxvr_perf_set, ffxvr_perf_text (perf-gpu: sr_skip_busy, the busy-GPU gate for the extra frames; the 5 s eye-2 test; XrHost::before_end); 74: ffxvr_gesture_set(enabled, tilt_gain, pan_gain, pan_accel) (grab-pan: gest_pan_gain, gest_pan_accel); 75: + ffxvr_wpnh_set, ffxvr_wpnh_status (weapon-hands: the weapon in the right controller, the armour model in the left, in first-person battles; carry::F_GRIP); 76: + ffxvr_odf_patch, ffxvr_odv_set's bar | 128 = od_fury_hide2d, ffxvr_odg_text 7 + the Fury window (fury-count: Fury's hit count by the countdown, the game's Fury window's call-site patch); 77: + ffxvr_res_patch (res-fix: the game's Esc-menu resolution label at 0x6FCCFD and the video page's apply at 0x6FF2C3, safe for a Resolution the display does not list; after the review, before 77 was ever delivered: its return carries the apply's state in the second byte); 78: + ffxvr_xipad_patch (xipad: the Quest controllers at startup with no PC controller: the main loop's input update call at 0x62F350 and 0x6240E0's IsXInputDevice call at 0x624167, so a virtual XInput pad object for slot 0 is added through the game's own 0x6240E0 when the game has none and the VR pad is live; ffxvr_ctl_text 3, its state; 79: + ffxvr_xipad_set (issue #4: vr_pad_first, the VR controllers swapped into the game's pad slot 0 when a DirectInput pad holds it; ffxvr_ctl_text 3 names the device in slot 0); 80: + ffxvr_log_dir (fh-compliance: this DLL's logs go to Fahrenheit's per-session logs folder; ffxvr_log_config's first argument is now flags, 2 = diag_crash_lastwords)
 extern "C" __declspec(dllexport) int ffxvr_abi() { return FFXVR_ABI; }
 
 /// Load diagnostics: the return addresses on the calling thread's stack that lie inside FFX.exe, outermost last, as Ghidra
@@ -6074,7 +6086,7 @@ extern "C" __declspec(dllexport) int ffxvr_init(void* game_device, void* game_co
 
     if (g_log_verbose) {   // start this run's trace fresh (diag_verbose=1 only: ffxvr_log_config came before this)
         wchar_t tpath[MAX_PATH];
-        _snwprintf_s(tpath, _TRUNCATE, L"%s\\ffxvr_trace.log", g_dir);
+        _snwprintf_s(tpath, _TRUNCATE, L"%s\\ffxvr_trace.log", log_dir());
         FILE* t = nullptr;
         if (_wfopen_s(&t, tpath, L"w") == 0 && t != nullptr) {
             fprintf(t, "camera trace: one line per heartbeat (1 s while debugging, 30 s otherwise), from UpdateSubresource writes of per-object buffers\n");
@@ -10164,10 +10176,11 @@ extern "C" __declspec(dllexport) int ffxvr_override_applied() { return static_ca
 extern "C" __declspec(dllexport) int ffxvr_override_mask()    { return static_cast<int>(g_ovr_mask); }
 
 
-// The session log (release prep). ffxvr_diag.log starts fresh every session: the first write of the process moves the
-// previous session's file to ffxvr_diag.prev.log (one generation, for a crash report after a restart) and starts the new
-// one with the build line. Every append checks the file's size against the session cap (g_log_cap_mb: 4 MB, 64 MB with
-// any diagnostic on, from ffxvr_log_config); past it, one last line says so and the rest of the session writes nothing.
+// The session log (release prep). ffxvr_diag.log is one file a session: since 0.2.0-alpha.1 (fh-compliance C) it is written
+// into Fahrenheit's per-session logs folder (log_dir), so there is no ffxvr_diag.prev.log any more (each session's folder
+// keeps its own). The first write of the process starts the file with the build line, which says where it is. Every append
+// checks the file's size against the session cap (g_log_cap_mb: 4 MB, 64 MB with any diagnostic on, from ffxvr_log_config);
+// past it, one last line says so and the rest of the session writes nothing.
 // States: 0 not started this session, 1 being started (another thread's line is dropped meanwhile), 2 open, 3 capped.
 static volatile LONG g_log_state = 0;
 /// One append's file, or nullptr. *drop: true when the line is to be discarded (capped, the file being started), false
@@ -10176,32 +10189,28 @@ static FILE* diag_open_ex(bool* drop) {
     *drop = false;
     const LONG st = g_log_state;
     if (st == 3 || st == 1) { *drop = true; return nullptr; }
-    wchar_t path[MAX_PATH];
-    _snwprintf_s(path, _TRUNCATE, L"%s\\ffxvr_diag.log", g_dir);
     if (st == 0) {
         if (InterlockedCompareExchange(&g_log_state, 1, 0) != 0) { *drop = true; return nullptr; }
-        wchar_t prev[MAX_PATH];
-        _snwprintf_s(prev, _TRUNCATE, L"%s\\ffxvr_diag.prev.log", g_dir);
-        // The move keeps the last session for a crash report. A read-only ffxvr_diag.prev.log (copied back from a zip) is
-        // cleared and the move tried once more; if it still fails (the log held open without delete sharing), this session is
-        // appended after the old one rather than truncating it.
-        bool moved = MoveFileExW(path, prev, MOVEFILE_REPLACE_EXISTING) != 0;
-        const DWORD me = moved ? 0 : GetLastError();
-        if (!moved && me != ERROR_FILE_NOT_FOUND && me != ERROR_PATH_NOT_FOUND) {
-            SetFileAttributesW(prev, FILE_ATTRIBUTE_NORMAL);
-            moved = MoveFileExW(path, prev, MOVEFILE_REPLACE_EXISTING) != 0;
-        }
-        const bool keep_old = !moved && me != ERROR_FILE_NOT_FOUND && me != ERROR_PATH_NOT_FOUND;
-        FILE* h = nullptr;
-        if (_wfopen_s(&h, path, keep_old ? L"a" : L"w") == 0 && h) {
+        // No folder given before the first line (ffxvr_log_dir always comes first; this is the guard): the mod folder, for
+        // the whole session. ffxvr_log_dir refuses a folder after this.
+        const bool early = InterlockedCompareExchange(&g_log_dir_state, 2, 0) == 0;
+        wchar_t first[MAX_PATH];
+        _snwprintf_s(first, _TRUNCATE, L"%s\\ffxvr_diag.log", log_dir());
+        FILE* h = nullptr;   // a new file in the session folder; in the mod-folder fallback the last session's is replaced
+        if (_wfopen_s(&h, first, L"w") != 0 || h == nullptr) { h = nullptr; if (_wfopen_s(&h, first, L"a") != 0) h = nullptr; }
+        if (h) {
             SYSTEMTIME t = {}; GetLocalTime(&t);
-            fprintf(h, "%sFFX VR native %s | log started %04u-%02u-%02u %02u:%02u:%02u | %s\n", keep_old ? "\n" : "",
+            fprintf(h, "FFX VR native %s | log started %04u-%02u-%02u %02u:%02u:%02u | %s\n",
                     k_build_info, t.wYear, t.wMonth, t.wDay, t.wHour, t.wMinute, t.wSecond,
-                    keep_old ? "ffxvr_diag.prev.log could not be replaced: appended after the previous session" : "the previous session's log is ffxvr_diag.prev.log");
+                    g_log_dir_state == 1 ? "in Fahrenheit's logs folder for this session (zip that folder for a bug report)"
+                    : early ? "in the mod folder: this line came before the mod named Fahrenheit's session logs folder"
+                            : "in the mod folder: Fahrenheit's session logs folder was not found (the FFX VR module log says why)");
             fclose(h);
         }
         InterlockedExchange(&g_log_state, 2);
     }
+    wchar_t path[MAX_PATH];
+    _snwprintf_s(path, _TRUNCATE, L"%s\\ffxvr_diag.log", log_dir());
     FILE* f = nullptr;
     if (_wfopen_s(&f, path, L"a") != 0 || f == nullptr) {
         // The file opens unshared: another thread may hold it for a moment. Off the render thread (a resize's backbuffer
@@ -10348,7 +10357,7 @@ static void crash_hooks_install() {
 }
 /// Release prep (ABI 26): diag_verbose (the periodic lines, the camera trace, Ctrl+F9) and the session cap in MB (1..1024).
 /// Managed calls it right after the ABI check, before ffxvr_init, and again whenever the setting changes. Raising the cap
-/// after it was reached opens the log again. `flags`: bit 1 diag_verbose; bit 2 diag_crash_lastwords as it was at launch
+/// after it was reached opens the log again. `flags`: 1 diag_verbose; 2 diag_crash_lastwords as it was at launch
 /// (fh-compliance B; read by ffxvr_init only, so a change later in the session waits for the next launch).
 extern "C" __declspec(dllexport) void ffxvr_log_config(int flags, int cap_mb) {
     InterlockedExchange(&g_log_verbose, (flags & 1) != 0 ? 1 : 0);
@@ -10356,6 +10365,18 @@ extern "C" __declspec(dllexport) void ffxvr_log_config(int flags, int cap_mb) {
     const LONG cap = cap_mb < 1 ? 1 : cap_mb > 1024 ? 1024 : cap_mb;
     const LONG was = InterlockedExchange(&g_log_cap_mb, cap);
     if (cap > was) InterlockedCompareExchange(&g_log_state, 2, 3);
+}
+/// fh-compliance C (ABI 80): the folder for this DLL's logs (log_dir): Fahrenheit's logs\<session>\ folder, found by the managed side
+/// (log_dir.cs), which calls this right after the ABI check, before any other export. nullptr, "", a folder that does not
+/// exist or a path too long: the mod folder (the log's first line says so). Once only. Returns 1 taken, 0 the mod folder,
+/// -1 too late (a line was already written, into the mod folder: it stays there for the session).
+extern "C" __declspec(dllexport) int ffxvr_log_dir(const wchar_t* dir) {
+    if (g_log_dir_state != 0 || g_log_state != 0) return -1;
+    const DWORD a = (dir != nullptr && dir[0] != 0) ? GetFileAttributesW(dir) : INVALID_FILE_ATTRIBUTES;
+    const bool ok = a != INVALID_FILE_ATTRIBUTES && (a & FILE_ATTRIBUTE_DIRECTORY) != 0 && wcslen(dir) + 32 < MAX_PATH;
+    if (ok) wcsncpy_s(g_log_dir, dir, _TRUNCATE);
+    if (InterlockedCompareExchange(&g_log_dir_state, ok ? 1 : 2, 0) != 0) return -1;   // (a first line got in meanwhile)
+    return ok ? 1 : 0;
 }
 /// Release prep (ABI 26): this DLL's version, commit and build date, e.g. "0.1.0-alpha.1 (e6e10f9, built Nov  2 2026)".
 extern "C" __declspec(dllexport) const char* ffxvr_build_info() { return k_build_info; }

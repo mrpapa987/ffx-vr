@@ -22,7 +22,9 @@
 #                  that folder yourself if you no longer want it
 #   -ResetLogging  set every diagnostic in an existing ffxvr.ini to off (tools\set-logging.ps1 -Profile Release;
 #                  a timestamped .bak is made first). A fresh install needs nothing: its defaults are all off.
-#   -DeleteLogs    delete the mod's own old logs, dumps and captures from the mod folder (ffxvr_*.log,
+#   -DeleteLogs    delete the mod's own old logs, dumps and captures from the mod folder (since 0.2.0-alpha.1 its logs are
+#                  written into Fahrenheit's logs\<session>\ folders instead, which Fahrenheit leaves for you to delete;
+#                  what is left in the mod folder: captures, and logs from older versions: ffxvr_*.log,
 #                  ffxvr_cbdump_*.txt, img_*.bmp, seq_*.bmp, ui_atlas_*.dds, battle_atlas.dds, ffxvr_bones_*.bin: the
 #                  list is $FfxvrLogPatterns in paths.ps1), listing each with its size. Settings and other files are kept.
 #   -Force         install even though Fahrenheit or an x86 prerequisite was not found (for one installed where these
