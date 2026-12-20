@@ -195,8 +195,9 @@ uses [peternguyenst/FFX-60fps](https://github.com/peternguyenst/FFX-60fps)
 (Apache-2.0) alongside Fahrenheit: it keeps the logic at 30 Hz and draws N
 frames per logic tick (`fps=60/90/120...`), interpolating the camera and the
 characters, so our hooks see a camera upload - and a head pose - per drawn
-frame. There are no prebuilt releases; `tools\build-fps60.ps1` clones, builds
-(VS toolset v145, or the newest installed) and installs it:
+frame. Players install one of its releases per its own README; for developers,
+`tools\build-fps60.ps1` clones its newest code, builds it (VS toolset v145, or the
+newest installed) and installs it:
 
     powershell -ExecutionPolicy Bypass -File .\tools\build-fps60.ps1 -Fps 60
     powershell -ExecutionPolicy Bypass -File .\tools\build-fps60.ps1 -Uninstall
@@ -212,8 +213,11 @@ mod found and enabled.
 "37 on"). Two testers with FFX-60fps 0.13 at `fps=90` (its `fps60.log`: "rows: 71 registered, 54 on") had the same
 startup crash: a white window, then back to PowerShell, right after FFX-60fps logged "fps60 ready", with
 "Process exited with code 0xC0000005" and `fps60_ffx!` frames in Fahrenheit's stack; one tester's stopped when he moved
-the FFX-60fps DLLs aside. Not reproduced here (that build was not tried). No public release is known to be tested: a
-rebuild of the same commit differs byte for byte, so a hash says nothing useful to a tester. `tools\check-setup.ps1`
+the FFX-60fps DLLs aside. Not reproduced here (that build was not tried). **20 Dec 2026:** a tester (issue #3) reports
+that FFX-60fps pre-release 0.4 (17 October 2026) works with FFX VR; the owner's build of 18 October is close to it. The
+player docs now say: FFX-60fps is optional; if the game closes at startup with it, use pre-release 0.4 for now, or play
+without it; we are looking into it. A rebuild of the same commit differs byte for byte, so a hash says nothing useful
+to a tester. `tools\check-setup.ps1`
 lists the `fps60_ffx.dll` it finds as INFO (date, size, with the note above) and raises it only on evidence: the newest
 run log with that crash is a FAIL, with the advice to move `fps60_ffx.dll` and `dbghelp.dll` out of the game folder.
 

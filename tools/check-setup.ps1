@@ -37,7 +37,8 @@ $ErrorActionPreference = 'Continue'
 
 # FFX-60fps (review m5): FFX VR was tested with the developer's own build of 18 Oct 2026, which no tester can have (a rebuild
 # differs byte for byte), so the check reports what is there and warns only with evidence: the last run's crash in it.
-$CsFps60Note = "FFX VR was tested with an FFX-60fps build from 18 Oct 2026; newer releases have crashed at startup for two testers at fps=90 (if the game closes at a white window, see README.md, section 3)"
+# 20 Dec 2026: a tester (issue #3) found that the public pre-release 0.4 (17 Oct 2026) works; the note names it.
+$CsFps60Note = "optional; if the game closes at startup with it, a tester found that FFX-60fps pre-release 0.4 (17 Oct 2026) works: use it for now, or play without FFX-60fps (README.md, section 3)"
 $CsSteamAppId = '359870'   # FINAL FANTASY X/X-2 HD Remaster
 
 # ---------------------------------------------------------------- the Windows-only calls (replaced by the unit test)
@@ -677,7 +678,7 @@ function Invoke-FfxvrSetupCheck {
         elseif ($code -eq '0xC0000005' -and $t -match 'fps60_ffx!' -and $game -and -not (Test-Path -LiteralPath (Join-Path $game 'fps60_ffx.dll'))) {
             Add-CsResult INFO 'Run log' "$ran ended with $code in FFX-60fps, which is not installed now: start the game again"
         } elseif ($code -eq '0xC0000005' -and $t -match 'fps60_ffx!') {
-            Add-CsResult $rl 'Run log' "$ran ended with $code (an access violation) in FFX-60fps (fps60_ffx! in the stack)" "FFX-60fps crashed the game: move fps60_ffx.dll (and dbghelp.dll, its loader) out of the game folder and try again (README.md, section 3)"
+            Add-CsResult $rl 'Run log' "$ran ended with $code (an access violation) in FFX-60fps (fps60_ffx! in the stack)" "FFX-60fps crashed the game: a tester found that FFX-60fps pre-release 0.4 works, so use that version for now, or move fps60_ffx.dll (and dbghelp.dll, its loader) out of the game folder and try again (README.md, section 3)"
             if ($FromInstaller) { Write-CsLine '        note: that is the log of a run before this install, so it is a WARN here and does not count against the install' }
         } elseif ($code -eq '0xC0000409') {
             Add-CsResult WARN 'Run log' "$ran ended with $code (the game's resolution crash, if at the title)" 'install this release (its res-fix patches it); or set a size the display lists: .\tools\game-settings.ps1 -Profile vr (README.md, section 6)'

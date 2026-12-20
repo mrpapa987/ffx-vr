@@ -23,7 +23,7 @@ over Virtual Desktop (VDXR)**. Anything else is untested.
 |---|---|
 | **FINAL FANTASY X/X-2 HD Remaster** (Steam) | The current version, after the 1 October 2026 patch. Run it once normally before starting. |
 | **A Quest headset + [Virtual Desktop](https://www.vrdesktop.net/)** | Virtual Desktop on the headset, and the **Virtual Desktop Streamer** on the PC. |
-| **VDXR as the active OpenXR runtime** | In the Streamer app on the PC, choose **VDXR** as the OpenXR runtime. FFX is a **32-bit** program, so the 32-bit registration is the one that matters; the prerequisite check (step 3) shows it. SteamVR is not supported in this alpha. |
+| **VDXR as the active OpenXR runtime** | In the Streamer app on the PC, choose **VDXR** as the OpenXR runtime. FFX is a **32-bit** program, so the 32-bit registration is the one that matters; the prerequisite check (step 3) shows it. SteamVR is experimental (a tester has confirmed the Steam Frame). |
 
 ### Build tools (all free)
 
@@ -100,6 +100,19 @@ The alpha releases of Fahrenheit do not work with them: the tools stop and say s
    `Fahrenheit 1.0.0 (4892fc6, official release)`. It never touches your Fahrenheit
    config, saves or mods. That is also how to update an older Fahrenheit.
 
+**Updating from FFX VR 0.1.0-alpha.2 or older (Fahrenheit 1.0.0-alpha12).** Update both together: FFX VR 0.1 does not
+work on Fahrenheit 1.0, nor FFX VR 0.2 on the old Fahrenheit. Your saves, settings and other mods are kept.
+
+- **From the release zip** (players): close the game; delete the folder `<game>\fahrenheit\bin` (only `bin`); extract
+  `fahrenheit_release_windows_v1.0.0.zip` into `<game>\fahrenheit\`, so that its `bin` folder becomes
+  `<game>\fahrenheit\bin`; extract the new FFX VR zip and double-click its `Install.cmd` (it offers to install the .NET 11
+  runtime and the Visual C++ Redistributable, asking first); then `Check setup.cmd` (no FAIL lines) and `Play.cmd`.
+- **From source**: `install-fahrenheit.ps1 -Zip <path to the zip>` above does the `bin` part; install the .NET 11 SDK and
+  runtimes and the Visual C++ Redistributable (step 1), then `build-mod.ps1` (step 6), `.\tools\check-setup.ps1` and
+  `run-ffx.ps1`.
+
+Your settings move by themselves at the first start (step 6).
+
 Fahrenheit 1.0 can also live in a folder of its own. The tools use `<game>\fahrenheit` unless you name another
 folder: `$env:FFXVR_FH_DIR = 'D:\Games\Fahrenheit'`, or the line `$FfxvrFhOverride = 'D:\Games\Fahrenheit'` in
 `tools\paths.local.ps1`. It must be a full path (`D:\...` or `\\server\share\...`) to the folder with
@@ -132,7 +145,15 @@ powershell -ExecutionPolicy Bypass -File .\tools\install-fahrenheit.ps1
 ## 5. Install the frame-rate mod (recommended)
 
 FFX runs at 30 fps internally. [FFX-60fps](https://github.com/peternguyenst/FFX-60fps) draws
-60 by smoothing between frames, which matters a lot in VR:
+60 (or 90) by smoothing between frames, which matters a lot in VR. It is optional. Players install it per its own
+README. **If the game closes at startup with FFX-60fps installed**, a tester (issue #3) found that FFX-60fps
+**pre-release 0.4 (17 October 2026)** works with FFX VR: use that version for now, or play without FFX-60fps (move
+`fps60_ffx.dll` and `dbghelp.dll` out of the game folder). Newer FFX-60fps releases have made the game close at startup
+for some testers; we are looking into it.
+
+Developers can build it from source instead. Note that the script builds FFX-60fps's newest code, not pre-release 0.4
+(the developer's own build, from 18 October 2026, is close to pre-release 0.4; `docs/setup.md`, "Frame rate: the
+FFX-60fps mod"):
 
 ```
 powershell -ExecutionPolicy Bypass -File .\tools\build-fps60.ps1 -Fps 60

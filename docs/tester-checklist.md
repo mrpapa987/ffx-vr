@@ -17,14 +17,15 @@ from the mod's.
 ## New in 0.2.0: Fahrenheit 1.0.0 (read this if you tested an older build)
 
 FFX VR 0.2.0 needs **Fahrenheit 1.0.0**. The Fahrenheit that FFX VR 0.1.0-alpha.2 and older ran on (1.0.0-alpha12)
-no longer works with it. To update (your saves, settings and mods are kept):
+no longer works with it, and FFX VR 0.1 does not work on Fahrenheit 1.0: update both together (your saves, settings
+and other mods are kept; your settings move by themselves at the first start):
 
 1. Close the game. Delete the folder `<game folder>\fahrenheit\bin`. Only `bin`.
 2. Download `fahrenheit_release_windows_v1.0.0.zip` from Fahrenheit's releases page and extract it into
    `<game folder>\fahrenheit\` (README section 2).
 3. Double-click the new `Install.cmd`. It offers to install what Fahrenheit 1.0 needs: the .NET 11 runtime and the
    Visual C++ Redistributable (x86 required, x64 recommended).
-4. Double-click `Check setup.cmd`, then `Play.cmd`.
+4. Double-click `Check setup.cmd` (no FAIL lines), then `Play.cmd`.
 
 Three things are different with Fahrenheit 1.0:
 
@@ -62,7 +63,8 @@ Three things are different with Fahrenheit 1.0:
    `powershell -ExecutionPolicy Bypass -File .\tools\import-steam-saves.ps1`
 3. **Start** with Virtual Desktop connected first: double-click **`Play.cmd`**
    (or `powershell -ExecutionPolicy Bypass -File .\tools\run-ffx.ps1`). If the game closes at a white window right
-   after starting, double-click `Check setup.cmd`: it says when the crash was in FFX-60fps (README section 3).
+   after starting, double-click `Check setup.cmd`: it says when the crash was in FFX-60fps. A tester found that FFX-60fps
+   pre-release 0.4 (17 October 2026) works: use that version, or try without FFX-60fps (README section 3).
 4. Load a save in the field. The FFX VR window is already open (**F8** hides and shows it): tick **Headset** (top
    left). The picture should appear in the headset, in 3D, and follow your head.
 5. Press **right grip + right stick click** until you are in first person (the first view after ticking Headset is the

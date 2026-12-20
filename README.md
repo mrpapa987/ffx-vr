@@ -22,7 +22,7 @@ Each part of the game gets the viewpoint that suits it, instead of one VR camera
 | 2D screens, pre-rendered movies, the save screen | A large flat virtual screen |
 | Blitzball | A large stereo 3D screen showing the game's own camera, with automatic depth |
 
-The Quest controllers act as the gamepad (with rumble), the stick turns smoothly at the headset's
+The VR controllers act as the gamepad (with rumble), the stick turns smoothly at the headset's
 refresh rate, and the game's own battle cursors are drawn in 3D over their targets.
 Your hands are drawn at the controllers in first person (VR hands, on by default), and in Djose's Cloister of Trials
 you take and place the spheres with them.
@@ -68,11 +68,12 @@ The chords and gestures the mod adds are on a second picture, under [Controls](#
   `Microsoft.VCRedist.2015+.x64`).
 - A GPU that renders the game twice per frame comfortably (tested on an RTX 3080 Ti).
 - Optional, recommended: **[FFX-60fps](https://github.com/peternguyenst/FFX-60fps)** at 90 (or 60) fps
-  (smoother motion; without it the game runs at 30). FFX VR was tested with the developer's build of 18 October 2026;
-  newer FFX-60fps releases are untested with it, and two testers' game closed at a white window at startup with one at
-  `fps=90`. No public FFX-60fps release has been tested with FFX VR. If that happens, try without FFX-60fps first (move
-  `fps60_ffx.dll` and `dbghelp.dll` out of the game folder); the setup check (`Check setup.cmd`) reports that crash when
-  the last run's log shows it.
+  (smoother motion; without it the game runs at 30). **If the game closes at startup with FFX-60fps installed**, a tester
+  ([issue #3](https://github.com/mrpapa987/ffx-vr/issues/3)) found that FFX-60fps **pre-release 0.4 (17 October 2026)**
+  works with FFX VR: use that version for now, or play without FFX-60fps (move `fps60_ffx.dll` and `dbghelp.dll` out of
+  the game folder). Newer FFX-60fps releases have made the game close at a white window at startup for some testers; we
+  are looking into it. The developer's own build, from 18 October 2026, is close to pre-release 0.4. `Check setup.cmd`
+  reports that crash when the last run's log shows it.
 - Optional, and **not recommended without hardware stronger than an RTX 3080 Ti**: the
   **[Re-Remastered](https://www.nexusmods.com/finalfantasyxx2hdremaster/mods/244)** HD texture pack. It caused
   performance problems in VR on the developer's PC (RTX 3080 Ti), and it needs a lot of disk space: the Medium (2.5x)
@@ -114,7 +115,7 @@ game folder, and follow the `README.md` inside. In short:
    that its `bin` folder becomes `fahrenheit\bin` (`<game folder>\fahrenheit\bin\fhstage0.exe`; the `mods` folder
    doesn't exist until the installer makes it).
 2. Optionally install FFX-60fps per its own README, with `fps=90` for Virtual Desktop at 90 Hz (the recommended
-   setup below) or `fps=60` for 120 Hz.
+   setup below) or `fps=60` for 120 Hz. If the game then closes at startup, see Requirements (pre-release 0.4).
 3. In the extracted folder, **double-click `Install.cmd`** (not as administrator) and read what it says. It checks
    Fahrenheit, the .NET 11 runtime, the Visual C++ Redistributable, the 32-bit OpenXR runtime and FFX-60fps. It offers
    to install a missing .NET or Visual C++ part (it asks first). It installs nothing while Fahrenheit or one of the x86
@@ -123,11 +124,17 @@ game folder, and follow the `README.md` inside. In short:
 4. Start the game through Fahrenheit: **double-click `Play.cmd`**.
 
 **Updating from FFX VR 0.1.0-alpha.2 or older (Fahrenheit 1.0.0-alpha12).** FFX VR 0.2.0 needs Fahrenheit 1.0.0, so
-update both. Your saves, settings and mods are kept.
+update both together: FFX VR 0.1 does not work on Fahrenheit 1.0, nor FFX VR 0.2 on the old Fahrenheit. Your saves,
+settings and other mods are kept.
 
 1. Close the game. Delete the folder `<game folder>\fahrenheit\bin` (only `bin`).
-2. Extract `fahrenheit_release_windows_v1.0.0.zip` into `<game folder>\fahrenheit\`.
-3. Extract the new FFX VR zip and double-click its `Install.cmd`, then `Check setup.cmd`, then `Play.cmd`.
+2. Extract `fahrenheit_release_windows_v1.0.0.zip` into `<game folder>\fahrenheit\`, so that its `bin` folder becomes
+   `<game folder>\fahrenheit\bin`.
+3. Extract the new FFX VR zip and double-click its `Install.cmd`. It offers to install what Fahrenheit 1.0 needs (the
+   .NET 11 runtime and the Visual C++ Redistributable; it asks first).
+4. Double-click `Check setup.cmd` (no FAIL lines), then `Play.cmd`.
+
+Your settings move by themselves at the first start (from `ffxvr.ini` into Fahrenheit's state folder: "Settings", below).
 
 **F7 and F8.** F8 is FFX VR's menu. F7 opens Fahrenheit's own settings screen (FFX-60fps uses F7 too).
 
@@ -246,15 +253,18 @@ These follow Fahrenheit's compatibility guide (`Check setup.cmd` checks the firs
 - **The sphere grab works in Djose's cloister only so far.** The Destruction Sphere there, and every other Cloister of
   Trials, use the A button as in the flat game. The game's prompts are answered for you only when the game runs in
   English; in another language the grip presses A once and the prompt shows as usual.
-- **Weapons are not in your hands yet.** In a first-person battle your character's weapon is where the game draws it,
-  and the VR hands are not shown in battle.
+- **Each character's weapon grip is a first guess**: some weapons may sit oddly in your hand (F8 > Battle > Weapons).
 - **Spells and overdrives with their own staging are seen from where you stand**, not from the game's camera, so some
   effects are seen from the side or from behind. Holy is the only spell looked at so far with F8 > Battle >
   "Characters a spell draws by itself:" on "in 3D"; if another spell, overdrive or aeon attack looks wrong, pick "on the
   menu panel, as before" there and send the log. "Aim spell effects at your eyes" is experimental and off.
 - **The Re-Remastered HD texture pack** caused performance problems on the developer's RTX 3080 Ti and needs a lot of
   disk space (see Requirements): not recommended without stronger hardware.
-- Only Virtual Desktop (VDXR) on a Quest 3 has been tested, on one PC (RTX 3080 Ti).
+- **FFX-60fps:** newer releases have made the game close at startup for some testers. A tester found that pre-release
+  0.4 (17 October 2026) works (see Requirements); we are looking into it.
+- The developer tests on one setup: Virtual Desktop (VDXR), a Quest 3, one PC (RTX 3080 Ti). A tester has confirmed the
+  Steam Frame on SteamVR; the rest of SteamVR is untested.
+- New in 0.2.0-alpha.1 and not tried yet: see the CHANGELOG's known issues for the list.
 
 ## VR hands and your own hands
 

@@ -18,8 +18,8 @@ Tested on one setup only: Windows 11, an RTX 3080 Ti, and a **Quest 3 over Virtu
    **anywhere outside the game folder**, e.g. into `Documents`. Not as administrator, and not into a folder whose name
    has `[` or `]` in it.
 2. Install **Fahrenheit 1.0.0** (section 2) first. **You had FFX VR 0.1.0-alpha.2 or older? Then Fahrenheit must be
-   updated too**: section 2, "Updating from an older Fahrenheit", has the steps. Your saves and settings are kept.
-   FFX-60fps is optional (section 3).
+   updated too**: section 2, "Updating from an older Fahrenheit", has the steps. Your saves, settings and other mods are
+   kept. FFX-60fps is optional (section 3).
 3. Open the extracted `ffx-vr-{VERSION}` folder and **double-click `Install.cmd`**. **Read what it says.** It checks what
    Fahrenheit needs on the PC (section 1: the .NET 11 runtime and the Visual C++ Redistributable). If something is
    missing it lists it, says where it comes from, and asks "Install them now? [y/N]": `y` installs it from Microsoft
@@ -121,16 +121,21 @@ when they find one.
 
 ### Updating from an older Fahrenheit
 
-FFX VR 0.1.0-alpha.2 and older ran on Fahrenheit 1.0.0-alpha12. From 0.2.0 on, FFX VR needs Fahrenheit 1.0.0.
-Your saves, your settings and your mods are kept: they are in the folders next to `bin` (`saves`, `state`, `config`,
-`mods`), which you leave alone.
+FFX VR 0.1.0-alpha.2 and older ran on Fahrenheit 1.0.0-alpha12. From 0.2.0 on, FFX VR needs Fahrenheit 1.0.0: update
+both together (FFX VR 0.1 does not work on Fahrenheit 1.0, nor FFX VR 0.2 on the old Fahrenheit). Your saves, your
+settings and your other mods are kept: they are in the folders next to `bin` (`saves`, `state`, `config`, `mods`), which
+you leave alone.
 
 1. Close the game. Delete the folder `<game folder>\fahrenheit\bin`. Only `bin`.
 2. Download `fahrenheit_release_windows_{FAHRENHEIT_RELEASE}.zip` and extract it into `<game folder>\fahrenheit\`
-   (steps 1 and 2 above).
-3. Double-click the new `Install.cmd`. It offers to install what Fahrenheit 1.0 newly needs (section 1).
+   (steps 1 and 2 above), so that its `bin` folder becomes `<game folder>\fahrenheit\bin`.
+3. Extract this zip and double-click its `Install.cmd`. It offers to install what Fahrenheit 1.0 newly needs (section 1:
+   the .NET 11 runtime and the Visual C++ Redistributable; it asks first).
 4. Double-click `Check setup.cmd`: no FAIL lines.
 5. Double-click `Play.cmd`.
+
+Your settings move by themselves at the first start: from `mods\ffxvr\ffxvr.ini` into Fahrenheit's state folder (the
+old file is renamed `ffxvr.ini.migrated`; section 4, "Where your settings are"). F8 is still where you change them.
 
 ### Right and wrong
 
@@ -190,12 +195,14 @@ smoothing between frames, which makes a big difference in VR. Install it per its
 `fps60.ini` for Virtual Desktop at 90 Hz (recommended, section 5), or `fps=60` for 120 Hz.
 `tools\game-settings.ps1 -Profile vr -Fps 90` sets that line for you.
 
-**Which build:** FFX VR was tested with an FFX-60fps build from 18 October 2026 (the developer's own). No public FFX-60fps
-release has been tested with FFX VR: newer releases turn on many more of its features, and two testers' game closed at a
-white window right after starting with one at `fps=90`. **If the game closes at a white window at startup, try without
-FFX-60fps first:** with the game closed, move `fps60_ffx.dll` and `dbghelp.dll` out of the game folder (into a folder of
-their own, so you can put them back), and start again. `Check setup.cmd` lists the FFX-60fps it finds (as INFO: it
-cannot tell a good build from a bad one) and reports that crash when the last run's log shows it.
+**Which version:** FFX-60fps is optional. **If the game closes at startup with FFX-60fps installed**, a tester (issue #3)
+found that FFX-60fps **pre-release 0.4 (17 October 2026)** works with FFX VR: use that version for now (from FFX-60fps's
+own page, linked above), or play without FFX-60fps. To play without it: with the game closed, move `fps60_ffx.dll` and
+`dbghelp.dll` out of the game folder (into a folder of their own, so you can put them back), and start again. Newer
+FFX-60fps releases have made the game close at a white window right after starting for some testers; we are looking
+into it. (The developer's own build, from 18 October 2026, is close to pre-release 0.4.) `Check setup.cmd` lists the
+FFX-60fps it finds (as INFO: it cannot tell one version from another) and reports that crash when the last run's log
+shows it.
 
 ---
 
@@ -237,7 +244,8 @@ something doesn't work.
   `<game folder>\fahrenheit\state\global\ffxvr\FFXVR.FFXVRModule` (a text file without an extension; Notepad opens it).
   At its first start the new version moves an old `ffxvr.ini` there once and renames the old file to
   `ffxvr.ini.migrated`; `Check setup.cmd` says where your settings are. Edit the file by hand only with the game closed.
-- **Updating:** extract the new zip and double-click its `Install.cmd`. Your settings are kept (the installer never
+- **Updating:** extract the new zip and double-click its `Install.cmd` (coming from 0.1.0-alpha.2 or older: Fahrenheit
+  first, section 2). Your settings are kept (the installer never
   creates, changes or deletes them). To start again from the defaults, delete or rename the settings file above with the
   game closed.
   Because your settings are kept, a new default does not reach you by itself. VR hands were off by default before
@@ -497,7 +505,7 @@ fix, and saves its output in `logs\setup-check-*.txt` for a bug report. It chang
 |---|---|
 | Double-clicking a `.ps1` file opens Notepad | That is Windows' default. Double-click the `.cmd` files instead (`Install.cmd`, `Play.cmd`, `Check setup.cmd`). |
 | "Windows protected your PC" when you double-click a `.cmd` file | SmartScreen, because the files are not code-signed: **More info** > **Run anyway**. To avoid it, unblock the zip before extracting it (right-click > *Properties* > **Unblock**). |
-| The game closes at a white window right after starting | Most likely FFX-60fps (section 3): move `fps60_ffx.dll` and `dbghelp.dll` out of the game folder and try again. `Check setup.cmd` reads the last run's log and says so when the crash was in FFX-60fps. |
+| The game closes at a white window right after starting | Most likely FFX-60fps (section 3). A tester (issue #3) found that FFX-60fps pre-release 0.4 (17 October 2026) works: use that version for now, or move `fps60_ffx.dll` and `dbghelp.dll` out of the game folder and play without FFX-60fps. `Check setup.cmd` reads the last run's log and says so when the crash was in FFX-60fps. |
 | The VR controllers or the keyboard do nothing in the headset | Close the F8 menu (F8, or left grip + left menu button) and try again: in 0.1.0-alpha.2 and earlier, the menu holding the focus kept every input away from the game. Run `Check setup.cmd`: a "Game controller ... not XInput" WARN line names a controller the game may read instead of the VR controllers (a PlayStation or Nintendo pad without Steam Input, vJoy, a SpaceMouse, a button box). FFX VR now puts the VR controllers first; if they still do not work, unplug or disable that device for a test. F8 > Developer > Logging & status > Headset and controllers shows "game pad slot 0" (the device the game reads). Send `ffxvr_diag.log` (its `xipad:`, `input:` and `imgui:` lines) with the report. |
 | The game starts flat, nothing in the headset | Was Virtual Desktop connected *before* launch? Is **Headset** ticked in the F8 overlay? Does `Check setup.cmd` show VDXR as the 32-bit OpenXR runtime? |
 | Fahrenheit doesn't start at all | Not as administrator: Fahrenheit does not work elevated. If `FFX.exe` (or `fhstage0.exe` in `fahrenheit\bin`) shows a small shield on its icon, right-click it > *Properties* > *Compatibility* and untick **Run this program as an administrator** (`Check setup.cmd` says when it is set). Is Fahrenheit release {FAHRENHEIT_RELEASE} installed in the right place (section 2; `Check setup.cmd` shows the version and the place it found)? Are the .NET 11 x86 runtime and the Visual C++ Redistributable x86 there (section 1)? Check `logs\run-*.txt`. |

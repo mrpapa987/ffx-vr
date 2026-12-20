@@ -9,6 +9,13 @@ double-click `Install.cmd`, read what it says, then double-click `Play.cmd`. Som
 `Check setup.cmd` and send its output.
 SHA-256: `[paste from ffx-vr-X.Y.Z.zip.sha256]`
 
+**Coming from FFX VR 0.1.0-alpha.2 or older?** Update Fahrenheit too, both together (FFX VR 0.1 does not work on
+Fahrenheit 1.0, nor 0.2 on the old Fahrenheit): close the game; delete the folder `<game folder>\fahrenheit\bin` (only
+`bin`); extract `fahrenheit_release_windows_v1.0.0.zip` into `<game folder>\fahrenheit\`; extract `ffx-vr-X.Y.Z.zip`
+and double-click its `Install.cmd` (it offers the .NET 11 runtime and the Visual C++ Redistributable, asking first);
+then `Check setup.cmd` and `Play.cmd`. Your saves, settings and other mods are kept; the settings move by themselves at
+the first start.
+
 **Using Fahrenheit's mod manager instead? `ffxvr.zip`** is the mod folder alone, in the layout the manager installs
 (*Mods > Install Mod*, pick the zip). It skips `Install.cmd`'s checks and offers (.NET 11 and Visual C++, the Fahrenheit
 version, the OpenXR runtime) and has none of the tools: download `ffx-vr-X.Y.Z.zip` too and double-click its
@@ -21,9 +28,10 @@ SHA-256: `[paste from ffxvr.zip.sha256]`
 .NET 11 runtime and Visual C++ Redistributable 14.52.37029 or later (x86 required, x64 recommended; `Install.cmd`
 offers to install what is missing) · Quest 3 + Virtual Desktop (VDXR), 90 Hz, SSW Disabled · game V-Sync off (on an
 RTX 3080 Ti class GPU: the game at 2560x1440) ·
-recommended: [FFX-60fps](https://github.com/peternguyenst/FFX-60fps) at `fps=90` (FFX VR was tested with the
-developer's build of 18 Oct 2026; newer FFX-60fps builds are untested and crashed two testers at startup: if the game
-closes at a white window, try without FFX-60fps first). SteamVR (Steam Frame, Valve Index controllers): experimental.
+optional, recommended: [FFX-60fps](https://github.com/peternguyenst/FFX-60fps) at `fps=90` (if the game closes at
+startup with it, a tester (issue #3) found that FFX-60fps pre-release 0.4 (17 October 2026) works: use that version for
+now, or play without FFX-60fps; newer releases have made the game close at startup for some testers, and we are looking
+into it). SteamVR: experimental (the Steam Frame confirmed by a tester; the Valve Index controllers untested).
 
 **Tested on one setup only:** Quest 3, Virtual Desktop (VDXR), RTX 3080 Ti.
 
