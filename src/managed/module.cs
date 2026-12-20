@@ -1272,7 +1272,11 @@ public sealed unsafe partial class FFXVRModule : FhModule {   // partial: the bu
             _logger.Info($"settings: loaded from Fahrenheit's global state ({keys} keys): headset_autostart={_headset_autostart} start_view={_start_view} overlay_at_start={_overlay_at_start} overlay_open={_window_open} eye2_preview={_eye2_preview}{bad_suffix()}{(_gs_hold ? "; nothing is saved this session" : "")}");
             _overlay_at_start_loaded = _overlay_at_start; _settings_ok = !_gs_hold;
         }
-        catch (Exception e) { _settings_ok = false; _gs_hold = true; _logger.Info($"settings: load failed ({e.GetType().Name}: {e.Message}); not saving this session"); }
+        catch (Exception e) {
+            _settings_ok = false; _gs_hold = true;
+            _logger.Warning($"settings: load failed ({e.GetType().Name}: {e.Message}); not saving this session");
+            _ini_note = "Your settings could not be loaded: this session saves nothing (FFX VR's module log says why). Restart the game";
+        }
     }
 
     /// <summary>R31/R33: every second of _now, a hand edit of the settings is read back (through our own handle: the file

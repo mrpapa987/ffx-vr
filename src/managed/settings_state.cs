@@ -29,11 +29,15 @@ namespace FFXVR;
 //   - a damaged file (NUL bytes, or text with no setting, comment or section in it) is copied byte for byte to
 //     <state file>.bad (or .bad-<time> when that exists; never overwritten) in the same folder, which is ours
 //     (Fahrenheit makes state\global\ffxvr\ for this mod), logged, and the settings start from the defaults. When the
-//     copy cannot be made, the file is left alone and nothing is saved this session;
+//     copy cannot be made, the file is left alone and nothing is saved this session; when it can, the damaged file is
+//     emptied at once (so it is not copied again at every launch of a session that saves nothing);
 //   - the first launch of this build migrates: when the global state has no settings and mods\ffxvr\ffxvr.ini exists,
-//     the ini's text is copied in once, read back, and only then is the ini renamed to ffxvr.ini.migrated (or
+//     the ini's text is copied in once (a "[name]" line in it as a comment, so no key after it is cut off), read back,
+//     and only then is the ini renamed to ffxvr.ini.migrated (or
 //     .migrated-<time>; never deleted, never read again), with one line in the module log and in ffxvr_diag.log. When
-//     both have settings, the global state wins and the ini is ignored (one line a launch).
+//     the write or the read-back fails, the state file is put back as it was (no settings), the ini stays, and nothing
+//     is saved this session, so the next launch tries again. When both have settings, the global state wins and the
+//     ini is ignored (one line a launch).
 public sealed unsafe partial class FFXVRModule {
 
     private const string k_gs_section = "[settings]";
@@ -68,6 +72,21 @@ public sealed unsafe partial class FFXVRModule {
         string s = k_gs_section + "\n" + settings;
         if (_gs_rest.Length > 0) s += (s.EndsWith('\n') ? "" : "\n") + _gs_rest;
         return s;
+    }
+
+    /// <summary>The old ini's text with every line that reads as a section header (gs_split's rule) turned into a comment
+    /// ("# " in front); every other character as it was.</summary>
+    private static string gs_headers_commented(string text) {
+        var sb = new System.Text.StringBuilder(text.Length + 16);
+        int i = 0;
+        while (i < text.Length) {
+            int nl = text.IndexOf('\n', i); int end = nl < 0 ? text.Length : nl + 1;
+            string t = text.Substring(i, end - i).Trim();
+            if (t.Length >= 2 && t[0] == '[' && t[t.Length - 1] == ']') sb.Append("# ");
+            sb.Append(text, i, end - i);
+            i = end;
+        }
+        return sb.ToString();
     }
 
     /// <summary>Damaged: a NUL anywhere (what a power cut leaves), or text in which no line is a setting, a comment or a
@@ -177,17 +196,31 @@ public sealed unsafe partial class FFXVRModule {
             return -1;
         }
         int n = ini_kv(text).Count;
-        if (n == 0 || text.IndexOf('\0') >= 0) {
-            _logger.Info($"settings: the old {ini} has no settings in it (or looks damaged): not moved, left as it is; the defaults are used");
+        if (n > 0 && text.IndexOf('\0') >= 0) {   // keys and NUL bytes: not moved, and said in F8 (the defaults win from the first save on)
+            string l = $"settings: the old {ini} has {n} keys but NUL bytes in it (damaged): not moved and left as it is; the defaults are used. To keep its values, remove the NUL bytes with the game closed and delete {_gs_path}, then start again";
+            _logger.Warning(l); diag_note_add(l);
+            _ini_note = "Your old ffxvr.ini looks damaged (NUL bytes) and was not moved: the defaults are used. It is left as it is in the mod folder (FFX VR's module log says more)";
             return 0;
         }
+        if (n == 0) {
+            _logger.Info($"settings: the old {ini} has no settings in it: not moved, left as it is; the defaults are used");
+            return 0;
+        }
+        // A line of the ini that reads as a section header ("[name]": no key, so never read by ini_kv) would end the settings
+        // part in the state file (gs_split) and hide every key after it: it goes in as a comment.
+        text = gs_headers_commented(text);
         try {
             gs_write_all(gs_compose(text));
             if (!gs_read(out string back, out string err)) throw new IOException("read back: " + err);
             if (gs_split(back, out _).TrimEnd('\r', '\n') != text.TrimEnd('\r', '\n')) throw new IOException("read back: the text differs");
         }
         catch (Exception e) {
-            string l = $"settings: could not write ffxvr.ini's settings into Fahrenheit's global state {_gs_path} ({e.GetType().Name}: {e.Message}): ffxvr.ini's values are used this session, nothing is saved, and ffxvr.ini is left as it is (the next launch tries again)";
+            // The state file had no settings before: put it back that way (empty, or only its later sections), so that a copy
+            // that was written but not verified is not taken for the settings at the next launch, which tries again.
+            string undo;
+            try { gs_write_all(_gs_rest.Length > 0 ? gs_compose("") : ""); undo = "the state file is back as it was"; }
+            catch (Exception u) { undo = $"the state file could not be put back ({u.GetType().Name}: {u.Message})"; }
+            string l = $"settings: could not write ffxvr.ini's settings into Fahrenheit's global state {_gs_path} ({e.GetType().Name}: {e.Message}; {undo}): ffxvr.ini's values are used this session, nothing is saved, and ffxvr.ini is left as it is (the next launch tries again)";
             _logger.Warning(l); diag_note_add(l);
             _ini_note = "Your settings could not be moved into Fahrenheit's state folder: this session uses them but saves nothing. Restart the game";
             raw = text; return -2;
@@ -229,7 +262,11 @@ public sealed unsafe partial class FFXVRModule {
         _gs_all = all;   // the file as it is (a damaged one too, until the first save replaces it: a save checks against this)
         if (gs_damaged(all)) {
             if (!gs_set_aside(bytes, all.IndexOf('\0') >= 0 ? "NUL bytes in it" : "no setting in it")) { _gs_hold = true; return null; }
-            all = "";   // its settings are not read: the defaults (rewritten at the first save, or by the migration below)
+            all = "";   // its settings are not read: the defaults (or the migration below)
+            // The copy is made and flushed: empty the damaged file now, so a session that saves nothing (a migration that
+            // fails below) does not leave it to be copied aside again at every launch.
+            try { gs_write_all(""); }
+            catch (Exception e) { _logger.Warning($"settings: the damaged {_gs_path} could not be emptied after its copy ({e.GetType().Name}: {e.Message}); the first save rewrites it"); }
         }
         string raw = gs_split(all, out _gs_rest);
         if (ini_kv(raw).Count > 0) { gs_old_ini_note(); return raw; }
