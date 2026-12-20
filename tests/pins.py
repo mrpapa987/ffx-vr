@@ -1124,6 +1124,194 @@ check('E: README, the zip\'s README, release.md and the release notes name ffxvr
       not miss and 'Check setup.cmd' in read('packaging/README-zip.md').split("### Fahrenheit's mod manager")[1][:1500]
       and 'no `ffxvr.ini`' in read('docs/release.md'), ', '.join(miss) or 'ok')
 
+# ---------------------------------------------------------------------------------------------------------------------
+# settings-state (0.2.0-alpha.1): the settings in Fahrenheit's global state file (its docs/design/state.md; src/core/paths.cs
+# get_for_module, src/core/mods.cs initialize). docs/design-notes.md, "Settings in Fahrenheit's global state file".
+# ---------------------------------------------------------------------------------------------------------------------
+print()
+print("settings-state: the settings in Fahrenheit's global state file")
+ss_cs = read('src/managed/settings_state.cs')
+mod_cs = read('src/managed/module.cs')
+init_body = mod_cs[mod_cs.find('public override bool init('):mod_cs.find('private void load_native(')]
+cs_all = {rel: read(rel) for rel in glob_rel('src/managed', '.cs')}
+
+
+def cs_code(text):
+    """C# with // comments and /// docs blanked (string literals kept)."""
+    return re.sub(r'//[^\n]*', '', text)
+
+
+def body_of(text, head):
+    """The text of the method whose declaration starts with head, up to its matching closing brace."""
+    i = text.find(head)
+    if i < 0:
+        return ''
+    j = text.find('{', i)
+    depth = 0
+    for k in range(j, len(text)):
+        if text[k] == '{':
+            depth += 1
+        elif text[k] == '}':
+            depth -= 1
+            if depth == 0:
+                return text[i:k + 1]
+    return ''
+
+
+gs_open = body_of(ss_cs, 'private string? gs_open(')
+gs_write = body_of(ss_cs, 'private void gs_write_all(')
+gs_mig = body_of(ss_cs, 'private int gs_migrate(')
+s_load = body_of(mod_cs, 'private void settings_load(')
+s_write = body_of(mod_cs, 'private bool settings_write(')
+s_reload = body_of(mod_cs, 'private void settings_reload_check(')
+check('settings: init hands Fahrenheit\'s global state stream to settings_load, which reads the settings only through it (gs_open)',
+      init_body.count('settings_load(mod_context, global_state_file);') == 1
+      and 'string? raw = gs_open(global_state_file);' in s_load and 'File.' not in cs_code(s_load)
+      and '_gs_fh = global_state_file;' in gs_open and '_gs = new FileStream(_gs_fh.SafeFileHandle, FileAccess.ReadWrite, 1);' in gs_open)
+check('settings: saving rewrites the global state file in place (one padded write from 0, SetLength, Flush(true)); a hand edit still wins',
+      'gs_write_all(gs_compose(text));' in s_write and 'if (now_all != _gs_all) { _ini_next_check = 0; return false; }' in s_write
+      and re.search(r'fs\.Seek\(0, SeekOrigin\.Begin\);\s*fs\.Write\(w, 0, w\.Length\);\s*fs\.SetLength\(b\.Length\);\s*fs\.Flush\(true\);', gs_write) is not None
+      and "w[i] = (byte)'\\n';" in gs_write and 'gs_read(out string all, out string err)' in s_reload and 'File.' not in cs_code(s_write + s_reload))
+closes = [f'{rel}: {m.group(0)}' for rel, t in cs_all.items() for m in re.finditer(r'_gs(_fh)?(\!|\?)?\.(Dispose|Close)\(|using\s*\(?\s*(var\s+\w+\s*=\s*)?_gs', cs_code(t))]
+check('settings: the global state stream is never closed or disposed (Fahrenheit never reopens it: state.md)', not closes, ', '.join(closes) or 'ok')
+check('settings: the content is the old ini text under a [settings] header; a later section is kept and written back',
+      'private const string k_gs_section = "[settings]";' in ss_cs and 'string s = k_gs_section + "\\n" + settings;' in ss_cs
+      and 'if (_gs_rest.Length > 0) s += (s.EndsWith(\'\\n\') ? "" : "\\n") + _gs_rest;' in ss_cs
+      and 'string on_disk = gs_split(all, out _gs_rest);' in s_reload and 'string raw = gs_split(all, out _gs_rest);' in gs_open)
+# The migration: written, read back, then renamed (never deleted, never over a file); a damaged file copied aside, never over one
+i_w, i_rb, i_mv = gs_mig.find('gs_write_all(gs_compose(text));'), gs_mig.find('if (gs_split(back, out _) != text)'), gs_mig.find('File.Move(ini, moved);')
+check('settings: the old ffxvr.ini is moved in once: written, read back, then RENAMED to ffxvr.ini.migrated (or -<time>); nothing deletes it',
+      0 <= i_w < i_rb < i_mv and 'string moved = ini + ".migrated", how;' in gs_mig and 'if (File.Exists(moved)) moved = ini + ".migrated-" + gs_stamp();' in gs_mig
+      and 'return -2;' in gs_mig[:i_mv] and 'if (ini_kv(raw).Count > 0) { gs_old_ini_note(); return raw; }' in gs_open
+      and not any(re.search(r'File\.Delete\([^)]*ini|File\.Move\(ini, [^,)]*,\s*true', cs_code(t)) for t in cs_all.values())
+      and 'File.Delete' not in cs_code(ss_cs))
+check('settings: a damaged state file is copied aside as <file>.bad (CreateNew: never over a file) before anything is written; no copy, no saving',
+      'new FileStream(bad, FileMode.CreateNew, FileAccess.Write, FileShare.None)' in ss_cs
+      and re.search(r'if \(gs_damaged\(all\)\) \{\s*if \(!gs_set_aside\(bytes, .*?\)\) \{ _gs_hold = true; return null; \}', gs_open) is not None
+      and gs_open.find('gs_set_aside(') < gs_open.find('gs_migrate(') and '_settings_ok = !_gs_hold;' in s_load)
+check('settings: the migration and the other notes reach ffxvr_diag.log (diag_note_add) as well as the module log',
+      gs_mig.count('diag_note_add(') >= 2 and 'diag_note_add(m);' in gs_mig
+      and 'if (mig.Length > 0) diag_note_add(mig);' in mod_cs and '_ini_diag_note = mig.Length > 0 ? mig : null;' not in mod_cs)
+ini_lits = [(rel, n) for rel, t in cs_all.items() for n, ln in enumerate(cs_code(t).splitlines(), 1) if '"ffxvr.ini' in ln]
+check('settings: no managed code path writes ffxvr.ini (its name is only in settings_state.cs, for the read and the rename)',
+      all(rel == 'src/managed/settings_state.cs' for rel, _ in ini_lits) and len(ini_lits) == 2
+      and not any(re.search(r'\.tmp"|\.bak"|bak-keep', cs_code(t)) for t in cs_all.values()),
+      ', '.join(f'{r}:{n}' for r, n in ini_lits))
+check('settings: the native DLL reads no settings file (values only come pushed from managed); the ABI stays 80',
+      not re.search(r'ffxvr\.ini|GetPrivateProfile|FFXVR\.FFXVRModule', native_code) and 'constexpr int FFXVR_ABI = 80;' in native)
+# The tools: one helper; nothing builds ffxvr.ini's path but it
+tools_ps = [f for f in ps_files if f != 'tools/paths.ps1']
+own_ini = []
+for rel in tools_ps:
+    code = ps_code(read(rel), ('code', 'sq', 'dq'))
+    for n, ln in enumerate(code.splitlines(), 1):
+        if re.search(r"'ffxvr\.ini'|ffxvr\.ini['\"]\s*\)", ln):
+            own_ini.append(f'{rel}:{n}')
+users = ['tools/set-logging.ps1', 'tools/check-setup.ps1', 'tools/run-ffx.ps1', 'packaging/install-mod.ps1']
+check('settings: set-logging, check-setup, run-ffx and install-mod find the settings through Get-FfxvrSettingsFile; no tool names ffxvr.ini\'s path itself',
+      not own_ini and all('Get-FfxvrSettingsFile $fh' in read(rel) for rel in users),
+      ', '.join(own_ini) or 'ok')
+gsf = paths[paths.find('function Get-FfxvrSettingsFile'):paths.find('function Get-FfxvrDiagOn')]
+check("settings: Get-FfxvrSettingsFile names <fh>\\state\\global\\ffxvr\\FFXVR.FFXVRModule (our module's full type name) and returns the old ini only for kind 'ini'",
+      "$FfxvrModuleType = 'FFXVR.FFXVRModule'" in paths and 'namespace FFXVR;' in mod_cs and 'class FFXVRModule : FhModule' in mod_cs
+      and "[IO.Path]::Combine($Fh, 'state', 'global', 'ffxvr', $FfxvrModuleType)" in gsf
+      and "if ($o.Kind -eq 'ini') { $o.Path = $ini;" in gsf and 'Read-FfxvrSettingsText $state' in gsf
+      and '[IO.FileShare]::ReadWrite -bor [IO.FileShare]::Delete' in paths and not re.search(r'(?i)WriteAll|Set-Content|Out-File|Copy-Item|Move-Item|Remove-Item', ps_code(gsf)))
+sl = read('tools/set-logging.ps1')
+check('settings: set-logging refuses while the game runs, never edits a damaged file, edits only the settings part, backs up first',
+      "Assert-FfxvrGameClosed 'the settings" in sl and "if ($sf.Kind -eq 'damaged') {" in sl
+      and '$end = (Get-FfxvrSettingsPart $text).End' in sl and 'for ($i = 0; $i -lt $end; $i++) {' in sl
+      and sl.find('[IO.File]::WriteAllBytes($bak, $bytes)') < sl.find('[IO.File]::WriteAllBytes($ini, $all)')
+      and "if ($newHeader) { $lines += '[settings]' }" in sl)
+ini_first = re.search(r'"(# FFX VR settings[^"\\]*)\\n" \+', mod_cs)
+check('settings: the first line the mod writes and the one set-logging writes in a new file are the same',
+      ini_first is not None and f"'{ini_first.group(1)}'" in sl, ini_first.group(1) if ini_first else 'not found')
+im2 = read('packaging/install-mod.ps1')
+writes_state = [f'{rel}:{n}' for rel in ('packaging/install-mod.ps1', 'tools/check-setup.ps1', 'tools/run-ffx.ps1', 'tools/build-mod.ps1')
+                for n, ln in enumerate(ps_code(read(rel)).splitlines(), 1)
+                if re.search(r'(?i)(WriteAll\w*|Set-Content|Out-File|Copy-Item|Move-Item|Remove-Item)\b.*\$(sf\w*\.(Path|StatePath|IniPath)|ini)\b', ln)]
+check('settings: install-mod never creates, overwrites or deletes the settings (only set-logging writes them) and says where they are kept',
+      not writes_state and 'your settings are kept, in Fahrenheit' in im2 and "Your settings are kept in Fahrenheit's state folder" in im2
+      and "-Profile Release -IniPath $sf.Path" in im2, ', '.join(writes_state) or 'ok')
+check('settings: check-setup prints where the settings are and whether ffxvr.ini was moved',
+      "Add-CsResult INFO 'Settings' (\"in Fahrenheit's global state" in cs and '$sf.Migrated.Count -gt 0' in cs
+      and "still in the old mods\\ffxvr\\ffxvr.ini" in cs)
+
+
+# Python copies of the three pure settings rules (tools/paths.ps1; the C# gs_split / gs_damaged follow the same rules),
+# over the case tables written next to them and in tools/selftest-paths.ps1.
+def settings_part(text):
+    lines = text.split('\n')
+    keys, end = 0, len(lines)
+    for i, raw in enumerate(lines):
+        t = raw.strip()
+        hdr = len(t) >= 2 and t[0] == '[' and t[-1] == ']'
+        if hdr and t.lower() != '[settings]':
+            end = i
+            break
+        if hdr:
+            continue
+        if t and t[0] != '#' and '=' in t:
+            keys += 1
+    return keys, 'yes' if end < len(lines) else 'no'
+
+
+def settings_damaged(text):
+    if '\0' in text:
+        return 'damaged'
+    anyl = False
+    for raw in text.split('\n'):
+        t = raw.strip()
+        if not t:
+            continue
+        if t[0] in '#;' or t.find('=') > 0 or (t[0] == '[' and t[-1] == ']'):
+            return 'fine'
+        anyl = True
+    return 'damaged' if anyl else 'fine'
+
+
+def settings_kind(sk, dmg, ik):
+    if dmg:
+        return 'ini' if ik > 0 else 'damaged'
+    return 'state' if sk > 0 else ('ini' if ik > 0 else 'none')
+
+
+PART_CASES = [('', 0, 'no'), ('a=1|b=2', 2, 'no'), ('[settings]|a=1|# c=3', 1, 'no'), ('[settings]|a=1|[grips]|g=1', 1, 'yes'),
+              ('[SETTINGS]|a=1|[settings]|b=2', 2, 'no'), ('a=1|[other]|b=2|[settings]|c=3', 1, 'yes'), (' [grips] |a=1', 0, 'yes')]
+DMG_CASES = [('', 'fine'), ('[settings]', 'fine'), ('a=1', 'fine'), ('# only a comment', 'fine'), ('garbage|more', 'damaged'),
+             ('a=1|\\0', 'damaged'), ('x|=1', 'damaged')]
+KIND_CASES = [(0, 'no', 0, 'none'), (5, 'no', 0, 'state'), (5, 'no', 7, 'state'), (0, 'no', 7, 'ini'), (0, 'yes', 7, 'ini'),
+              (0, 'yes', 0, 'damaged'), (3, 'yes', 0, 'damaged'), (3, 'yes', 7, 'ini')]
+bad = [f'part {c!r}' for c, k, r in PART_CASES if settings_part(c.replace('|', '\n')) != (k, r)]
+bad += [f'damaged {c!r}' for c, w in DMG_CASES if settings_damaged(c.replace('|', '\n').replace('\\0', '\0')) != w]
+bad += [f'kind {c}' for c in KIND_CASES if settings_kind(c[0], c[1] == 'yes', c[2]) != c[3]]
+cmt_part = paths[paths.find('# The settings part of a settings text'):paths.find('function Get-FfxvrSettingsPart')]
+cmt_dmg = paths[paths.find('# Does a settings text look damaged'):paths.find('function Test-FfxvrSettingsDamaged')]
+cmt_kind = paths[paths.find('# Which file holds the settings'):paths.find('function Get-FfxvrSettingsKind')]
+in_cmt_part = [(a, int(b), c) for a, b, c in re.findall(r"#   '([^']*)'\s+keys (\d)\s+rest (yes|no)", cmt_part)]
+in_cmt_dmg = re.findall(r"'([^']*)'\s+(fine|damaged)", cmt_dmg)
+in_cmt_kind = [(int(a), b, int(c), d) for a, b, c, d in re.findall(r'(\d) (yes|no) (\d) (none|state|ini|damaged)', cmt_kind)]
+st_src = read('tools/selftest-paths.ps1')
+in_st_part = [(a, int(b), c) for a, b, c in re.findall(r"@\('([^']*)', '(\d)', '(yes|no)'\)", st_src)]
+in_st_dmg = re.findall(r"@\('([^']*)', '(fine|damaged)'\)", st_src)
+in_st_kind = [(int(a), b, int(c), d) for a, b, c, d in re.findall(r"@\((\d), '(yes|no)', (\d), '(none|state|ini|damaged)'\)", st_src)]
+same = (sorted(in_cmt_part) == sorted(PART_CASES) == sorted(in_st_part) and sorted(in_cmt_dmg) == sorted(DMG_CASES) == sorted(in_st_dmg)
+        and sorted(in_cmt_kind) == sorted(KIND_CASES) == sorted(in_st_kind))
+check(f'settings: Get-FfxvrSettingsPart / Test-FfxvrSettingsDamaged / Get-FfxvrSettingsKind over {len(PART_CASES) + len(DMG_CASES) + len(KIND_CASES)} cases; '
+      'the same tables in paths.ps1\'s comments and in selftest-paths.ps1',
+      not bad and same, '; '.join(bad) or (f'tables differ: comment {len(in_cmt_part)}/{len(in_cmt_dmg)}/{len(in_cmt_kind)}, '
+                                           f'selftest {len(in_st_part)}/{len(in_st_dmg)}/{len(in_st_kind)}' if not same else 'ok'))
+check('settings: the C# rules are the same as the tools\' (gs_split stops at the first header other than [settings]; gs_damaged: a NUL, or no setting / comment / header)',
+      "if (header && !t.Equals(k_gs_section, StringComparison.OrdinalIgnoreCase)) { rest = all.Substring(i); break; }" in ss_cs
+      and "if (all.IndexOf('\\0') >= 0) return true;" in ss_cs
+      and "if (t[0] == '#' || t[0] == ';' || t.IndexOf('=') > 0 || (t[0] == '[' && t[t.Length - 1] == ']')) return false;" in ss_cs
+      and '-and $t.IndexOf(\'=\') -ge 0) { $keys++ }' in paths)
+stale = [f'{rel}:{n}' for rel in player_docs for n, ln in enumerate(read(rel).splitlines(), 1)
+         if re.search(r'(?i)(edit|delete|change)\w*\s+`?ffxvr\.ini`?', ln) and not re.search(r'(?i)migrat|moved|old|before 0\.2', ln)]
+check('settings: the player docs no longer tell anyone to edit or delete ffxvr.ini, and they name the state file',
+      not stale and all('state\\global\\ffxvr\\FFXVR.FFXVRModule' in read(rel) for rel in ('README.md', 'packaging/README-zip.md', 'docs/setup.md', 'INSTALL-ALPHA.md', 'docs/tester-checklist.md')),
+      ', '.join(stale) or 'ok')
+
 print()
 print('FAILED: %d check(s)' % fails if fails else 'All pins pass')
 sys.exit(1 if fails else 0)
