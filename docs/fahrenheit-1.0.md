@@ -6,9 +6,12 @@ when Fahrenheit's next release comes out. Upstream docs (paths in
 `docs/guides/guide-compat.md`, `docs/guides/guide-error-reporting.md`, `docs/design/settings.md`, `docs/design/install-structure.md`.
 Re-read them at the release: what is below is what they said on 12 Dec 2026.
 
+**20 Dec 2026: Phase 3 (the owner's tests in the headset) has begun: what is verified and what is not is at the top of
+"Phase 3" below.**
+
 **18 Dec 2026: Fahrenheit 1.0.0 is out (tag `v1.0.0`, commit 4892fc6). Branch `fh-1.0` does the move in phases. Phase 1
 (the build) and Phase 2 (install, launch, prerequisites, crash logs, the docs; 19 Dec 2026) are ticked below;
-`python3 tests/pins.py` checks both. What is left: the owner's tests ("Verify after the move"), the list in "Deferred"
+`python3 tests/pins.py` checks both. What is left: the owner's tests ("Phase 3: verify after the move"), the list in "Deferred"
 and the questions in "Questions for upstream". The decisions and their reasons: `docs/design-notes.md`, "Fahrenheit
 1.0.0: install, launch, prerequisites, crash logs"; what the tools expect: `docs/setup.md`.**
 
@@ -91,7 +94,8 @@ Upstream now says: extract Fahrenheit **anywhere** and run `fhstage0.exe <path t
 
 ## Load order and hooks
 
-- [ ] The runtime now loads after other mods (upstream #414): re-test our hooks (the import hook, the call-site patches,
+- [ ] (20 Dec: all 19 start-up hooks in, in the headset; the rest of this item not yet.) The runtime now loads after other
+      mods (upstream #414): re-test our hooks (the import hook, the call-site patches,
       xipad's chain, the limiter probe) and the `loadorder` line.
 - [x] #414 also means our init hooks are applied before Fahrenheit's, and Fahrenheit stops at the first one that fails, so
       one failure of ours would leave Fahrenheit's own hooks out, its D3D11 set-up and so its overlay (F7, F8) included.
@@ -209,19 +213,39 @@ Branch `fh-compliance`, 20 Dec 2026. Upstream's guides for mod authors at v1.0.0
       every tool finds the file through `tools\paths.ps1` `Get-FfxvrSettingsFile`. Still in the mod folder (deferred,
       below): `bone_labels.txt` (developer) and the captures.
 
-## Verify after the move
+## Phase 3: verify after the move (the owner's tests)
 
 The owner built Phase 1 and ran it in the headset on Fahrenheit 1.0.0 (18 Dec 2026): every init hook went in and the
 game runs. Phase 2's scripts were written without PowerShell at hand (read, and checked by `tests/pins.py`'s static
-checks): **they have not run yet.** First, for Phase 2:
+checks).
+
+**Verified so far (20 Dec 2026, the owner, in the headset, on his setup: Quest 3, Virtual Desktop, RTX 3080 Ti; the
+build with fh-compliance and settings-state):**
+
+- `Check setup.cmd` on the real Windows PowerShell 5.1: no FAIL line.
+- All 19 of the mod's start-up hooks in (the hook guard's check).
+- About 90 fps in the headset.
+- Overdrives with the sword in hand: Tidus's Swordplay, Lulu's Fury, Auron's Bushido.
+- FFX VR's logs in Fahrenheit's session folder (`logs\<session>\`).
+- The settings moved from `ffxvr.ini` into the global state file: 263 keys.
+
+**Still untested** (not to be claimed in the release notes until done): Fahrenheit's intro; F7, flat and in the
+headset; the save screen and loading an old save; `import-steam-saves.ps1`; FMVs flat and in 3D; blitzball; the VR
+controllers at startup without a PC pad; the GitHub #4 fix after F8 has been opened; `Make my hands.cmd` and
+`Make 3D movies.cmd`; an install from the packaged zip; `Install.cmd` with the mod manager open; the winget x86 case
+(the x86 .NET runtime beside the SDK, below); `ffxvr.zip` through the mod manager. Nothing else in the list below has
+been run either, unless it is ticked or marked "20 Dec".
+
+The checklist, first for Phase 2:
 
 - [ ] `powershell -NoProfile -ExecutionPolicy Bypass -File .\tools\selftest-paths.ps1` (read-only, no network, a few
       seconds): every line PASS, and "0 FAIL" at the end. It runs the version policy, the Visual C++ comparison, the
       load order's lines and the override's "full path" test over the same case tables as `tests/pins.py`, on the real
       Windows PowerShell 5.1, and then lists what the detection finds on the PC (four rows): compare those with what
       is installed.
-- [ ] `Check setup.cmd` on the PC as it is: the Fahrenheit folder and version (PASS), the four ".NET and Visual C++"
-      rows, "Hooks" (PASS, with "all N of its start-up hooks are in"), "Crash logs", "Other tools".
+- [x] `Check setup.cmd` on the PC as it is: the Fahrenheit folder and version (PASS), the four ".NET and Visual C++"
+      rows, "Hooks" (PASS, with "all N of its start-up hooks are in"), "Crash logs", "Other tools". (20 Dec: no FAIL,
+      on Windows PowerShell 5.1; 19 hooks in.)
 - [ ] `Install.cmd` with everything there: installs, `'ffxvr' already in mods\loadorder`. With Fahrenheit's mod manager
       open: refuses. With `-NonInteractive` and something missing: no question, nothing installed.
 - [ ] `Install.cmd` on a Fahrenheit alpha (a copy): stops with the update steps and changes nothing.
@@ -248,20 +272,22 @@ checks): **they have not run yet.** First, for Phase 2:
 
 - [ ] Build (`tools/build-mod.ps1`), package (`tools/package-release.ps1`), install from the zip on a PC with only the new
       requirements, `Check setup.cmd` all PASS.
-- [ ] The game starts through `Play.cmd`; the FFX VR window (F8) and Fahrenheit's (F7) both open; the log has no hook
+- [ ] (20 Dec: hooks all in, 19 of 19; about 90 fps; F7 not tried yet.) The game starts through `Play.cmd`; the FFX VR
+      window (F8) and Fahrenheit's (F7) both open; the log has no hook
       failures (the launch lines: xipad, res-fix, the row and bar patches).
 - [ ] Headset: first person, a battle, a menu panel, an FMV on the screen (and in 3D with depth), blitzball's screen.
+      (20 Dec: battles with the overdrives above; the FMVs and blitzball not yet.)
 - [ ] The VR controllers at startup with no PC controller (xipad), on Quest/VDXR and, if a tester can, the Steam Frame.
-- [ ] Overdrives: Lulu's circles, Auron's targets with the sword, Tidus's swing with the sword.
+- [x] Overdrives: Lulu's circles, Auron's targets with the sword, Tidus's swing with the sword. (20 Dec, in the headset.)
 - [ ] Saves: Fahrenheit's save screen, `import-steam-saves.ps1`.
 - [ ] A forced crash (developer) reaches upstream's error log, and ours only with `diag_crash_lastwords=1`.
-- [ ] fh-compliance (0.2.0-alpha.1): build (the MSVC and dotnet lines listed in the branch's report); `package-release.ps1`
+- [ ] (20 Dec: the logs are in the session folder; the rest not yet.) fh-compliance (0.2.0-alpha.1): build (the MSVC and dotnet lines listed in the branch's report); `package-release.ps1`
       passes its path scan and prints `ffxvr_native.pdb` and `/_/...ffxvr.pdb` as the pdb paths; install from the zip
       (`ffxvr.pdb` beside `ffxvr.dll`); one run: `ffxvr_diag.log` and `ffxvr_native.log` in
       `fahrenheit\logs\<session>\` beside `FFXVR.FFXVRModule.log` (its first line says so), nothing new of them in the
       mod folder, `Play.cmd` names and zips the folder; `Check setup.cmd` shows "Session logs"; `ffxvr.zip` through
       the mod manager (*Mods > Install Mod*) into a copy of the setup, the mod enabled there, Play.
-- [ ] settings-state (0.2.0-alpha.1): (1) **the move**: an install with your `ffxvr.ini` and no
+- [ ] (20 Dec: (1) the move seen: 263 keys moved; (2) to (10) not yet.) settings-state (0.2.0-alpha.1): (1) **the move**: an install with your `ffxvr.ini` and no
       `state\global\ffxvr\FFXVR.FFXVRModule` (or an empty one): `Check setup.cmd` says "still in the old ffxvr.ini";
       one start: F8 shows your values, the module log and `ffxvr_diag.log` have the "moved ffxvr.ini (N keys)" line, the
       mod folder has `ffxvr.ini.migrated` and no `ffxvr.ini`, the state file starts with `[settings]` and holds the
