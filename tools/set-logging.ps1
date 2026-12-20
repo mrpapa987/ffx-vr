@@ -22,11 +22,13 @@
 #
 # The file is edited in place: every other line, comment, the order, the line endings and the encoding stay as they
 # are; only the settings part is touched (a later [section] of the global state file is left as it is), and a key that is
-# missing is added at the end of the settings part. A timestamped copy (<file>.<yyyyMMdd-HHmmss-fff>.bak, next to it) is
-# made first. The game must be closed: the mod holds the global state file open, reads it back and rewrites it while it
-# runs. The keys the F8 overlay's Developer tab tags "next launch" (diag_cluster_bytes, diag_va_log, diag_load_prof's
-# probes, diag_crash_lastwords) take effect at the next start anyway; the rest would apply at once, but the game is closed
-# here, so: the next start.
+# missing is added at the end of the settings part. A copy of the file as it was is made first, next to it, as
+# <file>.set-logging.bak: one file, replaced at each run that changes something (it differs from the file only in the
+# diagnostic keys this run changed, so an older copy adds nothing, and Fahrenheit's state folder does not fill up).
+# The game must be closed: the mod holds the global state file open, reads it back and rewrites it while it runs. The
+# keys the F8 overlay's Developer tab tags "next launch" (diag_cluster_bytes, diag_va_log, diag_load_prof's probes,
+# diag_crash_lastwords) take effect at the next start anyway; the rest would apply at once, but the game is closed here,
+# so: the next start.
 # Without any settings yet: Release has nothing to do (none = the defaults = all off); Verbose and Dev write a short
 # global state file (a [settings] header and every diagnostic key; the mod fills in the rest at its next save).
 # A global state file that looks damaged (Test-FfxvrSettingsDamaged) is not touched: start the game once (the mod keeps
@@ -121,6 +123,10 @@ else {
     try { [void]$enc.GetString($bytes) } catch { $enc = [Text.Encoding]::Default }   # a hand edit saved as ANSI stays ANSI
 }
 $text = $enc.GetString($bytes, $skip, $bytes.Length - $skip)
+if (Test-FfxvrSettingsDamaged $text) {   # (also for -IniPath: the same rule as the mod's)
+    Write-Host "  $ini looks damaged (NUL bytes, or not a settings text). Nothing was changed."
+    exit 1
+}
 $nl = if ($text.Contains("`r`n")) { "`r`n" } else { "`n" }
 
 # ---------------------------------------------------------------- edit
@@ -172,9 +178,12 @@ if ($DryRun) { Write-Host 'Dry run: nothing written.'; exit 0 }
 
 # ---------------------------------------------------------------- write
 if ((Get-Item -LiteralPath $ini).IsReadOnly) { Write-Host "  $ini is read-only: nothing changed. Clear the read-only flag first."; exit 1 }
-$bak = "$ini.$(Get-Date -Format 'yyyyMMdd-HHmmss-fff').bak"
-if (Test-Path -LiteralPath $bak) { Write-Host "  $bak already exists: nothing changed. Run again."; exit 1 }   # never overwrite a backup
-[IO.File]::WriteAllBytes($bak, $bytes)   # (the bytes read above: a copy that cannot fail on a file someone else holds open)
+$bak = "$ini.set-logging.bak"   # one rolling copy (the header above says why)
+if ((Test-Path -LiteralPath $bak -PathType Container)) { Write-Host "  $bak is a folder: nothing changed."; exit 1 }
+try {
+    if ((Test-Path -LiteralPath $bak) -and (Get-Item -LiteralPath $bak).IsReadOnly) { throw "$bak is read-only" }
+    [IO.File]::WriteAllBytes($bak, $bytes)   # (the bytes read above: a copy that cannot fail on a file someone else holds open)
+} catch { Write-Host "  Could not write the backup ${bak}: $($_.Exception.Message). Nothing was changed."; exit 1 }
 $body = $enc.GetBytes($out)
 $pre  = if ($skip -gt 0) { $enc.GetPreamble() } else { @() }
 $all  = New-Object byte[] ($pre.Length + $body.Length)

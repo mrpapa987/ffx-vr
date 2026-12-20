@@ -21,13 +21,13 @@
 #
 #   -Uninstall     remove the mod's files and its load-order line (logs, captures and your own hand packs are kept, and
 #                  listed; so are your settings, in Fahrenheit's state folder: the end of the output says where)
-#   -Purge         with -Uninstall: also delete the whole mod folder (an old ffxvr.ini, logs, captures, your own hand packs,
-#                  named first), except fmvdepth\ (FMV depth made on this PC: hours to remake), which is kept and named;
-#                  delete that folder yourself if you no longer want it. The settings file in Fahrenheit's state folder is
-#                  never deleted here either: the output says where it is (delete or rename it with the game closed to start
-#                  from the defaults)
+#   -Purge         with -Uninstall: also delete the whole mod folder (logs, captures, ffxvr.ini.migrated, your own hand
+#                  packs, named first), except fmvdepth\ (FMV depth made on this PC: hours to remake), which is kept and
+#                  named; delete that folder yourself if you no longer want it. Settings are never deleted here: neither
+#                  the file in Fahrenheit's state folder (the output says where it is; delete or rename it with the game
+#                  closed to start from the defaults) nor an old ffxvr.ini the mod has not moved there yet (kept, named)
 #   -ResetLogging  set every diagnostic in the settings to off (tools\set-logging.ps1 -Profile Release, on the file
-#                  Get-FfxvrSettingsFile names; a timestamped .bak is made first). A fresh install needs nothing: its
+#                  Get-FfxvrSettingsFile names; a copy, <file>.set-logging.bak, is made first). A fresh install needs nothing: its
 #                  defaults are all off.
 #   -DeleteLogs    delete the mod's own old logs, dumps and captures from the mod folder (since 0.2.0-alpha.1 its logs are
 #                  written into Fahrenheit's logs\<session>\ folders instead, which Fahrenheit leaves for you to delete;
@@ -153,15 +153,21 @@ if ($Uninstall) {
         if (Test-Path -LiteralPath $dest) {
             if ($ownPacks.Count -gt 0) { Write-Host ('  -Purge also deletes your own hand packs: ' + (($ownPacks | ForEach-Object { "hands\$($_.Name)" }) -join ', ')) }
             $depthNote = Get-DepthNote
-            $all = @(Get-ChildItem -LiteralPath $dest -Recurse -File -Force -ErrorAction SilentlyContinue | Where-Object { -not (Test-InDepth $_.FullName) })
+            # An old ffxvr.ini the mod has not moved into Fahrenheit's state folder yet is the player's settings: -Purge
+            # never deletes settings, so it stays (ffxvr.ini.migrated, a copy of settings already moved, goes).
+            $sfP = Get-FfxvrSettingsFile $fh
+            $iniName = ''; if ($sfP.IniExists) { $iniName = Split-Path -Leaf $sfP.IniPath }
+            $keepIni = ($iniName -ne '')
+            $all = @(Get-ChildItem -LiteralPath $dest -Recurse -File -Force -ErrorAction SilentlyContinue | Where-Object { -not (Test-InDepth $_.FullName) -and -not ($keepIni -and $_.Name -eq $iniName -and [string]::Equals($_.DirectoryName.TrimEnd('\'), $destFull, [StringComparison]::OrdinalIgnoreCase)) })
             try {
-                if ($depthNote) {
-                    Get-ChildItem -LiteralPath $dest -Force | Where-Object { $_.Name -ne $FfxvrFmvDepthDir } | Remove-Item -Recurse -Force -ErrorAction Stop
+                if ($depthNote -or $keepIni) {
+                    Get-ChildItem -LiteralPath $dest -Force | Where-Object { $_.Name -ne $FfxvrFmvDepthDir -and -not ($keepIni -and $_.Name -eq $iniName) } | Remove-Item -Recurse -Force -ErrorAction Stop
                 } else {
                     Remove-Item -LiteralPath $dest -Recurse -Force -ErrorAction Stop
                 }
-                Write-Host ('  deleted {0} ({1} files, {2:N1} MB: the mod, its settings, logs and captures)' -f $dest, $all.Count, (($all | Measure-Object Length -Sum).Sum / 1MB))
+                Write-Host ('  deleted {0} ({1} files, {2:N1} MB: the mod, its logs and captures)' -f $dest, $all.Count, (($all | Measure-Object Length -Sum).Sum / 1MB))
                 if ($depthNote) { Write-Host "  kept $depthNote" }
+                if ($keepIni) { Write-Host "  kept ${iniName}: settings of yours from an older version (the mod moves them into Fahrenheit's state folder at its next start, or ignores them if settings are there already)" }
             } catch {
                 Write-Host "  could not delete everything in ${dest}: $($_.Exception.Message)"
                 Write-Host '  Something holds a file (an Explorer window, an antivirus scan?). Close it and run -Uninstall -Purge again.'
@@ -192,12 +198,14 @@ if ($Uninstall) {
     } else {
         Write-Host ('Done. Left in {0} ({1} files, {2:N1} MB): your settings, logs and captures:' -f $dest, $left.Count, (($left | Measure-Object Length -Sum).Sum / 1MB))
         $left | Sort-Object Length -Descending | Select-Object -First 8 | ForEach-Object { Write-Host ('  {0,12:N0} KB  {1}' -f ($_.Length / 1KB), $_.Name) }
-        Write-Host '  To remove them too: install-mod.ps1 -Uninstall -Purge'
+        if (-not $Purge) { Write-Host '  To remove them too: install-mod.ps1 -Uninstall -Purge' }
         if ($depthNote) { Write-Host "  Also kept: $depthNote" }
     }
     # The settings are in Fahrenheit's state folder since 0.2.0-alpha.1, not in the mod folder: never deleted here.
     $sfU = Get-FfxvrSettingsFile $fh
-    if ($sfU.StateExists) {
+    if ($sfU.Kind -eq 'ini') {
+        Write-Host "Your settings are kept: still in the old $($sfU.IniPath) (a reinstall moves them into Fahrenheit's state folder at the next start)"
+    } elseif ($sfU.StateExists) {
         Write-Host "Your settings are kept in Fahrenheit's state folder: $($sfU.StatePath)"
         Write-Host '  (a reinstall finds them there; to start from the defaults instead, delete or rename that file with the game closed)'
     }
