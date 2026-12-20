@@ -3,6 +3,7 @@
 """Pins for the move to Fahrenheit 1.0.0 (docs/fahrenheit-1.0.md). Run from the repository root:
 
     python3 tests/pins.py
+    FFXVR_RELEASE=1 python3 tests/pins.py      (the release step: a placeholder NAME_TBD left in a doc is a FAIL)
 
 Prints one line per check, PASS or FAIL, and exits 1 if any fails. (The od-sword logic has a compiled test of its own:
 tests/odsword/run.sh, g++ on the pure headers.) Phase 1: the build. Phase 2: the player's tools
@@ -1323,6 +1324,24 @@ stale = [f'{rel}:{n}' for rel in player_docs for n, ln in enumerate(read(rel).sp
 check('settings: the player docs no longer tell anyone to edit or delete ffxvr.ini, and they name the state file',
       not stale and all('state\\global\\ffxvr\\FFXVR.FFXVRModule' in read(rel) for rel in ('README.md', 'packaging/README-zip.md', 'docs/setup.md', 'INSTALL-ALPHA.md', 'docs/tester-checklist.md')),
       ', '.join(stale) or 'ok')
+
+# ---------------------------------------------------------------------------------------------------------------------
+print()
+print('release: placeholders')
+# ---------------------------------------------------------------------------------------------------------------------
+# A doc written before a fact is known carries a placeholder of one token, NAME_TBD (the first was FFX60FPS_VERSION_TBD,
+# the FFX-60fps version a tester found to work; filled in on 20 Dec 2026 as pre-release 0.4). A normal run only lists
+# them; the release step (docs/release.md section 7, step 2) runs this file with FFXVR_RELEASE=1, and then any placeholder
+# left in the player's docs, the tools or the CHANGELOG is a FAIL, so none reaches a release.
+TBD = re.compile(r'\b[A-Z0-9]+(?:_[A-Z0-9]+)*_TBD\b')
+tbd = [f'{rel}:{n} {m.group(0)}' for rel in old_scan + ['CHANGELOG.md'] for n, ln in enumerate(read(rel).splitlines(), 1)
+       for m in TBD.finditer(ln)]
+if os.environ.get('FFXVR_RELEASE') == '1':
+    check('release: no placeholder (FFX60FPS_VERSION_TBD or any other NAME_TBD) left in the player\'s docs, tools or CHANGELOG',
+          not tbd, ', '.join(tbd) or 'none')
+else:
+    line('SKIP', 'release: no placeholder (FFX60FPS_VERSION_TBD or any other NAME_TBD) left (a FAIL only with FFXVR_RELEASE=1)',
+         ', '.join(tbd) or 'none now')
 
 print()
 print('FAILED: %d check(s)' % fails if fails else 'All pins pass')
