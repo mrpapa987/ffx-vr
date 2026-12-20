@@ -137,7 +137,7 @@ public sealed unsafe partial class FFXVRModule {
 
     private string gs_stamp() => DateTime.Now.ToString("yyyyMMdd-HHmmss", CI);
 
-    /// <summary>A damaged state file, byte for byte, as <state file>.bad (or .bad-<time>), never over an existing file.
+    /// <summary>A damaged state file, byte for byte, as the state file's name + .bad (or .bad-time), never over an existing file.
     /// false: no copy could be made (the caller then leaves the file alone and saves nothing).</summary>
     private bool gs_set_aside(byte[] bytes, string why) {
         string bad = _gs_path + ".bad";
@@ -184,7 +184,7 @@ public sealed unsafe partial class FFXVRModule {
         try {
             gs_write_all(gs_compose(text));
             if (!gs_read(out string back, out string err)) throw new IOException("read back: " + err);
-            if (gs_split(back, out _) != text) throw new IOException("read back: the text differs");
+            if (gs_split(back, out _).TrimEnd('\r', '\n') != text.TrimEnd('\r', '\n')) throw new IOException("read back: the text differs");
         }
         catch (Exception e) {
             string l = $"settings: could not write ffxvr.ini's settings into Fahrenheit's global state {_gs_path} ({e.GetType().Name}: {e.Message}): ffxvr.ini's values are used this session, nothing is saved, and ffxvr.ini is left as it is (the next launch tries again)";

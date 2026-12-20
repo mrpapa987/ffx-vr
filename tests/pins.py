@@ -1179,7 +1179,7 @@ check('settings: the content is the old ini text under a [settings] header; a la
       and 'if (_gs_rest.Length > 0) s += (s.EndsWith(\'\\n\') ? "" : "\\n") + _gs_rest;' in ss_cs
       and 'string on_disk = gs_split(all, out _gs_rest);' in s_reload and 'string raw = gs_split(all, out _gs_rest);' in gs_open)
 # The migration: written, read back, then renamed (never deleted, never over a file); a damaged file copied aside, never over one
-i_w, i_rb, i_mv = gs_mig.find('gs_write_all(gs_compose(text));'), gs_mig.find('if (gs_split(back, out _) != text)'), gs_mig.find('File.Move(ini, moved);')
+i_w, i_rb, i_mv = gs_mig.find('gs_write_all(gs_compose(text));'), gs_mig.find('if (gs_split(back, out _).TrimEnd('), gs_mig.find('File.Move(ini, moved);')
 check('settings: the old ffxvr.ini is moved in once: written, read back, then RENAMED to ffxvr.ini.migrated (or -<time>); nothing deletes it',
       0 <= i_w < i_rb < i_mv and 'string moved = ini + ".migrated", how;' in gs_mig and 'if (File.Exists(moved)) moved = ini + ".migrated-" + gs_stamp();' in gs_mig
       and 'return -2;' in gs_mig[:i_mv] and 'if (ini_kv(raw).Count > 0) { gs_old_ini_note(); return raw; }' in gs_open
