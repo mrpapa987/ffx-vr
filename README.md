@@ -131,9 +131,13 @@ update both. Your saves, settings and mods are kept.
 
 **F7 and F8.** F8 is FFX VR's menu. F7 opens Fahrenheit's own settings screen (FFX-60fps uses F7 too).
 
-**Fahrenheit's mod manager** (new in Fahrenheit 1.0, opened by its `fhstart.exe`) is not needed. It can install FFX VR
-too (*Mods > Install Mod*, then pick `mod\ffxvr\ffxvr.manifest.json` in the extracted folder), but that is not the
-tested way. Close it before you run `Install.cmd`, and start VR with `Play.cmd`, which collects the logs.
+**Fahrenheit's mod manager** (new in Fahrenheit 1.0, opened by its `fhstart.exe`) is not needed. If you use it, each
+release also has **`ffxvr.zip`**: the mod folder alone, in the layout the manager installs (*Mods > Install Mod*, pick
+the zip; or pick `mod\ffxvr\ffxvr.manifest.json` in the extracted release folder). The manager only copies the files:
+it skips everything `Install.cmd` checks and offers (the .NET 11 and Visual C++ x86 runtimes, the Fahrenheit version,
+the OpenXR runtime), and the tools are not in that zip. So take the main zip as well, double-click its
+`Check setup.cmd` (it only reads) and start VR with its `Play.cmd`, which collects the logs. It is not the tested way.
+Close the manager before you run `Install.cmd`.
 
 **Crash logs.** Fahrenheit 1.0 writes `<game folder>\fahrenheit\crash\*.log` and `*.dmp`. One can appear without a
 crash. They contain your Windows user name: look at a `.log` before you post it publicly, and send a `.dmp` only

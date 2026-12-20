@@ -1,13 +1,19 @@
 <!-- GitHub release notes for vX.Y.Z (tools\publish-release.ps1 fills this in: the brackets, X.Y.Z, the CHANGELOG entry without
      its **Requires** paragraph, which this page has; [art packs] from the art zip's contents). Tick "Set as a pre-release" for
-     an -alpha / -beta version. Attach: ffx-vr-X.Y.Z.zip, ffx-vr-X.Y.Z.zip.sha256, and, when made,
-     ffxvr-target-art-X.Y.Z.zip and its .sha256 (docs/release.md section 7). -->
+     an -alpha / -beta version. Attach: ffx-vr-X.Y.Z.zip, ffx-vr-X.Y.Z.zip.sha256, ffxvr.zip, ffxvr.zip.sha256, and, when
+     made, ffxvr-target-art-X.Y.Z.zip and its .sha256 (docs/release.md section 7). -->
 **FFX VR X.Y.Z** - VR for FINAL FANTASY X HD Remaster (Steam, PC), alpha.
 
 Download `ffx-vr-X.Y.Z.zip` below, extract it outside the game folder and follow the `README.md` inside: in short,
 double-click `Install.cmd`, read what it says, then double-click `Play.cmd`. Something's wrong? Double-click
 `Check setup.cmd` and send its output.
 SHA-256: `[paste from ffx-vr-X.Y.Z.zip.sha256]`
+
+**Using Fahrenheit's mod manager instead? `ffxvr.zip`** is the mod folder alone, in the layout the manager installs
+(*Mods > Install Mod*, pick the zip). It skips `Install.cmd`'s checks and offers (.NET 11 and Visual C++, the Fahrenheit
+version, the OpenXR runtime) and has none of the tools: download `ffx-vr-X.Y.Z.zip` too and double-click its
+`Check setup.cmd` (it only reads), and start the game with its `Play.cmd`, which collects the logs for a bug report.
+SHA-256: `[paste from ffxvr.zip.sha256]`
 
 **Requires:** FINAL FANTASY X/X-2 HD Remaster (Steam, current patch) · Fahrenheit
 [1.0.0](https://github.com/fahrenheit-crew/fahrenheit/releases/tag/v1.0.0) (the official release zip,

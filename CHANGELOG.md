@@ -101,6 +101,10 @@ FFX VR now follows what Fahrenheit 1.0's guides ask of a mod (error reporting, d
   Special K: turn its crash handler (`UseCrashHandler`) off for the game; crash logs without a crash can still appear
   while it runs. `Check setup.cmd` now also fails when Windows is set to run `FFX.exe` or Fahrenheit's `fhstage0.exe` as
   administrator (*Properties > Compatibility*), which Fahrenheit does not support.
+- **`ffxvr.zip` for Fahrenheit's mod manager**, a second download next to the usual zip: the mod folder alone, in the
+  layout the manager installs (*Mods > Install Mod*). The manager only copies files: it skips `Install.cmd`'s checks
+  (.NET 11 and Visual C++, the Fahrenheit version, the OpenXR runtime) and the tools are not in it, so take the usual
+  zip too for `Check setup.cmd` and `Play.cmd`. `Install.cmd` stays the tested way.
 - **`Play.cmd` zips that folder for you** when the game closes (`logs\run-<date>-<time>-fahrenheit-logs-<session>.zip`)
   and names it; `Check setup.cmd` names the newest session in which FFX VR ran and reads FFX VR's logs there.
 

@@ -5,9 +5,9 @@
 #   1. checks: a clean, committed tree on master, up to date with GitHub; the version (src\managed\ffxvr.csproj <Version>)
 #      not tagged yet, or tagged on this very commit by an earlier run that stopped (then this run carries on from there);
 #   2. CHANGELOG.md: "## <version> - unreleased" becomes today's date, committed as "Release <version>";
-#   3. builds and packs with package-release.ps1 -Version <version> (dist\ffx-vr-<version>.zip and its .sha256, and the art
-#      zip when an art pack is on this PC; this version's old outputs in dist\ are removed first), then checks the zip's
-#      contents and its SHA-256;
+#   3. builds and packs with package-release.ps1 -Version <version> (dist\ffx-vr-<version>.zip and its .sha256,
+#      dist\ffxvr.zip and its .sha256 for Fahrenheit's mod manager, and the art zip when an art pack is on this PC; this
+#      version's old outputs in dist\ are removed first), then checks the zips' contents and their SHA-256;
 #   4. asks you to smoke-test the zip (docs\release.md section 7, step 5);
 #   5. writes the release notes (dist\release-notes-<version>.md: .github\release-template.md filled in with the CHANGELOG
 #      entry, its known issues, the art packs and the SHA-256 values);
@@ -160,8 +160,9 @@ Step "Build and pack ($Version)"
 $dist = Join-Path $repo 'dist'
 $zip = Join-Path $dist "ffx-vr-$Version.zip"
 $artZip = Join-Path $dist "ffxvr-target-art-$Version.zip"
+$mmZip = Join-Path $dist 'ffxvr.zip'   # for Fahrenheit's mod manager (its distribution guide's {MOD_ID}.zip; package-release)
 $notesFile = Join-Path $dist "release-notes-$Version.md"
-foreach ($old in @($zip, "$zip.sha256", $artZip, "$artZip.sha256", $notesFile)) {   # this version's outputs from an earlier run
+foreach ($old in @($zip, "$zip.sha256", $mmZip, "$mmZip.sha256", $artZip, "$artZip.sha256", $notesFile)) {   # this version's outputs from an earlier run
     if (Test-Path -LiteralPath $old -PathType Leaf) { Remove-Item -LiteralPath $old -Force }
 }
 $ps = Join-Path $env:SystemRoot 'System32\WindowsPowerShell\v1.0\powershell.exe'
@@ -192,13 +193,22 @@ Ok "$(Split-Path -Leaf $zip)  sha256 $zipHash"
 $names = Zip-Names $zip
 $root = "ffx-vr-$Version/"
 $need = @('Install.cmd', 'Check setup.cmd', 'Play.cmd', 'README.md', 'TESTING.md', 'LICENSE', 'THIRD-PARTY-NOTICES',
-          'mod/ffxvr/ffxvr.dll', 'mod/ffxvr/ffxvr_native.dll', 'mod/ffxvr/openxr_loader.dll', 'mod/ffxvr/ffxvr.manifest.json',
+          'mod/ffxvr/ffxvr.dll', 'mod/ffxvr/ffxvr.pdb', 'mod/ffxvr/ffxvr_native.dll', 'mod/ffxvr/openxr_loader.dll', 'mod/ffxvr/ffxvr.manifest.json',
           'tools/install-mod.ps1', 'tools/check-setup.ps1', 'tools/run-ffx.ps1', 'tools/paths.ps1')
 $missing = @($need | Where-Object { $names -notcontains ($root + $_) })
 if ($missing.Count -gt 0) { Stop-Here "the zip is missing: $($missing -join ', ')" }
-$bad = @($names | Where-Object { $_ -match '/art/' -or $_ -match '\.(pdb|ini|log|dmp)$' -or $_ -match 'paths\.local\.ps1$' })
+$bad = @($names | Where-Object { $_ -match '/art/' -or ($_ -match '\.pdb$' -and $_ -ne ($root + 'mod/ffxvr/ffxvr.pdb')) -or $_ -match '\.(ini|log|dmp)$' -or $_ -match 'paths\.local\.ps1$' })
 if ($bad.Count -gt 0) { Stop-Here "the zip holds files that must not ship: $($bad -join ', ')" }
-Ok "zip contents ($($names.Count) entries: the launchers, the mod, the tools; no art, settings or logs)"
+Ok "zip contents ($($names.Count) entries: the launchers, the mod (with ffxvr.pdb), the tools; no art, settings or logs)"
+
+# The mod manager's zip: exactly the mod folder of the player zip, under one ffxvr/ folder (package-release made it).
+if (-not (Test-Path -LiteralPath $mmZip)) { Stop-Here "$mmZip was not made." }
+$mmHash = Check-Sha $mmZip
+$mmNames = @(Zip-Names $mmZip)
+$modNames = @($names | Where-Object { $_.StartsWith($root + 'mod/') } | ForEach-Object { $_.Substring(($root + 'mod/').Length) })
+$mmOdd = @($mmNames | Where-Object { -not $_.StartsWith('ffxvr/') }) + @(Compare-Object $modNames $mmNames | ForEach-Object { $_.InputObject })
+if ($mmNames -notcontains 'ffxvr/ffxvr.manifest.json' -or $mmOdd.Count -gt 0) { Stop-Here "ffxvr.zip is not the player zip's mod\ffxvr\ folder under ffxvr/: $($mmOdd -join ', ')" }
+Ok "ffxvr.zip  sha256 $mmHash ($($mmNames.Count) entries under ffxvr/: the mod folder alone, for Fahrenheit's mod manager)"
 
 $haveArt = (-not $NoArt) -and (Test-Path -LiteralPath $artZip)
 $artHash = ''; $artPacks = @()
@@ -236,7 +246,7 @@ if ($km.Success) { $known = $km.Groups[1].Value.Trim(); $body = $body.Substring(
 $body = [regex]::Replace($body, '(?ms)^\*\*Requires\*\*.*?(\r?\n[ \t]*\r?\n|\z)', '')   # the template has its own Requires
 $body = [regex]::Replace($body.Trim(), '(?m)^### ', '#### ')                            # its sections sit under "### Changes"
 if (-not $known) { $known = 'None new; see the README.' }
-$notes = $tpl.Replace('[paste from ffx-vr-X.Y.Z.zip.sha256]', $zipHash)
+$notes = $tpl.Replace('[paste from ffx-vr-X.Y.Z.zip.sha256]', $zipHash).Replace('[paste from ffxvr.zip.sha256]', $mmHash)
 if ($haveArt) {
     $notes = $notes.Replace('[paste from ffxvr-target-art-X.Y.Z.zip.sha256]', $artHash).Replace('[art packs]', ($artPacks -join ' and '))
 } else {
@@ -248,7 +258,7 @@ if ($notes.Length -lt 500) { Stop-Here 'the release notes came out nearly empty:
 [IO.File]::WriteAllText($notesFile, $notes, (New-Object Text.UTF8Encoding($false)))
 Ok "written: dist\release-notes-$Version.md (read it before you publish)"
 
-$assets = @($zip, "$zip.sha256")
+$assets = @($zip, "$zip.sha256", $mmZip, "$mmZip.sha256")
 if ($haveArt) { $assets += @($artZip, "$artZip.sha256") }
 $title = "FFX VR $Version"
 

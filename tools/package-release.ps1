@@ -22,6 +22,17 @@
 #                              install-texture-pack.ps1, set-logging.ps1, convert-fmv-depth.ps1 and fmvdepth\*.py (the FMV
 #                              depth converter, our own code, by name: $FmvTools below; never its tests, never any depth)
 #   dist\ffx-vr-<label>.zip.sha256
+#   dist\ffxvr.zip (+ .sha256)   0.2.0-alpha.1: the same mod folder alone, for Fahrenheit's mod manager (Mods > Install Mod),
+#                              in the layout Fahrenheit's distribution guide gives: {MOD_ID}.zip holding one {MOD_ID}\ folder
+#                              with the manifest, deps / runtimeconfig json, the DLL and the pdb, plus our own files the
+#                              mod needs in its folder (ffxvr_native.dll, openxr_loader.dll, hands\generic-glove\ and
+#                              hands\generic\). The manager unzips it, takes the one folder at the top (its first one when the
+#                              top holds no file), reads *.manifest.json there and copies that folder into
+#                              mods\<manifest Id>\, overwriting files of the same name and deleting none (its
+#                              src\modmgr\src\manager.cs, install_mod). So: exactly ffxvr\ at the top, no file beside it, and
+#                              nothing the player keeps in the mod folder (no ffxvr.ini: it would overwrite the player's
+#                              settings; no logs, captures, art, fmvdepth). No Fahrenheit DLL (its guide: never).
+#                              It skips Install.cmd's checks: docs\release.md says what a manager user loses.
 #   dist\ffxvr-target-art-<label>.zip (+ .sha256)   OPTIONAL, a separate download: the owner's AI-generated art, never in
 #                              the repository or in the mod's zip: the Bushido target art pack (the medallions), from
 #                              <game>\fahrenheit\mods\ffxvr\art\targets\ or -ArtDir, and the overdrive bar art pack (Tidus's
@@ -339,13 +350,48 @@ if ($pathHits.Count -gt 0) {
 }
 Write-Host '[paths] none found'
 
+# ---------------------------------------------------------------- the mod manager's zip (0.2.0-alpha.1)
+# mod\ffxvr\ as it was staged and checked above, zipped with its folder name at the top (see the header). Guards first:
+# the manifest's Id is the folder's name (the manager installs into mods\<Id>), every file there is one the mod needs or
+# one of the shipped hand packs, and none is a Fahrenheit file, a setting, a log or a capture.
+$mmName = "$modId.zip"
+$mmZip  = Join-Path $OutDir $mmName
+$mf = $null
+try { $mf = [IO.File]::ReadAllText((Join-Path $modDst "$modId.manifest.json")) | ConvertFrom-Json } catch { $mf = $null }
+if ($null -eq $mf -or "$($mf.Id)" -cne $modId) { Fail "mod\$modId\$modId.manifest.json does not say Id `"$modId`" (the mod manager installs into mods\<Id>)" }
+$mmAllowed = @($mgdFiles + @('ffxvr_native.dll', 'openxr_loader.dll'))
+foreach ($f in @(Get-ChildItem -LiteralPath $modDst -Recurse -File)) {
+    $rel = $f.FullName.Substring($modDst.Length + 1)
+    $top = ($rel -split '[\\/]')[0]
+    if ($top -eq 'hands') {
+        $pk = ($rel -split '[\\/]')[1]
+        if ($FfxvrHandPacks -notcontains $pk) { Fail "mod\$modId\$rel is not in a shipped hand pack" }
+        continue
+    }
+    if ($f.Name -match '^(fh|fhr|fhstage\d|Fahrenheit[^\\/]*|Hexa\.NET\.[^\\/]*)\.(dll|exe)$') { Fail "mod\$modId\${rel}: a Fahrenheit file (never shipped with a mod)" }
+    if ($mmAllowed -notcontains $rel) { Fail "mod\$modId\$rel is not one of the mod's files ($($mmAllowed -join ', '), hands\)" }
+}
 # ---------------------------------------------------------------- zip
 New-Item -ItemType Directory -Force -Path $OutDir | Out-Null
 $zip = Join-Path $OutDir "$name.zip"
 if (Test-Path $zip) { Remove-Item $zip -Force }
 Add-Type -AssemblyName System.IO.Compression.FileSystem
 [IO.Compression.ZipFile]::CreateFromDirectory($root, $zip, [IO.Compression.CompressionLevel]::Optimal, $true)
+
+# The mod manager's zip: mod\ffxvr\ as staged and checked above, with its folder name at the top (the guards ran before
+# the player zip was made).
+if (Test-Path -LiteralPath $mmZip) { Remove-Item -LiteralPath $mmZip -Force }
+[IO.Compression.ZipFile]::CreateFromDirectory($modDst, $mmZip, [IO.Compression.CompressionLevel]::Optimal, $true)
 Remove-Item $stage -Recurse -Force
+$mmTop = $null
+$zm = [IO.Compression.ZipFile]::OpenRead($mmZip)
+try {
+    $mmTop = @($zm.Entries | ForEach-Object { ($_.FullName -replace '\\', '/').Split('/')[0] } | Sort-Object -Unique)
+    $mmHasManifest = @($zm.Entries | Where-Object { ($_.FullName -replace '\\', '/') -ceq "$modId/$modId.manifest.json" }).Count -eq 1
+} finally { $zm.Dispose() }
+if ($mmTop.Count -ne 1 -or $mmTop[0] -cne $modId -or -not $mmHasManifest) { Fail "$mmName does not hold exactly one $modId\ folder with $modId.manifest.json in it (top: $($mmTop -join ', '))" }
+$mmHash = (Get-FileHash $mmZip -Algorithm SHA256).Hash.ToLower()
+Set-Content -Path "$mmZip.sha256" -Value "$mmHash  $mmName" -Encoding ascii
 
 $hash = (Get-FileHash $zip -Algorithm SHA256).Hash.ToLower()
 Set-Content -Path "$zip.sha256" -Value "$hash  $name.zip" -Encoding ascii
@@ -362,6 +408,13 @@ try { $z.Entries | Sort-Object FullName | ForEach-Object { Write-Host ('  {0,10:
 finally { $z.Dispose() }
 Write-Host ''
 Write-Host 'Players: extract it anywhere, then follow README.md (double-click Install.cmd, then Play.cmd).'
+Write-Host ''
+Write-Host "For Fahrenheit's mod manager (Mods > Install Mod): $mmZip"
+Write-Host ('  {0:N0} KB   sha256 {1}' -f ((Get-Item $mmZip).Length / 1KB), $mmHash)
+$z = [IO.Compression.ZipFile]::OpenRead($mmZip)
+try { $z.Entries | Sort-Object FullName | ForEach-Object { Write-Host ('  {0,10:N0}  {1}' -f $_.Length, $_.FullName) } }
+finally { $z.Dispose() }
+Write-Host '  It skips Install.cmd''s checks (docs\release.md): attach it next to the player zip, not instead of it.'
 
 # ---------------------------------------------------------------- the optional target art zip (a separate download)
 # The target art packs (the Bushido targets, the overdrive bar) are the owner's own AI-generated art: never in the repository,

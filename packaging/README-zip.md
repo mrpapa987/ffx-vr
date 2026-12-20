@@ -160,9 +160,12 @@ Fahrenheit 1.0 has its own launcher, `fhstart.exe`, which opens its mod manager.
 
 - **Close it before you run `Install.cmd`.** When you press Play in it, it writes the load order again from the list it
   read when it started, so a mod installed meanwhile would be dropped. `Install.cmd` does not run while it is open.
-- It can install FFX VR too: *Mods > Install Mod*, then pick `mod\ffxvr\ffxvr.manifest.json` in this folder. That is
-  how Fahrenheit installs any mod, but we have not tested it: it only copies the mod's files, and runs none of our
-  checks.
+- It can install FFX VR too: *Mods > Install Mod*, then pick `mod\ffxvr\ffxvr.manifest.json` in this folder, or the
+  release's separate **`ffxvr.zip`** (the mod folder alone, made for the manager). That is how Fahrenheit installs any
+  mod, but we have not tested it: it only copies the mod's files and runs none of our checks (the .NET 11 and Visual C++
+  x86 runtimes, the Fahrenheit version, the OpenXR runtime; nothing is offered for install). Double-click
+  `Check setup.cmd` in this folder afterwards: it checks all of that and changes nothing. The optional target art is
+  not in `ffxvr.zip`: install it with `Install.cmd` (section 6).
 - **Start VR with `Play.cmd` all the same.** It collects the logs a bug report needs, and zips the session's logs folder.
 - The launcher and the manager need the x64 .NET 11 runtime and the x64 Visual C++ Redistributable (section 1).
 

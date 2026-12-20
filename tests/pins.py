@@ -1097,6 +1097,25 @@ miss = [f'{rel}: {s}' for rel in ('docs/setup.md', 'README.md', 'packaging/READM
         for s in ('Use Microsoft Detours API hooking', 'UseCrashHandler', 'Run this program as an administrator') if s not in read(rel)]
 check('D: setup.md, README.md and the zip\'s README give the same three pieces of advice', not miss, '; '.join(miss) or 'ok')
 
+# ---- E. a zip Fahrenheit's mod manager installs (guide-distribution: {MOD_ID}.zip with one {MOD_ID} folder; the manager
+# unzips, takes the top folder, reads its *.manifest.json and copies it to mods\<Id>: its src/modmgr/src/manager.cs)
+pub = read('tools/publish-release.ps1')
+tpl = read('.github/release-template.md')
+check('E: package-release zips mod\\ffxvr\\ with its folder at the top into ffxvr.zip (+ .sha256), after the manifest Id, allowlist and Fahrenheit-file guards',
+      '$mmName = "$modId.zip"' in pr and '[IO.Compression.ZipFile]::CreateFromDirectory($modDst, $mmZip, [IO.Compression.CompressionLevel]::Optimal, $true)' in pr
+      and '"$($mf.Id)" -cne $modId' in pr and "$mmAllowed = @($mgdFiles + @('ffxvr_native.dll', 'openxr_loader.dll'))" in pr
+      and "Fahrenheit[^\\\\/]*|Hexa\\.NET" in pr and '$mmTop.Count -ne 1 -or $mmTop[0] -cne $modId' in pr
+      and 'Set-Content -Path "$mmZip.sha256"' in pr
+      and pr.find('$mmAllowed -notcontains $rel') < pr.find('[IO.Compression.ZipFile]::CreateFromDirectory($root, $zip'))
+check('E: publish-release checks ffxvr.zip against the player zip\'s mod folder, attaches it, and lets ffxvr.pdb (only) into the player zip',
+      "$mmZip = Join-Path $dist 'ffxvr.zip'" in pub and '$assets = @($zip, "$zip.sha256", $mmZip, "$mmZip.sha256")' in pub
+      and "($_ -match '\\.pdb$' -and $_ -ne ($root + 'mod/ffxvr/ffxvr.pdb'))" in pub and "'mod/ffxvr/ffxvr.pdb'" in pub
+      and "[paste from ffxvr.zip.sha256]" in tpl and 'ffxvr.zip.sha256' in tpl)
+miss = [rel for rel in ('README.md', 'packaging/README-zip.md', 'docs/release.md', '.github/release-template.md') if '`ffxvr.zip`' not in read(rel)]
+check('E: README, the zip\'s README, release.md and the release notes name ffxvr.zip and say it skips Install.cmd\'s checks',
+      not miss and 'Check setup.cmd' in read('packaging/README-zip.md').split("### Fahrenheit's mod manager")[1][:1500]
+      and 'no `ffxvr.ini`' in read('docs/release.md'), ', '.join(miss) or 'ok')
+
 print()
 print('FAILED: %d check(s)' % fails if fails else 'All pins pass')
 sys.exit(1 if fails else 0)
