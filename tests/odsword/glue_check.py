@@ -367,6 +367,8 @@ static void still_checks() {
     if (!g_frame_ev.empty()) printf("%s\n", g_frame_ev[0].text);
     check(g_frame_ev.size() == 1 && strstr(g_frame_ev[0].text, "od-still: frame draw 234 is Bushido's still: the live scene") && strlen(g_frame_ev[0].text) < 300, "a census frame: one note at the still's draw (the copy is not one of the game's events); no census: none");
     g_frame_ev.clear();
+    // (odst_draw's own branch, set up by hand: in the build the headset's view turns stereo on, and without stereo the clear hook
+    // returns before its odst line and no scene target is counted, so the rule never gets this far there)
     reset(); g_stereo = false; st_present(4);
     { g_scene_live_tex = st_obj('d'); g_scene_live_draws = 146; ID3D11Texture2D* d = st_obj('d'); g_cur_rtv0_tex = d; g_cur_rtv_n = 1; g_cur_rtv0_w = 2560; g_cur_rtv0_h = 1440; g_draw_in_frame = 200;
       t_still_resolve(live, d); t_still_clear(d); g_ps0 = still; t_still_draw(g_draw_in_frame++); }
