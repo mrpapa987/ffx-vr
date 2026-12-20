@@ -5,9 +5,10 @@ All notable changes for players. Versions follow [Semantic Versioning](https://s
 
 ## 0.2.0-alpha.1 - unreleased
 
-Moves FFX VR to **Fahrenheit 1.0.0** and **.NET 11**. It also brings the sword swings in Swordplay and Bushido, the easier
-extras and the controller fixes of GitHub #4. (Those were written for a 0.1.0-alpha.3, which was never released: they
-first ship here.) It does not run on the older alpha releases of Fahrenheit; 0.1.0-alpha.2 stays the last release for those.
+FFX VR now runs on **Fahrenheit 1.0.0** (the official release) and **.NET 11**. It also brings
+your own sword in Tidus's and Auron's overdrives, a fix for VR controllers that did nothing (GitHub #4), and easier
+extras. It does not run on the older alpha releases of Fahrenheit, and 0.1.0-alpha.2 will not run on Fahrenheit 1.0:
+**update both together**. 0.1.0-alpha.2 stays the last release for the alphas of Fahrenheit.
 
 **Requires** FINAL FANTASY X/X-2 HD Remaster (Steam, after the 1 October 2026 patch), **Fahrenheit 1.0.0** (the official
 release, `fahrenheit_release_windows_v1.0.0.zip`; a later 1.0.x also works), the **.NET 11 runtime** and the **Visual C++
@@ -15,7 +16,7 @@ Redistributable 14.52.37029 or later** (x86 required, x64 recommended; `Install.
 and a Quest 3 with Virtual Desktop's VDXR OpenXR runtime (SSW Disabled, the game's V-Sync off). Recommended on an RTX
 3080 Ti class GPU: the game at 2560x1440, Virtual Desktop at 90 Hz and FFX-60fps at `fps=90`.
 
-**Updating from 0.1.0-alpha.2 or older:** Fahrenheit has to be updated too. Your saves, settings and mods are kept.
+**Updating from 0.1.0-alpha.2 or older:** Fahrenheit has to be updated too. Your saves, settings and other mods are kept.
 
 1. Close the game. Delete the folder `<game folder>\fahrenheit\bin`. Only `bin`.
 2. Download `fahrenheit_release_windows_v1.0.0.zip` from Fahrenheit's releases page and extract it into
@@ -23,210 +24,113 @@ and a Quest 3 with Virtual Desktop's VDXR OpenXR runtime (SSW Disabled, the game
 3. Extract the new FFX VR zip and double-click its `Install.cmd`. It offers to install what Fahrenheit 1.0 needs.
 4. Double-click `Check setup.cmd` (no FAIL lines), then `Play.cmd`.
 
-Your settings are kept: at its first start FFX VR moves them out of `ffxvr.ini` into Fahrenheit's own place for them
-(below, "Settings").
+Your settings move by themselves at the first start (below). FFX VR 0.1 on Fahrenheit 1.0, or FFX VR 0.2 on the old
+Fahrenheit, does not work.
 
-### Fahrenheit 1.0.0
+### What's new for players
 
-- Built against Fahrenheit 1.0.0 (`Fahrenheit.Sdk` 1.0.0, commit 4892fc6). Building the mod needs the .NET 11 SDK
-  (`winget install Microsoft.DotNet.SDK.11`); `tools\build-mod.ps1` says so when it is missing.
-- The build tools only deploy or pack a build for .NET 11, never an older one left in `bin\`, and never the NuGet
-  packages that Fahrenheit's SDK now writes on every build.
-- **`Install.cmd` checks what Fahrenheit 1.0 needs and offers to install it.** That is the .NET 11 runtime and the Visual
-  C++ Redistributable (14.52.37029 or later), each in x86 and x64. Everything missing is listed in one question: what it
-  is, that it comes from Microsoft through winget (the Windows package manager), each exact command, and that Windows may
-  show a UAC prompt. Then it asks "Install them now? [y/N]". Only `y` installs. Enter or `n` installs nothing: the
-  commands are in the list above the question, and when a required (x86) part is missing it also prints that part's
-  download page. After a `y` it checks again. winget's own messages are shown, then its exit code. If winget cannot
-  start, ends with an error or leaves a part missing, the install goes on with the other parts, and one line names what
-  is still missing and its download page. Without winget it gives the download pages. For scripts,
-  `install-mod.ps1 -InstallPrereqs` is the yes: it installs the missing parts without asking (`-InstallDotNet` still
-  works). Without it, and with no console to ask in (the input redirected, `Install.cmd -NonInteractive`, or PowerShell
-  started with `-NonInteractive`), it never asks and never installs. `Install.cmd -NonInteractive` also does not wait for
-  a key at the end, and `Install.cmd` now returns the installer's exit code (0: installed).
-- **x86 is required, x64 is recommended.** The game is 32-bit, so without the x86 parts the mod cannot load, and
-  `Install.cmd` installs nothing until they are there. The x64 parts are only for Fahrenheit's own launcher and mod
-  manager: without them `Install.cmd` only warns.
-- **`Install.cmd` stops at an older Fahrenheit** (an alpha) and prints the update steps above; `-Force` does not
-  override that, as the mod cannot load into one. It never deletes or replaces Fahrenheit's files itself. Without any
-  Fahrenheit it names the zip to download and where to extract it.
-- **`Install.cmd` does not run while the game or Fahrenheit's mod manager is open.** The manager writes the load order
-  again when you press Play in it, from the list it read when it started, and would drop a mod installed meanwhile.
-- `Install.cmd` makes `mods\loadorder` when Fahrenheit's zip brought none (1.0.0's does not). It keeps every other
-  mod's line as it is (also a name with letters that are not English), does not add `ffxvr` a second time when its line
-  has a space after it, and removes blank lines (Fahrenheit does not start with one in the file).
-- **`Play.cmd` copies Fahrenheit's crash logs of that run** into the run's log folder and says so. Fahrenheit 1.0 writes
-  `<game folder>\fahrenheit\crash\*.log` and `*.dmp` when the game crashes, and also for an error that the game or a
-  driver went on to handle, so **one can appear without a crash**; the game can look frozen for up to a minute while it
-  is written. **They contain your Windows user name** (in folder paths): look at a `.log` before you post it publicly.
-  `Play.cmd` never copies a `.dmp`: send one only privately, when asked.
-- `Play.cmd` gives Fahrenheit the game's full path, so it also works with Fahrenheit in a folder of its own.
-- **`Check setup.cmd`** now shows where Fahrenheit is and its version (1.0.x passes, an alpha is a FAIL with the update
-  steps, 1.1 or later is a WARN); the .NET 11 runtime and the Visual C++ Redistributable (x86 missing: FAIL; x64
-  missing: WARN); a WARN when Fahrenheit's mod manager is open; a FAIL when the `ffxvr` line in `mods\loadorder` is
-  missing or not exactly `ffxvr`, or the file has a blank line (`Install.cmd` puts both right); a FAIL when the newest
-  Fahrenheit log or FFX VR's shows a
-  hook that could not be installed (it says that this is from the last run's log; at the end of `Install.cmd` it is
-  only a WARN, as a new run has to clear it); the newest crash log (its name and time); and a note when RivaTuner (RTSS)
-  or Special K is running (they hook the same Direct3D calls: if you have problems, close it and try again).
+- **Your own sword in Swordplay and Bushido.** With F8 > Battle > Weapons > "Weapon in your hand" and "also in Swordplay
+  and Bushido" on, Tidus's sword (with "Tidus: swing for Swordplay") and Auron's (with "strike the targets") stay in
+  your right hand through the overdrive, held just as in the rest of the battle. You swing the real sword: a flick of
+  the wrist counts for Tidus, and Auron's targets are cut by the blade itself, even on a very fast swing. The left hand
+  keeps its glowing blade.
+- **Auron's Bushido keeps the view live.** While you give Bushido's inputs the game shows a dimmed still picture of the
+  battle, which froze your sword in place. FFX VR now shows the live view there instead, still dimmed, so the sword in
+  your hand moves. F8 > Overdrives > Bushido targets > "Keep the view live in Bushido" (on by default) turns it off.
+- **Tidus's sword sits right in your hand.** Its built-in grip was a quarter turn off. A grip you tuned yourself is kept.
+- **The VR controllers work when another game controller is plugged in** (GitHub #4). A PlayStation or Nintendo pad
+  without Steam Input, vJoy, a SpaceMouse, a button box or pedals could make the game ignore the VR controllers. They
+  are now put first while they are in use, and the game's own order comes back when they stop. To keep a real pad as
+  the game's pad in the headset, untick F8 > Developer > Logging & status > Headset and controllers > "VR controllers
+  first".
+- **The keyboard and controllers no longer lock up with the F8 menu open in the headset** (GitHub #4). In the headset
+  the menu only takes your input while you point at it.
+- **The Steam Frame is confirmed working** (GitHub #1): a tester played on one over SteamVR. The Valve Index controllers
+  are still untested, and SteamVR stays experimental. The menus and logs now say "the VR controllers" instead of "the
+  Quest controllers".
+- **Install.cmd offers what Fahrenheit 1.0 needs.** It checks for the .NET 11 runtime and the Visual C++ Redistributable
+  (x86 and x64), lists what is missing, where it comes from (Microsoft, through winget) and the exact commands, and asks
+  "Install them now? [y/N]". Only `y` installs anything. Without the x86 parts the mod cannot load, so it then installs
+  nothing; the x64 parts are only for Fahrenheit's own launcher and mod manager, so without them it only warns. It
+  stops at an older Fahrenheit with the update steps above, and it does not run while the game or Fahrenheit's mod
+  manager is open. It never deletes or replaces Fahrenheit's files.
+- **Your settings now live in Fahrenheit's own place for them**: `<game folder>\fahrenheit\state\global\ffxvr\FFXVR.FFXVRModule`
+  (a text file; Notepad opens it), no longer `mods\ffxvr\ffxvr.ini`. At the first start FFX VR moves your old settings
+  there by itself and renames the old file to `ffxvr.ini.migrated`. Nothing else changes: F8 is still where you change
+  settings. Edit the file by hand only with the game closed; to start again from the defaults, delete or rename it with
+  the game closed. Installing, updating and uninstalling never touch it.
+- **One folder per session for the logs.** FFX VR's logs now go into Fahrenheit's folder for each game session,
+  `<game folder>\fahrenheit\logs\<session>\` (named after the date and time it started, in UTC), next to Fahrenheit's
+  own logs. For a bug report, zip that folder: `Play.cmd` does it for you when the game closes and says where the zip is.
+- **Check setup.cmd checks more:** the Fahrenheit version and where it is, the .NET 11 and Visual C++ parts, the mod's
+  line in Fahrenheit's load order, whether all of the mod's start-up hooks went in in the last run, Fahrenheit's newest
+  crash log, where your settings are, your game controllers (it warns about one the game may read instead of the VR
+  controllers), your own hand packs and 3D movies, and the RivaTuner, Special K and administrator settings below.
+- **RivaTuner, Special K, administrator.** Following Fahrenheit's compatibility guide: in RivaTuner (RTSS, also MSI
+  Afterburner's overlay) turn on "Use Microsoft Detours API hooking", or F7, the save screen and F8 do not show; in
+  Special K turn its crash handler (`UseCrashHandler`) off for the game; never run the game or Fahrenheit as
+  administrator (`Check setup.cmd` now fails when Windows is set to).
 - **F7 and F8.** F7 opens Fahrenheit's own settings screen (new in Fahrenheit 1.0; FFX-60fps uses F7 too). F8 is still
   FFX VR's menu.
-- **Fahrenheit's mod manager** (new in Fahrenheit 1.0) is not needed. It can install FFX VR too (*Mods > Install Mod*,
-  then pick `mod\ffxvr\ffxvr.manifest.json`), but that is not the tested way. Close it before you run `Install.cmd`,
-  and start VR with `Play.cmd`, which collects the logs.
-- **Fahrenheit in another folder.** `<game folder>\fahrenheit\` stays the default and the only tested place. A
-  Fahrenheit kept elsewhere can be named with `FFXVR_FH_DIR` or `$FfxvrFhOverride` in `tools\paths.local.ps1`; every
-  tool then uses it, and stops with a message if `bin\fhstage0.exe` is not there.
+- **Crash logs come from Fahrenheit.** Fahrenheit 1.0 writes `<game folder>\fahrenheit\crash\*.log` and `*.dmp`.
+  `Play.cmd` copies that run's `.log` files (never a `.dmp`) for a bug report. They contain your Windows user name: look
+  at a `.log` before you post it publicly, and send a `.dmp` only privately, when asked.
+- **A second download for Fahrenheit's mod manager: `ffxvr.zip`.** The mod folder alone, for *Mods > Install Mod*. The
+  manager only copies files and skips `Install.cmd`'s checks, so take the usual zip too for `Check setup.cmd` and
+  `Play.cmd`. `Install.cmd` stays the tested way.
+- **Easier extras:** `Make 3D movies.cmd` and `Make my hands.cmd`, double-click launchers next to `Install.cmd`. The 3D
+  movie converter is now in the zip: it says what it needs (an NVIDIA GPU with 8 GB or more, Python, ffmpeg, about
+  6.5 GB of disk and about 40 minutes), offers a quick preview, then makes the depth for the movies on your PC from your
+  copy; tick F8 > Movies > "Movies in 3D" afterwards. For your own hands, drag a character model `.obj` you own onto
+  `Make my hands.cmd`. Both results stay private: never share them. The zip's README explains each extra.
 
-### Fahrenheit's rules for mod authors
+### For testers and developers
 
-FFX VR now follows what Fahrenheit 1.0's guides ask of a mod (error reporting, distribution, compatibility).
-
-- **`ffxvr.pdb` ships with the mod** and is installed next to `ffxvr.dll` (Fahrenheit's guides: it is what makes a crash
-  readable). It holds no folder of the PC it was built on: the build maps the source folder to a neutral one, and the
-  packaging stops if the pdb or a DLL names a user folder.
-- **No crash handlers of the mod's own in a player's install.** Fahrenheit asks mods not to install exception handlers or
-  report errors their own way: its crash logs and dumps (`<game folder>\fahrenheit\crash\`) are the reports. The "last
-  words" FFX VR wrote at a crash (0.1.0-alpha.2's headset-start crash logging) are now a developer option, off by default:
-  F8 > Developer > Logging & status > "crash last words" (`diag_crash_lastwords`, at the next launch).
-  `tools\set-logging.ps1 -Profile Release` turns it off.
-- **FFX VR's logs are in Fahrenheit's logs folder for the session.** Fahrenheit 1.0 gives every game session a folder of
-  its own, `<game folder>\fahrenheit\logs\<date>_<time>\` (the session's start, in UTC), with its own logs and one per
-  mod. `ffxvr_diag.log`, `ffxvr_native.log` and FFX VR's other logs now go there too, instead of the mod folder, so one
-  zip of that folder is the whole bug report. `ffxvr_diag.prev.log` is gone (every session keeps its own folder). Only
-  when that folder cannot be found does the mod write into its own folder, as before, and the log's first line says so.
-  Pictures and other captures stay in the mod folder.
-- **Settings: in Fahrenheit's state folder, no longer in `ffxvr.ini`.** Fahrenheit 1.0 asks mods to keep their data in
-  its "global state" file for the mod instead of files of their own. FFX VR's settings now live in
-  `<game folder>\fahrenheit\state\global\ffxvr\FFXVR.FFXVRModule` (a text file without an extension). Nothing else
-  changes: F8 is still the one place to change them, they are saved at the same moments, and the text inside is the same
-  `key=value` text as `ffxvr.ini`, under a `[settings]` line.
-  - **Your tuning is kept.** At the first start of this version, FFX VR copies your `ffxvr.ini` into that file once, then
-    renames the old file to `ffxvr.ini.migrated` (it is never deleted, and never read again). One line in FFX VR's
-    module log and in `ffxvr_diag.log` says so. If both have settings later, the state file wins and `ffxvr.ini` is
-    ignored. `Check setup.cmd` says where your settings are and whether they were moved.
-  - **Editing by hand:** only with the game closed (the game holds the file open while it runs). Notepad opens it.
-  - **Starting again from the defaults:** with the game closed, delete or rename that file. `Install.cmd` and
-    `install-mod.ps1 -Uninstall` (also with `-Purge`) never create, change or delete it, so an update or a reinstall
-    keeps your settings. `-Purge` also keeps an old `ffxvr.ini` the mod has not moved yet.
-  - A damaged settings file (after a power cut, say) is kept as `FFXVR.FFXVRModule.bad` next to it, and the defaults
-    are used. The `ffxvr.ini.bak` copies are not made any more; old ones can be deleted.
-  - `tools\set-logging.ps1` and `install-mod.ps1 -ResetLogging` work before and after the move: they change whichever
-    file the mod will read at its next start, with the game closed, and keep one copy of it as it was next to it
-    (`<file>.set-logging.bak`, replaced at each run).
-  - Fahrenheit's F7 settings screen is not used for FFX VR's settings yet: a mod cannot change or save a value there.
-    Questions for Fahrenheit's developers are in `docs/fahrenheit-1.0.md`.
-- **RivaTuner, Special K, administrator** (Fahrenheit's compatibility guide): `Check setup.cmd`, the README and the zip's
-  README now give the settings Fahrenheit needs. RivaTuner (RTSS): turn on "Use Microsoft Detours API hooking"
-  (*Setup > General > Compatibility properties*), or Fahrenheit's screens (F7, save and load) and F8 do not show.
-  Special K: turn its crash handler (`UseCrashHandler`) off for the game; crash logs without a crash can still appear
-  while it runs. `Check setup.cmd` now also fails when Windows is set to run `FFX.exe` or Fahrenheit's `fhstage0.exe` as
-  administrator (*Properties > Compatibility*), which Fahrenheit does not support.
-- **`ffxvr.zip` for Fahrenheit's mod manager**, a second download next to the usual zip: the mod folder alone, in the
-  layout the manager installs (*Mods > Install Mod*). The manager only copies files: it skips `Install.cmd`'s checks
-  (.NET 11 and Visual C++, the Fahrenheit version, the OpenXR runtime) and the tools are not in it, so take the usual
-  zip too for `Check setup.cmd` and `Play.cmd`. `Install.cmd` stays the tested way.
-- **`Play.cmd` zips that folder for you** when the game closes (`logs\run-<date>-<time>-fahrenheit-logs-<session>.zip`)
-  and names it; `Check setup.cmd` names the newest session in which FFX VR ran and reads FFX VR's logs there.
-- **Not done yet** (`docs/fahrenheit-1.0.md`, "Deferred"): the native DLL still guards six memory reads with
-  exception blocks of its own (`__try`), which Fahrenheit's guide also asks mods not to use; they go in a later release.
-  `ffxvr_native.pdb` is not shipped yet. `bone_labels.txt` (developer) and the mod's captures stay in the mod folder.
-
-### Fixed
-
-- **A hook that fails could stop Fahrenheit's own hooks.** Fahrenheit 1.0 starts its own runtime after the mods and stops
-  installing hooks at the first one that fails, so a failed hook of FFX VR's could leave Fahrenheit's saves, file
-  loading and even its overlay without theirs. Before each hook is set up at launch, FFX VR now checks the start of the
-  game function: where the expected bytes are known and differ, or where the function is too short to hook, that hook is
-  skipped, its feature is off for the session, and the log says which. A few seconds after launch it checks that every
-  hook went in, and if one did not, it names it in `ffxvr_diag.log` and the FFX VR log (then look at Fahrenheit's
-  `core.log` too). If the F8 window can still open, it also shows a red line.
-- **The VR controllers did nothing when another game controller was registered on the PC** (GitHub #4), even one that is
-  not a gamepad: a PlayStation or Nintendo pad without Steam Input, vJoy, a SpaceMouse, a button box or pedals. The game
-  binds the controller it finds first and reads only that one, so the VR controllers came second and were ignored (the F8
-  warning "not the game's first pad object"). Now the VR controllers are put first while they are live; the game's own
-  order comes back when they stop for 3 s. To keep a real pad as the game's pad in the headset, untick F8 > Developer >
-  Logging & status > Headset and controllers > "VR controllers first" (`vr_pad_first`, default 1). The same goes for an
-  Xbox-style (XInput) pad attached at startup behind such a device: the VR controllers are merged into that pad, and it is
-  put first while they are live.
-- **The keyboard and the controllers locked while the headset's menu panel had the focus** (GitHub #4): ticking
-  **Headset** in F8, or opening the panel, left the F8 window with the keyboard focus, and Fahrenheit then gives the game
-  no input at all (keyboard, mouse and controllers) until F8 is closed. The panel now opens without taking the focus, the
-  flat window's focus is dropped when the panel takes over, and in the headset the menu no longer holds the game's input
-  while you are not pointing at it: when you point away, the menu also loses the focus, so the arrow keys and Enter move
-  only the game and never change a setting in the menu (point at it and click to use it again). Typing into a text field
-  and Fahrenheit's own screens work as before. Flat play is unchanged.
-- `Check setup.cmd` lists the PC's game controllers (one line a device) and warns about each one that is not an
-  Xbox-style (XInput) pad: the game may read it instead of the VR controllers. Wheels and flight controllers are listed as
-  information only (the game ignores them), and disabled devices are left out. Information only, as before; it changes
-  nothing.
-- New lines in `ffxvr_diag.log` for such reports: the game's device list in its order (`input:`), the swap (`xipad:`),
-  the game's pad slot 0 holding the main keyboard keys for over 2 s (`input:`), the game window not in front for over
-  2 s in the headset (`input:`), and ImGui holding the game's input for over 2 s in the headset (`imgui:`). F8 >
-  Developer > Logging & status > Headset and controllers names the device in the game's pad slot 0.
-
-### Overdrives
-
-- **Swing your own sword in Swordplay and Bushido** (with "Weapon in your hand" and "also in Swordplay and Bushido" on,
-  F8 > Battle > Weapons): during Tidus's Swordplay (with "Tidus: swing for Swordplay" on) and Auron's Bushido (with
-  "strike the targets") the sword stays in your right hand exactly as you hold it in the rest of the battle: its angle
-  does not change when the bar or the targets appear. That sword is what counts, from the hand along its blade out to its
-  tip: Tidus's swing is measured on the sword, so a flick of the wrist works as well as a swing of the arm (a slow turn to
-  look at the sword, half a second or slower, does not count), and Auron's targets are cut by the blade (about 1.2 m), even
-  on a very fast swing. The glowing blade of the right hand is not drawn; its trail follows the sword. The left hand
-  keeps its glowing blade. F8 > Developer > Weapons > "Swordplay and Bushido hits are measured on the real sword"
-  (`weapon_hands_od_sword`, on by default; it replaces the old developer option `weapon_hands_od_tip`): unticked, the
-  sword is still in your hand, but Tidus's swing is measured at the hand and Auron's targets are cut by the old glowing
-  blade's line, which is not drawn (only its faint trail). "Show the line the hits are measured on" beside it draws that line. The `odg:`
-  (Swordplay), `odt:` (Bushido) and `wpnh:` lines in `ffxvr_diag.log` say what was used, and the `odt:` line is no longer
-  cut short.
-- **Auron's Bushido: the view stays live while you give the inputs, so the sword in your hand moves.** While Bushido's
-  inputs are up the game shows a dimmed still picture of the battle instead of the live view; in the headset that froze
-  the sword where it was when the picture was taken, and only the targets and the trail moved. The mod now puts the
-  live view into that picture every frame (still dimmed by the game, in both eyes). F8 > Overdrives > Bushido targets >
-  "Keep the view live in Bushido" (`od_bushido_live`, on by default) turns it off. It applies in a battle in the
-  headset's 3D view with the overdrive gestures and Auron's on. Not yet tested in the headset. Each Bushido's `odt:`
-  line in `ffxvr_diag.log` says in how many frames the still was replaced. With `diag_weapon` on, a Bushido also writes
-  pictures of the window (`od_auron_b*_img_*.bmp`, in the mod folder) and two frame lists in `ffxvr_frame_auto.log` (in
-  the session's logs folder).
-- **Tidus's sword in your hand, the built-in grip:** it was a quarter turn off, so the sword did not lie along the fist
-  until you tuned it in F8 > Developer > Weapons. A `weapon_grip_tidus` line that still holds the old built-in numbers
-  is read as the new ones; a grip you tuned is kept.
-
-### Easier extras
-
-- **Easier extras: `Make 3D movies.cmd` and `Make my hands.cmd`** at the zip's root, double-click launchers like
-  `Install.cmd`. **The 3D movie converter is now in the zip** (before, only the repository had it): `Make 3D movies.cmd`
-  says what it needs (an NVIDIA GPU with 8 GB or more, Python 3.10 to 3.13, ffmpeg, about 6.5 GB of disk, about 40
-  minutes), offers a quick preview first, makes the depth for the game's movies on your PC from your copy, and says to
-  tick F8 > Movies > "Movies in 3D" (off by default). `Make my hands.cmd`: drag a character model `.obj` you own onto
-  it (or double-click it and paste the path) to make your own VR hands; then F8 > Hands > hand model > rescan. Both
-  results stay private: never share them.
-- The zip's README lists the extras right after the quick start, and its section 6 gives each one a short "what it does /
-  what you need / how / how to undo" block, with a new "3D movies" block. `Check setup.cmd` now lists the hand packs of
-  your own and how many movies have depth (information only). TESTING.md has optional steps for both.
-- The converter's model weights (Video-Depth-Anything-Small) are now downloaded from a fixed Hugging Face revision and
-  checked against a SHA-256 pinned in the script; any other file is refused (before, the first download's hash was
-  trusted and recorded).
-
-### SteamVR
-
-- **The Steam Frame is confirmed working** (GitHub #1): a tester ran FFX VR 0.1.0-alpha.2 (on Fahrenheit 1.0.0-alpha12)
-  on a Steam Frame over SteamVR's OpenXR runtime (2.19.7), with no FFX-60fps and no PC controller. The Frame's own
-  controller binding loaded with its touch sensors, and the controllers worked from the start. The Valve Index controllers are
-  still untested, and SteamVR stays experimental beyond the Steam Frame. Quest + Virtual Desktop (VDXR) is still the main
-  tested setup.
-- The `xipad:` and `imgui pad:` lines in the log, the F8 status and F8 > Controls' checkbox now say "the VR controllers"
-  instead of "the Quest controllers" (they work the same on a Steam Frame): "Use the VR controllers as the gamepad".
+- `ffxvr.pdb` now ships with the mod and is installed next to `ffxvr.dll`, so Fahrenheit's crash reports are readable.
+  It names no folder of the PC it was built on.
+- FFX VR installs no crash handlers of its own any more: Fahrenheit's crash logs are the reports. The "last words"
+  logging of 0.1.0-alpha.2 is now a developer option, off by default: F8 > Developer > Logging & status > "crash last
+  words" (`diag_crash_lastwords`).
+- A safety check at launch: before each of FFX VR's hooks goes in, the start of the game function is checked, and a
+  hook that does not fit is skipped (its feature is off for the session) instead of stopping Fahrenheit's own hooks. A
+  few seconds after launch the mod checks that all its hooks went in and names any that did not in `ffxvr_diag.log`, and
+  in a red line in F8.
+- `tools\set-logging.ps1` and `install-mod.ps1 -ResetLogging` work before and after the settings move, and keep one copy
+  of the file as it was (`<file>.set-logging.bak`). A damaged settings file is kept as `FFXVR.FFXVRModule.bad` and the
+  defaults are used.
+- `install-mod.ps1 -InstallPrereqs` installs the missing parts without asking; `Install.cmd -NonInteractive` never asks
+  and never waits for a key, and `Install.cmd` returns the installer's exit code.
+- Fahrenheit kept outside the game folder can be named with `FFXVR_FH_DIR` or `$FfxvrFhOverride` in
+  `tools\paths.local.ps1` (untested; `<game folder>\fahrenheit\` stays the tested place).
+- Building needs the .NET 11 SDK (`winget install Microsoft.DotNet.SDK.11`).
+- New lines in `ffxvr_diag.log` for controller problems (`input:`, `xipad:`, `imgui:`); F8 > Developer > Logging &
+  status > Headset and controllers names the device the game reads.
+- F8 > Developer > Weapons > "Swordplay and Bushido hits are measured on the real sword" (`weapon_hands_od_sword`, on by
+  default) replaces the old `weapon_hands_od_tip`.
+- The 3D movie converter's model weights are downloaded from a fixed revision and checked against a pinned SHA-256.
+- Not done yet: six guarded memory reads in the native DLL that Fahrenheit's guide also asks mods not to use, and
+  shipping `ffxvr_native.pdb` (`docs/fahrenheit-1.0.md`, "Deferred").
 
 ### Known issues
 
-- Fahrenheit's F7 settings screen is untested in the headset: use it on the monitor.
+- **FFX-60fps** is optional. If the game closes at startup with FFX-60fps installed, a tester (issue #3) found that
+  FFX-60fps **pre-release 0.4 (17 October 2026)** works with FFX VR; the developer's own build, from 18 October 2026, is
+  close to it. Newer FFX-60fps releases have made the game close at startup for some testers. Use pre-release 0.4 for
+  now, or play without FFX-60fps. We are looking into it.
+- **Tried so far, on the developer's setup only** (Quest 3, Virtual Desktop, RTX 3080 Ti, Windows PowerShell 5.1):
+  `Check setup.cmd` with no FAIL; all of the mod's start-up hooks in; about 90 fps in the headset; Tidus's, Lulu's and
+  Auron's overdrives with the sword in hand; the logs in the session folder; the settings moved from `ffxvr.ini`.
+- **Not tried yet with this release:** Fahrenheit's intro; F7, flat and in the headset; the save screen and loading an
+  old save; `import-steam-saves.ps1`; movies, flat and in 3D; blitzball; the VR controllers at startup without a PC
+  controller; the GitHub #4 fix after opening F8; `Make my hands.cmd` and `Make 3D movies.cmd`; installing from the
+  release zip; `Install.cmd` with Fahrenheit's mod manager open; installing the x86 .NET runtime through `Install.cmd`
+  when the .NET SDK is already there; `ffxvr.zip` through the mod manager. Reports welcome.
 - Fahrenheit can write a crash log, and hold the game for up to a minute, for an error that did not crash the game.
-- Installing FFX VR through Fahrenheit's mod manager is untested: use `Install.cmd`.
-- SteamVR beyond the Steam Frame, and FFX-60fps builds newer than the one tested: as in 0.1.0-alpha.2 (below).
+- SteamVR beyond the Steam Frame is untested (the Valve Index controllers among it).
 - Each character's weapon grip is a first guess; some weapons may sit oddly in your hand.
 - Stick turning can still show some ghosting at 120 Hz with `fps=60` (none at 90 Hz with `fps=90`).
+- The other known issues of 0.1.0-alpha.2 still apply (the sphere grab in Djose only, spells seen from where you stand,
+  blitzball on a stereo screen, the HD texture pack's cost).
 
 ## 0.1.0-alpha.2 - 12 December 2026
 
