@@ -1047,6 +1047,9 @@ check('C: the session folder is the newest logs\\yyyyMMdd_HHmmss (UTC) holding o
       and 'mod_context.Paths.ModDir.Parent?.Parent?.FullName' in ld_cs and 'Path.Join(fh, "logs")' in ld_cs
       and 'Process.GetCurrentProcess().StartTime.ToUniversalTime()' in ld_cs
       and "$FfxvrModuleLog = 'FFXVR.FFXVRModule.log'" in paths and 'class FFXVRModule : FhModule' in mod_cs)
+check('C: a session folder named after "now" is never taken (an older session from a time the clock was ahead), in log_dir.cs and in the tools',
+      'DateTime hi = DateTime.UtcNow.AddSeconds(2);' in ld_cs and 'if (t < lo || t > hi) { stale = Path.GetFileName(d); continue; }' in ld_cs
+      and '$s.TimeUtc -ge $SinceUtc -and $s.TimeUtc -le $hi' in paths)
 # The session folder's name as a time: a Python copy of Get-FfxvrLogSessionTime run over the case table written next to it
 # in tools/paths.ps1, which tools/selftest-paths.ps1 also runs.
 import datetime as _dt

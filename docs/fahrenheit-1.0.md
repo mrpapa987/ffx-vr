@@ -312,5 +312,5 @@ To ask in Fahrenheit's #mod-help (its error-reporting guide prefers that to GitH
    build number below 37029 would be reported as too old. (We compare them as one version.)
 6. **A mod's own log and config paths.** `FhModulePaths` and `FhFinder.Logs` are internal: is there a public way for a
    mod to put its own files into `logs\<session>\` and `config\`? (0.2.0-alpha.1 finds the session folder itself: the
-   newest `logs\yyyyMMdd_HHmmss` holding its module log, not older than the process. A public property would replace
+   newest `logs\yyyyMMdd_HHmmss` holding its module log, named between the process's start and now. A public property would replace
    that search.)

@@ -49,8 +49,8 @@ configuration (16 October 2026, on a source build of Fahrenheit) is in "History"
   (`yyyyMMdd_HHmmss`); Fahrenheit's mod manager and launcher make such folders too, without our module log. Since
   0.2.0-alpha.1 FFX VR writes its own logs there as well (`ffxvr_diag.log`, `ffxvr_native.log`, `ffxvr_trace.log`,
   `ffxvr_stacks.log`, `ffxvr_frame.log`, `ffxvr_frame_auto.log`, `ffxvr_cbdump_NN.txt`): the module finds the folder at
-  init (`src/managed/log_dir.cs`: the newest session folder that holds our module log, not older than the game
-  process) and hands it to the native DLL (`ffxvr_log_dir`, ABI 80) before the DLL writes its first line. Not found: the
+  init (`src/managed/log_dir.cs`: the newest session folder that holds our module log and is named between the game
+  process's start and now, so neither an older session's folder nor one named while the PC's clock was ahead) and hands it to the native DLL (`ffxvr_log_dir`, ABI 80) before the DLL writes its first line. Not found: the
   mod folder, as before, and `ffxvr_diag.log`'s first line says so. There is no `.prev.log` any more. Captures (`img_*.bmp`,
   `seq_*.bmp`, `*.dds`, `ffxvr_bones_*.bin`), the hand packs, the art and `fmvdepth\` stay in the mod folder: they are not
   logs. `run-ffx.ps1` names that run's session folder and zips it (`logs\run-*-fahrenheit-logs-<session>.zip`: the

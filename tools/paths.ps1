@@ -133,12 +133,14 @@ function Get-FfxvrLogSessions([string]$Fh) {
 }
 
 # The newest session folder in which FFX VR ran (Get-FfxvrLogSessions' Ours), or with -SinceUtc only one that started at or
-# after that time (a run's start: the folder's name is cut to the second, so the caller allows a second or two). $null
-# when there is none.
+# after that time (a run's start: the folder's name is cut to the second, so the caller allows a second or two). A folder
+# named more than a minute after now is skipped: a session from a time the PC's clock was ahead would otherwise stay the
+# "newest" for good (src\managed\log_dir.cs skips it the same way). $null when there is none.
 function Get-FfxvrLogSession([string]$Fh, [datetime]$SinceUtc = [datetime]::MinValue) {
     $all = Get-FfxvrLogSessions $Fh   # (assigned, not @(...): the function returns its array as one object)
+    $hi = [datetime]::UtcNow.AddMinutes(1)
     foreach ($s in $all) {
-        if ($s.Ours -and $s.TimeUtc -ge $SinceUtc) { return $s }
+        if ($s.Ours -and $s.TimeUtc -ge $SinceUtc -and $s.TimeUtc -le $hi) { return $s }
     }
     return $null
 }
