@@ -39,7 +39,8 @@ configuration (16 October 2026, on a source build of Fahrenheit) is in "History"
 - **Keys.** F7 opens Fahrenheit's settings screen (FFX-60fps uses F7 for its own menu too). F8 is FFX VR's.
 - **Crash logs.** Stage 0 writes `<fahrenheit>\crash\<time>.log` and `.dmp`: for a crash, and also for any access
   violation or C++ exception that was then handled (the game can look frozen for 20 to 60 seconds while symbols are
-  fetched). So a crash log can appear without a crash. A fail-fast exit (0xC0000409) is not captured. The files name
+  fetched). So a crash log can appear without a crash. A fail-fast exit (0xC0000409) is not captured. FFX VR installs no
+  exception handler of its own for players (the developer-only `diag_crash_lastwords` below). The files name
   Windows user folders: a `.log` is looked at before it is posted publicly, a `.dmp` is sent only privately.
   `run-ffx.ps1` copies that run's `crash\*.log` into the run's gamelogs folder and never a `.dmp`.
   `check-setup.ps1` names the newest one.
@@ -747,6 +748,21 @@ needed by a player unless asked: "Sphere research log" (`diag_sphere`), "Weapon 
 "Battle research log" (`diag_battle`, above). `tools\set-logging.ps1 -Profile Release` turns all three off; `-Profile
 Verbose` leaves them as they are (in a Cloister of Trials the sphere log also runs while any diagnostic is on; it only
 reads and installs no hook).
+
+### Developer-only crash last words (`diag_crash_lastwords`)
+
+F8 > Developer > Logging & status > "crash last words" (`diag_crash_lastwords`, default 0, next launch). On, FFX VR installs
+handlers of its own at launch: the managed side logs unhandled and first-chance .NET exceptions (`src/managed/crash_log.cs`),
+and the native DLL logs a `crash:` line with the stack on its own CRT's fatal paths (invalid parameter, `std::terminate`,
+`abort`, pure call; `crash_hooks_install` in `ffxvr_native.cpp`), all into `ffxvr_diag.log`. They were written for one
+case stage 0 does not capture (a fail-fast 0xC0000409 at the headset start, crash-1440). Off, none of them is installed:
+neither DLL subscribes or sets anything. Fahrenheit's error-reporting guide asks mods not to install exception handlers or
+build an error-reporting system of their own, so this is a developer's tool only: `tools\set-logging.ps1 -Profile
+Release` turns it off, `-Profile Dev` on, and a player's bug report is Fahrenheit's crash log and dump (`crash\`) and the
+session's folder under `logs\`. The setting reaches the native DLL as bit 2 of `ffxvr_log_config`'s first argument, sent
+before `ffxvr_init` (which installs the handlers); a change during a session waits for the next launch. Never use
+Fahrenheit's `--extdbg` switch in normal play: it turns stage 0's crash reporting off, and upstream gives no help with
+errors seen while it is on.
 
 ## Texture packs (External File Loader style) under Fahrenheit
 

@@ -30,7 +30,7 @@ public sealed unsafe partial class FFXVRModule {
     /// (design 2.4: hidden is not reset). diag_verbose is the toggle itself. vrmenu_chk/check.py keeps this list in step.</summary>
     private static readonly string[] k_dev_keys = {
         "armour_grip_auron", "armour_grip_kimahri", "armour_grip_lulu", "armour_grip_rikku", "armour_grip_tidus", "armour_grip_wakka", "armour_grip_yuna",
-        "cursor_source", "diag_actors", "diag_battle", "diag_build7", "diag_cluster_bytes", "diag_load", "diag_load_lines", "diag_load_prof", "diag_sphere", "diag_transition", "diag_weapon",
+        "cursor_source", "diag_actors", "diag_battle", "diag_build7", "diag_cluster_bytes", "diag_crash_lastwords", "diag_load", "diag_load_lines", "diag_load_prof", "diag_sphere", "diag_transition", "diag_weapon",
         "diag_va_log", "eye2_preview", "fast_reads", "fh_dpi_fix", "fmv_depth_edge_band", "fmv_depth_edge_fill", "fmv_depth_median",
         "fmv_depth_tight_fov", "fp_actor", "fp_head_fwd", "fp_head_parts", "fp_head_reach", "fp_head_smooth", "fp_head_up", "hands",
         "hands_head", "hands_mirror", "hands_off_back", "hands_off_right", "hands_off_up", "hands_pitch", "hands_roll", "hands_show",
@@ -69,6 +69,7 @@ public sealed unsafe partial class FFXVRModule {
         dmg_hide2d = _dmg_hide2d, odt_hide2d = _od_tgt_hide2d, odb_hide2d = _od_bar_hide2d, odf_hide2d = _od_fury_hide2d, cluster_bytes = _diag_cluster_bytes, va_log = _diag_va_log,
         load_prof = _diag_load_prof, cursor_game = _cursor_game_cfg, diag7 = _diag7, load_lines = _diag_load_lines,
         lock_release = _load_lock_release, hd_cache = _hd_cluster_cache, diag_load = _diag_load,
+        crash_lw = _diag_crash_lastwords,
     };
 
     /// <summary>settings_parse: menu_tab=view|controls|battle|overdrives|movies|hands|developer.</summary>
@@ -765,6 +766,7 @@ internal struct LaunchKeys {
     public bool dmg_hide2d, odt_hide2d, cluster_bytes, va_log, cursor_game, diag7, load_lines, hd_cache, diag_load;
     public bool odb_hide2d;   // od-bar-art: od_bar_hide2d (its call-site patch is made only at init, odt_row_init)
     public bool odf_hide2d;   // fury-count: od_fury_hide2d (the same)
+    public bool crash_lw;     // fh-compliance: diag_crash_lastwords (the last-words handlers, both DLLs, are installed only at init)
     public int load_prof, lock_release;
 }
 
@@ -785,6 +787,7 @@ internal static class NextLaunch {
         if (now.odf_hide2d && !at.odf_hide2d) p.Add("od_fury_hide2d");  // fury-count: the same
         if (now.cluster_bytes != at.cluster_bytes) p.Add("diag_cluster_bytes");
         if (now.va_log != at.va_log) p.Add("diag_va_log");
+        if (now.crash_lw != at.crash_lw) p.Add("diag_crash_lastwords");
         if ((now.load_prof > 0) != (at.load_prof > 0)) p.Add("diag_load_prof");
         if (now.cursor_game && !(at.cursor_game || at.diag7)) p.Add("cursor_source");
         if (!LoadHooks(at)) {

@@ -136,6 +136,9 @@ Upstream now says: extract Fahrenheit **anywhere** and run `fhstage0.exe <path t
       Decide, or ask upstream, whether a frame-based `__try` around a read (or that one write) counts as "your own
       exception handler". If it does, replace each with an access that checks the pages first (`VirtualQuery`, as
       `ffxvr_safe_read` already does before its copy; `module.cs` describes those reads) and never faults on purpose.
+      (fh-compliance, 0.2.0-alpha.1: read literally, the guide's "SEH" covers them, so they are to go: "Deferred". The
+      comment in `ffxvr_native.cpp` above `range_readable_at` says so. The other half of the rule is done: our own
+      last-words handlers are developer-only and off by default, see "Fahrenheit's rules for mod authors" below.)
 - [x] Stage 0's error logs and upstream's guide-error-reporting: `<fahrenheit>\crash\<time>.log` and `.dmp`, written for a
       crash and also for a first-chance access violation or C++ exception that was then handled. README-zip section 7,
       TESTING.md, README.md, INSTALL-ALPHA.md and the bug-report template say what they are, that one can appear without
@@ -221,7 +224,8 @@ Not part of the move. Each waits for a reason given here.
   `guarded_read_floats` read CPU pointers of mapped D3D11 buffers that the driver may have unmapped; the other four
   read memory that is checked first or never unmapped. Move the two onto the copy that goes through the kernel
   (`fr_kernel_copy`), then remove the six blocks with no new crash path. Under stage 0 a fault inside them writes a
-  crash log and a dump before our handler runs, so the blocks hide nothing from upstream's reporting.
+  crash log and a dump before our handler runs; that does not make them acceptable: Fahrenheit's guide asks mods not to
+  install SEH handlers at all, so they go (not in 0.2.0-alpha.1's compliance round, which only marks them).
 - **Shipping `ffxvr.pdb`.** Upstream's distribution guide lists it for crash analysis. Only with path mapping in the
   build (no local paths, no user name in the pdb or the DLL), and a pin for that.
 - **`_NO_DEBUG_HEAP=1` for the game.** Stage 0 starts the game as a debugger, which turns the Windows debug heap on.

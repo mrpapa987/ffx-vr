@@ -7,8 +7,9 @@
 #                      diag_battle, whose log puts a detour on the game's command parser, is never turned on here; in a
 #                      Cloister of Trials the read-only sphere research log runs while any diagnostic is on)
 #   -Profile Dev       the developer's set on: diag_verbose, diag_build7, diag_load, diag_load_lines,
-#                      diag_cluster_bytes, diag_va_log, diag_transition, diag_load_prof=2 (diag_actors, diag_sphere, diag_weapon and diag_battle are left as they are).
-#                      These add game hooks, an ntdll patch and a loader sampler: for the developer, not for players
+#                      diag_cluster_bytes, diag_va_log, diag_transition, diag_load_prof=2, diag_crash_lastwords (diag_actors, diag_sphere, diag_weapon and diag_battle are left as they are).
+#                      These add game hooks, an ntdll patch, a loader sampler and our own last-words crash handlers: for the
+#                      developer, not for players (a player's crash report is Fahrenheit's crash log and session logs folder)
 #   -GameDir <folder>  the game folder (the one with FFX.exe); otherwise found as every script does (tools\paths.ps1)
 #   -IniPath <file>    edit this ffxvr.ini instead (a copy, for a test)
 #   -DryRun            only show what would change
@@ -16,7 +17,7 @@
 # The file is edited in place: every other line, comment, the order, the line endings and the encoding stay as they
 # are; a key that is missing is added at the end. A timestamped copy (ffxvr.ini.<yyyyMMdd-HHmmss-fff>.bak) is made first.
 # The game must be closed: the mod reads the file back and rewrites it while it runs. The keys the F8 overlay's
-# Developer tab tags "next launch" (diag_cluster_bytes, diag_va_log, diag_load_prof's probes) take effect at the next start
+# Developer tab tags "next launch" (diag_cluster_bytes, diag_va_log, diag_load_prof's probes, diag_crash_lastwords) take effect at the next start
 # anyway; the rest would apply at once, but the game is closed here, so: the next start.
 # Without an ffxvr.ini: Release has nothing to do (no file = the defaults = all off); Verbose and Dev write a short one
 # (every diagnostic key, so the mod does not take it for a truncated file; it fills in the rest at its next save).

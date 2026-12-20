@@ -983,6 +983,40 @@ check('A: package-release refuses a personal path in any file of the mod folder 
       and "'RSDS" in pr and '$pathHits.Count -gt 0' in pr and 'a personal path is in the mod' in pr
       and 'WARNING: {0} contains {1}' not in pr)
 
+# ---- B. our own crash reporting is developer-only (guide-error-reporting: no SEH / VEH or error reporting of a mod's own)
+crash_cs, logging_cs, menu_cs, mod_cs = read('src/managed/crash_log.cs'), read('src/managed/logging.cs'), read('src/managed/menu.cs'), read('src/managed/module.cs')
+init_body = mod_cs[mod_cs.find('public override bool init('):mod_cs.find('private void load_native(')]
+check('B: the managed last words are subscribed only with diag_crash_lastwords=1 (default 0), and only after the settings are read',
+      'private bool _diag_crash_lastwords = false;' in crash_cs
+      and re.search(r'private void crash_log_install\(\) \{\s*if \(!_diag_crash_lastwords\) return;', crash_cs) is not None
+      and init_body.count('crash_log_install();') == 1 and 0 <= init_body.find('settings_load();') < init_body.find('crash_log_install();') < init_body.find('load_native(')
+      and sum(s.count('UnhandledException +=') + s.count('FirstChanceException +=') for s in (read(os.path.join('src/managed', f)) for f in os.listdir(os.path.join(ROOT, 'src', 'managed')) if f.endswith('.cs'))) == 2)
+check('B: diag_crash_lastwords is an ini key, a Developer checkbox ("next launch", a tooltip naming Fahrenheit\'s crash logs) and a launch key',
+      'case "diag_crash_lastwords": pb(k, v, ref _diag_crash_lastwords); break;' in mod_cs
+      and 'diag_crash_lastwords={(_diag_crash_lastwords ? 1 : 0)}' in mod_cs
+      and re.search(r'ui_check\("diag_crash_lastwords", "[^"]*developers only[^"]*", ref _diag_crash_lastwords, UiTag\.NextLaunch,\s*"[^"]*Fahrenheit\'s own crash logs', logging_cs) is not None
+      and 'crash_lw = _diag_crash_lastwords,' in menu_cs and 'if (now.crash_lw != at.crash_lw) p.Add("diag_crash_lastwords");' in menu_cs
+      and '"diag_crash_lastwords"' in menu_cs.split('k_dev_keys')[1][:2000])
+check('B: the native last words travel as ffxvr_log_config bit 2 (the launch value, before ffxvr_init) and ffxvr_init installs them only then',
+      '(_nl_at.crash_lw ? 2 : 0)' in logging_cs and 'key = v | (cap << 2)' in logging_cs
+      and 'static volatile LONG g_crash_lw = 0;' in native and 'InterlockedExchange(&g_crash_lw, (flags & 2) != 0 ? 1 : 0);' in native
+      and len(re.findall(r'(?<!void )\bcrash_hooks_install\(\);', native)) == 1 and 'if (g_crash_lw) crash_hooks_install();' in native)
+src_all = ''.join(read(os.path.join(dp, fn).replace(ROOT + os.sep, '')) for dp, _, fs in os.walk(os.path.join(ROOT, 'src'))
+                  for fn in fs if fn.endswith(('.cpp', '.h', '.cs')) and 'third_party' not in dp)
+check('B: no SetUnhandledExceptionFilter, AddVectoredExceptionHandler or AddVectoredContinueHandler anywhere in src',
+      re.search(r'SetUnhandledExceptionFilter|AddVectored(Exception|Continue)Handler', src_all) is None)
+check('B: the six __try blocks are left for their own round (exactly 6, in ffxvr_native.cpp only) and the comment says they are to go',
+      len(re.findall(r'__except\s*\(', native)) == 6 and not any('__except' in read(os.path.join('src/native', f)) for f in os.listdir(os.path.join(ROOT, 'src', 'native')) if f.endswith(('.h',)) or f in ('ffxvr_xr.cpp', 'ffxvr_hands.cpp'))
+      and 'They are not "fine" because stage 0 sees the fault first' in native)
+check("B: tools\\set-logging.ps1 -Profile Release turns diag_crash_lastwords off ($FfxvrDiagKeys)",
+      re.search(r"diag_crash_lastwords = @\{ Release = '0'; Verbose = \$null; Dev = '1' \}", paths) is not None and 'if (_diag_crash_lastwords) on.Add("diag_crash_lastwords");' in logging_cs)
+ext = []
+for rel in old_scan + ['CHANGELOG.md', 'docs/fahrenheit-1.0.md', 'docs/design-notes.md'] + glob_rel('src/managed', '.cs'):
+    for n, ln in enumerate(read(rel).splitlines(), 1):
+        if '--extdbg' in ln and not re.search(r'(?i)never|must not|do not|not use|turns stage 0', ln):
+            ext.append(f'{rel}:{n}')
+check('B: nothing advises --extdbg (a line that names it also says never / must not)', not ext, ', '.join(ext) or 'none')
+
 print()
 print('FAILED: %d check(s)' % fails if fails else 'All pins pass')
 sys.exit(1 if fails else 0)

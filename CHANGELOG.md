@@ -84,6 +84,11 @@ FFX VR now follows what Fahrenheit 1.0's guides ask of a mod (error reporting, d
 - **`ffxvr.pdb` ships with the mod** and is installed next to `ffxvr.dll` (Fahrenheit's guides: it is what makes a crash
   readable). It holds no folder of the PC it was built on: the build maps the source folder to a neutral one, and the
   packaging stops if the pdb or a DLL names a user folder.
+- **No crash handlers of the mod's own in a player's install.** Fahrenheit asks mods not to install exception handlers or
+  report errors their own way: its crash logs and dumps (`<game folder>\fahrenheit\crash\`) are the reports. The "last
+  words" FFX VR wrote at a crash (0.1.0-alpha.2's headset-start crash logging) are now a developer option, off by default:
+  F8 > Developer > Logging & status > "crash last words" (`diag_crash_lastwords`, at the next launch).
+  `tools\set-logging.ps1 -Profile Release` turns it off.
 
 ### Fixed
 

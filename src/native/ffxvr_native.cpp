@@ -115,6 +115,11 @@ static void diag_close(FILE* f);
 // lines, the camera trace in ffxvr_trace.log) and the Ctrl+F9 constant-buffer dump need it.
 static volatile LONG g_log_verbose = 0;
 static volatile LONG g_log_cap_mb  = 4;
+/// crash-1440, developer only since 0.2.0-alpha.1 (fh-compliance B): ini diag_crash_lastwords as it was at launch, bit 2 of
+/// ffxvr_log_config's first argument (managed sends it before ffxvr_init). ffxvr_init installs this DLL's CRT fatal-path
+/// handlers (crash_hooks_install) only when it is 1; otherwise none is ever installed. Fahrenheit's error-reporting guide asks
+/// mods not to install exception handlers of their own: its stage 0 reports crashes.
+static volatile LONG g_crash_lw = 0;
 /// od-guard (review SF2): a diagnostic key is on (tools\set-logging.ps1 -Profile Release turns them all off). Managed raises
 /// the cap to 64 MB whenever any of them is on (logging.cs log_cap_mb), so the cap says it without another export.
 static inline bool diag_profile_on() { return g_log_verbose != 0 || g_log_cap_mb > 4; }
@@ -3278,6 +3283,9 @@ static void ws_selftest() {
          pass ? (g_keep_off ? "; the kept exe runs OFF for the session: " : "; image page: ") : "", pass ? g_keep_why : "");
 }
 
+/// (fh-compliance B: this file's six __try / __except blocks are frame-based exception handlers of our own, which Fahrenheit's
+/// error-reporting guide asks mods not to install. They are not "fine" because stage 0 sees the fault first: they are to be
+/// removed (docs/fahrenheit-1.0.md, "Deferred"); until then they stay as they are, with the page checks in front of them.)
 /// Every page of [p, p+len) is committed and readable (no guard / no-access). Fahrenheit's stage 0 is a debugger: it sees
 /// an access violation first, even one inside __try, writes a crash dump and a crash log (the game may stall 20-60 s while
 /// it fetches symbols), then passes it on (DBG_EXCEPTION_NOT_HANDLED), so the __except still runs and the game goes on.
@@ -6039,7 +6047,7 @@ extern "C" __declspec(dllexport) int ffxvr_init(void* game_device, void* game_co
     install_xinput_hook();
     install_xinput_set_hook();   // build 7's log and the rumble to haptics (only if either is on)
     dll_notify_install();        // od-guard (b): DLL loads / unloads from now on (dll: lines)
-    crash_hooks_install();       // crash-1440: a fatal CRT path in this DLL logs before the process ends
+    if (g_crash_lw) crash_hooks_install();   // crash-1440, developer only (diag_crash_lastwords=1, known from ffxvr_log_config by now): a fatal CRT path in this DLL logs before the process ends
 
     bool ok = true;
     ok &= patch(vt, VT_VSSETCONSTANTBUFFERS, reinterpret_cast<void*>(&hk_VSSetConstantBuffers), reinterpret_cast<void**>(&g_orig_vssetcb), "VSSetConstantBuffers");
@@ -10272,7 +10280,11 @@ static bool diag_try(const char* text) {
     diag_close(f);
     return true;
 }
-// crash-1440: the last words. The owner's 2560x1440 / 4x session exited with 0xC0000409 and no dump at the headset start.
+// crash-1440: the last words. DEVELOPER ONLY since 0.2.0-alpha.1: the handlers below (crash_hooks_install) are installed only
+// with diag_crash_lastwords=1 (g_crash_lw); in a player's install none is (Fahrenheit's error-reporting guide: no exception
+// handlers or error reporting of a mod's own; its stage 0 writes the crash logs and dumps). crash_line itself is only a log
+// write that retries a busy file (the headset start's breadcrumbs use it too): no handler.
+// The owner's 2560x1440 / 4x session exited with 0xC0000409 and no dump at the headset start.
 // Fahrenheit's stage 0 dumps every first-chance exception above 0xC0000000 (an access violation, a C++ throw 0xE06D7363),
 // so "no dump" means a fail-fast that raises none: the CRT's invalid-parameter handler, abort() (std::terminate), a /GS
 // cookie, a pure call, or .NET's FailFast. crash_line writes even from the render thread (it retries the busy log instead of
@@ -10324,7 +10336,7 @@ static void __cdecl crash_invalid_parameter(const wchar_t*, const wchar_t*, cons
 static void __cdecl crash_terminate() { crash_say("std::terminate in ffxvr_native.dll (an exception left a noexcept function or a thread)"); abort(); }
 static void __cdecl crash_purecall() { crash_say("a pure virtual call in ffxvr_native.dll"); abort(); }
 static void __cdecl crash_sigabrt(int) { crash_say("abort() in ffxvr_native.dll"); }   // returns: abort goes on (0xC0000409)
-/// At ffxvr_init, once. A one-time line says they are in.
+/// At ffxvr_init, once, and only with diag_crash_lastwords=1 (g_crash_lw; developer only). A one-time line says they are in.
 static void crash_hooks_install() {
     static bool done = false; if (done) return; done = true;
     _set_invalid_parameter_handler(crash_invalid_parameter);
@@ -10332,13 +10344,15 @@ static void crash_hooks_install() {
                                            // abort() and the SIGABRT hook logs it as "abort()" instead: nothing is lost
     _set_purecall_handler(crash_purecall);
     signal(SIGABRT, crash_sigabrt);
-    diag("crash: this DLL's fatal CRT paths (invalid parameter, terminate, abort, pure call) now log a crash: line with the stack before the process ends");
+    diag("crash: developer last words on (diag_crash_lastwords=1): this DLL's fatal CRT paths (invalid parameter, terminate, abort, pure call) now log a crash: line with the stack before the process ends");
 }
 /// Release prep (ABI 26): diag_verbose (the periodic lines, the camera trace, Ctrl+F9) and the session cap in MB (1..1024).
 /// Managed calls it right after the ABI check, before ffxvr_init, and again whenever the setting changes. Raising the cap
-/// after it was reached opens the log again.
-extern "C" __declspec(dllexport) void ffxvr_log_config(int verbose, int cap_mb) {
-    InterlockedExchange(&g_log_verbose, verbose != 0 ? 1 : 0);
+/// after it was reached opens the log again. `flags`: bit 1 diag_verbose; bit 2 diag_crash_lastwords as it was at launch
+/// (fh-compliance B; read by ffxvr_init only, so a change later in the session waits for the next launch).
+extern "C" __declspec(dllexport) void ffxvr_log_config(int flags, int cap_mb) {
+    InterlockedExchange(&g_log_verbose, (flags & 1) != 0 ? 1 : 0);
+    InterlockedExchange(&g_crash_lw, (flags & 2) != 0 ? 1 : 0);
     const LONG cap = cap_mb < 1 ? 1 : cap_mb > 1024 ? 1024 : cap_mb;
     const LONG was = InterlockedExchange(&g_log_cap_mb, cap);
     if (cap > was) InterlockedCompareExchange(&g_log_state, 2, 3);

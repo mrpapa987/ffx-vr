@@ -63,6 +63,7 @@ public sealed unsafe partial class FFXVRModule {
         if (_diag_va_log) on.Add("diag_va_log");
         if (_diag_transition) on.Add("diag_transition");
         if (_diag_load_prof != 0) on.Add(I($"diag_load_prof={_diag_load_prof}"));
+        if (_diag_crash_lastwords) on.Add("diag_crash_lastwords");
         return on;
     }
 
@@ -80,14 +81,17 @@ public sealed unsafe partial class FFXVRModule {
     /// <summary>cpu-lean: diag_on().Count > 0 without the list and the interpolated string (log_push runs every frame). The same
     /// keys as diag_on, in the same order: keep the two in step.</summary>
     private bool diag_any() => _diag_verbose || _diag7 || _diag_load || _diag_load_lines || _diag_actors || _diag_sphere || _diag_weapon || _diag_battle || _diag_cluster_bytes || _diag_va_log || _diag_transition
-                               || _diag_load_prof != 0;
+                               || _diag_load_prof != 0 || _diag_crash_lastwords;
 
     /// <summary>From push_all, every frame: diag_verbose and the cap, sent only when they change. The cap is never lowered during
     /// a session (review S2): native closes a log that is already past a lowered cap until the next start (diag_close), so unticking
-    /// Developer after a long verbose session would silence every later line, errors included. The cap is only a size guard.</summary>
+    /// Developer after a long verbose session would silence every later line, errors included. The cap is only a size guard.
+    /// The first argument's bit 2 is diag_crash_lastwords as it was at launch (_nl_at, menu_launch_snapshot): the native
+    /// last-words handlers (developer only) are installed by ffxvr_init when it is set, and never otherwise. The first call
+    /// (log_native_loaded, in load_native) comes before ffxvr_init. No ABI change: the argument was a 0 / 1 flag.</summary>
     private void log_push() {
         if (_fn_log_config == null) return;
-        int cap = Math.Max(log_cap_mb(), _log_cap_max), v = _diag_verbose ? 1 : 0, key = v | (cap << 1);
+        int cap = Math.Max(log_cap_mb(), _log_cap_max), v = (_diag_verbose ? 1 : 0) | (_nl_at.crash_lw ? 2 : 0), key = v | (cap << 2);
         _log_cap_max = cap;
         if (key == _log_pushed) return;
         _log_pushed = key;
@@ -116,6 +120,8 @@ public sealed unsafe partial class FFXVRModule {
         else ui_grey("diagnostics: all off (the release default; tools\\set-logging.ps1 -Profile Dev turns the developer's set on)");
         ui_check("diag_verbose", "developer mode / verbose log (diag_verbose): the periodic summaries in ffxvr_diag.log, the camera trace, Ctrl+F9 dumps (any diagnostic on: log cap 64 MB instead of 4)", ref _diag_verbose, UiTag.None,
                  "The same switch as the header's Developer checkbox: unticking it hides this tab. The camera trace file starts fresh at the next launch.");
+        ui_check("diag_crash_lastwords", "crash last words (diag_crash_lastwords; developers only): our own exception and fatal-error handlers write a crash: line to ffxvr_diag.log", ref _diag_crash_lastwords, UiTag.NextLaunch,
+                 "For developers only, off by default and in every player's install. Fahrenheit's own crash logs and dumps (the crash folder next to its bin folder) and its per-session logs folder are the normal way to report a crash; Fahrenheit's guide asks mods not to install exception handlers of their own. On: at the next launch, the managed unhandled / first-chance exception lines and the native DLL's CRT fatal-path handlers (invalid parameter, terminate, abort, pure call).");
         if (_now >= _log_size_at) {
             _log_size_at = _now + 1.0;
             try { var fi = new FileInfo(Path.Combine(Path.GetDirectoryName(_ini_path) ?? ".", "ffxvr_diag.log")); _log_size = fi.Exists ? fi.Length : -1; } catch { _log_size = -1; }

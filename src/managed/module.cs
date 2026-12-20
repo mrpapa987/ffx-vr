@@ -354,9 +354,9 @@ public sealed unsafe partial class FFXVRModule : FhModule {   // partial: the bu
 
     public override bool init(FhModContext mod_context, FileStream global_state_file) {
         _logger.Info($"FFX VR {s_mod_version} module initialized (Fahrenheit {s_fh_version}).");
-        crash_log_install();   // crash-1440: unhandled and first-chance managed exceptions logged (crash_log.cs)
         menu_defaults_capture();   // vr-menu S1: every key's code default, before the file is read (menu.cs)
         settings_load();
+        crash_log_install();       // crash-1440, developer only: subscribed only with diag_crash_lastwords=1, so after the settings (crash_log.cs)
         menu_launch_snapshot();    // vr-menu S1: the launch-only keys as the hooks below will see them ("next launch" tags; menu.cs)
         load_native(mod_context);
         if (_native_ok) cpu_settings_push();   // vq-lean (review SF1): fast_reads before any frame reads (cpu_report.cs)
@@ -1187,6 +1187,7 @@ public sealed unsafe partial class FFXVRModule : FhModule {   // partial: the bu
                 case "battle_cache_models": break;                                     // retired (the HD cluster cache build): read and ignored, dropped at the next save
                 case "hd_cluster_cache":  pb(k, v, ref _hd_cluster_cache); break;      // keep the HD map textures across random battles in one zone (applies at once)
                 case "diag_cluster_bytes": pb(k, v, ref _diag_cluster_bytes); break;   // HC-2: the game pool's alloc / free hooks, for the bytes per HD cluster (hooks at the next launch; default 0: the header read stands in)
+                case "diag_crash_lastwords": pb(k, v, ref _diag_crash_lastwords); break;   // crash-1440, developer only: our own last-words handlers (default 0; at the next launch; crash_log.cs)
                 case "diag_va_log":       pb(k, v, ref _diag_va_log); break;           // HC-6: the ntdll reservation patch (hooks at the next launch; default 0: the region diff is patch-free)
                 case "battle_transition": bt_parse_mode(k, v); break;                  // the glass break at a battle start: 2 frozen world, 1 head-locked, 0 old (applies at once)
                 case "diag_transition":   pb(k, v, ref _diag_transition); break;       // the per-frame bt: lines in a battle transition window
@@ -1575,6 +1576,7 @@ public sealed unsafe partial class FFXVRModule : FhModule {   // partial: the bu
             $"hd_cluster_cache={(_hd_cluster_cache ? 1 : 0)}\n" +
             $"diag_cluster_bytes={(_diag_cluster_bytes ? 1 : 0)}\n" +
             $"diag_va_log={(_diag_va_log ? 1 : 0)}\n" +
+            $"diag_crash_lastwords={(_diag_crash_lastwords ? 1 : 0)}\n" +   // developer only (crash_log.cs)
             $"battle_transition={_battle_transition.ToString(ci)}\n" +
             $"diag_transition={(_diag_transition ? 1 : 0)}\n" +
             $"diag_load_prof={_diag_load_prof.ToString(ci)}\n" +

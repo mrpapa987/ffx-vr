@@ -2,11 +2,17 @@
 
 namespace FFXVR;
 
-// crash-1440: the managed side's last words. The owner's 2560x1440 session exited with 0xC0000409 and no dump at the headset
-// start. A managed exception that escapes a callback the game or Fahrenheit calls (a game-function detour on the main thread,
-// anything Fahrenheit's Present hook runs outside render_imgui's own catch) ends the process through .NET's fail-fast:
-// 0xC0000409, and no dump, since Fahrenheit's stage 0 does not dump a first-chance managed exception. Two hooks, installed
-// first thing at init:
+// crash-1440: the managed side's last words. DEVELOPER ONLY since 0.2.0-alpha.1: installed only with
+// diag_crash_lastwords=1 (default 0; F8 > Developer > Logging & status), read at launch. Fahrenheit's error-reporting guide
+// (docs/guides/guide-error-reporting.md, "Guidelines for modders") says a mod must not install its own exception handlers or
+// build a separate error-reporting system: for players, Fahrenheit's stage 0 is the crash reporter (its crash\<time>.log
+// and .dmp) and its logs\<session>\ folder holds the logs. This stays as a developer's tool for one case stage 0 does not
+// cover (below); it is never on in a player's install (tools\set-logging.ps1 -Profile Release turns it off).
+// The case: the owner's 2560x1440 session exited with 0xC0000409 and no dump at the headset start. A managed exception that
+// escapes a callback the game or Fahrenheit calls (a game-function detour on the main thread, anything Fahrenheit's Present
+// hook runs outside render_imgui's own catch) ends the process through .NET's fail-fast: 0xC0000409, and no dump, since
+// Fahrenheit's stage 0 does not dump a first-chance managed exception. Two hooks, installed at init right after the settings
+// are read (when diag_crash_lastwords is on):
 //   - AppDomain.UnhandledException: the exception, logged before the runtime ends the process (when the runtime raises it);
 //   - FirstChanceException: distinct exception sites (type and throwing method), one line each, so the last one before a
 //     fail-fast is in the logs even when UnhandledException is never raised (whether .NET raises it for an exception that
@@ -21,6 +27,8 @@ namespace FFXVR;
 //   cap then cuts off.
 // Both write to the module log and, once the native helper is bound, to ffxvr_diag.log (d7_log), and never throw. The
 // module log gets the multi-line exception text unstamped, ffxvr_diag.log stamps every line: they line up by the first line.
+// The native side's counterpart (the CRT's fatal paths, ffxvr_native.cpp crash_hooks_install) follows the same setting: it
+// travels as bit 2 of ffxvr_log_config's first argument (logging.cs log_push), before ffxvr_init, which installs them.
 public sealed unsafe partial class FFXVRModule {
 
     private const int k_fce_max = 20;                // sites a session, and again sites a start window
@@ -35,7 +43,7 @@ public sealed unsafe partial class FFXVRModule {
     /// <summary>From push_all, every frame (render thread): pending = the headset is asked for and the session is not on yet.
     /// A window that opens anew starts its own budget.</summary>
     private void crash_fce_window(bool pending) {
-        if (!pending) return;
+        if (!pending || !_crash_lw_on) return;
         long now = Environment.TickCount64;
         lock (_fce_seen) {
             if (now >= _fce_win_until) { _fce_win_seen.Clear(); _fce_win_lines = 0; }   // closed (or never open): a new window
@@ -43,11 +51,18 @@ public sealed unsafe partial class FFXVRModule {
         }
     }
 
+    private bool _diag_crash_lastwords = false;   // ini diag_crash_lastwords (default 0; developer only; read at launch: "next launch")
+    private bool _crash_lw_on;                     // the two handlers below are subscribed (this session)
+
+    /// <summary>init, after settings_load: subscribes the two handlers only with diag_crash_lastwords=1. Otherwise nothing is
+    /// installed: Fahrenheit's own crash logs (crash\) and session logs (logs\&lt;session&gt;\) are the reports.</summary>
     private void crash_log_install() {
+        if (!_diag_crash_lastwords) return;
         try {
             AppDomain.CurrentDomain.UnhandledException += crash_unhandled;
             AppDomain.CurrentDomain.FirstChanceException += crash_first_chance;
-            _logger.Info($"crash: unhandled and first-chance managed exceptions are logged (first-chance: the first {k_fce_max} distinct sites)");
+            _crash_lw_on = true;
+            _logger.Info($"crash: developer last words on (diag_crash_lastwords=1): unhandled and first-chance managed exceptions are logged (first-chance: the first {k_fce_max} distinct sites). Never in a player's install: Fahrenheit's crash logs are the reports");
         }
         catch (Exception e) { _logger.Warning($"crash: the exception hooks could not be installed ({e.Message})"); }
     }
