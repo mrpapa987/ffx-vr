@@ -46,9 +46,11 @@ building anything:
                                 installs nothing without Fahrenheit or the x86 parts unless -Force, never
                                 into a Fahrenheit older than 1.0.0 (-Force or not), and not while the game or
                                 Fahrenheit's mod manager runs; copies mod/ffxvr into
-                                <game>\fahrenheit\mods\ffxvr (keeps the ini), unblocks the
-                                files, adds the loadorder line, warns about diagnostics left on in a
-                                kept ini, ends with check-setup.ps1's list; -Uninstall [-Purge],
+                                <game>\fahrenheit\mods\ffxvr, unblocks the files, adds the loadorder
+                                line; never creates, changes or deletes the settings (Fahrenheit's
+                                state\global\ffxvr\FFXVR.FFXVRModule, or an old ffxvr.ini the mod has
+                                not moved yet) and says where they are; warns about diagnostics left
+                                on in them; ends with check-setup.ps1's list; -Uninstall [-Purge],
                                 -ResetLogging, -DeleteLogs
         check-setup.ps1         the read-only setup check (Check setup.cmd): PASS / WARN / FAIL with a fix
                                 per problem, saved to logs/setup-check-<date>.txt
@@ -73,7 +75,9 @@ mod manager zip; everything else is compiled into the two DLLs, the shaders incl
 `openxr_loader.dll` (packed); `ffxvr.pdb` is read by a debugger only (packed); `hands\<pack>\hand.json`
 and `right.glb` / `left.glb` (the two shipped packs are packed; without them VR hands fall back to boxes); optional and
 never packed: `art\targets\*.png` and `art\odbar\*.png` (the separate art zip), `fmvdepth\` (made on the player's PC), `bone_labels.txt`
-(developer), `ffxvr.ini` (written by the mod).
+(developer), an old `ffxvr.ini` (from before 0.2.0-alpha.1, until the mod moves it). The settings are outside the mod
+folder since 0.2.0-alpha.1: `<fahrenheit>\state\global\ffxvr\FFXVR.FFXVRModule`, Fahrenheit's global state file for
+the module, written by the mod.
 
 `<label>` is `-Version` if given, else the csproj `<Version>` plus the short commit
 (`-dirty` with uncommitted changes). A `.sha256` file is written next to the zip; `dist/` is
@@ -98,18 +102,18 @@ guide gives (`{MOD_ID}.zip` holding one `{MOD_ID}\` folder with the manifest, th
 the pdb) plus the files of ours the mod needs in its folder: `ffxvr_native.dll`, `openxr_loader.dll`, `hands\generic-glove\`
 and `hands\generic\`; that is exactly the player zip's `mod\ffxvr\` (the same files, after the same guards). What the
 mod reads from its folder is listed below; everything else is compiled into the two DLLs (shaders included) or written by
-the mod (`ffxvr.ini`) or made on the player's PC (`fmvdepth\`, own hand packs). Facts from the manager's source (v1.0.0,
+the mod (its settings, in Fahrenheit's state folder) or made on the player's PC (`fmvdepth\`, own hand packs). Facts from the manager's source (v1.0.0,
 `src/modmgr/src/manager.cs`, `install_mod`): it unzips into a temporary folder; when that folder's top holds no file it
 takes its first subfolder; it reads the `*.manifest.json` there and copies the folder recursively into
 `mods\<manifest Id>\`, overwriting files of the same name and deleting none; it does not write `loadorder` at install (the
 player enables the mod, and the manager writes `loadorder` at Play). So the zip has exactly `ffxvr/` at its top, no file
-beside it, and nothing a player keeps in the mod folder: **no `ffxvr.ini`** (the copy would overwrite the player's
-settings), no logs, captures, art or `fmvdepth\`; and no Fahrenheit DLL (the guide: never). The script checks the
+beside it, and nothing a player keeps in the mod folder: **no `ffxvr.ini`** (the mod would move one into the settings of a
+player who has none yet), no settings file (the manager never writes Fahrenheit's state folder), no logs, captures, art or `fmvdepth\`; and no Fahrenheit DLL (the guide: never). The script checks the
 manifest's `Id`, an allowlist of the files, and the zip's top folder, and fails otherwise.
 
 Nothing the mod needs lies outside its folder, so the manager can install all of it. What a manager user does not get,
 and the README says so: `Install.cmd`'s checks and offers (the .NET 11 and Visual C++ runtimes in x86 and x64, the
-Fahrenheit version: an alpha cannot load the mod, the 32-bit OpenXR runtime, FFX-60fps), its notes on a kept `ffxvr.ini`,
+Fahrenheit version: an alpha cannot load the mod, the 32-bit OpenXR runtime, FFX-60fps), its notes on kept settings and where they are,
 and the tools (`Check setup.cmd`, `Play.cmd` with its log collection and session zip, the save import, the hands
 importer, the FMV depth converter, `set-logging.ps1`). The optional art zip has no manifest and is not for the manager.
 They are told to take the player zip too and run its `Check setup.cmd` (read-only) and `Play.cmd`. Attach `ffxvr.zip` and
@@ -132,7 +136,8 @@ mod draws its plain overdrive bar."). Without a pack the step prints a note and 
 (a guard fails the package on any `art\` folder there). Attach it to the GitHub release as a separate, optional download.
 **Nexus and other hosts ask whether a file contains AI-generated content: tick that disclosure for the art zip.**
 
-Not in the zip: `ffxvr.ini` (the mod writes it on first run), `ffxvr_native.pdb` (deferred: `docs/fahrenheit-1.0.md`),
+Not in the zip: settings of any kind (`ffxvr.ini`, or Fahrenheit's `state\` files: the mod writes its settings at the
+first change), `ffxvr_native.pdb` (deferred: `docs/fahrenheit-1.0.md`),
 Fahrenheit or any of its DLLs (its distribution guide: never), logs, captures, bone
 labels, `.bak`, the target art packs (a separate optional zip, above); Fahrenheit and FFX-60fps (separate projects, own licences and releases; the
 README sends players to them). The README puts the HD texture pack last, as an optional
@@ -326,10 +331,13 @@ release. You still do steps 1 (the version and the CHANGELOG entry), 2 (the chec
    `tools\` (with `check-setup.ps1`); no `art\` in the mod zip.
 5. **Smoke test the zip** on the game PC (the fail-safe tests in the release-prep notes; from 0.1.0-alpha.2 by
    double-clicking `Install.cmd`, `Check setup.cmd` and `Play.cmd` in the extracted folder): a fresh install into a game folder
-   with no `ffxvr.ini` (the FFX VR window is open at the start; its header shows the version and no amber "log: N on", and there is no Developer tab; `ffxvr_diag.log` stays small;
+   with no settings (no `ffxvr.ini`, no `fahrenheit\state\global\ffxvr\FFXVR.FFXVRModule`) (the FFX VR window is open at the start; its header shows the version and no amber "log: N on", and there is no Developer tab; `ffxvr_diag.log` stays small;
    in first person the generic glove hands show: VR hands are on by default), a start without the
-   headset, `install-mod.ps1 -Uninstall -Purge`. Move your own `fahrenheit\mods\ffxvr` folder aside first and put it
-   back afterwards (`-Purge` deletes settings, logs, your own hand packs and the art folder). The zip's `tools\` has no
+   headset, `install-mod.ps1 -Uninstall -Purge`. Move your own `fahrenheit\mods\ffxvr` folder and your settings file
+   (`fahrenheit\state\global\ffxvr\FFXVR.FFXVRModule`) aside first and put them back afterwards (`-Purge` deletes the
+   mod folder's logs, captures, your own hand packs and the art folder; never the settings file). Also test the move:
+   an `ffxvr.ini` from an older build in the mod folder and no settings file; after one start the ini is
+   `ffxvr.ini.migrated` and F8 shows its values. The zip's `tools\` has no
    `paths.local.ps1`: if the game is found through that file, set `FFXVR_GAME_DIR` for the test.
    If anything needs a fix: fix, commit, package again. Nothing has been published yet.
 6. **Tag and push**, only after the smoke test passed, on the commit that was packaged:
@@ -340,8 +348,9 @@ release. You still do steps 1 (the version and the CHANGELOG entry), 2 (the chec
    `.github/release-template.md` + the CHANGELOG entry + the SHA-256 values; attach the mod zip, its `.sha256`, `ffxvr.zip`
    and its `.sha256`, the art zip and its `.sha256`. The art zip is AI-generated art: the release notes say so (the template has the sentence).
 9. **Your own setup afterwards.** The release defaults are for players; for development keep (or restore) the diagnostics
-   with `tools\set-logging.ps1 -Profile Dev` (and `-Profile Release` to see what a player gets). A new build keeps an existing
-   ini's values: an ini older than `ini_rev` 2 reads diag_verbose as 1 and is saved as rev 2 with it a few seconds after the
+   with `tools\set-logging.ps1 -Profile Dev` (and `-Profile Release` to see what a player gets). A new build keeps existing
+   settings' values: a text older than `ini_rev` 2 reads diag_verbose as 1 and is saved as rev 2 with it a few seconds after the
    start (and one older than rev 1 still gets the loads build's load_lock_release / heat_haze migration).
-   Your own `ffxvr.ini` keeps every value as you had it; only a fresh install gets the new defaults.
+   Your own settings keep every value as you had them (moved from `ffxvr.ini` into Fahrenheit's global state file at the
+   first start of 0.2.0-alpha.1); only a fresh install gets the new defaults.
 10. Nexus / Reddit posts link to the GitHub release, never to a rehost.

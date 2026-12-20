@@ -27,7 +27,8 @@ closes at a white window, try without FFX-60fps first). SteamVR (Steam Frame, Va
 
 **Tested on one setup only:** Quest 3, Virtual Desktop (VDXR), RTX 3080 Ti.
 
-**F7 / F8:** F7 opens Fahrenheit's own settings (FFX-60fps uses F7 too); F8 is FFX VR's menu.
+**F7 / F8:** F7 opens Fahrenheit's own settings (FFX-60fps uses F7 too); F8 is FFX VR's menu and the one place for its
+settings (kept in Fahrenheit's state folder since 0.2.0-alpha.1: the first start moves an old `ffxvr.ini` there).
 
 **HD texture pack caution:** the Re-Remastered pack is optional and caused performance problems on the developer's
 RTX 3080 Ti: not recommended without stronger hardware. It also needs a lot of disk space (the Medium pack is about

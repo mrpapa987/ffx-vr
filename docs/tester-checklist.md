@@ -55,7 +55,7 @@ Three things are different with Fahrenheit 1.0:
    `1.0.0 (4892fc6, official release)`, a version after `.NET 11 x86`, `.NET 11 x64`, `Visual C++ x86` and
    `Visual C++ x64`, `OpenXR (32-bit)    : VDXR`), six files listed
    under `[install]` plus `hands\generic-glove\` and `hands\generic\`, `added 'ffxvr' to mods\loadorder`,
-   `no ffxvr.ini yet`, then the `[setup check]` list with no `FAIL` line, then `Installed. Start the game: ...`. A line
+   `no settings yet` (under `[settings and logging]`), then the `[setup check]` list with no `FAIL` line, then `Installed. Start the game: ...`. A line
    saying the optional target art was not found is fine: it is a separate download. If it says "Not installed", do
    what it says and double-click `Install.cmd` again.
 2. **Copy your saves in** (game closed). Fahrenheit keeps its own save set, so without this the load screen is empty:
@@ -93,6 +93,11 @@ As above. Also worth noting:
   own launcher and mod manager need the x64 parts).
 - Updating from an older build: did Install.cmd stop at the old Fahrenheit and print the update steps? After the
   update, are your saves and settings still there?
+- **Your settings moved (updating from 0.1.0-alpha.2 or older).** Before the first start, `Check setup.cmd`'s `Settings`
+  line should say they are still in the old `ffxvr.ini`. Start the game once and close it: F8 should show your own
+  values (your view, scale, hands), `<game folder>\fahrenheit\mods\ffxvr\` should now have `ffxvr.ini.migrated` instead
+  of `ffxvr.ini`, and `Check setup.cmd` should say they are in Fahrenheit's global state
+  (`state\global\ffxvr\FFXVR.FFXVRModule`), moved from `ffxvr.ini`. Change a setting in F8, restart: is it kept?
 - Run `Install.cmd` a second time: it should say `'ffxvr' already in mods\loadorder` and change nothing else.
 - Double-click `Check setup.cmd`: copy its output (also in `logs\setup-check-*.txt`) into your report, and say whether
   any line looks wrong for your PC.
@@ -246,7 +251,8 @@ In first person, with VR hands on (F8 > Hands > "Grab spheres with your hands (C
 - Start the game with Virtual Desktop **not** connected: it should play on the monitor, with the FFX VR window there
   as before (F8 hides and shows it).
 - `powershell -ExecutionPolicy Bypass -File .\tools\install-mod.ps1 -Uninstall` removes the mod and lists what it left
-  (your settings and logs); add `-Purge` to delete those too. Does the game then start without FFX VR?
+  (captures, your own hand packs) and where your settings file is kept; add `-Purge` to delete the mod folder's files
+  too (your settings file stays, the output says where). Does the game then start without FFX VR?
 
 ## Performance: what to record
 
@@ -277,9 +283,11 @@ Desktop at 90 Hz and `-Fps 90` (FFX-60fps at 90), V-Sync off, the mod's anti-ali
    `logs\run-<date>-<time>-fahrenheit-logs-<session>.zip` (**Fahrenheit's logs folder of that session, zipped**: what
    Fahrenheit asks for with a bug report; it holds Fahrenheit's logs, the FFX VR module log and the mod's own
    `ffxvr_diag.log` and `ffxvr_native.log`) and `logs\run-<date>-<time>-gamelogs\` (the same logs loose, `fps60.log`,
-   that run's crash logs, and a copy of your settings, `ffxvr.ini`). Zip the whole `logs\` folder.
-2. **If you did not use `run-ffx.ps1`**: `ffxvr.ini` from `<game folder>\fahrenheit\mods\ffxvr\` as well (it holds the
-   mod's settings only).
+   that run's crash logs, and a copy of your settings, `fahrenheit\state\global\ffxvr\FFXVR.FFXVRModule`). Zip the
+   whole `logs\` folder.
+2. **If you did not use `run-ffx.ps1`**: the settings file `<game folder>\fahrenheit\state\global\ffxvr\FFXVR.FFXVRModule`
+   as well (it holds the mod's settings only; before your first start of 0.2.0, `ffxvr.ini` in
+   `<game folder>\fahrenheit\mods\ffxvr\`).
 3. **What `install-mod.ps1` printed, and the output of `Check setup.cmd`** (`logs\setup-check-*.txt`, in the zipped
    `logs\` folder), and your notes from "Write these down first" and "Performance".
 4. **What went wrong, one item each**: where in the game, which view, what you did, what you saw, what you expected. A

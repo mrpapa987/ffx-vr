@@ -328,7 +328,7 @@ settings to try, in this order, one at a time:
    launcher (`FFX&X-2_LAUNCHER.exe`) instead. The headset's eye image stays
    2496x1404, so no low-resolution warning should appear.
 2. **Then `msaa=2`** (F8 > View > Graphics & performance > Anti-aliasing "2x";
-   or `msaa=2` in ffxvr.ini). It takes effect when the game next creates its
+   or `msaa=2` in the settings file). It takes effect when the game next creates its
    scene targets (F8 shows `next scene` beside it until then; at the latest the
    next start). Edges alias a little more.
 3. Optional comparisons, only to measure: the texture pack off (same spot),
@@ -394,12 +394,33 @@ a clean install keeps it. Add 2560x1440 under the monitor's "Detailed resolution
 CRU's `restart64.exe` (or restart Windows) and check that `desktop-res.ps1` lists it. It is tied to that monitor and port as
 well, and CRU's `reset-all.exe` removes every override it made. Use one of the two, not both for the same size.
 
-## Settings (ffxvr.ini)
+## Settings (Fahrenheit's global state file)
 
-`fahrenheit\mods\ffxvr\ffxvr.ini` holds every overlay setting; the overlay
-writes it whenever something changes, and the mod re-reads it within a
-second if it is edited on disk (so hand edits while the game runs are kept,
-not overwritten). Launch-only keys: `headset_autostart` (start XR at the
+**Change settings in F8.** They are saved in Fahrenheit's global state file for the
+mod, `fahrenheit\state\global\ffxvr\FFXVR.FFXVRModule` (a text file without an
+extension: Fahrenheit 1.0 asks mods to keep their data there, not in files of their
+own). It holds the same `key=value` text `ffxvr.ini` held up to 0.1.0-alpha.2, under a
+`[settings]` line; a later `[section]` is for data of later versions and is kept as it
+is. The mod writes the file whenever something changes, and reads it back within a
+second if it changes on disk. Edit it by hand only with the game closed: while the game
+runs Fahrenheit holds it open, so it cannot be deleted or renamed then, and most editors
+cannot save it.
+
+- **Moved from `ffxvr.ini`.** At the first start of 0.2.0-alpha.1, when the state file has
+  no settings and `fahrenheit\mods\ffxvr\ffxvr.ini` exists, the mod copies the ini's text
+  in once, reads it back, then renames the ini to `ffxvr.ini.migrated` (never deleted, never
+  read again); one line in `FFXVR.FFXVRModule.log` and in `ffxvr_diag.log` says so. If both
+  have settings later, the state file wins and the ini is ignored (one log line a start).
+- **Back to the defaults:** with the game closed, delete or rename the state file. The
+  installer, an update and `install-mod.ps1 -Uninstall` (with or without `-Purge`) never
+  touch it.
+- **Damaged:** a file with NUL bytes in it, or with no setting, comment or section at all,
+  is kept as `FFXVR.FFXVRModule.bad` (or `.bad-<time>`) next to it and the defaults are
+  used; F8 shows an amber line about it for that session.
+- `Check setup.cmd` says where the settings are, how many keys, and whether the ini was
+  moved; `tools\set-logging.ps1` edits whichever file the mod will read at its next start.
+
+Launch-only keys: `headset_autostart` (start XR at the
 first 3D frame), `start_view` (0 seat, 1 first person, 3 third person, 2
 diorama), `overlay_at_start` (0 = no mod window until F8). `menu_tab` is the
 F8 tab last selected; `vr_menu_*` place the menu panel in the headset and set its
@@ -408,15 +429,15 @@ Developer tab's First person & body group. Every player-facing key, with its
 default and its F8 label, is listed in "Settings reference" at the end of this
 file.
 
-**Defaults and an existing ini.** The file holds every key, so a build with a new
-default changes nothing for a player who already has an `ffxvr.ini`: the value in
-the file wins. Only a fresh install (no `ffxvr.ini`), or a key the file lacks, gets
+**Defaults and existing settings.** The file holds every key, so a build with a new
+default changes nothing for a player who already has settings: the value in
+the file wins. Only a fresh install (no settings yet), or a key the file lacks, gets
 the code's default. Release 0.1.0-alpha.1 changed these defaults: `vr_hands` 0 -> 1
 (VR hands on), `od_gest_auron` 0 -> 2 ("strike the targets"), `od_targets_dist2` 0.50 -> 0.76,
 `od_targets_size` 1 -> 1.6, `od_targets_time` 1 -> 2, `battle_transition` 2 -> 1 ("head-locked"),
 `hd_cluster_cache` 0 -> 1. An upgrading player keeps `vr_hands=0` until he ticks F8 > Hands >
 "VR hands: your own hands at the controllers" (`packaging/install-mod.ps1` says so
-when it finds the old value) or deletes `ffxvr.ini` with the game closed. `ini_rev`
+when it finds the old value) or deletes the settings file with the game closed. `ini_rev`
 stays 2: no value is migrated.
 
 ## The F8 menu
@@ -658,7 +679,7 @@ the header names any session-only developer tool that is still running (F10
 slow motion, the F11 UI highlight, a hidden draw range, a frozen game camera,
 eye 2 rendered without the headset, a lifted bone) and offers **clear**. A release install (`tools\set-logging.ps1 -Profile
 Release`) has it off. With it off, the header says when a developer-only key
-was left away from its default in the ini.
+was left away from its default in the settings.
 
 ## Controls (Quest controllers only)
 
@@ -901,9 +922,10 @@ Depth quality figures (read-only, prints numbers; noise, pumping, the model's wi
 `& "$env:LOCALAPPDATA\ffxvr\fmvdepth-venv\Scripts\python.exe" tools\fmvdepth\fvd_stats.py <game>\fahrenheit\mods\ffxvr\fmvdepth\opn_us.fvd
 <...>\sin_us.fvd <...>\end_us.fvd --shots` (the converter's venv: XPRESS needs Windows' cabinet.dll). Send the output.
 
-## Settings reference (ffxvr.ini)
+## Settings reference
 
-Every player-facing key in `<game>\fahrenheit\mods\ffxvr\ffxvr.ini`, with the default a fresh install has and the
+Every player-facing key in the settings (`<game>\fahrenheit\state\global\ffxvr\FFXVR.FFXVRModule`; `ffxvr.ini` before
+0.2.0-alpha.1), with the default a fresh install has and the
 control that sets it in F8 (the tab and section in bold; the same key is at the end of each control's tooltip). The ranges
 are the ones the file accepts. Keys that only the Developer tab draws (the `diag_*` switches, the old bone hands'
 `hands_*`, the `fp_head_*` and `shadow_*` tuning, `sphere_carry_offset`, `hd_cluster_cache` (default 1 since

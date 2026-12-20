@@ -9425,3 +9425,56 @@ stand-ins for D3D, the controllers and the census: they test the glue's logic, n
 If something is off, send `ffxvr_diag.log` (the `wpnh: ... overdrive hold` lines: the censuses' two, the one in the
 window and the one at its end; the `odt:` / `odg:` window lines; the battle's `wpnh:` line; the `uidepth:`, `perf:`,
 `fx:` and `body hide:` lines around them) and `ffxvr_frame_auto.log`.
+
+## Settings in Fahrenheit's global state file (branch `settings-state`, 20 Dec 2026; 0.2.0-alpha.1; ABI 80 kept)
+
+Fahrenheit 1.0's state guide (its `docs/design/state.md`) says a mod keeps its data in its global and local state, never
+in files of its own. `ffxvr.ini` was such a file. Only where the settings live changed; how they are edited (F8, the one
+place; Fahrenheit's F7 is not used), when they are saved and what the text looks like did not.
+
+**Fahrenheit 1.0.0's facts** (`src/core/paths.cs` L118-142, `src/core/mods.cs` L52-74, `src/core/module.cs` L89-97):
+- the file is `<fahrenheit>\state\global\<mod id>\<module's full type name>`, no extension: ours is
+  `state\global\ffxvr\FFXVR.FFXVRModule`. The folder is made when the mod is loaded (before the constructors' phase
+  ends); the file is made empty by the first `init`;
+- `FhMods.initialize` opens it just before each module's `init`, `FileMode.OpenOrCreate`, `FileAccess.ReadWrite`,
+  `FileShare.ReadWrite`, and passes it in. Nothing else in Fahrenheit reads, writes, flushes or closes it; state.md
+  says the framework never closes it and the format is the mod's;
+- so, while the game runs: other programs can open it for reading if they share read and write (Fahrenheit's handle
+  writes); it cannot be deleted or renamed (no delete sharing); an editor can save it only if it opens the file
+  sharing read and write, which few do. With the game closed it is an ordinary file;
+- Fahrenheit keeps no reference to the stream after `init`: the module must, or the GC may close the handle.
+
+**How it is used** (`src/managed/settings_state.cs`; `module.cs` settings_load / reload_check / save_tick / write):
+- the module keeps Fahrenheit's stream referenced and wraps the same handle in a FileStream of its own with no buffer
+  (`bufferSize` 1): a buffered stream may answer a read after a seek from its old buffer, which would hide a hand edit;
+- the text is `[settings]` and then exactly what `ffxvr.ini` held (`ini_text`). The settings part is every line before
+  the first header that is not `[settings]`; a later section is kept as it is and written back after the settings, for
+  data of later versions (none yet);
+- save timing is as before (the 0.5 s snapshot, written after 1 s unchanged, the exit flush in the ExitProcess detour).
+  A save reads the file first: if it is not what we last read or wrote, a hand edit wins and is reloaded. The write is
+  one `Write` from offset 0 of the new bytes padded with `\n` to the old length, then `SetLength`, then `Flush(true)`.
+  A crash of the process cannot split one WriteFile, so the file has the old or the new text (a crash before the
+  `SetLength` leaves blank lines, which read as nothing). The old temp file, `.bak` and `.bak-keep` are gone: no second
+  file is kept, because the rule is about such files and the in-place write is safe against process crashes. A power
+  cut during a save could still damage the file: such a file (a NUL in it, or no setting, comment or header at all) is
+  copied byte for byte to `FFXVR.FFXVRModule.bad` (`.bad-<time>` when that exists; `FileMode.CreateNew`, never over a
+  file) in the mod's own state folder, logged, shown in F8 in amber, and the defaults are used. When the copy cannot be
+  made the file is left alone and nothing is saved that session;
+- the hand-edit reload is the same, every second, but reads through our handle and compares the text (there is no
+  reliable timestamp for a file held open);
+- **migration**: at `init`, when the settings part has no key line and `mods\ffxvr\ffxvr.ini` exists with keys, its text
+  is written into the state file, read back and compared, and only then is the ini renamed to `ffxvr.ini.migrated`
+  (`-<time>` when that exists; `File.Move` without overwrite). One line goes to the module log and to `ffxvr_diag.log`
+  (at the first ready frame, through `diag_note_add`). If the ini cannot be read (10 tries, 1 s) or the state file not
+  written, nothing is renamed and nothing is saved that session (`_gs_hold`; an amber F8 line says to restart), so the
+  next launch tries again with nothing lost. When both have settings, the state file wins and one line a launch says the
+  ini is ignored;
+- the native DLL reads no settings file (checked: its only file reads are the hand packs, the FMV depth files and its own
+  logs); every value still reaches it from managed (`push_all`), so the ABI stays 80.
+
+**Tools**: `tools\paths.ps1` `Get-FfxvrSettingsFile` applies the mod's rule (`Get-FfxvrSettingsKind`: the state file
+with settings, else an old ini with settings, else none, a damaged state file counting as none) and is the only way the
+tools find the settings; `Read-FfxvrSettingsText` reads shared. `set-logging.ps1` edits that file's settings part (game
+closed, a `.bak` next to it), `check-setup.ps1` prints where the settings are and whether they were moved, `run-ffx.ps1`
+collects them, `install-mod.ps1` never writes them and says where they are. `tests/pins.py` pins the store, the rename
+(never a delete), the helper's use and that nothing writes `ffxvr.ini` any more.

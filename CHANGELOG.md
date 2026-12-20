@@ -23,7 +23,8 @@ and a Quest 3 with Virtual Desktop's VDXR OpenXR runtime (SSW Disabled, the game
 3. Extract the new FFX VR zip and double-click its `Install.cmd`. It offers to install what Fahrenheit 1.0 needs.
 4. Double-click `Check setup.cmd` (no FAIL lines), then `Play.cmd`.
 
-Your `ffxvr.ini` is kept.
+Your settings are kept: at its first start FFX VR moves them out of `ffxvr.ini` into Fahrenheit's own place for them
+(below, "Settings").
 
 ### Fahrenheit 1.0.0
 
@@ -95,6 +96,25 @@ FFX VR now follows what Fahrenheit 1.0's guides ask of a mod (error reporting, d
   zip of that folder is the whole bug report. `ffxvr_diag.prev.log` is gone (every session keeps its own folder). Only
   when that folder cannot be found does the mod write into its own folder, as before, and the log's first line says so.
   Pictures and other captures stay in the mod folder.
+- **Settings: in Fahrenheit's state folder, no longer in `ffxvr.ini`.** Fahrenheit 1.0 asks mods to keep their data in
+  its "global state" file for the mod instead of files of their own. FFX VR's settings now live in
+  `<game folder>\fahrenheit\state\global\ffxvr\FFXVR.FFXVRModule` (a text file without an extension). Nothing else
+  changes: F8 is still the one place to change them, they are saved at the same moments, and the text inside is the same
+  `key=value` text as `ffxvr.ini`, under a `[settings]` line.
+  - **Your tuning is kept.** At the first start of this version, FFX VR copies your `ffxvr.ini` into that file once, then
+    renames the old file to `ffxvr.ini.migrated` (it is never deleted, and never read again). One line in FFX VR's
+    module log and in `ffxvr_diag.log` says so. If both have settings later, the state file wins and `ffxvr.ini` is
+    ignored. `Check setup.cmd` says where your settings are and whether they were moved.
+  - **Editing by hand:** only with the game closed (the game holds the file open while it runs). Notepad opens it.
+  - **Starting again from the defaults:** with the game closed, delete or rename that file. `Install.cmd` and
+    `install-mod.ps1 -Uninstall` (also with `-Purge`) never create, change or delete it, so an update or a reinstall
+    keeps your settings.
+  - A damaged settings file (after a power cut, say) is kept as `FFXVR.FFXVRModule.bad` next to it, and the defaults
+    are used. The `ffxvr.ini.bak` copies are not made any more; old ones can be deleted.
+  - `tools\set-logging.ps1` and `install-mod.ps1 -ResetLogging` work before and after the move: they change whichever
+    file the mod will read at its next start.
+  - Fahrenheit's F7 settings screen is not used for FFX VR's settings yet: a mod cannot change or save a value there.
+    Questions for Fahrenheit's developers are in `docs/fahrenheit-1.0.md`.
 - **RivaTuner, Special K, administrator** (Fahrenheit's compatibility guide): `Check setup.cmd`, the README and the zip's
   README now give the settings Fahrenheit needs. RivaTuner (RTSS): turn on "Use Microsoft Detours API hooking"
   (*Setup > General > Compatibility properties*), or Fahrenheit's screens (F7, save and load) and F8 do not show.
@@ -109,8 +129,7 @@ FFX VR now follows what Fahrenheit 1.0's guides ask of a mod (error reporting, d
   and names it; `Check setup.cmd` names the newest session in which FFX VR ran and reads FFX VR's logs there.
 - **Not done yet** (`docs/fahrenheit-1.0.md`, "Deferred"): the native DLL still guards six memory reads with
   exception blocks of its own (`__try`), which Fahrenheit's guide also asks mods not to use; they go in a later release.
-  `ffxvr_native.pdb` is not shipped yet. `ffxvr.ini` and the other settings files stay in the mod folder, not in
-  Fahrenheit's `config\` folder.
+  `ffxvr_native.pdb` is not shipped yet. `bone_labels.txt` (developer) and the mod's captures stay in the mod folder.
 
 ### Fixed
 

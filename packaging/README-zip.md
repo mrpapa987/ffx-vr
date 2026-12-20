@@ -233,15 +233,21 @@ something doesn't work.
   or permanently, by creating `tools\paths.local.ps1` containing the line
   `$FfxvrGameOverride = 'D:\SteamLibrary\steamapps\common\FINAL FANTASY FFX&FFX-2 HD Remaster'`.
   The folder must contain `FFX.exe`.
-- **Updating:** extract the new zip and double-click its `Install.cmd`. Your settings
-  (`ffxvr.ini`) are kept. To reset them, delete `ffxvr.ini` with the game closed.
+- **Where your settings are:** change them in F8. Since 0.2.0-alpha.1 they are kept in Fahrenheit's state folder, in
+  `<game folder>\fahrenheit\state\global\ffxvr\FFXVR.FFXVRModule` (a text file without an extension; Notepad opens it).
+  At its first start the new version moves an old `ffxvr.ini` there once and renames the old file to
+  `ffxvr.ini.migrated`; `Check setup.cmd` says where your settings are. Edit the file by hand only with the game closed.
+- **Updating:** extract the new zip and double-click its `Install.cmd`. Your settings are kept (the installer never
+  creates, changes or deletes them). To start again from the defaults, delete or rename the settings file above with the
+  game closed.
   Because your settings are kept, a new default does not reach you by itself. VR hands were off by default before
-  0.1.0-alpha.1: the installer says so when your kept `ffxvr.ini` still has them off; tick F8 > Hands > "VR hands: your
+  0.1.0-alpha.1: the installer says so when your kept settings still have them off; tick F8 > Hands > "VR hands: your
   own hands at the controllers" to turn them on.
 - **Uninstalling:** `install-mod.ps1 -Uninstall` removes the mod and its load-order line and lists what is
-  left (your settings and captures); `install-mod.ps1 -Uninstall -Purge` deletes those too. The logs are in
-  Fahrenheit's `logs\` folder, one folder a session: delete those yourself when you like.
-- **Coming from a test build?** If your kept `ffxvr.ini` has diagnostics on, the installer says so:
+  left (captures, your own hand packs); `install-mod.ps1 -Uninstall -Purge` deletes those too. Neither deletes your
+  settings file: the installer says where it is (delete it yourself with the game closed if you want them gone). The
+  logs are in Fahrenheit's `logs\` folder, one folder a session: delete those yourself when you like.
+- **Coming from a test build?** If your kept settings have diagnostics on, the installer says so:
   `install-mod.ps1 -ResetLogging` turns them all off (a backup is made first), and `-DeleteLogs` removes old
   big logs (from before 0.2.0) and captures from the mod folder.
 

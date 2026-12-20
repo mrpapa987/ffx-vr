@@ -147,8 +147,13 @@ Don't double-click the `.ps1` files: they open in Notepad. In a terminal in that
 `powershell -ExecutionPolicy Bypass -File .\tools\install-mod.ps1` and `... .\tools\run-ffx.ps1`.
 **Something's wrong? Double-click `Check setup.cmd` and send its output** with your bug report.
 
-Uninstall with `install-mod.ps1 -Uninstall` (add `-Purge` to delete the settings and captures too; the logs are in
+Uninstall with `install-mod.ps1 -Uninstall` (add `-Purge` to delete the mod folder's captures too; the logs are in
 Fahrenheit's `logs\` folder, one folder a session, which Fahrenheit leaves for you to delete).
+
+**Settings** are changed in the F8 menu. Since 0.2.0-alpha.1 they are kept in Fahrenheit's state folder,
+`<game folder>\fahrenheit\state\global\ffxvr\FFXVR.FFXVRModule` (a text file; FFX VR moves an old `ffxvr.ini` there at its
+first start and renames the old file to `ffxvr.ini.migrated`). Updating, reinstalling and uninstalling keep that file. To
+start again from the defaults, delete or rename it with the game closed; edit it by hand only with the game closed.
 Building from source (testers and developers): see [INSTALL-ALPHA.md](INSTALL-ALPHA.md).
 
 The files are not code-signed: Windows SmartScreen may show "Windows protected your PC" when you double-click a `.cmd`

@@ -77,7 +77,7 @@ body:
       description: |
         Drag in that run's `logs\run-*-fahrenheit-logs-*.zip` (Fahrenheit's logs folder of the session: its logs,
         the FFX VR module log and FFX VR's `ffxvr_diag.log` and `ffxvr_native.log`), the zipped
-        `logs\run-*-gamelogs` folder and the `logs\run-*.txt` (or, without run-ffx, zip the session's folder under
+        `logs\run-*-gamelogs` folder (it has a copy of your FFX VR settings) and the `logs\run-*.txt` (or, without run-ffx, zip the session's folder under
         `<game>\fahrenheit\logs\` yourself: one folder per game session, named after its start time in UTC; the
         newest is the last session). If asked for more
         detail: with the game closed run `tools\set-logging.ps1 -Profile Verbose`, reproduce, attach the logs, then

@@ -197,9 +197,17 @@ Branch `fh-compliance`, 20 Dec 2026. Upstream's guides for mod authors at v1.0.0
 - [x] **Distribution layout and never Fahrenheit's DLLs** (guide-distribution): `dist\ffxvr.zip`, one `ffxvr\` folder
       with the manifest, json files, DLL, pdb and our supplementary files, for the mod manager; the packaging refuses a
       Fahrenheit file. `docs/release.md` says what a manager user loses.
-- [ ] **State and settings** (state.md: "never store your mod's data ... in arbitrary other files"; install-structure:
-      settings in `config\`). `ffxvr.ini`, `bone_labels.txt` and the hand calibration still live in the mod folder.
-      Deferred: the settings migration (below).
+- [x] **Settings in global state** (state.md: "never store your mod's data ... in arbitrary other files"; the module's
+      global state file is "used as it deems fit", its format not prescribed). Done in 0.2.0-alpha.1 (branch
+      settings-state) for the settings: the text that was `ffxvr.ini` (every key, the hand calibration and the tuned
+      grips among them) lives in `<fahrenheit>\state\global\ffxvr\FFXVR.FFXVRModule` under a `[settings]` header
+      (`src/managed/settings_state.cs`). Facts from 1.0.0 it rests on: the path (`src/core/paths.cs` `get_for_module`,
+      L121-122, the folder made at L132), opened once before `init` with `OpenOrCreate`, read-write, `FileShare.ReadWrite`
+      (`src/core/mods.cs` L58-62), never flushed or closed by the framework (state.md; nothing else in `src` touches
+      it). F8 stays the one editor (F7 is not used); the save timing and the hand-edit reload are unchanged; the first
+      start moves `mods\ffxvr\ffxvr.ini` in once and renames it `ffxvr.ini.migrated`; a damaged file is kept as `.bad`;
+      every tool finds the file through `tools\paths.ps1` `Get-FfxvrSettingsFile`. Still in the mod folder (deferred,
+      below): `bone_labels.txt` (developer) and the captures.
 
 ## Verify after the move
 
@@ -253,6 +261,21 @@ checks): **they have not run yet.** First, for Phase 2:
       `fahrenheit\logs\<session>\` beside `FFXVR.FFXVRModule.log` (its first line says so), nothing new of them in the
       mod folder, `Play.cmd` names and zips the folder; `Check setup.cmd` shows "Session logs"; `ffxvr.zip` through
       the mod manager (*Mods > Install Mod*) into a copy of the setup, the mod enabled there, Play.
+- [ ] settings-state (0.2.0-alpha.1): (1) **the move**: an install with your `ffxvr.ini` and no
+      `state\global\ffxvr\FFXVR.FFXVRModule` (or an empty one): `Check setup.cmd` says "still in the old ffxvr.ini";
+      one start: F8 shows your values, the module log and `ffxvr_diag.log` have the "moved ffxvr.ini (N keys)" line, the
+      mod folder has `ffxvr.ini.migrated` and no `ffxvr.ini`, the state file starts with `[settings]` and holds the
+      ini's text; `Check setup.cmd` says "in Fahrenheit's global state ... moved there from ffxvr.ini". (2) **saving**:
+      change a slider, wait 2 s, quit; restart: kept; also quit within the 1 s debounce (the exit flush). (3) **both**:
+      copy `ffxvr.ini.migrated` back to `ffxvr.ini`, start: the state file's values win and the log says the ini is
+      ignored. (4) **hand edit**, game closed: change a value in Notepad, start: it is used. (5) **while running**:
+      Notepad on the state file (does it open? can it save? either way the game must not lose settings);
+      `set-logging.ps1 -Profile Verbose` refuses; `Check setup.cmd` reads it. (6) `set-logging.ps1 -Profile Dev` then
+      `-Profile Release` with the game closed, before and after the move (the right file each time, a `.bak` next to
+      it). (7) **reset**: rename the state file with the game closed: defaults, and a new file at the first change.
+      (8) **damaged**: put a few NUL bytes in a copy (a hex editor) with the game closed: one start, `.bad` beside it,
+      amber line in F8, defaults. (9) `Install.cmd` over the install and `-Uninstall` / `-Uninstall -Purge`: the state
+      file is untouched and named in the output. (10) `selftest-paths.ps1`: the three new case tables PASS.
 - [ ] Every scratch suite chain (`resfix_chk/run_all.sh --suites`, `odsword_chk`, `extras_chk`, `setup_chk`, `xipad_chk`,
       `xrbind_chk`), with the pins for ".NET 10" and the Fahrenheit version updated.
 
@@ -275,11 +298,10 @@ Not part of the move. Each waits for a reason given here.
 - ~~**Shipping `ffxvr.pdb`.**~~ Done in 0.2.0-alpha.1 (above). **Shipping `ffxvr_native.pdb`** too: the native DLL
   already names only its file name (`/PDBALTPATH`); before shipping it, check what else a native pdb holds (source
   paths, the build machine's include paths: `/pathmap` or `/d1trimfile` for MSVC) and extend the path scan.
-- **Settings and state in Fahrenheit's places.** `ffxvr.ini` (and `bone_labels.txt`, the hand calibration) are in the
-  mod folder; upstream's `state.md` says a mod's data belongs in its global or local state, and install-structure puts
-  mod settings under `config\`. Moving them needs a migration of every existing `ffxvr.ini` and changes to the tools
-  that edit it (`set-logging.ps1`, `install-mod.ps1 -ResetLogging`, `check-setup.ps1`); and F7's settings API is not
-  usable for us yet (the F7 item above).
+- ~~**Settings in Fahrenheit's places.**~~ The settings: done in 0.2.0-alpha.1 (above, global state). Still to do:
+  `bone_labels.txt` (developer), and later sections of the state file for data that is not a setting (the VR menu
+  panel's place, calibrations), once a reason comes; the file's `[settings]` header leaves room for them. A few pre-play
+  choices may move to an F7 page once mods can set and save values there (the F7 item above).
 - **`_NO_DEBUG_HEAP=1` for the game.** Stage 0 starts the game as a debugger, which turns the Windows debug heap on.
   Upstream fixed that on its main in #457, after 1.0.0; it arrives with the next 1.0.x. Not set by `run-ffx.ps1`
   meanwhile, so the performance numbers stay comparable.
@@ -307,7 +329,19 @@ To ask in Fahrenheit's #mod-help (its error-reporting guide prefers that to GitH
    before the runtime's own. One failing hook of any mod then leaves the runtime's hooks out (saves, file loading, the
    overlay), and `boot()` does not look at the result. Reported as a fact; we guard our side (the hook guard).
 4. **The settings API.** A public way for a mod to set its own setting's value (or a two-way binding), public open /
-   close events (or an `is_open`) for the F7 screen, and a way to open it from a mod or a pad.
+   close events (or an `is_open`) for the F7 screen, and a way to open it from a mod or a pad. In more detail (0.2.0-alpha.1
+   moved our settings into our global state file meanwhile; F8 stays our editor until these are answered):
+   - a public way for a mod to **set and save** its own settings (in 1.0.0 `set` is internal and the file is written
+     only when the F7 screen closes), so that F8 in the headset and F7 can edit the same value;
+   - a public **open / close event**, or an "is open" state, for the F7 screen, and a way for a mod (or a gamepad
+     button) to **open** it: in the headset the keyboard is out of reach;
+   - will F7 be **limited to the main menu** (the TODO in `src/runtime/gui/settings.cs`)? Then in-game tuning stays in
+     F8 for good;
+   - **when do the reworked choice settings ship** (#456, merged after 1.0.0)? We would build choices only against a
+     release that has them;
+   - may **tools read and write a module's global state file while the game is closed**, and are its **location**
+     (`state\global\<mod id>\<module type>`) and "format chosen by the mod" **stable** across 1.x? Our setup check and
+     logging script read and edit ours (with the game closed; reading only while it runs).
 5. **The Visual C++ check in the mod manager** compares major, minor and build one by one, so a later 14.60 with a
    build number below 37029 would be reported as too old. (We compare them as one version.)
 6. **A mod's own log and config paths.** `FhModulePaths` and `FhFinder.Logs` are internal: is there a public way for a

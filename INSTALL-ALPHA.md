@@ -152,9 +152,12 @@ This downloads the OpenXR loader from NuGet, builds both halves of the mod, copi
 `<game>\fahrenheit\mods\ffxvr\` and adds `ffxvr` to Fahrenheit's load order. The Fahrenheit SDK
 the mod builds against comes from nuget.org into `_ext\nuget` (`src\managed\nuget.config`), so
 the first build needs the network; the build log names where each Fahrenheit package came from.
-Run it again after every `git pull`. Your settings (`ffxvr.ini`) are kept. To reset them, delete `ffxvr.ini` with the game
-closed (deleted while the game runs, it is written again at your next settings change). You can edit
-`ffxvr.ini` while the game runs: it is read back within a second, and a bad value is ignored and listed in core.log.
+Run it again after every `git pull`. Your settings are kept: since 0.2.0-alpha.1 they are not in the mod folder but in
+Fahrenheit's global state file for the mod, `<game>\fahrenheit\state\global\ffxvr\FFXVR.FFXVRModule` (the same
+`key=value` text `ffxvr.ini` had, under a `[settings]` line; at its first start the mod moves an old `ffxvr.ini` there and
+renames it `ffxvr.ini.migrated`). Change settings in F8. To reset them, delete or rename that file with the game closed
+(the game holds it open while it runs). Edit it by hand with the game closed; at the next start a bad value is ignored and
+listed in the module log (`FFXVR.FFXVRModule.log` in the session's logs folder).
 
 ---
 
@@ -266,7 +269,7 @@ double tap of the left menu button** (its menu).
   person follows whoever is on the field, and the summoner during a summon; the battle diorama
   is a table centred on the fight, and each battle starts from its default view.
 - **Your hands**: in first person a pair of gloved hands at the controllers (VR hands, on by default
-  when there is no `ffxvr.ini` yet; an `ffxvr.ini` kept from an earlier build keeps its own value: F8 >
+  when there are no settings yet; settings kept from an earlier build keep their own value: F8 >
   Hands > "VR hands: your own hands at the controllers"). In Djose's Cloister of Trials you take and
   place the spheres with them; the Destruction Sphere and the other cloisters still use the A button.
 - **Overdrives**: F8 > Overdrives has the gestures (Lulu's Fury by circles; Auron's Bushido by cutting
@@ -312,5 +315,5 @@ Fahrenheit's `--extdbg` switch is never for normal play. With the game closed:
 diagnostics (also build-7's hooks and watchdog, the load profiler's sampler, battle-transition lines, the
 HD-cache pool hooks and the ntdll reservation patch: they cost frame time and change how the game runs; the research
 logs under F8 > Developer > Inspect, for spheres, weapons and battle commands, are separate switches it leaves alone) and
-`.\tools\set-logging.ps1 -Profile Release` turns them all off again. Both edit `ffxvr.ini` in place and keep a
-timestamped `.bak`. The F8 overlay's header shows an amber "log: N on" while any is on (hover it for the list).
+`.\tools\set-logging.ps1 -Profile Release` turns them all off again. Both edit the settings in place (the global state
+file, or an old `ffxvr.ini` the mod has not moved yet) with the game closed, and keep a timestamped `.bak` next to it. The F8 overlay's header shows an amber "log: N on" while any is on (hover it for the list).
