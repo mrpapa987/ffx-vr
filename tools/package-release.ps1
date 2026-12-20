@@ -298,10 +298,23 @@ $l1 = [Text.Encoding]::GetEncoding(28591)
 $profileDir = "$env:USERPROFILE".TrimEnd('\', '/')
 $profileLeaf = ''
 if ($profileDir) { $profileLeaf = Split-Path -Leaf $profileDir }
+# The user folder as it can appear: with \ or /, and each also as its UTF-8 bytes read as Latin-1 (the form a UTF-8 path
+# takes in $texts[0] when the folder's name has a letter outside ASCII; the same string otherwise).
+$profileForms = @()
+if ($profileDir) {
+    foreach ($p in @($profileDir, ($profileDir -replace '\\', '/'))) {
+        foreach ($q in @($p, $l1.GetString([Text.Encoding]::UTF8.GetBytes($p)))) { if ($profileForms -notcontains $q) { $profileForms += $q } }
+    }
+}
+# The pdb's length-prefixed path part named like the user folder: only for a name of 4 or more letters. A shorter one
+# (a, pc, dev) turns up by chance in a binary of a few MB (a length byte followed by those letters, any case) and would
+# stop every release; a path under the user folder is still caught by the "Users" part and the full-path search.
+$leafPartCheck = $profileLeaf -and $profileLeaf.Length -ge 4 -and $profileLeaf.Length -lt 128
 $ourBins = @("$modId.dll", "$modId.pdb", 'ffxvr_native.dll')
 $pathHits = New-Object System.Collections.Generic.List[string]
 Write-Host ''
 Write-Host "[paths] scanning mod\$modId\ for personal paths (your user folder: $(if ($profileDir) { $profileDir } else { 'unknown' }); any \Users\ path)"
+if ($profileLeaf -and -not $leafPartCheck) { Write-Host "  (your user folder's name, $profileLeaf, is too short to look for as a pdb path part: the other checks still run)" }
 foreach ($f in @(Get-ChildItem -LiteralPath $modDst -Recurse -File)) {
     $rel = $f.FullName.Substring($modDst.Length + 1)
     $bytes = [IO.File]::ReadAllBytes($f.FullName)
@@ -311,8 +324,8 @@ foreach ($f in @(Get-ChildItem -LiteralPath $modDst -Recurse -File)) {
     $generic = New-Object System.Collections.Generic.List[string]
     foreach ($t in $texts) {
         if ($profileDir) {
-            foreach ($p in @($profileDir, ($profileDir -replace '\\', '/'))) {
-                if ($t.IndexOf($p, [StringComparison]::OrdinalIgnoreCase) -ge 0) { if (-not $found.Contains("your user folder ($p)")) { $found.Add("your user folder ($p)") } }
+            foreach ($p in $profileForms) {
+                if ($t.IndexOf($p, [StringComparison]::OrdinalIgnoreCase) -ge 0) { if (-not $found.Contains("your user folder ($profileDir)")) { $found.Add("your user folder ($profileDir)") } }
             }
         }
         foreach ($m in [regex]::Matches($t, '(?i)(?:[A-Za-z]:)?[\\/]Users[\\/][^\\/\x00-\x1F]{1,40}[\\/]')) {
@@ -322,7 +335,7 @@ foreach ($f in @(Get-ChildItem -LiteralPath $modDst -Recurse -File)) {
     if ($f.Extension -ieq '.pdb') {
         $t = $texts[0]
         if ($t.IndexOf("$([char]5)Users", [StringComparison]::OrdinalIgnoreCase) -ge 0) { $generic.Add('a path part "Users"') }
-        if ($profileLeaf -and $profileLeaf.Length -lt 128) {
+        if ($leafPartCheck) {
             $leaf8 = $l1.GetString([Text.Encoding]::UTF8.GetBytes($profileLeaf))
             if ($leaf8.Length -lt 128 -and $t.IndexOf("$([char]($leaf8.Length))$leaf8", [StringComparison]::OrdinalIgnoreCase) -ge 0) { $found.Add("a path part named like your user folder ($profileLeaf)") }
         }

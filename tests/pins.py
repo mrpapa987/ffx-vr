@@ -982,6 +982,9 @@ check('A: package-release refuses a personal path in any file of the mod folder 
       '$env:USERPROFILE' in pr and "[regex]::Matches($t, '(?i)(?:[A-Za-z]:)?[\\\\/]Users[\\\\/]" in pr and '$([char]5)Users' in pr
       and "'RSDS" in pr and '$pathHits.Count -gt 0' in pr and 'a personal path is in the mod' in pr
       and 'WARNING: {0} contains {1}' not in pr)
+check('A: the scan looks for a non-ASCII user folder in its UTF-8 form too, and for the user folder\'s name as a pdb path part only from 4 letters (a shorter one matches by chance)',
+      "$l1.GetString([Text.Encoding]::UTF8.GetBytes($p))" in pr and 'foreach ($p in $profileForms)' in pr
+      and '$leafPartCheck = $profileLeaf -and $profileLeaf.Length -ge 4' in pr and 'if ($leafPartCheck) {' in pr)
 
 # ---- B. our own crash reporting is developer-only (guide-error-reporting: no SEH / VEH or error reporting of a mod's own)
 crash_cs, logging_cs, menu_cs, mod_cs = read('src/managed/crash_log.cs'), read('src/managed/logging.cs'), read('src/managed/menu.cs'), read('src/managed/module.cs')
