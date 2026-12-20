@@ -394,7 +394,7 @@ public sealed unsafe partial class FFXVRModule {
         ui_same(); ui_check("od_targets_hide2d", "Hide the game's Bushido row##odt", ref _od_tgt_hide2d, UiTag.NextLaunch,
                  "From just before a strike-the-targets window opens until it closes, the game's own row of Bushido buttons is left out of the UI panel (it is drawn above the targets in the headset). The timer stays. Takes effect at the next launch (the patch and the detour are made at launch; their state: Developer > Logging & status).");
         ui_same(); ui_check("od_bushido_live", "Keep the view live in Bushido##odt", ref _od_bushido_live, UiTag.None,
-                 "While you give Bushido's inputs the game shows a dimmed still picture of the battle; on: the live view is shown there instead (dimmed the same), so the sword in your hand and the world keep moving. Off: the game's still picture.");
+                 "While you give Bushido's inputs the game shows a dimmed still picture of the battle; on: the live view is shown there instead (dimmed the same), so the sword in your hand and the world keep moving. Only in a battle in the headset's 3D view with the overdrive gestures and Auron's on; otherwise, and with this off, the game's still picture.");
 
         ui_grey(replay.Length > 0 ? "last Bushido seen: " + esc(replay) : "Replay last Bushido: after one Bushido this session");
     }
