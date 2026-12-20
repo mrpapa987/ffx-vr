@@ -391,7 +391,7 @@ public sealed unsafe partial class FFXVRModule {
         }
         if (!_diag_verbose && _dev_off_n > 0) {
             ui_warn(I($"{_dev_off_n} developer setting{(_dev_off_n == 1 ? " is" : "s are")} not at the default (turn on Developer to see them)"), grey);
-            ui_tip("Changed in ffxvr.ini, drawn only in the Developer tab: " + _dev_off_list);
+            ui_tip("Changed in the settings, drawn only in the Developer tab: " + _dev_off_list);
         }
         dev_live_ui();   // review S3: session-only developer states still running with Developer off
     }

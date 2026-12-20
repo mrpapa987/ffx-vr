@@ -992,7 +992,7 @@ init_body = mod_cs[mod_cs.find('public override bool init('):mod_cs.find('privat
 check('B: the managed last words are subscribed only with diag_crash_lastwords=1 (default 0), and only after the settings are read',
       'private bool _diag_crash_lastwords = false;' in crash_cs
       and re.search(r'private void crash_log_install\(\) \{\s*if \(!_diag_crash_lastwords\) return;', crash_cs) is not None
-      and init_body.count('crash_log_install();') == 1 and 0 <= init_body.find('settings_load();') < init_body.find('crash_log_install();') < init_body.find('load_native(')
+      and init_body.count('crash_log_install();') == 1 and 0 <= init_body.find('settings_load(mod_context, global_state_file);') < init_body.find('crash_log_install();') < init_body.find('load_native(')
       and sum(s.count('UnhandledException +=') + s.count('FirstChanceException +=') for s in (read(os.path.join('src/managed', f)) for f in os.listdir(os.path.join(ROOT, 'src', 'managed')) if f.endswith('.cs'))) == 2)
 check('B: diag_crash_lastwords is an ini key, a Developer checkbox ("next launch", a tooltip naming Fahrenheit\'s crash logs) and a launch key',
       'case "diag_crash_lastwords": pb(k, v, ref _diag_crash_lastwords); break;' in mod_cs

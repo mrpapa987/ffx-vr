@@ -272,7 +272,7 @@ public sealed unsafe partial class FFXVRModule {
         int t = _wh_tune >= 0 ? _wh_tune : _wh_chr_id;
         if (t < 0 || t >= 7) { ui_grey("(no character followed now: pick one)"); ImGui.PopID(); return; }
         string n = k_wh_names[t];
-        ImGui.TextWrapped(I($"{k_wh_title[t]}: the weapon in the right controller (cm in the controller's grip frame, degrees about the game hand's own axes; saved to ffxvr.ini as weapon_grip_{n})"));
+        ImGui.TextWrapped(I($"{k_wh_title[t]}: the weapon in the right controller (cm in the controller's grip frame, degrees about the game hand's own axes; saved in the settings as weapon_grip_{n})"));
         float[] g = _wh_grip[t];
         for (int i = 0; i < 7; i++) {
             float lo = i < 3 ? -30f : i < 6 ? -180f : 0f, hi = i < 3 ? 30f : i < 6 ? 180f : 250f;
@@ -291,7 +291,7 @@ public sealed unsafe partial class FFXVRModule {
         ui_same(ui_w_button("write this character's grips to the log##whc"));
         if (ImGui.SmallButton("write this character's grips to the log##whc"))
             d7_log($"wpnh: grips of {k_wh_title[t]} (ini lines): weapon_grip_{n}={wh_join(_wh_grip[t])} armour_grip_{n}={wh_join(_wh_arm[t])}");
-        ui_grey("The sliders save to ffxvr.ini at once (weapon_grip_" + n + ", armour_grip_" + n + "). The button writes both lines to ffxvr_diag.log, to send to the developer.");
+        ui_grey("The sliders save at once (weapon_grip_" + n + ", armour_grip_" + n + "). The button writes both lines to ffxvr_diag.log, to send to the developer.");
         ImGui.PopID();
     }
 }

@@ -140,7 +140,7 @@ public sealed unsafe partial class FFXVRModule : FhModule {   // partial: the bu
     // Bone labels: (record, slot) -> name, kept in bone_labels.txt next to the mod.
     private readonly Dictionary<(int, int), string> _bone_labels = new();
     private static readonly string[] k_bone_names = { "L upper arm", "L forearm", "L hand", "L fingers", "R upper arm", "R forearm", "R hand", "R fingers", "head", "neck", "torso", "hip", "L leg", "R leg", "nothing visible", "other" };
-    private string _bone_labels_path => Path.Combine(Path.GetDirectoryName(_ini_path) ?? ".", "bone_labels.txt");
+    private string _bone_labels_path => Path.Combine(_mod_dir.Length > 0 ? _mod_dir : ".", "bone_labels.txt");
     private void bone_labels_load() {
         try { if (!File.Exists(_bone_labels_path)) return;
             foreach (string l in File.ReadAllLines(_bone_labels_path)) { var t = l.Split('\t'); if (t.Length >= 3 && int.TryParse(t[0], System.Globalization.NumberStyles.Integer, System.Globalization.CultureInfo.InvariantCulture, out int r) && int.TryParse(t[1], System.Globalization.NumberStyles.Integer, System.Globalization.CultureInfo.InvariantCulture, out int s)) _bone_labels[(r, s)] = t[2]; } }
@@ -355,7 +355,7 @@ public sealed unsafe partial class FFXVRModule : FhModule {   // partial: the bu
     public override bool init(FhModContext mod_context, FileStream global_state_file) {
         _logger.Info($"FFX VR {s_mod_version} module initialized (Fahrenheit {s_fh_version}).");
         menu_defaults_capture();   // vr-menu S1: every key's code default, before the file is read (menu.cs)
-        settings_load();
+        settings_load(mod_context, global_state_file);   // settings-state: Fahrenheit's global state file (settings_state.cs)
         crash_log_install();       // crash-1440, developer only: subscribed only with diag_crash_lastwords=1, so after the settings (crash_log.cs)
         menu_launch_snapshot();    // vr-menu S1: the launch-only keys as the hooks below will see them ("next launch" tags; menu.cs)
         log_dir_find(mod_context); // fh-compliance C: Fahrenheit's logs\<session>\ for our own logs, before the native DLL writes a line (log_dir.cs)
@@ -944,12 +944,12 @@ public sealed unsafe partial class FFXVRModule : FhModule {   // partial: the bu
     ///     Translation sits in the last column, so the world position of the
     ///     camera is -R^T * t.
     /// </summary>
-    // -- settings file ---------------------------------------------------------
+    // -- settings ----------------------------------------------------------------
     //
-    // ffxvr.ini next to the mod: what a player sets in the main window
-    // persists, so the overlay is not needed once things are configured.
+    // What a player sets in the F8 window persists, so the overlay is not needed once things are configured. Since
+    // 0.2.0-alpha.1 the text that was ffxvr.ini (still called "the ini" below: the same key=value text) lives in
+    // Fahrenheit's global state file for this module (settings_state.cs).
 
-    private string _ini_path = "";
     private string _ini_last = "";
     private bool _headset_autostart = false; private int _start_view = 1; private bool _overlay_at_start = true, _overlay_at_start_loaded = true;   // start_view: 0 seat, 1 first person, 3 third person, 2 diorama
 
@@ -968,16 +968,16 @@ public sealed unsafe partial class FFXVRModule : FhModule {   // partial: the bu
         _hide_list.Clear(); _hide_list.AddRange(list.Count > 0 ? list : hide_list_defaults()); _hide_list_dirty = true;
     }
 
-    // Settings lifecycle (build 8, G1-final R21/R27-R33): settings_load (init: read with retries, validated parse, launch
-    // effects), settings_reload_check (every 1 s of _now: a hand edit), settings_save_tick (every 0.5 s: write once the text
-    // has been stable for 1 s), settings_write (temp file + flush + move, never over a hand edit), settings_flush (exit).
+    // Settings lifecycle (build 8, G1-final R21/R27-R33; the store since 0.2.0-alpha.1: settings_state.cs): settings_load
+    // (init: the global state file, the one-time move of ffxvr.ini, validated parse, launch effects), settings_reload_check
+    // (every 1 s of _now: a hand edit), settings_save_tick (every 0.5 s: write once the text has been stable for 1 s),
+    // settings_write (the whole file rewritten in place and flushed, never over a hand edit), settings_flush (exit).
     private static readonly System.Globalization.CultureInfo CI = System.Globalization.CultureInfo.InvariantCulture;
     private bool _settings_ok = false;   // a load succeeded (or there was no file): saving is allowed
     private double _now;                 // ImGui.GetTime(), once per frame: the clock of every settings timer (R33)
     private readonly object _ini_lock = new();   // settings_write runs on the render thread (save tick) and on ExitProcess's thread (flush)
-    private DateTime _ini_mtime_seen = DateTime.MinValue; private long _ini_len_seen = -1;   // the file as we last read or wrote it (-1: absent)
     private string? _ini_pending; private double _ini_pending_at, _ini_next_snap, _ini_retry_at, _ini_next_check;
-    private int _ini_fail_n, _ini_read_fail_n, _ini_reload_fault_n, _ini_bak_fail_n, _ini_loaded_keys; private volatile bool _ini_exiting; private bool _ini_backed_up; private string _ini_note = "";
+    private int _ini_fail_n, _ini_read_fail_n, _ini_reload_fault_n, _ini_loaded_keys; private volatile bool _ini_exiting; private string _ini_note = "";
     // LD2-5: the ini's revision. An ini without ini_rev (or older) was written before the loads build: its load_lock_release
     // (always 0, LL-2's test rule) and heat_haze (the haze build's 1) carry no choice of the player's, so the launch read
     // replaces them with this build's defaults once; the next save writes ini_rev. The diag_* keys are left as they are.
@@ -985,11 +985,11 @@ public sealed unsafe partial class FFXVRModule : FhModule {   // partial: the bu
     // lines every build before it wrote, so an existing (developer's) setup logs as before.
     private const int k_ini_rev = 2;           // 1: the loads build; 2: release prep (diag_verbose)
     private int _ini_rev_read;                 // what the file said (0: absent)
-    private string? _ini_diag_note;            // the migration / diag_* note, written to ffxvr_diag.log at the first ready frame
+    private string? _ini_diag_note;            // the migration / settings notes, written to ffxvr_diag.log at the first ready frame (diag_note_add)
     private bool _diag_actors = false;         // ini diag_actors (default 0): the "actors:" line every 10 s in Fahrenheit's log (LD2-8)
     private readonly List<string> _ini_bad = new();   // the last parse's ignored values, for its one log line
     private readonly List<string> _ini_clamped = new();   // ... and the values pulled into range (B8-13)
-    private string _ini_disk = "";   // the file's text as we last read or wrote it: a reload applies only the keys the hand edit changed
+    private string _ini_disk = "";   // the settings text as we last read or wrote it: a reload applies only the keys the hand edit changed
     private static Dictionary<string, string> ini_kv(string text) {
         var d = new Dictionary<string, string>(StringComparer.Ordinal);
         foreach (string raw in text.Split('\n')) { string line = raw.Trim(); int eq = line.IndexOf('='); if (line.Length == 0 || line[0] == '#' || eq < 0) continue; d[line[..eq].Trim()] = line[(eq + 1)..].Trim(); }
@@ -1227,18 +1227,18 @@ public sealed unsafe partial class FFXVRModule : FhModule {   // partial: the bu
             var ch = new List<string>();
             if (_load_lock_release == 0) { _load_lock_release = 1; ch.Add("load_lock_release 0 -> 1 (battle loads; the 0 was the old builds' forced value)"); }
             if (_heat_haze == 1) { _heat_haze = 0; ch.Add("heat_haze 1 -> 0 (off in the headset; 1 was the haze build's default)"); }
-            mig = I($"settings: ffxvr.ini rev {_ini_rev_read} (< 1, written before the loads build): migrated once: {(ch.Count > 0 ? string.Join(", ", ch) : "nothing to change")}; other values (heat_haze 0 / 2, every diag_* key) are kept as chosen");
+            mig = I($"settings: the settings text's rev {_ini_rev_read} (< 1, written before the loads build): migrated once: {(ch.Count > 0 ? string.Join(", ", ch) : "nothing to change")}; other values (heat_haze 0 / 2, every diag_* key) are kept as chosen");
             _logger.Info(mig);
         }
         if (_ini_rev_read < 2 && !_diag_verbose_read) {   // release prep: an existing ini keeps the periodic lines it always had
             _diag_verbose = true;
-            string m2 = I($"settings: ffxvr.ini rev {_ini_rev_read} (< 2) has no diag_verbose: 1, the periodic log lines as before (a fresh install starts with 0; tools\\set-logging.ps1 -Profile Release turns every diagnostic off)");
+            string m2 = I($"settings: the settings text's rev {_ini_rev_read} (< 2) has no diag_verbose: 1, the periodic log lines as before (a fresh install starts with 0; tools\\set-logging.ps1 -Profile Release turns every diagnostic off)");
             _logger.Info(m2); mig = mig.Length > 0 ? mig + "\n" + m2 : m2;
         }
         if (_load_lock_release == 2) { _load_lock_release = 1; _logger.Info("settings: load_lock_release=2 (all loads, the test mode) starts as 1 (battle loads): the test mode is never kept across launches"); }
         var on = diag_on();
         _logger.Info("settings: diag_* keys on: " + (on.Count > 0 ? string.Join(", ", on) : "none"));
-        _ini_diag_note = mig.Length > 0 ? mig : null;   // the list itself opens every session's ffxvr_diag.log (log_hello)
+        if (mig.Length > 0) diag_note_add(mig);   // the list itself opens every session's ffxvr_diag.log (log_hello)
     }
 
     /// <summary>The launch-only effects of the file (R28): init only, after the first parse.</summary>
@@ -1249,84 +1249,51 @@ public sealed unsafe partial class FFXVRModule : FhModule {   // partial: the bu
         _window_open = _overlay_at_start;   // straight into the headset: no overlay until F8
     }
 
-    /// <summary>The startup file has been read (at init, or late by the reload when the init read failed): remember it, and
-    /// check for a truncated file. A truncated one (fewer than 10 known keys, with a .bak present) is not canonicalised at
-    /// launch (B8-1): it stays short until a real change, so the note repeats next session, and the .bak is kept once as
-    /// ffxvr.ini.bak-keep, which nothing overwrites or loads.</summary>
+    /// <summary>The startup settings text has been read: remember it, so the file stays as it is (as typed, or as migrated)
+    /// until a setting really changes. (The truncated-file check of the ffxvr.ini days went with its .bak: a damaged state
+    /// file is set aside instead, settings_state.cs.)</summary>
     private void settings_first_read_done(string raw, int keys) {
         _ini_loaded_keys = keys; _ini_last = raw; _ini_disk = raw;   // no spurious first reload; the first write still canonicalises the file
-        string bak = _ini_path + ".bak", keep = _ini_path + ".bak-keep";
-        if (keys >= 10 || !File.Exists(bak)) return;
-        _ini_last = ini_text();
-        bool kept = File.Exists(keep);
-        if (!kept) { try { File.Copy(bak, keep, false); File.SetAttributes(keep, File.GetAttributes(keep) & ~FileAttributes.ReadOnly); kept = true; } catch (Exception e) { _logger.Warning($"settings: could not copy ffxvr.ini.bak to ffxvr.ini.bak-keep ({e.Message})"); } }
-        _ini_note = $"ffxvr.ini looks truncated ({keys} keys); your previous settings are in ffxvr.ini.bak{(kept ? " (also kept as ffxvr.ini.bak-keep)" : "")}";
-        _logger.Warning("settings: " + _ini_note + ". Nothing is loaded from it automatically, and the short file is left as it is until a setting changes");
     }
 
-    /// <summary>Init: the path, the bone labels, the startup read (retried: the previous game process may still hold the
-    /// file; the only place that sleeps), the parse and the launch effects.</summary>
-    private void settings_load() {
+    /// <summary>Init: the mod folder, the bone labels, the global state file (settings_state.cs: a damaged file set aside,
+    /// the old ffxvr.ini moved in once), the parse and the launch effects.</summary>
+    private void settings_load(FhModContext mod_context, FileStream global_state_file) {
         try {
-            string dir = Path.GetDirectoryName(typeof(FFXVRModule).Assembly.Location) ?? ".";
-            _ini_path = Path.Combine(dir, "ffxvr.ini");
+            _mod_dir = mod_context.Paths.ModDir.FullName;
             bone_labels_load();
-            string raw = ""; Exception? last = null; DateTime mt = DateTime.MinValue; long len = -1; bool gone = !File.Exists(_ini_path);
-            for (int attempt = 0; attempt < 10 && !gone; attempt++) {
-                try { var fi = new FileInfo(_ini_path); mt = fi.LastWriteTimeUtc; len = fi.Length; raw = File.ReadAllText(_ini_path); last = null; break; }   // stat first: a change in between is reloaded later
-                catch (FileNotFoundException) { gone = true; }   // deleted meanwhile: the "no file yet" case (B8-6e)
-                catch (Exception e) when (e is IOException || e is UnauthorizedAccessException) { last = e; System.Threading.Thread.Sleep(100); }
-            }
-            if (gone) { _settings_ok = true; _ini_len_seen = -1; _logger.Info($"settings: no {_ini_path} yet; defaults"); return; }   // _ini_last "": the defaults are written once
-            if (last != null) { _settings_ok = false; _logger.Info($"settings: could not read {_ini_path} ({last.Message}); keeping defaults in memory and not saving until it can be read (retried every second)"); return; }
+            string? raw = gs_open(global_state_file);
+            if (raw == null) { _settings_ok = !_gs_hold; return; }   // the defaults (_ini_last "": they are written once, unless held)
             _ini_rev_read = 0; _diag_verbose_read = false;
             int keys = settings_parse(raw.Split('\n'));
             settings_migrate();   // LD2-5
             settings_apply_launch();
-            _ini_mtime_seen = mt; _ini_len_seen = len;
             settings_first_read_done(raw, keys);
-            _logger.Info($"settings: loaded {_ini_path} ({keys} keys): headset_autostart={_headset_autostart} start_view={_start_view} overlay_at_start={_overlay_at_start} overlay_open={_window_open} eye2_preview={_eye2_preview}{bad_suffix()}");
-            _overlay_at_start_loaded = _overlay_at_start; _settings_ok = true;
+            _logger.Info($"settings: loaded from Fahrenheit's global state ({keys} keys): headset_autostart={_headset_autostart} start_view={_start_view} overlay_at_start={_overlay_at_start} overlay_open={_window_open} eye2_preview={_eye2_preview}{bad_suffix()}{(_gs_hold ? "; nothing is saved this session" : "")}");
+            _overlay_at_start_loaded = _overlay_at_start; _settings_ok = !_gs_hold;
         }
-        catch (Exception e) { _settings_ok = false; _logger.Info($"settings: load failed ({e.GetType().Name}: {e.Message}); not saving this session"); }
+        catch (Exception e) { _settings_ok = false; _gs_hold = true; _logger.Info($"settings: load failed ({e.GetType().Name}: {e.Message}); not saving this session"); }
     }
 
-    /// <summary>R31/R33: every second of _now, a hand edit of the ini is read back. Seen (mtime, length) are only marked
-    /// after a successful read, so a locked file is retried; no sleep; file values win (no launch effects, R28); the
-    /// overlay's open state stays per session; the file stays as typed until a setting really changes (unless a value had
-    /// to be ignored or clamped: then the corrected text is written, B8-4). A deleted ini is not recreated here: it is
-    /// written again at the next settings change. Under _ini_lock (B8-5): the exit flush cannot write between the
-    /// "seen" marking and the parse.</summary>
+    /// <summary>R31/R33: every second of _now, a hand edit of the settings is read back (through our own handle: the file
+    /// cannot be deleted or renamed while the game runs, and few editors can write it then, since Fahrenheit's handle
+    /// shares it for reading and writing only; set-logging.ps1 and the docs say to edit it with the game closed). No sleep;
+    /// file values win (no launch effects, R28); the overlay's open state stays per session; the file stays as typed until
+    /// a setting really changes (unless a value had to be ignored or clamped: then the corrected text is written, B8-4).
+    /// Under _ini_lock (B8-5): the exit flush cannot write between the read and the parse.</summary>
     private void settings_reload_check() {
-        if (_ini_path.Length == 0 || _now < _ini_next_check || _ini_exiting) return;
+        if (_gs == null || !_settings_ok || _now < _ini_next_check || _ini_exiting) return;
         _ini_next_check = _now + 1.0;
         lock (_ini_lock) {
             try {
-                var fi = new FileInfo(_ini_path);
-                if (!fi.Exists) {
-                    if (_ini_len_seen != -1) { _ini_len_seen = -1; _ini_mtime_seen = DateTime.MinValue; _ini_last = ini_text(); _ini_disk = ""; _ini_pending = null; _logger.Info("settings: ffxvr.ini was deleted; it is written again at the next settings change"); }
-                    if (!_settings_ok && _ini_disk.Length == 0) { _settings_ok = true; _logger.Info("settings: ffxvr.ini is gone (the start-up read had failed); defaults, saved at the next settings change"); }   // B8-6e
+                if (!gs_read(out string all, out string err)) {   // R29: logged once, retried quietly every second
+                    if (_ini_read_fail_n++ == 0) _logger.Info($"settings: could not read the global state file ({err}); retrying every second");
                     return;
                 }
-                DateTime mt = fi.LastWriteTimeUtc; long len = fi.Length;
-                if (mt == _ini_mtime_seen && len == _ini_len_seen) return;
-                string on_disk;
-                try { on_disk = File.ReadAllText(_ini_path); }
-                catch (Exception e) when (e is IOException || e is UnauthorizedAccessException) {   // R29: logged once, retried quietly every second
-                    if (_ini_read_fail_n++ == 0) _logger.Info($"settings: could not read ffxvr.ini ({e.Message}); retrying every second");
-                    return;
-                }
-                if (_ini_read_fail_n > 0) { _logger.Info($"settings: ffxvr.ini can be read again (after {_ini_read_fail_n} tries)"); _ini_read_fail_n = 0; }
-                _ini_mtime_seen = mt; _ini_len_seen = len;
-                if (!_settings_ok && _ini_disk.Length == 0) {   // B8-6: the start-up read had failed; this is that read, late
-                    _ini_rev_read = 0; _diag_verbose_read = false;
-                    int all = settings_parse(on_disk.Split('\n'));
-                    settings_migrate();   // LD2-5: this is the launch read, late
-                    settings_first_read_done(on_disk, all);
-                    _settings_ok = true; _overlay_at_start_loaded = _overlay_at_start; _ini_pending = null;
-                    _logger.Info($"settings: ffxvr.ini read at last ({all} keys); launch options (autostart, start view) apply from the next start{bad_suffix()}");
-                    return;
-                }
+                if (_ini_read_fail_n > 0) { _logger.Info($"settings: the global state file can be read again (after {_ini_read_fail_n} tries)"); _ini_read_fail_n = 0; }
+                if (all == _gs_all) return;
+                _gs_all = all;
+                string on_disk = gs_split(all, out _gs_rest);
                 string disk_before = _ini_disk; _ini_disk = on_disk;   // B8-8: kept current on every successful read
                 if (on_disk == _ini_last) return;
                 // Only the keys the edit changed (vs the file as we last read or wrote it) are applied: with nothing unsaved that is the
@@ -1338,11 +1305,11 @@ public sealed unsafe partial class FFXVRModule : FhModule {   // partial: the bu
                 bool win = _window_open;
                 int keys = settings_parse(changed.ToArray());
                 _window_open = win;
-                _ini_pending = null; _settings_ok = true; _overlay_at_start_loaded = _overlay_at_start;
+                _ini_pending = null; _overlay_at_start_loaded = _overlay_at_start;
                 bool corrected = _ini_bad.Count > 0 || _ini_clamped.Count > 0;
                 if (!unsaved && !corrected) _ini_last = ini_text();   // the file stays as typed until a setting really changes (else: the merge / the correction is written)
-                if (keys == 0 && !corrected) _logger.Info("settings: ffxvr.ini re-read; no setting changed");
-                else _logger.Info($"settings: ffxvr.ini was edited on disk; reloaded ({keys} changed key{(keys == 1 ? "" : "s")}){(unsaved ? "; an unsaved overlay change is kept and written with it" : "")}{(corrected ? "; the corrected text is written back" : "")}{bad_suffix()}");
+                if (keys == 0 && !corrected) _logger.Info("settings: the global state file was re-read; no setting changed");
+                else _logger.Info($"settings: the global state file was edited on disk; reloaded ({keys} changed key{(keys == 1 ? "" : "s")}){(unsaved ? "; an unsaved overlay change is kept and written with it" : "")}{(corrected ? "; the corrected text is written back" : "")}{bad_suffix()}");
             }
             catch (Exception e) { if (_ini_reload_fault_n++ == 0) _logger.Info($"settings: reload failed ({e.GetType().Name}: {e.Message}); retrying every second"); }   // B8-7: its own counter
         }
@@ -1351,7 +1318,7 @@ public sealed unsafe partial class FFXVRModule : FhModule {   // partial: the bu
     /// <summary>R21: every 0.5 s a snapshot of the settings text; written once it has been the same for 1 s (a slider drag
     /// writes once, after the release), and not before a failed write's 5 s retry time.</summary>
     private void settings_save_tick() {
-        if (_ini_path.Length == 0 || !_settings_ok || _now < _ini_next_snap || _ini_exiting) return;
+        if (_gs == null || !_settings_ok || _now < _ini_next_snap || _ini_exiting) return;
         _ini_next_snap = _now + 0.5;
         string text = ini_text();
         if (text == _ini_last) { _ini_pending = null; return; }
@@ -1363,53 +1330,29 @@ public sealed unsafe partial class FFXVRModule : FhModule {   // partial: the bu
     /// From here on no other save runs (B8-5: a render-thread write queued behind this one would put an older text back).</summary>
     private void settings_flush() {
         _ini_exiting = true;
-        try { if (_settings_ok && _ini_path.Length > 0) { string t = ini_text(); if (t != _ini_last) settings_write(t, true); } }
+        try { if (_settings_ok && _gs != null) { string t = ini_text(); if (t != _ini_last) settings_write(t, true); } }
         catch (Exception e) { try { _logger.Info($"settings: exit flush skipped ({e.GetType().Name}: {e.Message})"); } catch { } }   // B8-11
     }
 
     /// <summary>R21/R29/R30: under _ini_lock (the exit flush can run on another thread). Never over a hand edit: if the
-    /// file changed since our last read or write (mtime, length, and then its content, B8-3) it is left alone and reloaded
-    /// next frame. Temp file, flushed to disk, then moved over the ini (atomic on one volume). The .bak is made once a
-    /// session, only from a startup file that parsed fully (10+ keys), in its own try, through its own temp file, with any
-    /// read-only flag cleared (B8-2, B8-10). Failures are logged once and retried every 5 s.</summary>
+    /// file's text is not what we last read or wrote, it is left alone and reloaded next frame. Then the whole file is
+    /// rewritten in place and flushed to disk (gs_write_all, settings_state.cs: Fahrenheit's handle, which must stay open,
+    /// so no temp file and move). Failures are logged once and retried every 5 s.</summary>
     private bool settings_write(string text, bool from_exit) {
         lock (_ini_lock) {
             if (_ini_exiting && !from_exit) return false;   // B8-5
-            string tmp = _ini_path + ".tmp";
             try {
-                var fi = new FileInfo(_ini_path);
-                if (fi.Exists && (fi.LastWriteTimeUtc != _ini_mtime_seen || fi.Length != _ini_len_seen)) { _ini_next_check = 0; return false; }   // hand edit: it wins
-                if (fi.Exists && fi.IsReadOnly) throw new UnauthorizedAccessException("ffxvr.ini is read-only");   // B8-9: fail before the temp file and the fsync
-                if (fi.Exists && File.ReadAllText(_ini_path) != _ini_disk) { _ini_next_check = 0; return false; }   // B8-3: same stamp and length, other content
-                if (!_ini_backed_up) {
-                    _ini_backed_up = true;   // either way: a bad .bak never blocks saving
-                    if (fi.Exists && _ini_loaded_keys >= 10) {
-                        string bak = _ini_path + ".bak", btmp = bak + ".tmp";
-                        try {
-                            File.Copy(_ini_path, btmp, true);
-                            File.SetAttributes(btmp, File.GetAttributes(btmp) & ~FileAttributes.ReadOnly);   // File.Copy carries ReadOnly over
-                            if (File.Exists(bak)) File.SetAttributes(bak, File.GetAttributes(bak) & ~FileAttributes.ReadOnly);
-                            File.Move(btmp, bak, true);
-                        }
-                        catch (Exception e) {
-                            if (_ini_bak_fail_n++ == 0) _logger.Warning($"settings: could not refresh ffxvr.ini.bak ({e.GetType().Name}: {e.Message}); saving goes on");
-                            try { File.Delete(btmp); } catch { }
-                        }
-                    }
-                }
-                using (var fs = new FileStream(tmp, FileMode.Create, FileAccess.Write, FileShare.None))
-                using (var sw = new StreamWriter(fs, new System.Text.UTF8Encoding(false))) { sw.Write(text); sw.Flush(); fs.Flush(true); }
-                File.Move(tmp, _ini_path, true);
-                var nf = new FileInfo(_ini_path); _ini_mtime_seen = nf.LastWriteTimeUtc; _ini_len_seen = nf.Length;
+                if (!gs_read(out string now_all, out string err)) throw new IOException(err);
+                if (now_all != _gs_all) { _ini_next_check = 0; return false; }   // a hand edit: it wins (B8-3)
+                gs_write_all(gs_compose(text));
                 _ini_last = text; _ini_disk = text; _ini_pending = null;
                 if (_overlay_at_start != _overlay_at_start_loaded) { _logger.Info($"settings: overlay_at_start changed to {_overlay_at_start} (window open {_window_open}, frame {_frames})"); _overlay_at_start_loaded = _overlay_at_start; }
                 if (_ini_fail_n > 0) { _logger.Info($"settings: saving works again (after {_ini_fail_n} failed tries)"); _ini_fail_n = 0; }
                 return true;
             }
             catch (Exception e) {
-                if (_ini_fail_n++ == 0) _logger.Warning($"settings: could not save {_ini_path} ({e.GetType().Name}: {e.Message}); retrying every 5 s");
+                if (_ini_fail_n++ == 0) _logger.Warning($"settings: could not save to Fahrenheit's global state file {_gs_path} ({e.GetType().Name}: {e.Message}); retrying every 5 s");
                 _ini_retry_at = _now + 5.0;
-                try { File.Delete(tmp); } catch { }
                 return false;
             }
         }
@@ -1419,7 +1362,7 @@ public sealed unsafe partial class FFXVRModule : FhModule {   // partial: the bu
     private string ini_text() {
         var ci = CI;
         return
-            "# FFX VR settings. Edited by the overlay; hand edits are fine.\n" +
+            "# FFX VR settings (ffxvr.ini before 0.2.0-alpha.1). Change them in F8; edit this file by hand only with the game closed.\n" +
             $"ini_rev={k_ini_rev.ToString(ci)}\n" +   // LD2-5: an ini without it (or older) is migrated once at launch
             $"headset_autostart={(_headset_autostart ? 1 : 0)}\n" +
             $"start_view={_start_view.ToString(ci)}\n" +

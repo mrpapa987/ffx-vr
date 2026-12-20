@@ -531,7 +531,7 @@ public sealed unsafe partial class FFXVRModule {
         ui_check("vr_hands_tap_point", "require a pointing finger (index off the trigger)##h2tapp", ref _vr_hands_tap_point); ui_same();
         ui_check("vr_hands_tap_hold_grip", "don't pass the grip to the game while a tap can fire (LB / RB)##h2tapg", ref _vr_hands_tap_hold_grip);
         ui_grey(esc("Squeeze the grip and push your hand forward about a hand's width (" + (10f / _vr_hands_tap_sens).ToString("F0", CI) + " cm) toward what you are facing. "
-                           + "It presses " + _vr_hands_tap_button.ToUpperInvariant() + (_vr_hands_tap_button == "a" ? " (confirm: talk, examine, open)" : " (vr_hands_tap_button in the ini; A is confirm)") + ". Only in first person in the field: never in battle, menus, the sphere grid, the save screen, movies or blitzball, "
+                           + "It presses " + _vr_hands_tap_button.ToUpperInvariant() + (_vr_hands_tap_button == "a" ? " (confirm: talk, examine, open)" : " (vr_hands_tap_button in the settings file; A is confirm)") + ". Only in first person in the field: never in battle, menus, the sphere grid, the save screen, movies or blitzball, "
                            + "while you turn with the stick or move your head fast, while you have no control of the character or a choice box is up, or (unless ticked above) while a text box is up. A reach with the grip squeezed presses too: let go of the grip when you don't mean it. "
                            + "With \"don't pass the grip\" ticked, a grip squeezed where a tap can fire is held back from the game (LB / RB) until you let go."));
         if (_diag_verbose && _fn_hands2_tap_status != null) {   // the live readout: developer mode only (vr-menu-design 2.4)
