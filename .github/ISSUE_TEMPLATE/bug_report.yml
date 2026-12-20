@@ -83,8 +83,8 @@ body:
         detail: with the game closed run `tools\set-logging.ps1 -Profile Verbose`, reproduce, attach the logs, then
         `tools\set-logging.ps1 -Profile Release`.
 
-        Fahrenheit's crash logs (`fahrenheit\crash\*.log`; `Play.cmd` copies that run's into the gamelogs folder)
-        contain your Windows user name in folder paths: look at them before you attach them here. One can be there
+        Fahrenheit's crash logs (`fahrenheit\crash\*.log`; `Play.cmd` copies that run's into the gamelogs folder) are
+        the crash reports (FFX VR has no crash reporter of its own). They contain your Windows user name in folder paths: look at them before you attach them here. One can be there
         although the game did not crash. Do not attach a `.dmp` file to a public issue: send it privately if asked.
     validations:
       required: false

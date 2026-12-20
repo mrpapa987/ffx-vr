@@ -121,7 +121,8 @@ Upstream now says: extract Fahrenheit **anywhere** and run `fhstage0.exe <path t
       crash filter; an access violation is inside it (a dump and a crash log, then passed on, as in alpha12), so our
       guarded reads behave as before. The native comments that called such a fault "fatal even inside __try" are corrected
       (Phase 1).
-- [ ] **Upstream's rule for modders** (`docs/guides/guide-error-reporting.md`, "For modders"): "**Never** install your own
+- [ ] **Upstream's rule for modders** (`docs/guides/guide-error-reporting.md`, "For modders"; the handlers we install are
+      developer-only since 0.2.0-alpha.1: "Fahrenheit's rules for mod authors" below; the `__try` blocks remain): "**Never** install your own
       exception handlers (SEH/VEH), or devise separate/alternate error reporting systems." FFX VR installs no vectored
       handler and no unhandled-exception filter, but `src/native/ffxvr_native.cpp` has **6** frame-based
       `__try` / `__except (EXCEPTION_EXECUTE_HANDLER)` blocks (no other file has any; the other mentions of `__try` are
@@ -160,6 +161,45 @@ Upstream now says: extract Fahrenheit **anywhere** and run `fhstage0.exe <path t
       untested: on the owner's list below.
 - [ ] Opportunity: Fahrenheit's game-styled settings UI (`FhSettingProvider` with the FFX-styled renderer,
       `docs/design/settings.md`) for the "simple player settings page" backlog item. Deferred (below).
+
+## Fahrenheit's rules for mod authors (fh-compliance, 0.2.0-alpha.1)
+
+Branch `fh-compliance`, 20 Dec 2026. Upstream's guides for mod authors at v1.0.0 (`docs/guides/guide-error-reporting.md`,
+`guide-distribution.md`, `guide-compat.md`, `guide-install.md`, `guide-support.md`; `docs/design/install-structure.md`,
+`mod-structure.md`, `manifests.md`, `state.md`, `startup.md`), checked item by item. `tests/pins.py`, section
+"fh-compliance", pins each.
+
+- [x] **Ship the mod's pdb** (guide-distribution, mod-structure: "required to properly analyze crashes"). `ffxvr.pdb` is in
+      the release zip and the mod manager's zip, and `install-mod.ps1` installs it next to `ffxvr.dll` (build-mod's
+      deploy already copied it). No personal paths: `ffxvr.csproj` sets `PathMap` (the repository root to `/_/`) and
+      `EnableSourceLink=false`; the native project links with `/PDBALTPATH:%_PDB%` (it embedded the full
+      `bin\Win32\Release\ffxvr_native.pdb` path before). `package-release.ps1` refuses to package on the builder's user
+      folder or a `\Users\` path in any file of the mod folder (`openxr_loader.dll`, prebuilt by Khronos: a note only),
+      or a drive-rooted pdb path in our DLLs, and prints what it scanned.
+- [x] **No exception handlers or error reporting of our own** (guide-error-reporting), the part about handlers we
+      install: the managed `UnhandledException` / `FirstChanceException` subscriptions (`crash_log.cs`) and the native
+      CRT handlers (`_set_invalid_parameter_handler`, `std::set_terminate`, `_set_purecall_handler`, `signal(SIGABRT)`:
+      `crash_hooks_install`) are developer-only: `diag_crash_lastwords` (default 0, F8 > Developer > Logging & status,
+      next launch; `set-logging.ps1` Release 0, Dev 1). Off, neither DLL installs anything; the native flag rides on
+      `ffxvr_log_config`'s first argument (value 2) before `ffxvr_init`. There was never a `SetUnhandledExceptionFilter`
+      or a vectored handler (a pin keeps it so). The six `__try` blocks: not in this round (below, "Deferred").
+- [x] **`--extdbg` never in production** (guide-error-reporting). No player doc advises it; `docs/setup.md` and
+      INSTALL-ALPHA name it only as "never in normal play" (a pin checks every doc and script).
+- [x] **Logs in the session's logs folder** (install-structure, "logs": one folder per session, one log per module plus
+      the framework's; zip the folder for a bug report). Ours: `ffxvr_diag.log`, `ffxvr_native.log`, `ffxvr_trace.log`,
+      `ffxvr_stacks.log`, `ffxvr_frame.log`, `ffxvr_frame_auto.log`, `ffxvr_cbdump_NN.txt` go to
+      `<fahrenheit>\logs\<yyyyMMdd_HHmmss>\` (found by `log_dir.cs`, handed to the native DLL by `ffxvr_log_dir`, ABI 80,
+      before its first line); `.prev.log` rotation removed. Captures and assets stay in the mod folder. `run-ffx.ps1`
+      zips the session's folder, `check-setup.ps1` reads it, the docs say "send the zip of the session's folder".
+- [x] **RivaTuner, Special K, administrator** (guide-compat): the Detours setting, `UseCrashHandler` off, mainline Special
+      K not UnX, never elevated: in `check-setup.ps1`'s notes (and a FAIL for a `RUNASADMIN` compatibility flag on
+      `FFX.exe` or `fhstage0.exe`), README.md, the zip's README, `docs/setup.md`.
+- [x] **Distribution layout and never Fahrenheit's DLLs** (guide-distribution): `dist\ffxvr.zip`, one `ffxvr\` folder
+      with the manifest, json files, DLL, pdb and our supplementary files, for the mod manager; the packaging refuses a
+      Fahrenheit file. `docs/release.md` says what a manager user loses.
+- [ ] **State and settings** (state.md: "never store your mod's data ... in arbitrary other files"; install-structure:
+      settings in `config\`). `ffxvr.ini`, `bone_labels.txt` and the hand calibration still live in the mod folder.
+      Deferred: the settings migration (below).
 
 ## Verify after the move
 
@@ -206,7 +246,13 @@ checks): **they have not run yet.** First, for Phase 2:
 - [ ] The VR controllers at startup with no PC controller (xipad), on Quest/VDXR and, if a tester can, the Steam Frame.
 - [ ] Overdrives: Lulu's circles, Auron's targets with the sword, Tidus's swing with the sword.
 - [ ] Saves: Fahrenheit's save screen, `import-steam-saves.ps1`.
-- [ ] A forced crash (developer) reaches upstream's error log and ours.
+- [ ] A forced crash (developer) reaches upstream's error log, and ours only with `diag_crash_lastwords=1`.
+- [ ] fh-compliance (0.2.0-alpha.1): build (the MSVC and dotnet lines listed in the branch's report); `package-release.ps1`
+      passes its path scan and prints `ffxvr_native.pdb` and `/_/...ffxvr.pdb` as the pdb paths; install from the zip
+      (`ffxvr.pdb` beside `ffxvr.dll`); one run: `ffxvr_diag.log` and `ffxvr_native.log` in
+      `fahrenheit\logs\<session>\` beside `FFXVR.FFXVRModule.log` (its first line says so), nothing new of them in the
+      mod folder, `Play.cmd` names and zips the folder; `Check setup.cmd` shows "Session logs"; `ffxvr.zip` through
+      the mod manager (*Mods > Install Mod*) into a copy of the setup, the mod enabled there, Play.
 - [ ] Every scratch suite chain (`resfix_chk/run_all.sh --suites`, `odsword_chk`, `extras_chk`, `setup_chk`, `xipad_chk`,
       `xrbind_chk`), with the pins for ".NET 10" and the Fahrenheit version updated.
 
@@ -226,13 +272,18 @@ Not part of the move. Each waits for a reason given here.
   (`fr_kernel_copy`), then remove the six blocks with no new crash path. Under stage 0 a fault inside them writes a
   crash log and a dump before our handler runs; that does not make them acceptable: Fahrenheit's guide asks mods not to
   install SEH handlers at all, so they go (not in 0.2.0-alpha.1's compliance round, which only marks them).
-- **Shipping `ffxvr.pdb`.** Upstream's distribution guide lists it for crash analysis. Only with path mapping in the
-  build (no local paths, no user name in the pdb or the DLL), and a pin for that.
+- ~~**Shipping `ffxvr.pdb`.**~~ Done in 0.2.0-alpha.1 (above). **Shipping `ffxvr_native.pdb`** too: the native DLL
+  already names only its file name (`/PDBALTPATH`); before shipping it, check what else a native pdb holds (source
+  paths, the build machine's include paths: `/pathmap` or `/d1trimfile` for MSVC) and extend the path scan.
+- **Settings and state in Fahrenheit's places.** `ffxvr.ini` (and `bone_labels.txt`, the hand calibration) are in the
+  mod folder; upstream's `state.md` says a mod's data belongs in its global or local state, and install-structure puts
+  mod settings under `config\`. Moving them needs a migration of every existing `ffxvr.ini` and changes to the tools
+  that edit it (`set-logging.ps1`, `install-mod.ps1 -ResetLogging`, `check-setup.ps1`); and F7's settings API is not
+  usable for us yet (the F7 item above).
 - **`_NO_DEBUG_HEAP=1` for the game.** Stage 0 starts the game as a debugger, which turns the Windows debug heap on.
   Upstream fixed that on its main in #457, after 1.0.0; it arrives with the next 1.0.x. Not set by `run-ffx.ps1`
   meanwhile, so the performance numbers stay comparable.
-- **A standalone mod zip for Fahrenheit's mod manager** (`ffxvr-<version>.zip` with the mod folder alone). Today the
-  manager can take `mod\ffxvr\ffxvr.manifest.json` from the player zip.
+- ~~**A standalone mod zip for Fahrenheit's mod manager.**~~ Done in 0.2.0-alpha.1: `ffxvr.zip` (above).
 - **Linux / Proton.** Upstream documents it; we do not test it. The tools are Windows PowerShell.
 - Also: finding Fahrenheit automatically outside the game folder (today: one override); starting through `fhstart`;
   retiring `import-steam-saves.ps1` and `install-texture-pack.ps1` in favour of the manager's own "Transfer Saves from
@@ -248,10 +299,10 @@ To ask in Fahrenheit's #mod-help (its error-reporting guide prefers that to GitH
    vectored handler and no unhandled-exception filter, but has six frame-based `__try` / `__except` blocks around reads
    that are checked first (and one interlocked write). Stage 0 sees the first-chance exception before them anyway. Does
    such a block count? (We plan to remove them either way: "Deferred".)
-2. **Our own last-words logging.** The managed unhandled-exception and first-chance log lines and the native CRT
-   handlers write to our own log. A fail-fast exit (0xC0000409) reaches stage 0 only as a second-chance event, which it
-   skips, so it leaves no crash log: ours is then the only trace. Does that count as an "alternate error reporting
-   system"? Could stage 0 log second-chance fail-fasts?
+2. **Our own last-words logging** (developer-only and off by default since 0.2.0-alpha.1). The managed
+   unhandled-exception and first-chance log lines and the native CRT handlers write to our own log. A fail-fast exit
+   (0xC0000409) reaches stage 0 only as a second-chance event, which it skips, so it leaves no crash log: ours was then the
+   only trace. Could stage 0 log second-chance fail-fasts, so that a developer needs no handler of his own either?
 3. **The commit stops at the first hook that fails** (`chain_finalize`), and since #414 every mod's hooks are applied
    before the runtime's own. One failing hook of any mod then leaves the runtime's hooks out (saves, file loading, the
    overlay), and `boot()` does not look at the result. Reported as a fact; we guard our side (the hook guard).
@@ -259,5 +310,7 @@ To ask in Fahrenheit's #mod-help (its error-reporting guide prefers that to GitH
    close events (or an `is_open`) for the F7 screen, and a way to open it from a mod or a pad.
 5. **The Visual C++ check in the mod manager** compares major, minor and build one by one, so a later 14.60 with a
    build number below 37029 would be reported as too old. (We compare them as one version.)
-6. **A mod's own log and config paths.** `FhModulePaths` is internal: is there a public way for a mod to put its own
-   files into `logs\<session>\` and `config\`?
+6. **A mod's own log and config paths.** `FhModulePaths` and `FhFinder.Logs` are internal: is there a public way for a
+   mod to put its own files into `logs\<session>\` and `config\`? (0.2.0-alpha.1 finds the session folder itself: the
+   newest `logs\yyyyMMdd_HHmmss` holding its module log, not older than the process. A public property would replace
+   that search.)
