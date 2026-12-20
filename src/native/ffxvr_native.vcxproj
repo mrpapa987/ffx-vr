@@ -61,6 +61,10 @@
     <Link>
       <SubSystem>Windows</SubSystem>
       <GenerateDebugInformation>true</GenerateDebugInformation>
+      <!-- Only the pdb's file name goes into the DLL's debug directory, not the full path of bin\Win32\Release\ on the PC
+           that built it (the linker's default). A debugger still finds ffxvr_native.pdb beside the DLL or on a symbol path.
+           (ffxvr_native.pdb itself is not shipped yet: docs\fahrenheit-1.0.md, "Deferred".) -->
+      <AdditionalOptions>/PDBALTPATH:%_PDB% %(AdditionalOptions)</AdditionalOptions>
       <AdditionalDependencies>d3d11.lib;dxgi.lib;psapi.lib;ole32.lib;windowscodecs.lib;%(AdditionalDependencies)</AdditionalDependencies>
     </Link>
   </ItemDefinitionGroup>

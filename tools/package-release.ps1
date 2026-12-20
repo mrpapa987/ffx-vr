@@ -12,7 +12,8 @@
 #       TESTING.md             docs\tester-checklist.md (its image links img/ -> docs/img/): what a tester tries and sends back
 #       LICENSE, THIRD-PARTY-NOTICES
 #       docs\img\              controls.png, controls-chords.png (the controller diagrams the README and TESTING.md show)
-#       mod\ffxvr\             ffxvr.dll (+ deps/runtimeconfig/manifest json), ffxvr_native.dll,
+#       mod\ffxvr\             ffxvr.dll (+ deps/runtimeconfig/manifest json), ffxvr.pdb (0.2.0-alpha.1: Fahrenheit's
+#                              distribution guide asks for it, to read crash dumps; path-mapped, see below), ffxvr_native.dll,
 #                              openxr_loader.dll, hands\generic-glove\ and hands\generic\ (our generic hand packs, MIT:
 #                              an allowlist, tools\paths.ps1 $FfxvrHandPacks; a guard below fails on anything else there)
 #       tools\                 install-mod.ps1 (from packaging\), check-setup.ps1, paths.ps1, run-ffx.ps1, import-hands.ps1 and
@@ -31,8 +32,11 @@
 #                              skipped with a note, never a failure. -NoArt skips it.
 #
 # Fahrenheit and FFX-60fps are NOT included: they are separate projects with their own licences
-# and releases (see docs\release.md). No settings, logs, captures or .pdb files are included, and
-# nothing is taken from the game folder: everything comes from this repository's build output.
+# and releases (see docs\release.md); no Fahrenheit DLL either (its distribution guide: never ship it). No settings, logs or
+# captures are included, and nothing is taken from the game folder: everything comes from this repository's build output.
+# ffxvr.pdb is included; ffxvr_native.pdb is not (yet: docs\fahrenheit-1.0.md, "Deferred"). Before zipping, every file of
+# the mod folder is scanned for a personal path (the builder's user folder, any \Users\ path; and the path each DLL gives
+# for its pdb): a hit stops the package (ffxvr.csproj's PathMap and the native project's /PDBALTPATH keep them out).
 # Never FMV depth (fmvdepth\, *.fvd) or previews: they are made on a player's PC from the game's videos (a guard below
 # fails the package if any turns up). The FMV depth converter itself (convert-fmv-depth.ps1, tools\fmvdepth\'s .py files by
 # name) is in the zip from 0.2.0-alpha.1: it downloads Video-Depth-Anything's code and Small weights (Apache-2.0) and PyTorch
@@ -97,7 +101,7 @@ if ($mgd.Count -eq 0) { Fail "no Release $modId.dll with a manifest under src\ma
 $mgdDir = $mgd[0].DirectoryName
 Write-Host "Mod files from: $mgdDir"
 if ($mgd.Count -gt 1) { Write-Host ('  (also found, older: ' + (($mgd | Select-Object -Skip 1 | ForEach-Object { $_.DirectoryName }) -join '; ') + ')') }
-$mgdFiles = @("$modId.dll", "$modId.deps.json", "$modId.runtimeconfig.json", "$modId.manifest.json")
+$mgdFiles = @("$modId.dll", "$modId.pdb", "$modId.deps.json", "$modId.runtimeconfig.json", "$modId.manifest.json")
 foreach ($f in $mgdFiles) {
     if (-not (Test-Path (Join-Path $mgdDir $f))) { Fail "$f missing from $mgdDir" }
 }
@@ -265,14 +269,75 @@ if (-not (Test-Path -LiteralPath $checklist)) { Fail 'docs\tester-checklist.md i
 $testing = [IO.File]::ReadAllText($checklist).Replace('](img/', '](docs/img/')
 [IO.File]::WriteAllText((Join-Path $root 'TESTING.md'), $testing, (New-Object Text.UTF8Encoding $false))
 
-# A personal folder baked into a binary (a debug-info path such as C:\Users\<name>\...) would
-# ship with it. Repository-relative build paths are fine; user-profile ones are worth a look.
-foreach ($b in Get-ChildItem $modDst -File -Filter *.dll) {
-    $bytes = [IO.File]::ReadAllBytes($b.FullName)
-    $text  = [Text.Encoding]::ASCII.GetString($bytes) + [Text.Encoding]::Unicode.GetString($bytes)
-    $hits  = [regex]::Matches($text, '[A-Za-z]:\\Users\\[^\\\x00]{1,40}\\') | ForEach-Object { $_.Value } | Sort-Object -Unique
-    if ($hits) { Write-Host ("WARNING: {0} contains {1}" -f $b.Name, ($hits -join ', ')) }
+# ---------------------------------------------------------------- no personal paths (0.2.0-alpha.1)
+# A folder of the PC that built the mod must never ship inside a binary: the pdb's source file names, the pdb path a DLL
+# names in its debug directory, [CallerFilePath] strings. ffxvr.csproj maps the repository to /_/ (PathMap) and the native
+# project names only its pdb's file name (/PDBALTPATH); this checks the result, over every file of mod\ffxvr\ (the same
+# files go into the mod manager's zip below). Read as bytes three ways: Latin-1 (ASCII and UTF-8 text), and UTF-16 from an
+# even and from an odd offset (the DLL's user-string heap is not aligned). Searched for:
+#   - the builder's user folder ($env:USERPROFILE), with \ or /, any letter case: a hit stops the package, in any file;
+#   - any \Users\<name>\ path (C:\Users\..., \Users\..., /Users/...): stops the package in our own files; in
+#     openxr_loader.dll (Khronos's prebuilt binary from NuGet, shipped as it is: not built on this PC) it is only reported;
+#   - in a portable pdb a path is also stored split into its parts, each a length-prefixed string: the parts "Users" and
+#     the user folder's own name are looked for that way too (pdb files only: ffxvr.dll names its author, which may be the
+#     same word as a Windows user name);
+#   - the pdb path in each DLL's debug directory (CodeView "RSDS"): printed; a full local path (a drive letter, \\server)
+#     in one of our two DLLs stops the package.
+$l1 = [Text.Encoding]::GetEncoding(28591)
+$profileDir = "$env:USERPROFILE".TrimEnd('\', '/')
+$profileLeaf = ''
+if ($profileDir) { $profileLeaf = Split-Path -Leaf $profileDir }
+$ourBins = @("$modId.dll", "$modId.pdb", 'ffxvr_native.dll')
+$pathHits = New-Object System.Collections.Generic.List[string]
+Write-Host ''
+Write-Host "[paths] scanning mod\$modId\ for personal paths (your user folder: $(if ($profileDir) { $profileDir } else { 'unknown' }); any \Users\ path)"
+foreach ($f in @(Get-ChildItem -LiteralPath $modDst -Recurse -File)) {
+    $rel = $f.FullName.Substring($modDst.Length + 1)
+    $bytes = [IO.File]::ReadAllBytes($f.FullName)
+    $texts = @($l1.GetString($bytes), [Text.Encoding]::Unicode.GetString($bytes))
+    if ($bytes.Length -gt 1) { $texts += [Text.Encoding]::Unicode.GetString($bytes, 1, $bytes.Length - 1) }
+    $found = New-Object System.Collections.Generic.List[string]
+    $generic = New-Object System.Collections.Generic.List[string]
+    foreach ($t in $texts) {
+        if ($profileDir) {
+            foreach ($p in @($profileDir, ($profileDir -replace '\\', '/'))) {
+                if ($t.IndexOf($p, [StringComparison]::OrdinalIgnoreCase) -ge 0) { if (-not $found.Contains("your user folder ($p)")) { $found.Add("your user folder ($p)") } }
+            }
+        }
+        foreach ($m in [regex]::Matches($t, '(?i)(?:[A-Za-z]:)?[\\/]Users[\\/][^\\/\x00-\x1F]{1,40}[\\/]')) {
+            if (-not $generic.Contains($m.Value)) { $generic.Add($m.Value) }
+        }
+    }
+    if ($f.Extension -ieq '.pdb') {
+        $t = $texts[0]
+        if ($t.IndexOf("$([char]5)Users", [StringComparison]::OrdinalIgnoreCase) -ge 0) { $generic.Add('a path part "Users"') }
+        if ($profileLeaf -and $profileLeaf.Length -lt 128) {
+            $leaf8 = $l1.GetString([Text.Encoding]::UTF8.GetBytes($profileLeaf))
+            if ($leaf8.Length -lt 128 -and $t.IndexOf("$([char]($leaf8.Length))$leaf8", [StringComparison]::OrdinalIgnoreCase) -ge 0) { $found.Add("a path part named like your user folder ($profileLeaf)") }
+        }
+    }
+    $own = $ourBins -contains $rel
+    $cv = ''
+    if (@('.dll', '.exe') -contains $f.Extension.ToLowerInvariant()) {
+        $mc = [regex]::Match($texts[0], 'RSDS[\s\S]{20}([\x20-\x7E]{1,259}?\.[Pp][Dd][Bb])\x00')
+        $cv = if ($mc.Success) { $mc.Groups[1].Value } else { '(none)' }
+        if ($own -and $mc.Success -and $cv -match '^([A-Za-z]:|[\\/]{2})') { $found.Add("a full local pdb path ($cv)") }
+    }
+    $line = '  {0,-40} {1,12:N0} bytes' -f $rel, $bytes.Length
+    if ($cv) { $line += "   pdb named in it: $cv" }
+    Write-Host $line
+    foreach ($h in $found) { $pathHits.Add("${rel}: $h") }
+    if ($generic.Count -gt 0) {
+        if ($own -or $rel -notlike '*.dll') { foreach ($h in $generic) { $pathHits.Add("${rel}: $h") } }
+        else { Write-Host ('    note: {0} (a third-party binary, shipped as it is; not built on this PC): {1}' -f $rel, ($generic -join ', ')) }
+    }
 }
+if ($pathHits.Count -gt 0) {
+    foreach ($h in $pathHits) { Write-Host "  FOUND  $h" }
+    Fail ("a personal path is in the mod's files (above). Build again with tools\build-mod.ps1 (ffxvr.csproj's PathMap, the native " +
+          "project's /PDBALTPATH) from a clean bin\ and obj\; for another file, find where it comes from.")
+}
+Write-Host '[paths] none found'
 
 # ---------------------------------------------------------------- zip
 New-Item -ItemType Directory -Force -Path $OutDir | Out-Null

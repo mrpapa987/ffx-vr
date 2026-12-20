@@ -35,4 +35,26 @@
         -->
         <FhManifestFlags>NONE</FhManifestFlags>
     </PropertyGroup>
+
+    <!--
+      ffxvr.pdb ships with the mod (Fahrenheit's distribution guide: it is what makes a crash readable), so neither it nor
+      ffxvr.dll may name a folder of the PC that built them. Fahrenheit.Sdk makes a portable pdb (DebugType portable).
+      - PathMap: the compiler writes every path under this repository as /_/... instead: the source file names in the
+        pdb, the pdb's own path in the DLL's debug directory, and every [CallerFilePath] string compiled into the DLL
+        (Fahrenheit's FhLogger takes one on each log call). The key is the repository root, with its trailing slash.
+        (ContinuousIntegrationBuild + DeterministicSourcePaths would do the mapping from git's SourceRoot instead, but
+        they stop the build with an error when there is no git checkout, e.g. a source zip: this works either way.)
+      - EnableSourceLink false: Source Link (on by default in the .NET SDK) writes a table into the pdb keyed by the
+        local repository path; with the documents already mapped to /_/ it would only add that path. Git is still asked
+        for the commit (EnableSourceControlManagerQueries), which the SDK appends to the informational version that the
+        F8 overlay and the logs show.
+      tools\package-release.ps1 refuses to package a pdb or DLL that names the builder's user folder or any \Users\ path.
+    -->
+    <PropertyGroup>
+        <FfxvrRepoRoot>$([System.IO.Path]::GetFullPath('$(MSBuildThisFileDirectory)..\..\'))</FfxvrRepoRoot>
+        <PathMap>$(FfxvrRepoRoot)=/_/</PathMap>
+        <Deterministic>true</Deterministic>
+        <EnableSourceLink>false</EnableSourceLink>
+        <EnableSourceControlManagerQueries>true</EnableSourceControlManagerQueries>
+    </PropertyGroup>
 </Project>

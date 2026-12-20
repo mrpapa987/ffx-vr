@@ -958,6 +958,31 @@ check("od-sword2 round 5: the draw hook calls odst_draw only under the gate, and
       'if (g_odst_on) odst_draw(idx);' in native and 'inline int judge(const Pass& p, const Track& t, const Input& in)' in odst_h
       and 'plates_hide_auron' not in native + read('src/native/ffxvr_odbar.h') and 'g_odt_bg_hidden' not in native)
 
+# ---------------------------------------------------------------------------------------------------------------------
+# fh-compliance (0.2.0-alpha.1): Fahrenheit 1.0's rules for mod authors (its docs/guides/guide-error-reporting.md,
+# guide-distribution.md, guide-compat.md; docs/design/install-structure.md, mod-structure.md). docs/fahrenheit-1.0.md,
+# "Fahrenheit's rules for mod authors", says what was done.
+# ---------------------------------------------------------------------------------------------------------------------
+print()
+print("fh-compliance: Fahrenheit's rules for mod authors")
+
+# ---- A. ffxvr.pdb ships, with no personal path in it
+im = read('packaging/install-mod.ps1')
+vcx = read('src/native/ffxvr_native.vcxproj')
+m = re.search(r'\$mgdFiles\s*=\s*@\(([^)]*)\)', pr)
+check('A: the release zip ships ffxvr.pdb (package-release $mgdFiles) and Install.cmd installs it (install-mod $files)',
+      bool(m) and '"$modId.pdb"' in m.group(1) and re.search(r"\$files = @\('ffxvr\.dll', 'ffxvr\.pdb',", im) is not None
+      and "'ffxvr.pdb'" in read('tools/check-setup.ps1'))
+check('A: ffxvr.csproj maps the repository to /_/ (PathMap from the repository root) and writes no Source Link table',
+      re.search(r"<FfxvrRepoRoot>\$\(\[System\.IO\.Path\]::GetFullPath\('\$\(MSBuildThisFileDirectory\)\.\.\\\.\.\\'\)\)</FfxvrRepoRoot>", csproj) is not None
+      and '<PathMap>$(FfxvrRepoRoot)=/_/</PathMap>' in csproj and '<EnableSourceLink>false</EnableSourceLink>' in csproj)
+check('A: the native DLL names only its pdb\'s file name (/PDBALTPATH:%_PDB%), and ffxvr_native.pdb is not shipped',
+      '/PDBALTPATH:%_PDB%' in vcx and 'ffxvr_native.pdb' not in re.sub(r'(?m)^\s*#.*$', '', pr) and 'ffxvr_native.pdb' not in im)
+check('A: package-release refuses a personal path in any file of the mod folder ($env:USERPROFILE, \\Users\\, the pdb\'s path parts, the CodeView path)',
+      '$env:USERPROFILE' in pr and "[regex]::Matches($t, '(?i)(?:[A-Za-z]:)?[\\\\/]Users[\\\\/]" in pr and '$([char]5)Users' in pr
+      and "'RSDS" in pr and '$pathHits.Count -gt 0' in pr and 'a personal path is in the mod' in pr
+      and 'WARNING: {0} contains {1}' not in pr)
+
 print()
 print('FAILED: %d check(s)' % fails if fails else 'All pins pass')
 sys.exit(1 if fails else 0)

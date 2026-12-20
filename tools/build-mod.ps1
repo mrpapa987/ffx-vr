@@ -246,6 +246,12 @@ if (-not $dll) {
 
 $outDir = $dll.Directory.FullName
 Log "[managed] $outDir"
+# ffxvr.pdb goes with ffxvr.dll (0.2.0-alpha.1; Fahrenheit's guides: it is what makes a crash dump readable): the deploy
+# below copies it with the rest of the build output, and package-release ships it. ffxvr.csproj's PathMap keeps this PC's
+# folders out of it.
+if (-not (Test-Path -LiteralPath (Join-Path $outDir "$modId.pdb"))) {
+    Log "WARNING: no $modId.pdb next to $modId.dll in $outDir (package-release needs it)."
+}
 
 if ($NoDeploy) {
     Log ''

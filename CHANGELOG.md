@@ -77,6 +77,14 @@ Your `ffxvr.ini` is kept.
   Fahrenheit kept elsewhere can be named with `FFXVR_FH_DIR` or `$FfxvrFhOverride` in `tools\paths.local.ps1`; every
   tool then uses it, and stops with a message if `bin\fhstage0.exe` is not there.
 
+### Fahrenheit's rules for mod authors
+
+FFX VR now follows what Fahrenheit 1.0's guides ask of a mod (error reporting, distribution, compatibility).
+
+- **`ffxvr.pdb` ships with the mod** and is installed next to `ffxvr.dll` (Fahrenheit's guides: it is what makes a crash
+  readable). It holds no folder of the PC it was built on: the build maps the source folder to a neutral one, and the
+  packaging stops if the pdb or a DLL names a user folder.
+
 ### Fixed
 
 - **A hook that fails could stop Fahrenheit's own hooks.** Fahrenheit 1.0 starts its own runtime after the mods and stops
