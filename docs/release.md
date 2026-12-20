@@ -325,9 +325,9 @@ release. You still do steps 1 (the version and the CHANGELOG entry), 2 (the chec
 2. **Checks.** The pins with the release switch exit 0: `FFXVR_RELEASE=1 python3 tests/pins.py` (Git Bash or WSL; in
    PowerShell `$env:FFXVR_RELEASE = '1'; python tests/pins.py`). It needs only Python 3: the versions, the Fahrenheit
    zip name, the prerequisites and the docs agree, and every tools `.ps1` passes its static checks; with
-   `FFXVR_RELEASE=1` a placeholder still in a doc (a one-token `NAME_TBD`, such as the `FFX60FPS_VERSION_TBD` once used
-   for the FFX-60fps version) is a FAIL instead of a SKIP. Also `bash tests/odsword/run.sh` (g++). Section 5's printf greps print
-   nothing but the known hits; `git status` is clean; `git ls-files` has nothing
+   `FFXVR_RELEASE=1` a placeholder still in a doc (one token in capitals ending in `_TBD`, such as the one once used
+   for the FFX-60fps version) is a FAIL instead of a SKIP. Also `bash tests/odsword/run.sh` (g++). Section 5's printf
+   greps print nothing but the known hits; `git status` is clean; `git ls-files` has nothing
    new that should not be public (no art, no game data, no personal paths); the docs' relative links and image paths
    resolve; every F8 label the docs quote is in the code.
 3. **Build and try it** on the game PC (`tools\build-mod.ps1`).
