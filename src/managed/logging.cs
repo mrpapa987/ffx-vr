@@ -24,7 +24,7 @@ public sealed unsafe partial class FFXVRModule {
     private bool _diag_verbose = false;        // ini diag_verbose (default 0; an ini older than rev 2 without the key reads 1: settings_migrate)
     private bool _diag_verbose_read;           // the launch read saw the key (settings_migrate)
     private const int k_log_cap_mb = 4, k_log_cap_verbose_mb = 64;
-    private int _log_pushed = -1;              // the (diag_verbose, cap) last sent to native, as verbose | cap << 1 (-1: not yet)
+    private int _log_pushed = -1;              // the (flags, cap) last sent to native, as flags | cap << 2 (flags: 1 diag_verbose, 2 diag_crash_lastwords at launch; -1: not yet)
     private int _log_cap_max;                  // review S2: the highest cap sent this session; never lowered (see log_push)
     private int _diag_on_n;                    // diag_on().Count, refreshed with the F8 header (menu.cs menu_refresh)
     private bool _log_hello_done;

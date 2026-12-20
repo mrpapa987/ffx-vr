@@ -107,6 +107,10 @@ FFX VR now follows what Fahrenheit 1.0's guides ask of a mod (error reporting, d
   zip too for `Check setup.cmd` and `Play.cmd`. `Install.cmd` stays the tested way.
 - **`Play.cmd` zips that folder for you** when the game closes (`logs\run-<date>-<time>-fahrenheit-logs-<session>.zip`)
   and names it; `Check setup.cmd` names the newest session in which FFX VR ran and reads FFX VR's logs there.
+- **Not done yet** (`docs/fahrenheit-1.0.md`, "Deferred"): the native DLL still guards six memory reads with
+  exception blocks of its own (`__try`), which Fahrenheit's guide also asks mods not to use; they go in a later release.
+  `ffxvr_native.pdb` is not shipped yet. `ffxvr.ini` and the other settings files stay in the mod folder, not in
+  Fahrenheit's `config\` folder.
 
 ### Fixed
 
