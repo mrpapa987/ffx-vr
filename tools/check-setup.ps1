@@ -12,7 +12,7 @@
 # runtime and the Visual C++ Redistributable: x86 a FAIL when missing, x64 a WARN); the 32-bit OpenXR runtime and implicit
 # API layers; the installed mod (files, version against this zip, the load order, where its settings are and whether the old
 # ffxvr.ini was moved, diagnostics left on); Fahrenheit's newest session log and FFX VR's (a hook that could not be
-# installed) and its newest crash log; FFX-60fps (found or not, fps=, its
+# installed) and its newest crash log; FFX-60fps (found or not, fps=, CFG-MENU, its
 # dbghelp.dll loader); GameSetting.ini (V-Sync, the resolution); the Virtual Desktop Streamer; RivaTuner (RTSS) running,
 # and Special K running or its SpecialK32.dll in the game folder (an INFO line is always printed, found or not; a
 # Special K DLL in the game folder under another name is not detected); the PC's game controllers (GitHub #4: one that
@@ -35,10 +35,11 @@ param([switch]$FromInstaller, [switch]$NoSave, [switch]$DefineOnly)
 $ErrorActionPreference = 'Continue'
 . (Join-Path $PSScriptRoot 'paths.ps1')
 
-# FFX-60fps (review m5): FFX VR was tested with the developer's own build of 18 Oct 2026, which no tester can have (a rebuild
-# differs byte for byte), so the check reports what is there and warns only with evidence: the last run's crash in it.
-# 20 Dec 2026: a tester (issue #3) found that the public pre-release 0.4 (17 Oct 2026) works; the note names it.
-$CsFps60Note = "optional; if the game closes at startup with it, a tester found that FFX-60fps pre-release 0.4 (17 Oct 2026) works: use it for now, or play without FFX-60fps (README.md, section 3)"
+# FFX-60fps (review m5): the check cannot tell one FFX-60fps version from another, so it reports what is there. 21 Dec 2026:
+# its startup crash under Fahrenheit (the testers' 0xC0000005) comes from its CFG-MENU row, on by default (tools\paths.ps1,
+# above Get-FfxvrFps60CfgMenu); CFG-MENU=0 under [rows] in fps60.ini avoids it, so that line is checked (read only: the
+# file is never written here). The developer ran FFX-60fps 0.13 that way with FFX VR on 20 Dec 2026.
+$CsFps60Note = "optional; tested with FFX-60fps 0.13 and CFG-MENU=0 under [rows] in its fps60.ini (README.md, section 3)"
 $CsSteamAppId = '359870'   # FINAL FANTASY X/X-2 HD Remaster
 
 # ---------------------------------------------------------------- the Windows-only calls (replaced by the unit test)
@@ -545,6 +546,7 @@ function Invoke-FfxvrSetupCheck {
     # -------- FFX-60fps
     Write-CsSection 'FFX-60fps'
     $fpsVal = 0
+    $cfgMenu = ''   # CFG-MENU in fps60.ini, for the last run's crash below: off | on | unset ('' not checked)
     if ($game) {
         $fdll = Join-Path $game 'fps60_ffx.dll'; $dbg = Join-Path $game 'dbghelp.dll'; $fini = Join-Path $game 'fps60.ini'
         $haveF = Test-Path -LiteralPath $fdll; $haveD = Test-Path -LiteralPath $dbg
@@ -572,6 +574,25 @@ function Invoke-FfxvrSetupCheck {
                 if ($fpsVal -gt 0) { Add-CsResult INFO 'fps60.ini' "fps=${fpsVal}: suits $suit" }
                 else { Add-CsResult WARN 'fps60.ini' 'no fps= value' 'set fps=90 in fps60.ini (or: .\tools\game-settings.ps1 -Profile vr -Fps 90)' }
             } else { Add-CsResult WARN 'fps60.ini' 'missing next to FFX.exe (FFX-60fps runs with its defaults)' 'copy fps60.ini from the FFX-60fps release and set fps=90' }
+            # CFG-MENU (FFX-60fps's own rows in the game's Config page; on unless [rows] says CFG-MENU=0): with it on, those
+            # rows start too early under Fahrenheit and the game closes at startup. Read as FFX-60fps reads it (paths.ps1).
+            $cfgFix = 'set CFG-MENU=0 under [rows] in fps60.ini in the game folder, or run Install.cmd, which offers to do it'
+            $cfgNote = "FFX-60fps's own rows then leave the game's Config page; its settings stay in fps60.ini (README.md, section 3)"
+            $cfgWhy = "with it on, FFX-60fps's Config-page rows start too early under Fahrenheit and the game closes at startup"
+            if (-not (Test-Path -LiteralPath $fini)) { $cfgMenu = 'unset'; Add-CsResult WARN 'CFG-MENU' "on (no fps60.ini, and on is FFX-60fps's default): $cfgWhy" $cfgFix $cfgNote }
+            else {
+                $cmi = Read-FfxvrFps60Ini $fini
+                if ($null -eq $cmi.Text) { Add-CsResult WARN 'CFG-MENU' "fps60.ini could not be read ($($cmi.Error))" 'close the game, then check again' }
+                else {
+                    $cmr = Get-FfxvrFps60CfgMenu $cmi.Text
+                    $cfgMenu = $cmr.State
+                    if ($cmi.Utf16) { $cfgFix = 'set CFG-MENU=0 under [rows] in fps60.ini in the game folder (in Notepad: the file is UTF-16, which Install.cmd does not edit)' }
+                    if ($cmr.State -eq 'off') { Add-CsResult PASS 'CFG-MENU' "off (CFG-MENU=$($cmr.Value) under [rows] in fps60.ini)" }
+                    elseif ($cmr.State -eq 'on') { Add-CsResult WARN 'CFG-MENU' "on (CFG-MENU=$($cmr.Value) under [rows] in fps60.ini): $cfgWhy" $cfgFix $cfgNote }
+                    elseif ($cmr.Found) { Add-CsResult WARN 'CFG-MENU' "on (CFG-MENU=$($cmr.Value) in fps60.ini is not a number, so FFX-60fps uses its default, on): $cfgWhy" $cfgFix $cfgNote }
+                    else { Add-CsResult WARN 'CFG-MENU' "on (fps60.ini has no CFG-MENU line under [rows], and on is FFX-60fps's default): $cfgWhy" $cfgFix $cfgNote }
+                }
+            }
         }
     } else { Add-CsResult INFO 'FFX-60fps' 'not checked: no game folder' }
 
@@ -678,7 +699,10 @@ function Invoke-FfxvrSetupCheck {
         elseif ($code -eq '0xC0000005' -and $t -match 'fps60_ffx!' -and $game -and -not (Test-Path -LiteralPath (Join-Path $game 'fps60_ffx.dll'))) {
             Add-CsResult INFO 'Run log' "$ran ended with $code in FFX-60fps, which is not installed now: start the game again"
         } elseif ($code -eq '0xC0000005' -and $t -match 'fps60_ffx!') {
-            Add-CsResult $rl 'Run log' "$ran ended with $code (an access violation) in FFX-60fps (fps60_ffx! in the stack)" "FFX-60fps crashed the game: a tester found that FFX-60fps pre-release 0.4 works, so use that version for now, or move fps60_ffx.dll (and dbghelp.dll, its loader) out of the game folder and try again (README.md, section 3)"
+            # FFX-60fps's CFG-MENU row first (the known cause, above); moving FFX-60fps out is the second step.
+            $fpsFix = "set CFG-MENU=0 under [rows] in fps60.ini in the game folder (or run Install.cmd, which offers to do it): with CFG-MENU on, FFX-60fps's Config-page rows start too early under Fahrenheit and the game closes at startup. If it still closes, move fps60_ffx.dll (and dbghelp.dll, its loader) out of the game folder and try again (README.md, section 3)"
+            if ($cfgMenu -eq 'off') { $fpsFix = "CFG-MENU is off in fps60.ini now: if that run was before it was set, start the game again. If it still closes, move fps60_ffx.dll (and dbghelp.dll, its loader) out of the game folder, try again, and send that run log with a bug report (README.md, section 3)" }
+            Add-CsResult $rl 'Run log' "$ran ended with $code (an access violation) in FFX-60fps (fps60_ffx! in the stack)" $fpsFix
             if ($FromInstaller) { Write-CsLine '        note: that is the log of a run before this install, so it is a WARN here and does not count against the install' }
         } elseif ($code -eq '0xC0000409') {
             Add-CsResult WARN 'Run log' "$ran ended with $code (the game's resolution crash, if at the title)" 'install this release (its res-fix patches it); or set a size the display lists: .\tools\game-settings.ps1 -Profile vr (README.md, section 6)'
