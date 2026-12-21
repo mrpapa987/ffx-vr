@@ -13,8 +13,8 @@ time. `E8 <rel32 to X>` is a 5-byte `call X`; "rel32 only" means the `E8` stays 
 **Every code patch checks the bytes it expects first** (the call's target, and for most also the instructions around it)
 and leaves the site alone if they differ, with a line in `ffxvr_diag.log` (in Fahrenheit's session folder,
 `<game folder>\fahrenheit\logs\<session>\`). Import and vtable slots are not checked: whatever they held is kept and
-called (chained). Stubs that a patch points at stay in memory for the whole process (the DLL is pinned, or the stub has
-its own page), so a thread inside one is never left stranded.
+called (chained). Everything a patch points at stays in memory for the whole process (the DLL is pinned by the call-site
+patches and never unloaded; the generated stubs have pages of their own), so a thread inside one is never left stranded.
 
 **When.** *Init*: FFX VR's module `init`, before the game's entry point runs (no game code is running). *First frames*:
 once Fahrenheit's ImGui Direct3D 11 backend is up, from FFX VR's ImGui callback inside Fahrenheit's Present hook (the
