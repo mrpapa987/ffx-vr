@@ -226,7 +226,7 @@ FFX-60fps's source show:
   itself with `atexit`, which faults because the game's C runtime has not started yet. FFX-60fps catches the fault, but
   the game's logger is left half-built, so the game's next log line, on its own main thread, faults with no handler,
   and the game exits with 0xC0000005. Without Fahrenheit the entry point runs at once, long before FFX-60fps gets
-  there, which is why FFX-60fps alone does not show it.
+  there, which is why FFX-60fps alone does not show it (inferred: not tried here).
 - `CFG-MENU=0` under `[rows]` keeps the row from installing. Confirmed on the developer's PC on 20 Dec 2026: FFX-60fps
   0.13 with `CFG-MENU=0`, Fahrenheit 1.0.0 and FFX VR 0.2.0-alpha.1 at `fps=90` started and played with no problems
   (`fps60.log`: "row CFG-MENU OFF (ini)", "fps60 ready"). What it costs: FFX-60fps's rows in the game's Config page

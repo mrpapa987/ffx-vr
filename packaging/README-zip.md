@@ -196,8 +196,9 @@ smoothing between frames, which makes a big difference in VR. Install it per its
 `tools\game-settings.ps1 -Profile vr -Fps 90` sets that line for you.
 
 **Which version, and one setting:** FFX-60fps is optional. Use its latest release (from FFX-60fps's own page, linked
-above), and **set `CFG-MENU=0` in the `[rows]` section of `fps60.ini`** in the game folder: add the line under `[rows]`
-(or change the CFG-MENU line there if it has one), with the game closed. `Install.cmd` offers to do it for you (it asks
+above), and **set `CFG-MENU=0` in the `[rows]` section of `fps60.ini`** in the game folder: add the line under the
+`[rows]` line already in the file (or change the CFG-MENU line there if it has one; a second `[rows]` does not count,
+FFX-60fps reads only the first), with the game closed. `Install.cmd` offers to do it for you (it asks
 first, and keeps a copy of the file as `fps60.ini.ffxvr-bak`), and `game-settings.ps1 -Fps` sets it too. Why: with
 CFG-MENU on (FFX-60fps's default), its rows in the game's Config page start too early under Fahrenheit and the game
 closes at a white window right after starting. What you lose: FFX-60fps's rows in the game's Config page; its settings
