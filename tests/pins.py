@@ -772,20 +772,40 @@ check('Get-FfxvrLoadOrder compares trimmed and ordinal, writes back exactly the 
 # copy over the case table in the comment above them (the same table is in tools/selftest-paths.ps1). In a cell, | is
 # CRLF, ~ LF, _ a space, > a tab, ^ a UTF-8 BOM (as ISO-8859-1), (empty) an empty file; = is "unchanged".
 CFGMENU_CASES = [
-    ('[rows]|CFG-MENU=0|', 'off', '='), ('[rows]|CFG-MENU=1|', 'on', '[rows]|CFG-MENU=0|'),
-    ('[rows]|CFG-MENU=2|', 'on', '[rows]|CFG-MENU=0|'), ('[rows]|SMOOTH=1|', 'unset', '[rows]|CFG-MENU=0|SMOOTH=1|'),
+    ('[rows]|CFG-MENU=0|', 'off', '='),
+    ('[rows]|CFG-MENU=1|', 'on', '[rows]|CFG-MENU=0|'),
+    ('[rows]|CFG-MENU=2|', 'on', '[rows]|CFG-MENU=0|'),
+    ('[rows]|SMOOTH=1|', 'unset', '[rows]|CFG-MENU=0|SMOOTH=1|'),
     ('[fps60]|fps=90|', 'unset', '[fps60]|fps=90|[rows]|CFG-MENU=0|'),
     ('[fps60]~fps=90', 'unset', '[fps60]~fps=90~[rows]~CFG-MENU=0~'),
-    ('^[ROWS]~__cfg-menu_=_0__;off~', 'off', '='), ('>[_rows_]>|CFG-MENU>=>1|', 'on', '>[_rows_]>|CFG-MENU=0|'),
+    ('[ROWS]~__cfg-menu_=_0__;off~', 'off', '='),
+    ('>[rows]>|CFG-MENU>=>1|', 'on', '>[rows]>|CFG-MENU=0|'),
+    ('[_rows_]|CFG-MENU=0|', 'unset', '[_rows_]|CFG-MENU=0|[rows]|CFG-MENU=0|'),
+    ('[rows]_;_x|CFG-MENU=0|', 'off', '='),
+    ('[rows|CFG-MENU=0|', 'unset', '[rows|CFG-MENU=0|[rows]|CFG-MENU=0|'),
+    ('[rows]|[x|CFG-MENU=0|', 'off', '='),
     ('[rows]|;CFG-MENU=0|#CFG-MENU=0|', 'unset', '[rows]|CFG-MENU=0|;CFG-MENU=0|#CFG-MENU=0|'),
     ('[rows]|CFG-MENU-SCROLL=0|CFG-MENU=1', 'on', '[rows]|CFG-MENU-SCROLL=0|CFG-MENU=0'),
     ('[fps60]|CFG-MENU=0|[rows]|SMOOTH=1|', 'unset', '[fps60]|CFG-MENU=0|[rows]|CFG-MENU=0|SMOOTH=1|'),
     ('[rows]|SMOOTH=1|[fps60]|fps=90|', 'unset', '[rows]|CFG-MENU=0|SMOOTH=1|[fps60]|fps=90|'),
-    ('[rows]|CFG-MENU=off|', 'unset', '[rows]|CFG-MENU=0|'), ('[rows]|CFG-MENU=|', 'unset', '[rows]|CFG-MENU=0|'),
-    ('[rows]|CFG-MENU=0x0|', 'off', '='), ('[rows]|CFG-MENU=08|', 'off', '='), ('[rows]|CFG-MENU=0x10|', 'on', '[rows]|CFG-MENU=0|'),
-    ('[rows]|CFG-MENU="0"|', 'off', '='), ('[rows]|CFG-MENU=1|CFG-MENU=0|', 'on', '[rows]|CFG-MENU=0|CFG-MENU=0|'),
-    ('[rows]~CFG-MENU=1|x=1~', 'on', '[rows]~CFG-MENU=0|x=1~'), ('(empty)', 'unset', '[rows]|CFG-MENU=0|'),
-    ('[rows]', 'unset', '[rows]|CFG-MENU=0'), ('^[rows]|x=1|', 'unset', '^[rows]|CFG-MENU=0|x=1|'),
+    ('[rows]|SMOOTH=1|[rows]|CFG-MENU=0|', 'unset', '[rows]|CFG-MENU=0|SMOOTH=1|[rows]|CFG-MENU=0|'),
+    ('[rows]|CFG-MENU=0|[rows]|CFG-MENU=1|', 'off', '='),
+    ('[rows]|CFG-MENU=off|', 'unset', '[rows]|CFG-MENU=0|'),
+    ('[rows]|CFG-MENU=|', 'unset', '[rows]|CFG-MENU=0|'),
+    ('[rows]|CFG-MENU|CFG-MENU=0|', 'unset', '[rows]|CFG-MENU=0|CFG-MENU=0|'),
+    ('[rows]|CFG-MENU=0x0|', 'off', '='),
+    ('[rows]|CFG-MENU=08|', 'off', '='),
+    ('[rows]|CFG-MENU=0x10|', 'on', '[rows]|CFG-MENU=0|'),
+    ('[rows]|CFG-MENU=0x|', 'unset', '[rows]|CFG-MENU=0|'),
+    ('[rows]|CFG-MENU="0"|', 'off', '='),
+    ('[rows]|CFG-MENU="_0"|', 'off', '='),
+    ('[rows]|CFG-MENU="0|', 'unset', '[rows]|CFG-MENU=0|'),
+    ('[rows]|CFG-MENU=1|CFG-MENU=0|', 'on', '[rows]|CFG-MENU=0|CFG-MENU=0|'),
+    ('[rows]~CFG-MENU=1|x=1~', 'on', '[rows]~CFG-MENU=0|x=1~'),
+    ('(empty)', 'unset', '[rows]|CFG-MENU=0|'),
+    ('[rows]', 'unset', '[rows]|CFG-MENU=0'),
+    ('^[rows]|CFG-MENU=0|', 'unset', '^[rows]|CFG-MENU=0|[rows]|CFG-MENU=0|'),
+    ('^;x|[rows]|CFG-MENU=0|', 'off', '='),
 ]
 
 
@@ -803,40 +823,31 @@ def cfgmenu_get(text):
         body = m.group(0).rstrip('\r\n')
         bodies.append(body)
         eols.append(m.group(0)[len(body):])
-    bom = '\u00ef\u00bb\u00bf'
     rows_at, key_at, value, in_rows = -1, -1, '', False
     for i, b in enumerate(bodies):
-        if i == 0:
-            b = b.lstrip('\ufeff')
-            if b.startswith(bom):
-                b = b[3:]
         t = b.strip(' \t')
-        if len(t) == 0 or t[0] in ';#':
-            continue
-        if t[0] == '[':
+        close = t.rfind(']')
+        if len(t) > 0 and t[0] == '[' and close > 0:
             in_rows = False
-            e = t.find(']')
-            if e < 0:
-                e = len(t)
-            name = t[1:e].strip(' \t')
-            if rows_at < 0 and name.upper() == 'ROWS':
+            if rows_at < 0 and t[1:close].lower() == 'rows':
                 in_rows, rows_at = True, i
             continue
         if not in_rows or key_at >= 0:
             continue
         eq = t.find('=')
-        if eq < 1:
-            continue
-        if t[:eq].strip(' \t').upper() == 'CFG-MENU':
-            key_at, value = i, t[eq + 1:].strip(' \t')
-    v = value
-    if len(v) >= 2 and v[0] in '"\'' and v[-1] == v[0]:
-        v = v[1:-1]
+        key = t[:eq] if eq >= 0 else t
+        if key.strip(' \t').lower() == 'cfg-menu':
+            key_at = i
+            if eq >= 0:
+                value = t[eq + 1:].strip(' \t')
     state = 'unset'
     if key_at >= 0:
-        n = re.match(r'[+-]?(?:0[xX][0-9A-Fa-f]+|0[0-7]*|[1-9])', v)
-        if n:
-            state = 'off' if re.fullmatch(r'[+-]?0[xX]?0*', n.group(0)) else 'on'
+        v = value
+        if len(v) >= 2 and v[0] in '"\'' and v[-1] == v[0]:
+            v = v[1:-1]
+        n = re.match(r'[ \t]*[+-]?(0[xX][0-9A-Fa-f]+|0[xX]|0[0-7]*|[1-9])', v)
+        if n and not re.fullmatch(r'0[xX]', n.group(1)):
+            state = 'off' if re.fullmatch(r'0[xX]?0*', n.group(1)) else 'on'
     return state, key_at >= 0, value, rows_at >= 0, key_at, rows_at, bodies, eols
 
 
@@ -895,12 +906,15 @@ cg_src = m.group(1) if m else ''
 m = re.search(r"function Set-FfxvrFps60CfgMenuOff\([^)]*\)\s*\{(.*?)\n\}", paths, re.S)
 cs_src = m.group(1) if m else ''
 check('Get-FfxvrFps60CfgMenu / Set-FfxvrFps60CfgMenuOff are the functions the Python copy follows',
-      all(x in cg_src for x in ("[regex]::Matches($Text, '[^\\r\\n]*(?:\\r\\n|\\n|\\r)|[^\\r\\n]+')", '$bom = -join [char[]](0xEF, 0xBB, 0xBF)',
-                                '$ws = [char[]]" `t"', "if ($t.Length -eq 0 -or $t[0] -eq ';' -or $t[0] -eq '#') { continue }",
+      all(x in cg_src for x in ("[regex]::Matches($Text, '[^\\r\\n]*(?:\\r\\n|\\n|\\r)|[^\\r\\n]+')", '$ws = [char[]]" `t"', "$close = $t.LastIndexOf([char]']')", "$eq = $t.IndexOf([char]'=')",
+                                "if ($t.Length -gt 0 -and $t[0] -eq '[' -and $close -gt 0) {", "$name = $t.Substring(1, $close - 1)",
                                 "if ($rowsAt -lt 0 -and [string]::Equals($name, 'rows', [StringComparison]::OrdinalIgnoreCase)) { $inRows = $true; $rowsAt = $i }",
-                                "if (-not $inRows -or $keyAt -ge 0) { continue }", "if ($eq -lt 1) { continue }",
-                                "[string]::Equals($t.Substring(0, $eq).Trim($ws), 'CFG-MENU', [StringComparison]::OrdinalIgnoreCase)",
-                                "[regex]::Match($v, '^[+-]?(?:0[xX][0-9A-Fa-f]+|0[0-7]*|[1-9])')", "[regex]::IsMatch($n.Value, '^[+-]?0[xX]?0*$')"))
+                                "if (-not $inRows -or $keyAt -ge 0) { continue }", "if ($eq -ge 0) { $key = $t.Substring(0, $eq) }",
+                                "[string]::Equals($key.Trim($ws), 'CFG-MENU', [StringComparison]::OrdinalIgnoreCase)",
+                                "[regex]::Match($v, '^[ \\t]*[+-]?(0[xX][0-9A-Fa-f]+|0[xX]|0[0-7]*|[1-9])')",
+                                "if ($n.Success -and -not [regex]::IsMatch($n.Groups[1].Value, '^0[xX]$')) {",
+                                "[regex]::IsMatch($n.Groups[1].Value, '^0[xX]?0*$')"))
+      and not any(x in cg_src for x in ('0xEF', '0xFEFF', "-eq ';'"))   # no BOM skipped, no comment rule: Windows has neither
       and all(x in cs_src for x in ("if ($r.State -eq 'off') { return [pscustomobject]@{ Text = $Text; Changed = $false; How = 'already' } }",
                                     "$line = 'CFG-MENU=0'", '$b[$r.KeyAt] = $line', '$b.Insert($at + 1, $line); $e.Insert($at + 1, $e[$at])',
                                     "$b.Add('[rows]'); $e.Add($eol); $b.Add($line); $e.Add($eol)", 'Changed = ($new -cne $Text)'))

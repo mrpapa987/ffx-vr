@@ -749,11 +749,21 @@ function Get-FfxvrLoadOrder([string[]]$Lines, [string]$Id, [switch]$Remove, [str
 # before the game itself has started (Fahrenheit holds the game's entry point while it loads .NET and the mods), which
 # leaves the game's logger broken, and the game closes at startup (0xC0000005). CFG-MENU=0 under [rows] avoids it; what
 # goes is FFX-60fps's rows in the Config page (its settings stay in fps60.ini). FFX VR is not in that path.
-# FFX-60fps reads the file with GetPrivateProfileString, and these two read it the same way: the first [rows] section
-# (any letter case, spaces or tabs around the name), its first CFG-MENU key (any letter case, spaces or tabs around it;
-# CFG-MENU-SCROLL and the like are other keys); a line that starts with ; or # is a comment; quotes around the value go;
-# the value is a number as C's strtol(base 0) reads it (0, 00, 0x0, -0 are 0; "0 ; off" is 0 too); no line, an empty
-# value or one that is not a number is the default, on. CRLF, LF or CR line ends, and a BOM before the first line.
+# FFX-60fps reads it with GetPrivateProfileStringA into a 64-byte buffer, then strtol(base 0) (its src/x/config.cpp,
+# ini_int and config_row, the same from 0.5 to 0.13 and on its main), so these two read it as Windows' ini reader does.
+# Windows' code is not public: the rules below are Wine's reader and the Windows behaviour known from reports, and where
+# Windows could still differ the answer leans to "not off" (the worst case is one CFG-MENU=0 line too many):
+# - lines end at CRLF, LF or CR; spaces and tabs around a line, a key or a value do not count;
+# - a line [name] starts a section: the last ] on the line ends the name, the rest of the line does not count, and a
+#   line that starts with [ but has no ] is not a section line. Only the FIRST section named rows counts (any letter
+#   case; "[ rows ]", with spaces inside, is another name: Wine keeps them). A UTF-8 BOM is not skipped, so a first
+#   line "<BOM>[rows]" is not a section line (Windows' reader misses a first section after a BOM);
+# - in that section only the FIRST CFG-MENU key counts (any letter case; a line CFG-MENU with no = is that key, empty;
+#   CFG-MENU-SCROLL is another key; ;CFG-MENU=0 and #CFG-MENU=0 are keys of other names, so comments need no rule);
+# - one matching pair of quotes around the value goes; then the value is a number as Visual C++'s strtol reads it:
+#   0, 00, 08 (0, then a digit octal does not have), 0x0, -0, "0", ' 0' and "0 ; note" are 0, off; 1, 2, 0x10 are on;
+#   empty, off, "0 (one quote) and 0x with no hex digit after it are not a number, so FFX-60fps uses its default: on.
+#   No CFG-MENU line is that default too. (A value over 63 characters, cut by the buffer, is not modelled: not off.)
 # $Text is the file's bytes as ISO-8859-1 (one char a byte: Read-FfxvrFps60Ini), so a change is written back byte for
 # byte (WriteAllBytes with the same encoding): only the one line changes or is added, everything else stays as it was.
 #   Get-FfxvrFps60CfgMenu $Text      -> State (off | on | unset: no line, or a value that is not a number), Found (a
@@ -761,77 +771,87 @@ function Get-FfxvrLoadOrder([string[]]$Lines, [string]$Id, [switch]$Remove, [str
 #                                       lines (Bodies, Eols) with KeyAt / RowsAt (-1: none), for the next one
 #   Set-FfxvrFps60CfgMenuOff $Text   -> Text, Changed, How: already (off: the text as it was) | changed (that line
 #                                       becomes exactly CFG-MENU=0, its line end kept) | added (a CFG-MENU=0 line right
-#                                       after the [rows] line) | section ([rows] and CFG-MENU=0 at the end). A new line
-#                                       ends like the line before it, else like the file's first line, else CRLF.
+#                                       after the [rows] line) | section ([rows] and CFG-MENU=0 at the end, read first
+#                                       by Windows when no earlier line is a [rows] it reads). A new line ends like the
+#                                       line before it, else like the file's first line, else CRLF.
 # The cases tools\selftest-paths.ps1 runs, and tests\pins.py through its Python copy (keep the three in step). In the
 # text | is CRLF, ~ is LF, _ a space, > a tab, ^ a UTF-8 BOM; (empty) is an empty file; = is "unchanged":
-#   cfgmenu  [rows]|CFG-MENU=0|                  off    =
-#   cfgmenu  [rows]|CFG-MENU=1|                  on     [rows]|CFG-MENU=0|
-#   cfgmenu  [rows]|CFG-MENU=2|                  on     [rows]|CFG-MENU=0|
-#   cfgmenu  [rows]|SMOOTH=1|                    unset  [rows]|CFG-MENU=0|SMOOTH=1|
-#   cfgmenu  [fps60]|fps=90|                     unset  [fps60]|fps=90|[rows]|CFG-MENU=0|
-#   cfgmenu  [fps60]~fps=90                      unset  [fps60]~fps=90~[rows]~CFG-MENU=0~
-#   cfgmenu  ^[ROWS]~__cfg-menu_=_0__;off~       off    =
-#   cfgmenu  >[_rows_]>|CFG-MENU>=>1|            on     >[_rows_]>|CFG-MENU=0|
-#   cfgmenu  [rows]|;CFG-MENU=0|#CFG-MENU=0|     unset  [rows]|CFG-MENU=0|;CFG-MENU=0|#CFG-MENU=0|
-#   cfgmenu  [rows]|CFG-MENU-SCROLL=0|CFG-MENU=1 on     [rows]|CFG-MENU-SCROLL=0|CFG-MENU=0
-#   cfgmenu  [fps60]|CFG-MENU=0|[rows]|SMOOTH=1| unset  [fps60]|CFG-MENU=0|[rows]|CFG-MENU=0|SMOOTH=1|
-#   cfgmenu  [rows]|SMOOTH=1|[fps60]|fps=90|     unset  [rows]|CFG-MENU=0|SMOOTH=1|[fps60]|fps=90|
-#   cfgmenu  [rows]|CFG-MENU=off|                unset  [rows]|CFG-MENU=0|
-#   cfgmenu  [rows]|CFG-MENU=|                   unset  [rows]|CFG-MENU=0|
-#   cfgmenu  [rows]|CFG-MENU=0x0|                off    =
-#   cfgmenu  [rows]|CFG-MENU=08|                 off    =
-#   cfgmenu  [rows]|CFG-MENU=0x10|               on     [rows]|CFG-MENU=0|
-#   cfgmenu  [rows]|CFG-MENU="0"|                off    =
-#   cfgmenu  [rows]|CFG-MENU=1|CFG-MENU=0|       on     [rows]|CFG-MENU=0|CFG-MENU=0|
-#   cfgmenu  [rows]~CFG-MENU=1|x=1~              on     [rows]~CFG-MENU=0|x=1~
-#   cfgmenu  (empty)                             unset  [rows]|CFG-MENU=0|
-#   cfgmenu  [rows]                              unset  [rows]|CFG-MENU=0
-#   cfgmenu  ^[rows]|x=1|                        unset  ^[rows]|CFG-MENU=0|x=1|
+#   cfgmenu  [rows]|CFG-MENU=0|                    off    =
+#   cfgmenu  [rows]|CFG-MENU=1|                    on     [rows]|CFG-MENU=0|
+#   cfgmenu  [rows]|CFG-MENU=2|                    on     [rows]|CFG-MENU=0|
+#   cfgmenu  [rows]|SMOOTH=1|                      unset  [rows]|CFG-MENU=0|SMOOTH=1|
+#   cfgmenu  [fps60]|fps=90|                       unset  [fps60]|fps=90|[rows]|CFG-MENU=0|
+#   cfgmenu  [fps60]~fps=90                        unset  [fps60]~fps=90~[rows]~CFG-MENU=0~
+#   cfgmenu  [ROWS]~__cfg-menu_=_0__;off~          off    =
+#   cfgmenu  >[rows]>|CFG-MENU>=>1|                on     >[rows]>|CFG-MENU=0|
+#   cfgmenu  [_rows_]|CFG-MENU=0|                  unset  [_rows_]|CFG-MENU=0|[rows]|CFG-MENU=0|
+#   cfgmenu  [rows]_;_x|CFG-MENU=0|                off    =
+#   cfgmenu  [rows|CFG-MENU=0|                     unset  [rows|CFG-MENU=0|[rows]|CFG-MENU=0|
+#   cfgmenu  [rows]|[x|CFG-MENU=0|                 off    =
+#   cfgmenu  [rows]|;CFG-MENU=0|#CFG-MENU=0|       unset  [rows]|CFG-MENU=0|;CFG-MENU=0|#CFG-MENU=0|
+#   cfgmenu  [rows]|CFG-MENU-SCROLL=0|CFG-MENU=1   on     [rows]|CFG-MENU-SCROLL=0|CFG-MENU=0
+#   cfgmenu  [fps60]|CFG-MENU=0|[rows]|SMOOTH=1|   unset  [fps60]|CFG-MENU=0|[rows]|CFG-MENU=0|SMOOTH=1|
+#   cfgmenu  [rows]|SMOOTH=1|[fps60]|fps=90|       unset  [rows]|CFG-MENU=0|SMOOTH=1|[fps60]|fps=90|
+#   cfgmenu  [rows]|SMOOTH=1|[rows]|CFG-MENU=0|    unset  [rows]|CFG-MENU=0|SMOOTH=1|[rows]|CFG-MENU=0|
+#   cfgmenu  [rows]|CFG-MENU=0|[rows]|CFG-MENU=1|  off    =
+#   cfgmenu  [rows]|CFG-MENU=off|                  unset  [rows]|CFG-MENU=0|
+#   cfgmenu  [rows]|CFG-MENU=|                     unset  [rows]|CFG-MENU=0|
+#   cfgmenu  [rows]|CFG-MENU|CFG-MENU=0|           unset  [rows]|CFG-MENU=0|CFG-MENU=0|
+#   cfgmenu  [rows]|CFG-MENU=0x0|                  off    =
+#   cfgmenu  [rows]|CFG-MENU=08|                   off    =
+#   cfgmenu  [rows]|CFG-MENU=0x10|                 on     [rows]|CFG-MENU=0|
+#   cfgmenu  [rows]|CFG-MENU=0x|                   unset  [rows]|CFG-MENU=0|
+#   cfgmenu  [rows]|CFG-MENU="0"|                  off    =
+#   cfgmenu  [rows]|CFG-MENU="_0"|                 off    =
+#   cfgmenu  [rows]|CFG-MENU="0|                   unset  [rows]|CFG-MENU=0|
+#   cfgmenu  [rows]|CFG-MENU=1|CFG-MENU=0|         on     [rows]|CFG-MENU=0|CFG-MENU=0|
+#   cfgmenu  [rows]~CFG-MENU=1|x=1~                on     [rows]~CFG-MENU=0|x=1~
+#   cfgmenu  (empty)                               unset  [rows]|CFG-MENU=0|
+#   cfgmenu  [rows]                                unset  [rows]|CFG-MENU=0
+#   cfgmenu  ^[rows]|CFG-MENU=0|                   unset  ^[rows]|CFG-MENU=0|[rows]|CFG-MENU=0|
+#   cfgmenu  ^;x|[rows]|CFG-MENU=0|                off    =
 function Get-FfxvrFps60CfgMenu([string]$Text) {
     $bodies = New-Object System.Collections.Generic.List[string]
     $eols = New-Object System.Collections.Generic.List[string]
     foreach ($m in [regex]::Matches($Text, '[^\r\n]*(?:\r\n|\n|\r)|[^\r\n]+')) {
         $body = $m.Value.TrimEnd([char[]]"`r`n")
-        $bodies.Add($body); $eols.Add($m.Value.Substring($body.Length))
+        $bodies.Add($body)
+        $eols.Add($m.Value.Substring($body.Length))
     }
-    $bom = -join [char[]](0xEF, 0xBB, 0xBF)   # a UTF-8 BOM read as ISO-8859-1
     $ws = [char[]]" `t"
-    $rowsAt = -1; $keyAt = -1; $value = ''; $inRows = $false
+    $rowsAt = -1
+    $keyAt = -1
+    $value = ''
+    $inRows = $false
     for ($i = 0; $i -lt $bodies.Count; $i++) {
-        $b = $bodies[$i]
-        if ($i -eq 0) {
-            $b = $b.TrimStart([char]0xFEFF)
-            if ($b.StartsWith($bom, [StringComparison]::Ordinal)) { $b = $b.Substring(3) }
-        }
-        $t = $b.Trim($ws)
-        if ($t.Length -eq 0 -or $t[0] -eq ';' -or $t[0] -eq '#') { continue }
-        if ($t[0] -eq '[') {
+        $t = $bodies[$i].Trim($ws)
+        $close = $t.LastIndexOf([char]']')
+        if ($t.Length -gt 0 -and $t[0] -eq '[' -and $close -gt 0) {
             $inRows = $false
-            $e = $t.IndexOf(']'); if ($e -lt 0) { $e = $t.Length }
-            $name = $t.Substring(1, $e - 1).Trim($ws)
+            $name = $t.Substring(1, $close - 1)
             if ($rowsAt -lt 0 -and [string]::Equals($name, 'rows', [StringComparison]::OrdinalIgnoreCase)) { $inRows = $true; $rowsAt = $i }
             continue
         }
         if (-not $inRows -or $keyAt -ge 0) { continue }
-        $eq = $t.IndexOf('=')
-        if ($eq -lt 1) { continue }
-        if ([string]::Equals($t.Substring(0, $eq).Trim($ws), 'CFG-MENU', [StringComparison]::OrdinalIgnoreCase)) {
-            $keyAt = $i; $value = $t.Substring($eq + 1).Trim($ws)
+        $eq = $t.IndexOf([char]'=')
+        $key = $t
+        if ($eq -ge 0) { $key = $t.Substring(0, $eq) }
+        if ([string]::Equals($key.Trim($ws), 'CFG-MENU', [StringComparison]::OrdinalIgnoreCase)) {
+            $keyAt = $i
+            if ($eq -ge 0) { $value = $t.Substring($eq + 1).Trim($ws) }
         }
     }
-    $v = $value
-    if ($v.Length -ge 2 -and ($v[0] -eq '"' -or $v[0] -eq "'") -and $v[$v.Length - 1] -eq $v[0]) { $v = $v.Substring(1, $v.Length - 2) }
     $state = 'unset'
     if ($keyAt -ge 0) {
-        $n = [regex]::Match($v, '^[+-]?(?:0[xX][0-9A-Fa-f]+|0[0-7]*|[1-9])')
-        if ($n.Success) {
+        $v = $value
+        if ($v.Length -ge 2 -and ($v[0] -eq '"' -or $v[0] -eq "'") -and $v[$v.Length - 1] -eq $v[0]) { $v = $v.Substring(1, $v.Length - 2) }
+        $n = [regex]::Match($v, '^[ \t]*[+-]?(0[xX][0-9A-Fa-f]+|0[xX]|0[0-7]*|[1-9])')
+        if ($n.Success -and -not [regex]::IsMatch($n.Groups[1].Value, '^0[xX]$')) {
             $state = 'on'
-            if ([regex]::IsMatch($n.Value, '^[+-]?0[xX]?0*$')) { $state = 'off' }
+            if ([regex]::IsMatch($n.Groups[1].Value, '^0[xX]?0*$')) { $state = 'off' }
         }
     }
-    return [pscustomobject]@{ State = $state; Found = ($keyAt -ge 0); Value = $value; Rows = ($rowsAt -ge 0); KeyAt = $keyAt; RowsAt = $rowsAt
-                              Bodies = $bodies.ToArray(); Eols = $eols.ToArray() }
+    return [pscustomobject]@{ State = $state; Found = ($keyAt -ge 0); Value = $value; Rows = ($rowsAt -ge 0); KeyAt = $keyAt; RowsAt = $rowsAt; Bodies = $bodies.ToArray(); Eols = $eols.ToArray() }
 }
 function Set-FfxvrFps60CfgMenuOff([string]$Text) {
     $r = Get-FfxvrFps60CfgMenu $Text
@@ -863,13 +883,14 @@ function Set-FfxvrFps60CfgMenuOff([string]$Text) {
     return [pscustomobject]@{ Text = $new; Changed = ($new -cne $Text); How = $how }
 }
 # fps60.ini's text for the two above: @{ Text; Utf16; Error }. ISO-8859-1 (one char a byte: written back byte for byte),
-# or, for a file that starts with a UTF-16 BOM, its decoded text with Utf16 set (read, never edited: the editors refuse
-# it). Error (and Text $null) when the file cannot be read.
+# or, for a file that starts with a UTF-16 BOM or has a zero byte (UTF-16 with no BOM), its decoded text with Utf16 set
+# (read, never edited: the editors refuse it). Error (and Text $null) when the file cannot be read.
 function Read-FfxvrFps60Ini([string]$Path) {
     try { $bytes = [IO.File]::ReadAllBytes($Path) }
     catch { return [pscustomobject]@{ Text = $null; Utf16 = $false; Error = "$($_.Exception.Message)" } }
     if ($bytes.Length -ge 2 -and $bytes[0] -eq 0xFF -and $bytes[1] -eq 0xFE) { return [pscustomobject]@{ Text = [Text.Encoding]::Unicode.GetString($bytes, 2, $bytes.Length - 2); Utf16 = $true; Error = '' } }
     if ($bytes.Length -ge 2 -and $bytes[0] -eq 0xFE -and $bytes[1] -eq 0xFF) { return [pscustomobject]@{ Text = [Text.Encoding]::BigEndianUnicode.GetString($bytes, 2, $bytes.Length - 2); Utf16 = $true; Error = '' } }
+    if ([Array]::IndexOf($bytes, [byte]0) -ge 0) { return [pscustomobject]@{ Text = [Text.Encoding]::Unicode.GetString($bytes); Utf16 = $true; Error = '' } }
     return [pscustomobject]@{ Text = [Text.Encoding]::GetEncoding(28591).GetString($bytes); Utf16 = $false; Error = '' }
 }
 

@@ -141,25 +141,36 @@ try {
         @('[rows]|SMOOTH=1|', 'unset', '[rows]|CFG-MENU=0|SMOOTH=1|'),
         @('[fps60]|fps=90|', 'unset', '[fps60]|fps=90|[rows]|CFG-MENU=0|'),
         @('[fps60]~fps=90', 'unset', '[fps60]~fps=90~[rows]~CFG-MENU=0~'),
-        @('^[ROWS]~__cfg-menu_=_0__;off~', 'off', '='),
-        @('>[_rows_]>|CFG-MENU>=>1|', 'on', '>[_rows_]>|CFG-MENU=0|'),
+        @('[ROWS]~__cfg-menu_=_0__;off~', 'off', '='),
+        @('>[rows]>|CFG-MENU>=>1|', 'on', '>[rows]>|CFG-MENU=0|'),
+        @('[_rows_]|CFG-MENU=0|', 'unset', '[_rows_]|CFG-MENU=0|[rows]|CFG-MENU=0|'),
+        @('[rows]_;_x|CFG-MENU=0|', 'off', '='),
+        @('[rows|CFG-MENU=0|', 'unset', '[rows|CFG-MENU=0|[rows]|CFG-MENU=0|'),
+        @('[rows]|[x|CFG-MENU=0|', 'off', '='),
         @('[rows]|;CFG-MENU=0|#CFG-MENU=0|', 'unset', '[rows]|CFG-MENU=0|;CFG-MENU=0|#CFG-MENU=0|'),
         @('[rows]|CFG-MENU-SCROLL=0|CFG-MENU=1', 'on', '[rows]|CFG-MENU-SCROLL=0|CFG-MENU=0'),
         @('[fps60]|CFG-MENU=0|[rows]|SMOOTH=1|', 'unset', '[fps60]|CFG-MENU=0|[rows]|CFG-MENU=0|SMOOTH=1|'),
         @('[rows]|SMOOTH=1|[fps60]|fps=90|', 'unset', '[rows]|CFG-MENU=0|SMOOTH=1|[fps60]|fps=90|'),
+        @('[rows]|SMOOTH=1|[rows]|CFG-MENU=0|', 'unset', '[rows]|CFG-MENU=0|SMOOTH=1|[rows]|CFG-MENU=0|'),
+        @('[rows]|CFG-MENU=0|[rows]|CFG-MENU=1|', 'off', '='),
         @('[rows]|CFG-MENU=off|', 'unset', '[rows]|CFG-MENU=0|'),
         @('[rows]|CFG-MENU=|', 'unset', '[rows]|CFG-MENU=0|'),
+        @('[rows]|CFG-MENU|CFG-MENU=0|', 'unset', '[rows]|CFG-MENU=0|CFG-MENU=0|'),
         @('[rows]|CFG-MENU=0x0|', 'off', '='),
         @('[rows]|CFG-MENU=08|', 'off', '='),
         @('[rows]|CFG-MENU=0x10|', 'on', '[rows]|CFG-MENU=0|'),
+        @('[rows]|CFG-MENU=0x|', 'unset', '[rows]|CFG-MENU=0|'),
         @('[rows]|CFG-MENU="0"|', 'off', '='),
+        @('[rows]|CFG-MENU="_0"|', 'off', '='),
+        @('[rows]|CFG-MENU="0|', 'unset', '[rows]|CFG-MENU=0|'),
         @('[rows]|CFG-MENU=1|CFG-MENU=0|', 'on', '[rows]|CFG-MENU=0|CFG-MENU=0|'),
         @('[rows]~CFG-MENU=1|x=1~', 'on', '[rows]~CFG-MENU=0|x=1~'),
         @('(empty)', 'unset', '[rows]|CFG-MENU=0|'),
         @('[rows]', 'unset', '[rows]|CFG-MENU=0'),
-        @('^[rows]|x=1|', 'unset', '^[rows]|CFG-MENU=0|x=1|')
+        @('^[rows]|CFG-MENU=0|', 'unset', '^[rows]|CFG-MENU=0|[rows]|CFG-MENU=0|'),
+        @('^;x|[rows]|CFG-MENU=0|', 'off', '=')
     )
-    $stBom = -join [char[]](0xEF, 0xBB, 0xBF)
+    $stBom = "$([char]0xEF)$([char]0xBB)$([char]0xBF)"   # a UTF-8 BOM read as ISO-8859-1
     foreach ($c in $cfgCases) {
         $t = ''
         if ($c[0] -ne '(empty)') { $t = $c[0].Replace('|', "`r`n").Replace('~', "`n").Replace('_', ' ').Replace('>', "`t").Replace('^', $stBom) }
