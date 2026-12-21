@@ -3,7 +3,7 @@
 All notable changes for players. Versions follow [Semantic Versioning](https://semver.org/); the
 `-alpha.N` releases are tested on one setup only (Quest 3, Virtual Desktop VDXR, RTX 3080 Ti).
 
-## 0.2.0-alpha.1 - unreleased
+## 0.2.0-alpha.1 - 20 December 2026
 
 FFX VR now runs on **Fahrenheit 1.0.0** (the official release) and **.NET 11**. It also brings
 your own sword in Tidus's and Auron's overdrives, a fix for VR controllers that did nothing (GitHub #4), and easier
