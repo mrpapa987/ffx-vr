@@ -1467,6 +1467,72 @@ check('settings: the player docs no longer tell anyone to edit or delete ffxvr.i
 
 # ---------------------------------------------------------------------------------------------------------------------
 print()
+print('FFX-60fps: CFG-MENU=0 (21 Dec 2026)')
+# ---------------------------------------------------------------------------------------------------------------------
+# FFX-60fps's startup crash under Fahrenheit is its CFG-MENU row (tools/paths.ps1, above Get-FfxvrFps60CfgMenu): the
+# player docs say "its latest release, with CFG-MENU=0 under [rows]" instead of "use pre-release 0.4"; check-setup reads
+# the line (and writes nothing); Install.cmd changes fps60.ini only after a "y" or -SetFps60CfgMenuOff, backs it up first
+# and never while the game runs; game-settings -Fps sets the same line through the same function.
+advice = []
+for rel in player_docs:
+    flat = re.sub(r'\s+', ' ', read(rel))
+    sents = re.split(r'(?<=[.;:!?])\s', flat)
+    for i, sent in enumerate(sents):   # the sentence that names 0.4 and the next one ("... works: use that version")
+        if re.search(r'(?i)(pre-release 0\.4|FFX-60fps 0\.4\b|0\.4 \(17 October)', sent) and re.search(r'(?i)\b(use|install|download|get|switch to|for now|try)\b', ' '.join(sents[i:i + 2])):
+            advice.append(f'{rel}: {sent[:90]}')
+check('no player doc advises FFX-60fps pre-release 0.4 as the fix (history only)', not advice, '; '.join(advice) or 'none')
+cfg_docs = ['README.md', 'INSTALL-ALPHA.md', 'packaging/README-zip.md', 'docs/setup.md', '.github/release-template.md', 'CHANGELOG.md']
+miss = [rel for rel in cfg_docs if not all(x in read(rel) for x in ('`CFG-MENU=0`', '`[rows]`', 'fps60.ini', 'latest release'))]
+links = [f'{rel}: {m.group(0)}' for rel in player_docs + ['CHANGELOG.md'] for m in re.finditer(r'https?://[^\s)>\]]*FFX-60fps[^\s)>\]]*', read(rel))
+         if m.group(0) != 'https://github.com/peternguyenst/FFX-60fps']
+check('the docs say: its latest release, CFG-MENU=0 under [rows] in fps60.ini; and link FFX-60fps\'s project page only',
+      not miss and not links and all(x in read('README.md') + read('packaging/README-zip.md') for x in ('0.13', 'Config page', 'Install.cmd')),
+      ', '.join(miss + links) or 'ok')
+tools_04 = [rel for rel in ps_files if re.search(r'(?i)pre-release 0\.4|use (it|that version) for now', read(rel))]
+check('no tool advises pre-release 0.4 either', not tools_04, ', '.join(tools_04) or 'none')
+
+a = cs.find("    Write-CsSection 'FFX-60fps'")
+b = cs.find("    Write-CsSection 'Game settings'")
+cs_f60 = ps_code(cs[a:b]) if 0 < a < b else 'missing'
+check('check-setup: reads CFG-MENU through paths.ps1 (PASS off; WARN on, not a number, no line or no fps60.ini) and writes nothing',
+      '$cmi = Read-FfxvrFps60Ini $fini' in cs and '$cmr = Get-FfxvrFps60CfgMenu $cmi.Text' in cs
+      and "if ($cmr.State -eq 'off') { Add-CsResult PASS 'CFG-MENU'" in cs
+      and len(re.findall(r"Add-CsResult WARN 'CFG-MENU' \"on \(", cs)) == 4 and "$cfgFix = 'set CFG-MENU=0 under [rows] in fps60.ini" in cs
+      and re.search(r'(?i)\b(Set-Content|Add-Content|Out-File|Copy-Item|Move-Item|Remove-Item|WriteAll\w+|Set-FfxvrFps60CfgMenuOff)\b', cs_f60) is None
+      and 'Set-FfxvrFps60CfgMenuOff' not in ps_code(cs))
+check('check-setup: the advice for a crash in fps60_ffx! names CFG-MENU=0 first, moving FFX-60fps out second',
+      re.search(r'\$fpsFix = "set CFG-MENU=0 under \[rows\][^"]*If it still closes, move fps60_ffx\.dll', cs) is not None
+      and "Add-CsResult $rl 'Run log' \"$ran ended with $code (an access violation) in FFX-60fps (fps60_ffx! in the stack)\" $fpsFix" in cs
+      and 'CFG-MENU' in (ps_string(cs, 'CsFps60Note') or re.search(r'\$CsFps60Note = "([^"]*)"', cs).group(1)))
+
+a = im.find("# ---------------------------------------------------------------- FFX-60fps's CFG-MENU")
+b = im.find('# ---------------------------------------------------------------- the setup check')
+f60 = im[a:b] if 0 < a < b else ''
+f60c = ps_code(f60)
+i_sw, i_con, i_rh, i_run, i_yes = (f60.find('} elseif ($SetFps60CfgMenuOff) {'), f60.find('} elseif (-not (Test-InstallConsole)) {'),
+                                   f60.find("Read-Host '  Set CFG-MENU=0 in fps60.ini now? [y/N]'"),
+                                   f60.find('if ($f60Yes -and (Get-FfxvrGameProcess $FfxvrRootExes).Count -gt 0) {'), f60.find('if ($f60Yes) {'))
+i_bak, i_ok, i_wr = (f60.find('try { Copy-Item -LiteralPath $f60File -Destination $f60Bak -ErrorAction Stop;'), f60.find('if ($f60Ok) {'),
+                     f60.find('[IO.File]::WriteAllBytes($f60Full, [Text.Encoding]::GetEncoding(28591).GetBytes($f60New.Text))'))
+check('install-mod: fps60.ini changes only after "y" or -SetFps60CfgMenuOff, and not while the game or its launcher runs',
+      bool(f60) and "[switch]$Force, [switch]$SetFps60CfgMenuOff," in im
+      and f60c.count('$f60Yes = $true') == 2 and "if (\"$a\".Trim() -match '^(?i)(y|yes)$') { $f60Yes = $true }" in f60
+      and re.search(r"\} elseif \(\$SetFps60CfgMenuOff\) \{\s*Write-Host '  -SetFps60CfgMenuOff: yes, setting it\.'\s*\$f60Yes = \$true\s*\}", f60) is not None
+      and 0 < i_sw < i_con < i_rh < i_run < i_yes < i_wr and f60.find('if ($f60.Utf16) {') < i_sw
+      and 'if ($NonInteractive) { return $false }' in im and "\"$a\".Trim()" in f60 and "$a = ''" in f60
+      and ps_code(im).count('WriteAllBytes') == 1 and ps_code(im).count('Set-FfxvrFps60CfgMenuOff') == 1)
+check('install-mod: fps60.ini is copied to fps60.ini.ffxvr-bak first (once, never over an existing one; no write when that fails), then one line changes',
+      "$f60Bak = $f60File + '.ffxvr-bak'" in f60 and 0 < i_yes < i_bak < i_ok < i_wr
+      and 'if ($f60Have -and -not (Test-Path -LiteralPath $f60Bak)) {' in f60
+      and "catch { $f60Ok = $false;" in f60 and re.search(r'Copy-Item[^\n]*\$f60Bak[^\n]*-Force', f60) is None
+      and '$f60New = Set-FfxvrFps60CfgMenuOff $f60.Text' in f60 and 'Remove-Item' not in f60)
+gs = read('tools/game-settings.ps1')
+check('game-settings -Profile vr -Fps: CFG-MENU=0 through Set-FfxvrFps60CfgMenuOff, under the same backup; -Profile flat keeps it off',
+      '$fcm = Set-FfxvrFps60CfgMenuOff $fnew' in gs and gs.find('$fcm = Set-FfxvrFps60CfgMenuOff $fnew') < gs.find('[IO.File]::WriteAllBytes($fini, $latin1.GetBytes($fnew))')
+      and '$keep = Set-FfxvrFps60CfgMenuOff $now.Text' in gs and "$wasOff = ($null -ne $was.Text) -and ((Get-FfxvrFps60CfgMenu $was.Text).State -eq 'off')" in gs)
+
+# ---------------------------------------------------------------------------------------------------------------------
+print()
 print('release: placeholders')
 # ---------------------------------------------------------------------------------------------------------------------
 # A doc written before a fact is known carries a placeholder of one token, NAME_TBD (the first was FFX60FPS_VERSION_TBD,
