@@ -1214,21 +1214,22 @@ check('C: the native logs are written into log_dir() (Fahrenheit\'s session fold
       not bad and 'L"%s\\\\%s", log_dir(), g_frame_dest_live == FD_AUTO ? L"ffxvr_frame_auto.log" : L"ffxvr_frame.log"' in native_code
       and 'prev.log' not in native_code and 'const wchar_t* log_dir() { return g_log_dir_state == 1 ? g_log_dir : g_dir; }' in native,
       ', '.join(bad) or 'ok')
-check('C: captures stay in the mod folder (g_dir): the BMP / DDS dumps and the bone captures',
-      re.search(r'L"%s\\\\%ls", g_dir, name\)', native_code) is not None and 'L"%s\\\\ffxvr_bones_%d.bin", g_dir' in native_code
-      and 'L"%s\\\\%s", g_dir, name)' in native_code)
+check('C: the captures go into log_dir() since ABI 81 (the session\'s logs folder, else the mod folder): the BMP / DDS dumps and the bone captures; none into g_dir',
+      re.search(r'L"%s\\\\%ls", log_dir\(\), name\)', native_code) is not None and 'L"%s\\\\ffxvr_bones_%d.bin", log_dir()' in native_code
+      and 'L"%s\\\\%s", log_dir(), name)' in native_code and 'L"%s\\\\ffxvr_bones_seq.bin", log_dir()' in native_code
+      and not re.search(r'L"%s\\\\(%ls|%s|ffxvr_bones_[^"]*)", g_dir\b', native_code))
 check('C: ffxvr_log_dir (ABI 80) takes the folder once, before the first line; a line before it settles on the mod folder and says so',
       'extern "C" __declspec(dllexport) int ffxvr_log_dir(const wchar_t* dir)' in native
       and 'if (g_log_dir_state != 0 || g_log_state != 0) return -1;' in native
       and 'const bool early = InterlockedCompareExchange(&g_log_dir_state, 2, 0) == 0;' in native
-      and 'this line came before the mod named Fahrenheit\'s session logs folder' in native and 'constexpr int FFXVR_ABI = 80;' in native)
+      and 'this line came before the mod named Fahrenheit\'s session logs folder' in native and 'constexpr int FFXVR_ABI = 81;' in native)
 ln_body = mod_cs[mod_cs.find('private void load_native('):mod_cs.find('private void clear_native_fns(')]
 after_ok = ln_body[ln_body.find('_native_ok = true;'):]
 check('C: managed finds the folder at init before loading the native DLL, and gives it to the DLL as the first call after the ABI check',
       0 <= init_body.find('log_dir_find(mod_context);') < init_body.find('load_native(mod_context);')
       and re.match(r'_native_ok = true;\s*log_dir_push\(mod_context\.Paths\.ModDir\.FullName\);', after_ok) is not None
       and '_fn_log_dir = (delegate* unmanaged[Cdecl]<char*, int>)req("ffxvr_log_dir");' in mod_cs and '_fn_log_dir = null;' in mod_cs
-      and 'const int k_abi = 80;' in mod_cs)
+      and 'const int k_abi = 81;' in mod_cs)
 check('C: the session folder is the newest logs\\yyyyMMdd_HHmmss (UTC) holding our module log, not older than the game process',
       'string mine = _module_type_name + ".log";' in ld_cs and '"yyyyMMdd_HHmmss"' in ld_cs and 'AssumeUniversal' in ld_cs
       and 'mod_context.Paths.ModDir.Parent?.Parent?.FullName' in ld_cs and 'Path.Join(fh, "logs")' in ld_cs
@@ -1381,8 +1382,8 @@ check('settings: no managed code path writes ffxvr.ini (its name is only in sett
       all(rel == 'src/managed/settings_state.cs' for rel, _ in ini_lits) and len(ini_lits) == 2
       and not any(re.search(r'\.tmp"|\.bak"|bak-keep', cs_code(t)) for t in cs_all.values()),
       ', '.join(f'{r}:{n}' for r, n in ini_lits))
-check('settings: the native DLL reads no settings file (values only come pushed from managed); the ABI stays 80',
-      not re.search(r'ffxvr\.ini|GetPrivateProfile|FFXVR\.FFXVRModule', native_code) and 'constexpr int FFXVR_ABI = 80;' in native)
+check('settings: the native DLL reads no settings file (values only come pushed from managed); the ABI is 81 (fh-polish\'s ffxvr_data_dir)',
+      not re.search(r'ffxvr\.ini|GetPrivateProfile|FFXVR\.FFXVRModule', native_code) and 'constexpr int FFXVR_ABI = 81;' in native)
 # The tools: one helper; nothing builds ffxvr.ini's path but it
 tools_ps = [f for f in ps_files if f != 'tools/paths.ps1']
 own_ini = []

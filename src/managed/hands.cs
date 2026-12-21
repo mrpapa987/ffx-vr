@@ -76,13 +76,14 @@ public sealed unsafe partial class FFXVRModule {
     private bool   _vr_hands = true;             // ini vr_hands (default 1 since release 0.1.0-alpha.1; an existing ini keeps its value)
     private int    _vr_hands_debug = 0;          // ini vr_hands_debug (bits 1, 2, 4)
     private int    _vr_hands_views = 1;          // ini vr_hands_views (bit 0 first person, always; 2 diorama, 4 third person, 8 seat)
-    private string _vr_hands_pack = "generic-glove";   // ini vr_hands_pack: a folder under <mod>\hands\
+    private string _vr_hands_pack = "generic-glove";   // ini vr_hands_pack: a folder under <state>\hands\ or <mod>\hands\ (player_data.cs)
     private float  _vr_hands_rest_curl = 0.20f, _vr_hands_scale = 1.00f;
     private string _h2_mod_dir = "";             // the mod folder (load_native): the packs are under <mod>\hands\
     private string? _h2_pack_sent;               // the pack native was last given ("" = none: the boxes); null = choose again
     private string _h2_pack_want = "";           // the selection the fallback walk below is for
     private int    _h2_pack_try;                 // the candidate being tried (the selected pack, then generic-glove, then generic)
-    private List<HandPack> _h2_packs = new();    // S3: the scan of <mod>\hands\ (hand_pack.cs)
+    private List<HandPack> _h2_packs = new();    // S3: the scan of <state>\hands\ and <mod>\hands\, merged (hand_pack.cs)
+    private bool _h2_both_logged;                // the "in both places" line: once a launch
     private bool   _h2_scanned, _h2_scan_tried;  // a scan finished / was tried (at the first push; again on "rescan")
     private HandPack? _h2_pack_sent_p;           // the pack native was last given
     private string _vr_hands_cal = "";           // ini vr_hands_cal ("" = the default placement)
@@ -357,19 +358,31 @@ public sealed unsafe partial class FFXVRModule {
         _tap_text_info = I($"bank {bank}: {(sb.Length > 0 ? sb.ToString() : "none")} | the game's waiting bit {(wait ? "set" : "clear")}");
     }
 
-    /// <summary>S3: reads <mod>\hands\ (every pack folder, its hand.json; hand_pack.cs) and logs what it found. At the first
-    /// push and on "rescan"; a rescan also forgets the native loader's rejections and walks the selection again (a pack
-    /// re-made on disk has a new stamp, so native loads it again).</summary>
+    /// <summary>S3: reads the player's own packs in Fahrenheit's state folder (<state>\hands\, 0.2.0-alpha.2: player_data.cs)
+    /// and the mod folder's hands\ (the shipped packs, and own packs of an older install), every pack folder and its
+    /// hand.json (hand_pack.cs), merged (a name in both: the own copy), and logs what it found. At the first push and on
+    /// "rescan"; a rescan also forgets the native loader's rejections and walks the selection again (a pack re-made on disk
+    /// has a new stamp, so native loads it again).</summary>
     private void hands2_scan(bool rescan) {
         _h2_scan_tried = true;   // once by itself; again only on "rescan" (a failed listing is not retried every frame)
         string dir = _h2_mod_dir.Length > 0 ? Path.Join(_h2_mod_dir, "hands") : "";
-        string? note = "no mod folder";
-        List<HandPack> found;
-        try { found = dir.Length > 0 ? HandPackJson.scan(dir, out note) : new List<HandPack>(); }
+        string own = _data_dir.Length > 0 ? Path.Join(_data_dir, "hands") : "";
+        string? note = "no mod folder", own_note = null;
+        List<HandPack> found, mine;
+        try {
+            found = dir.Length > 0 ? HandPackJson.scan(dir, out note) : new List<HandPack>();
+            mine = own.Length > 0 && Directory.Exists(own) ? HandPackJson.scan(own, out own_note) : new List<HandPack>();
+        }
         catch (Exception e) {   // review B1: never past here (scan catches per folder; this is the folder listing itself)
             string m0 = "hands: the hand packs could not be listed: " + e.Message; _logger.Warning(m0); d7_log(m0); return;   // the old list stays; retried at the next rescan
         }
-        _h2_packs = found; _h2_scanned = true;   // only a finished scan counts
+        if (own_note != null) note = (note != null ? note + "; " : "") + "your own packs (Fahrenheit's state folder): " + own_note;
+        _h2_packs = HandPackJson.merge(mine, found, out List<string> both); _h2_scanned = true;   // only a finished scan counts
+        if (both.Count > 0 && !_h2_both_logged) {
+            _h2_both_logged = true;
+            string b = $"hands: in both Fahrenheit's state folder and the mod folder: {string.Join(", ", both)}: your own copy (the state folder's) is used";
+            _logger.Info(b); d7_log(b);
+        }
         var sb = new System.Text.StringBuilder();
         int usable = 0;
         foreach (HandPack k in _h2_packs) {
@@ -417,7 +430,7 @@ public sealed unsafe partial class FFXVRModule {
                 _h2_pack_sent = k.id; _h2_pack_sent_p = k;
                 return;
             }
-            string miss = k == null ? (Array.Exists(HandPackJson.Shipped, x => string.Equals(x, name, StringComparison.OrdinalIgnoreCase)) ? $"hands: pack '{name}' not found (hands\\{name}\\ in the mod folder; reinstall the mod)" : $"hands: pack '{name}' not found under hands\\ in the mod folder")
+            string miss = k == null ? (Array.Exists(HandPackJson.Shipped, x => string.Equals(x, name, StringComparison.OrdinalIgnoreCase)) ? $"hands: pack '{name}' not found (hands\\{name}\\ in the mod folder; reinstall the mod)" : $"hands: pack '{name}' not found under hands\\ in Fahrenheit's state folder or the mod folder")
                         : $"hands: pack '{k.id}' skipped: {k.error ?? k.native_error}";
             _logger.Warning(miss); d7_log(miss);
             _h2_pack_try++;
@@ -565,10 +578,10 @@ public sealed unsafe partial class FFXVRModule {
                 if (ImGui.Selectable(k.label + (ok ? "" : "  (cannot be used)") + "##h2pk" + i.ToString(CI), sel == k) && ok) _vr_hands_pack = k.id;
                 if (!ok) ImGui.EndDisabled();
                 if (ImGui.IsItemHovered(ImGuiHoveredFlags.AllowWhenDisabled))
-                    vrp_tooltip((ok ? "" : "Cannot be used: " + (k.error ?? k.native_error) + "\n") + "folder hands\\" + k.id + (k.source.Length > 0 ? "\nsource: " + k.source : "")
+                    vrp_tooltip((ok ? "" : "Cannot be used: " + (k.error ?? k.native_error) + "\n") + "folder hands\\" + k.id + (k.own_place ? " in Fahrenheit's state folder (state\\global\\ffxvr)" : " in the mod folder") + (k.source.Length > 0 ? "\nsource: " + k.source : "")
                                          + (k.priv ? "\nMade from a model you own: keep it on this PC, do not share it." : ""));
             }
-            if (_h2_packs.Count == 0) ImGui.TextDisabled("no hand packs in the mod folder's hands\\ (reinstall the mod)");
+            if (_h2_packs.Count == 0) ImGui.TextDisabled("no hand packs in the mod folder's hands\\ or Fahrenheit's state folder (reinstall the mod)");
             ImGui.EndCombo();
         }
         ui_tip("The hand model drawn at the controllers\nini: vr_hands_pack");

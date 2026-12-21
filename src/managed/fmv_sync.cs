@@ -10,7 +10,8 @@ namespace FFXVR;
 //                    ended), +0x6DC the video id, +0x6FC paused, +0x4F0 char[0x80] the file name; the embedded player at
 //                    +0x38: +0x130 u64 the duration in ms, +0x138 u32 frames uploaded (the frame on screen is that - 1)
 //   0x840E28  dword  the event's movie id (-1 none)
-// The depth file: <mod>\fmvdepth\<name lower-cased without .webm>.fvd (tools/fmvdepth/FORMAT.md), its 128-byte header read
+// The depth file: fmvdepth\<name lower-cased without .webm>.fvd (tools/fmvdepth/FORMAT.md) in Fahrenheit's state folder for
+// the mod, else in the mod folder (0.2.0-alpha.2: player_data.cs data_file; native looks in the same order), its 128-byte header read
 // on a pool thread (review SF1: no file I/O on the render thread; a cloud-only file is not opened) with FileShare.Read |
 // Delete (the converter renames over it while the game runs), only while a movie plays (review N2), at most once per 5 s
 // per name; "checking..." until the first answer. Per frame nothing is allocated unless something shown changed (N2).
@@ -62,17 +63,17 @@ public sealed unsafe partial class FFXVRModule {
         _fmv_fvd_for = game_name; _fmv_fvd_tick = now;
         string? file = FmvSync.FileName(game_name);
         if (file == null) return _fmv_fvd = new FmvSync.Fvd { status = FmvSync.k_no_name };
-        string dir = _h2_mod_dir;
-        _fmv_fvd_task = System.Threading.Tasks.Task.Run(() => fmv_fvd_read(dir, file, game_name));
+        string dir = _h2_mod_dir, data = _data_dir;
+        _fmv_fvd_task = System.Threading.Tasks.Task.Run(() => fmv_fvd_read(data, dir, file, game_name));
         return _fmv_fvd;
     }
 
     /// <summary>Pool thread: the attributes first (a cloud-only file is not opened, so not hydrated), then 128 bytes.</summary>
-    private static FmvSync.Fvd fmv_fvd_read(string mod_dir, string file, string game_name) {
+    private static FmvSync.Fvd fmv_fvd_read(string data_dir, string mod_dir, string file, string game_name) {
         var r = new FmvSync.Fvd { status = FmvSync.k_absent, file = file };
         try {
-            if (mod_dir.Length == 0) return r;
-            string path = Path.Join(mod_dir, "fmvdepth", file);
+            string path = data_file(data_dir, mod_dir, Path.Join("fmvdepth", file));   // (the state folder first: player_data.cs)
+            if (path.Length == 0) return r;
             var fi = new FileInfo(path);
             if (!fi.Exists) return r;
             if (FmvSync.CloudOnly((int)fi.Attributes)) return new FmvSync.Fvd { status = FmvSync.k_cloud, file = file };

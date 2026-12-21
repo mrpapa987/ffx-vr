@@ -47,7 +47,7 @@ public sealed unsafe partial class FFXVRModule {
     private string _gs_path = "";    // the file's full path, for the log lines and the .bad copy
     private string _gs_all = "";     // the whole file's text as we last read or wrote it: a hand edit is a difference
     private string _gs_rest = "";    // the sections after the settings that this build does not know, kept as they are
-    private string _mod_dir = "";    // the mod folder (the old ffxvr.ini, bone_labels.txt)
+    private string _mod_dir = "";    // the mod folder (the old ffxvr.ini; bone_labels.txt of older builds)
     private bool _gs_hold;           // this session saves nothing: the file could not be read, or set aside, or migrated
 
     /// <summary>The settings part of the state file's text: every line before the first section header other than

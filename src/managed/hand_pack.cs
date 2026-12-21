@@ -5,7 +5,8 @@ namespace FFXVR;
 using System.Text.Json;
 
 // VR hands v2, stage S3: the hand packs under <mod>\hands\<folder>\ and their hand.json (format 1; research hands-v2-spec.md
-// 1.4, 5; hands-assets.md 1). Self-contained (the BCL only: System.Text.Json), so it can be tested on its own; hands.cs owns
+// 1.4, 5; hands-assets.md 1). Since 0.2.0-alpha.2 a player's own packs live in Fahrenheit's state folder for the mod,
+// <fahrenheit>\state\global\ffxvr\hands\<folder>\ (player_data.cs); both folders are scanned and merged (merge below). Self-contained (the BCL only: System.Text.Json), so it can be tested on its own; hands.cs owns
 // the list, the F8 combo and the fallback walk, native gets a VrHandsPackDesc and never parses JSON.
 //
 // hand.json (every field optional; a wrong type or an out-of-range value is a note in the log and the default / the clamped
@@ -29,6 +30,7 @@ using System.Text.Json;
 internal sealed class HandPack {
     public string id = "";                       // the folder name (ini vr_hands_pack)
     public string dir = "";
+    public bool own_place;                       // found in Fahrenheit's state folder (the player's own place), not the mod folder
     public string name = "", author = "", licence = "", source = "";
     public bool priv, shipped, has_json;
     public string? right, left;                  // absolute paths of the files used (null: not given)
@@ -98,6 +100,20 @@ internal static class HandPackJson {
             if (readErr != null) { p.error = readErr; p.notes.Clear(); }
             list.Add(p);
         }
+        return list;
+    }
+
+    /// <summary>The player's own packs (Fahrenheit's state folder) and the mod folder's as one list, sorted by name (any
+    /// letter case): a name in both places is the player's own copy (both: those names, for one log line). The own ones are
+    /// marked own_place and never count as shipped, whatever their name.</summary>
+    public static List<HandPack> merge(List<HandPack> own, List<HandPack> mod, out List<string> both) {
+        var list = new List<HandPack>(); both = new List<string>();
+        foreach (HandPack p in own) { p.own_place = true; p.shipped = false; list.Add(p); }
+        foreach (HandPack p in mod) {
+            if (own.Exists(o => string.Equals(o.id, p.id, StringComparison.OrdinalIgnoreCase))) { both.Add(p.id); continue; }
+            list.Add(p);
+        }
+        list.Sort((a, b) => StringComparer.OrdinalIgnoreCase.Compare(a.id, b.id));
         return list;
     }
 
