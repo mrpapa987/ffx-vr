@@ -61,6 +61,7 @@
 #include "ffxvr_grabpan.h"  // grab-pan: the gain on the grab's pan, gest_pan_gain / gest_pan_accel (pure logic)
 #include "ffxvr_resfix.h"   // res-fix: the game's Esc-menu resolution label and the video page's apply, safe for an unlisted Resolution (pure; ABI 77)
 #include "ffxvr_xipad.h"    // xipad: the game's slot-0 XInput pad object added when it has none, so the Quest controllers work at startup (pure; ABI 78)
+#include "ffxvr_codepatch.h" // fh-patches: the cull patches' live write, one aligned 8-byte exchange that keeps instruction boundaries (pure)
 #include <intrin.h>        // _ReturnAddress (od-guard f: the texture log leaves our own creations out)
 #include <pdh.h>           // od-guard g: PDH types only (the functions are looked up at run time)
 #include <pdhmsg.h>
@@ -15984,53 +15985,124 @@ extern "C" __declspec(dllexport) void ffxvr_backdrop_set(int mode) { g_backdrop_
 // ---------------------------------------------------------------- code patches
 // Small in-place patches of the game's code, each verified against the bytes
 // expected there before anything is written, restorable. Addresses are
-// Ghidra-base (0x400000) virtual addresses, relocated at runtime.
-struct CodePatch { const char* name; uintptr_t gva; uint8_t orig[8]; uint8_t patch[8]; int len; bool on; };
+// Ghidra-base (0x400000) virtual addresses, relocated at runtime. They are
+// switched live (F8, the render thread) while the game's threads may be running
+// them, so every write is one aligned 8-byte exchange that keeps every
+// instruction boundary (fh-patches; ffxvr_codepatch.h has the rules and why the
+// bytes are these; docs/native-patches.md lists every patch FFX VR makes).
+// entry: a function-entry patch: orig is the entry's first 5 bytes (checked);
+// the write is a 5-byte jmp at +3 to the shared stub (pop ebp; mov al,1; ret 4),
+// and saved keeps the 5 bytes it replaced, which the restore puts back.
+struct CodePatch { const char* name; uintptr_t gva; uint8_t orig[8]; uint8_t patch[8]; int len; bool on; bool entry; uint8_t saved[5]; };
 // 0, 1: the character distance cull. Ch_DrawMain (0x82ED50) calls
 // Ch_VisibleTest (0x82E220) per actor: it measures the actor's distance to
 // the camera (stored at actor+0x178) and, when that exceeds the actor's own
 // cull distance (+0x174), sets bit 0x20 of actor+0x180 and returns 1, on
 // which Ch_DrawMain hides the model (0x63C390(model, 0)). 0x82E32A is the
 // "within range" branch (jne -> jmp: always within range); 0x82E378 is the
-// same test on one map's special path (je -> nop).
+// same test on one map's special path (je -> one 2-byte nop, 66 90: two 1-byte
+// nops would leave an instruction boundary inside the je, ffxvr_codepatch.h).
 CodePatch g_patches[] = {
-    { "characters: no distance cull (0x82E32A)", 0x82E32A, { 0x75, 0x1C }, { 0xEB, 0x1C }, 2, false },
-    { "characters: no distance cull, map special case (0x82E378)", 0x82E378, { 0x74, 0xB2 }, { 0x90, 0x90 }, 2, false },
+    { "characters: no distance cull (0x82E32A)", 0x82E32A, { 0x75, 0x1C }, { 0xEB, 0x1C }, 2, false, false, {} },
+    { "characters: no distance cull, map special case (0x82E378)", 0x82E378, { 0x74, 0xB2 }, { 0x66, 0x90 }, 2, false, false, {} },
     // 2: the character frustum cull. Ch_VisibleTest also calls 0x63B230(model),
     // which asks the renderer (0x6603C0, this = 0xCCB9D8) per model part whether
     // the part's scene node intersects the game camera's frustum (0x663CC0,
     // frustum at renderer->[0xDC]+0x74); no part in view -> bit 0x08 of
     // actor+0x180 -> hidden. 0x6603C0 returns "visible" without testing when
     // renderer+0x10D8C (a debug camera mode) is set: jne -> jmp makes it always do so.
-    { "characters: no frustum cull (0x6603D1)", 0x6603D1, { 0x75, 0x1B }, { 0xEB, 0x1B }, 2, false },
+    { "characters: no frustum cull (0x6603D1)", 0x6603D1, { 0x75, 0x1B }, { 0xEB, 0x1B }, 2, false, false, {} },
     // 3: the scene frustum cull. 0x663CC0(node, frustum) is the node-vs-frustum
     // test used by the model parts above and by the scene renderer's two node
-    // lists (0x652D35, 0x652EBC: geometry and effects). Entry replaced by
-    // `mov al,1; ret 4`: everything registered in the scene is submitted.
-    { "scene: no frustum cull at all (0x663CC0 returns visible)", 0x663CC0, { 0x55, 0x8B, 0xEC, 0x81, 0xEC }, { 0xB0, 0x01, 0xC2, 0x04, 0x00 }, 5, false },
+    // lists (0x652D35, 0x652EBC: geometry and effects). Returns visible at once
+    // (the entry's sub esp at +3 -> jmp to the stub): everything registered in
+    // the scene is submitted.
+    { "scene: no frustum cull at all (0x663CC0 returns visible)", 0x663CC0, { 0x55, 0x8B, 0xEC, 0x81, 0xEC }, {}, 5, false, true, {} },
     // 4: the bounding-volume test itself. 0x663A30(node, frustum) is what
     // 0x663CC0 ends in, and it is also called directly by the renderer's third
     // node list (0x6505D6, frustum of the camera at renderer+0x654), by a
     // visibility aggregate (0x6C8236/0x6C8294/0x6C83B0) and by another scene
-    // traversal (0x9F3275). thiscall, ret 4. Entry -> `mov al,1; ret 4`:
+    // traversal (0x9F3275). thiscall, ret 4. Returns visible at once, as 3:
     // every bounding test in the engine answers "in view".
-    { "scene: bounding test always passes (0x663A30)", 0x663A30, { 0x55, 0x8B, 0xEC, 0x81, 0xEC }, { 0xB0, 0x01, 0xC2, 0x04, 0x00 }, 5, false },
+    { "scene: bounding test always passes (0x663A30)", 0x663A30, { 0x55, 0x8B, 0xEC, 0x81, 0xEC }, {}, 5, false, true, {} },
 };
 constexpr int k_patch_dist_a = 0, k_patch_dist_b = 1, k_patch_chr_frustum = 2, k_patch_scene_frustum = 3, k_patch_bounds = 4;
 constexpr uintptr_t k_exe_gva_base = 0x400000;   // Ghidra base of FFX.exe; the image is relocated at runtime
 static uint8_t* gva_to_rt(uintptr_t gva) { const uint8_t* base = (const uint8_t*)GetModuleHandleA(nullptr); return base ? const_cast<uint8_t*>(base) + (gva - k_exe_gva_base) : nullptr; }
+// The entry patches' stub (cpatch::k_ret1_stub: pop ebp; mov al,1; ret 4), made at the first entry patch and never freed:
+// a thread may be inside it at any time, also after the patch is off (patch_apply runs on the render thread only).
+static uint8_t* g_cull_stub = nullptr;
+static uint8_t* cull_stub() {
+    if (g_cull_stub != nullptr) return g_cull_stub;
+    uint8_t* s = static_cast<uint8_t*>(VirtualAlloc(nullptr, 16, MEM_COMMIT | MEM_RESERVE, PAGE_READWRITE));
+    if (s == nullptr) return nullptr;
+    memcpy(s, cpatch::k_ret1_stub, sizeof(cpatch::k_ret1_stub));
+    DWORD old = 0;
+    if (!VirtualProtect(s, 16, PAGE_EXECUTE_READ, &old)) { VirtualFree(s, 0, MEM_RELEASE); return nullptr; }   // executable, no longer writable
+    FlushInstructionCache(GetCurrentProcess(), s, 16);
+    g_cull_stub = s;
+    return s;
+}
+/// One live write (ffxvr_codepatch.h): the n bytes at `at` must be `expect` and become `want`, in one aligned 8-byte
+/// compare-exchange (lock cmpxchg8b) that writes the block's other bytes back as they are; then the instruction cache.
+/// 0, or -3 (not the expected bytes), -4 (VirtualProtect failed), -5 (not inside one aligned 8-byte block: no atomic write
+/// possible, not touched), -6 (the block changed while patching: not touched).
+static int code_write_q(uint8_t* at, const uint8_t* expect, const uint8_t* want, int n) {
+    const uintptr_t a = reinterpret_cast<uintptr_t>(at);
+    int off = 0;
+    if (!cpatch::qword_span(static_cast<uint32_t>(a), n, nullptr, &off)) return -5;
+    const uintptr_t qa = a & ~static_cast<uintptr_t>(7);
+    DWORD old = 0, tmp = 0;
+    if (!VirtualProtect(reinterpret_cast<void*>(qa), 8, PAGE_EXECUTE_READWRITE, &old)) return -4;
+    uint64_t cur = 0; memcpy(&cur, reinterpret_cast<const void*>(qa), 8);   // a torn read only makes the exchange below fail
+    int rc = 0;
+    if (!cpatch::qword_has(cur, off, expect, n)) rc = -3;
+    else {
+        const uint64_t nv = cpatch::qword_with(cur, off, want, n);
+        const LONG64 prev = InterlockedCompareExchange64(reinterpret_cast<volatile LONG64*>(qa), static_cast<LONG64>(nv), static_cast<LONG64>(cur));
+        if (prev != static_cast<LONG64>(cur)) rc = -6;
+    }
+    VirtualProtect(reinterpret_cast<void*>(qa), 8, old, &tmp);
+    FlushInstructionCache(GetCurrentProcess(), reinterpret_cast<void*>(qa), 8);
+    return rc;
+}
+static const char* code_write_why(int rc) {
+    return rc == -3 ? "the bytes changed" : rc == -4 ? "VirtualProtect failed" : rc == -5 ? "not inside one aligned 8-byte block (no atomic write)"
+         : rc == -6 ? "the code changed while patching" : rc == -7 ? "no memory for the stub" : "?";
+}
 static int patch_apply(int i, bool on) {
     if (i < 0 || i >= (int)(sizeof(g_patches) / sizeof(g_patches[0]))) return -1;
     CodePatch& p = g_patches[i];
     if (p.on == on) return 0;
     uint8_t* at = gva_to_rt(p.gva); if (!at) return -2;
-    const uint8_t* expect = on ? p.orig : p.patch;
-    if (memcmp(at, expect, p.len) != 0) { diag("patch %s: bytes at %p are not the expected ones (%02X %02X %02X %02X %02X), not touched", p.name, (void*)at, at[0], at[1], at[2], at[3], at[4]); return -3; }
-    DWORD old = 0;
-    if (!VirtualProtect(at, p.len, PAGE_EXECUTE_READWRITE, &old)) return -4;
-    memcpy(at, on ? p.patch : p.orig, p.len);
-    VirtualProtect(at, p.len, old, &old);
-    FlushInstructionCache(GetCurrentProcess(), at, p.len);
+    int rc = 0;
+    if (!p.entry) {
+        const uint8_t* expect = on ? p.orig : p.patch;
+        if (memcmp(at, expect, p.len) != 0) { diag("patch %s: bytes at %p are not the expected ones (%02X %02X %02X %02X %02X), not touched", p.name, (void*)at, at[0], at[1], at[2], at[3], at[4]); return -3; }
+        rc = code_write_q(at, expect, on ? p.patch : p.orig, p.len);
+    } else {
+        uint8_t* w = at + cpatch::k_entry_at;   // the sub esp, imm32 after push ebp; mov ebp, esp
+        uint8_t jmp[5] = {};
+        if (on) {
+            if (memcmp(at, p.orig, p.len) != 0) { diag("patch %s: bytes at %p are not the expected ones (%02X %02X %02X %02X %02X), not touched", p.name, (void*)at, at[0], at[1], at[2], at[3], at[4]); return -3; }
+            uint8_t* s = cull_stub();
+            if (s == nullptr) rc = -7;
+            else {
+                uint8_t was[5]; memcpy(was, w, 5);
+                cpatch::jmp5(jmp, static_cast<uint32_t>(reinterpret_cast<uintptr_t>(w)), static_cast<uint32_t>(reinterpret_cast<uintptr_t>(s)));
+                rc = code_write_q(w, was, jmp, 5);
+                if (rc == 0) memcpy(p.saved, was, 5);
+            }
+        } else {
+            if (g_cull_stub != nullptr) cpatch::jmp5(jmp, static_cast<uint32_t>(reinterpret_cast<uintptr_t>(w)), static_cast<uint32_t>(reinterpret_cast<uintptr_t>(g_cull_stub)));
+            if (g_cull_stub == nullptr || memcmp(at, p.orig, cpatch::k_entry_at) != 0 || memcmp(w, jmp, 5) != 0) {
+                diag("patch %s: bytes at %p are not the expected ones (%02X %02X %02X %02X %02X %02X %02X %02X), not touched", p.name, (void*)at, at[0], at[1], at[2], at[3], at[4], at[5], at[6], at[7]);
+                return -3;
+            }
+            rc = code_write_q(w, jmp, p.saved, 5);
+        }
+    }
+    if (rc != 0) { diag("patch %s: %s, not touched", p.name, code_write_why(rc)); return rc; }
     p.on = on;
     diag("patch %s: %s", p.name, on ? "ON" : "off");
     return 0;

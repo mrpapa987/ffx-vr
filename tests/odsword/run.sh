@@ -4,9 +4,14 @@
 #   1. odsword_test.cpp: the pure headers (the sword's line, the weapon-hands rule, the targets, the trail; the still of Auron's
 #      Bushido window, ffxvr_odstill.h, replayed over four frames of the owner's frame censuses).
 #   2. glue_check.py: ffxvr_wpnh_set and the readers of the line, cut out of ffxvr_native.cpp and run behind stand-ins.
+#   3. tests/codepatch (fh-patches): the cull patches' live write, ffxvr_codepatch.h and the real patch code of ffxvr_native.cpp
+#      (cut out by cut_patch.py) behind Windows stand-ins on a fake FFX.exe image.
 set -e
 here="$(cd "$(dirname "$0")" && pwd)"
 tmp="${TMPDIR:-/tmp}"
 g++ -std=c++17 -O1 -Wall -Wextra -Wno-unused-function -Wno-unused-variable -I"$here/../../src/native" "$here/odsword_test.cpp" -o "$tmp/ffxvr_odsword_test"
 "$tmp/ffxvr_odsword_test"
 python3 "$here/glue_check.py" "$here/../.." "$tmp"
+python3 "$here/../codepatch/cut_patch.py" "$here/../.." "$tmp/ffxvr_codepatch_glue.inc"
+g++ -std=c++17 -O1 -Wall -Wextra -Wno-unused-function -I"$here/../../src/native" -I"$tmp" "$here/../codepatch/codepatch_test.cpp" -o "$tmp/ffxvr_codepatch_test"
+"$tmp/ffxvr_codepatch_test"
