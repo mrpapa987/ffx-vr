@@ -1508,10 +1508,10 @@ check('no tool advises pre-release 0.4 either', not tools_04, ', '.join(tools_04
 a = cs.find("    Write-CsSection 'FFX-60fps'")
 b = cs.find("    Write-CsSection 'Game settings'")
 cs_f60 = ps_code(cs[a:b]) if 0 < a < b else 'missing'
-check('check-setup: reads CFG-MENU through paths.ps1 (PASS off; WARN on, not a number, no line or no fps60.ini) and writes nothing',
+check('check-setup: reads CFG-MENU through paths.ps1 (PASS off; WARN on, not a number, no line, no [rows] or no fps60.ini) and writes nothing',
       '$cmi = Read-FfxvrFps60Ini $fini' in cs and '$cmr = Get-FfxvrFps60CfgMenu $cmi.Text' in cs
       and "if ($cmr.State -eq 'off') { Add-CsResult PASS 'CFG-MENU'" in cs
-      and len(re.findall(r"Add-CsResult WARN 'CFG-MENU' \"on \(", cs)) == 4 and "$cfgFix = 'set CFG-MENU=0 under [rows] in fps60.ini" in cs
+      and len(re.findall(r"Add-CsResult WARN 'CFG-MENU' \"on \(", cs)) == 5 and "$cfgFix = 'set CFG-MENU=0 under [rows] in fps60.ini" in cs
       and re.search(r'(?i)\b(Set-Content|Add-Content|Out-File|Copy-Item|Move-Item|Remove-Item|WriteAll\w+|Set-FfxvrFps60CfgMenuOff)\b', cs_f60) is None
       and 'Set-FfxvrFps60CfgMenuOff' not in ps_code(cs))
 check('check-setup: the advice for a crash in fps60_ffx! names CFG-MENU=0 first, moving FFX-60fps out second',
@@ -1540,6 +1540,10 @@ check('install-mod: fps60.ini is copied to fps60.ini.ffxvr-bak first (once, neve
       and 'if ($f60Have -and -not (Test-Path -LiteralPath $f60Bak)) {' in f60
       and "catch { $f60Ok = $false;" in f60 and re.search(r'Copy-Item[^\n]*\$f60Bak[^\n]*-Force', f60) is None
       and '$f60New = Set-FfxvrFps60CfgMenuOff $f60.Text' in f60 and 'Remove-Item' not in f60)
+check('install-mod: the CFG-MENU part is in a try whose catch only prints (a failure there never fails the install); build-fps60 checks its result with Get-FfxvrFps60CfgMenu',
+      "try {\n    if (Test-Path -LiteralPath (Join-Path $game 'fps60_ffx.dll')) {" in im.replace('\r\n', '\n')
+      and re.search(r"\n\} catch \{ Write-Host ''; Write-Host \"  FFX-60fps's CFG-MENU was not checked [^\n]*\}\r?\n", im) is not None
+      and "if ((Get-FfxvrFps60CfgMenu $text).State -ne 'off') { Log 'WARNING:" in read('tools/build-fps60.ps1'))
 gs = read('tools/game-settings.ps1')
 check('game-settings -Profile vr -Fps: CFG-MENU=0 through Set-FfxvrFps60CfgMenuOff, under the same backup; -Profile flat keeps it off',
       '$fcm = Set-FfxvrFps60CfgMenuOff $fnew' in gs and gs.find('$fcm = Set-FfxvrFps60CfgMenuOff $fnew') < gs.find('[IO.File]::WriteAllBytes($fini, $latin1.GetBytes($fnew))')

@@ -552,80 +552,85 @@ if ($sfText -and ((Get-FfxvrSettingsPart $sfText).Text -match '(?m)^\s*vr_hands\
 # never overwritten), and if that copy fails nothing is changed; then only the one line changes or is added
 # (Set-FfxvrFps60CfgMenuOff), the rest written back byte for byte (ISO-8859-1 both ways). Not while the game or its launcher
 # runs (checked again just before the write: the prompt may have waited); never a UTF-16 file (only advice then).
-if (Test-Path -LiteralPath (Join-Path $game 'fps60_ffx.dll')) {
-    $f60File = Join-Path $game 'fps60.ini'
-    $f60Bak = $f60File + '.ffxvr-bak'
-    $f60Full = $ExecutionContext.SessionState.Path.GetUnresolvedProviderPathFromPSPath($f60File)   # a full path, for [IO.File]
-    $f60Have = Test-Path -LiteralPath $f60File
-    $f60 = [pscustomobject]@{ Text = ''; Utf16 = $false; Error = '' }   # no fps60.ini: FFX-60fps's defaults, CFG-MENU on
-    if ($f60Have) { $f60 = Read-FfxvrFps60Ini $f60Full }
-    if ($null -eq $f60.Text) {
-        Write-Host ''
-        Write-Host "  fps60.ini could not be read ($($f60.Error)); CFG-MENU not checked. Check setup.cmd looks again."
-    } else {
-        $f60r = Get-FfxvrFps60CfgMenu $f60.Text
-        if ($f60r.State -ne 'off') {
-            $f60Why = "fps60.ini has no CFG-MENU line under [rows], and on is FFX-60fps's default"
-            if (-not $f60Have) { $f60Why = "there is no fps60.ini, and on is FFX-60fps's default" }
-            elseif ($f60r.State -eq 'on') { $f60Why = "CFG-MENU=$($f60r.Value) under [rows] in fps60.ini" }
-            elseif ($f60r.Found) { $f60Why = "CFG-MENU=$($f60r.Value) is not a number, so FFX-60fps uses its default, on" }
+# A failure in this part never fails the install: the mod is installed by now, and the setup check below still runs.
+try {
+    if (Test-Path -LiteralPath (Join-Path $game 'fps60_ffx.dll')) {
+        $f60File = Join-Path $game 'fps60.ini'
+        $f60Bak = $f60File + '.ffxvr-bak'
+        $f60Full = $ExecutionContext.SessionState.Path.GetUnresolvedProviderPathFromPSPath($f60File)   # a full path, for [IO.File]
+        $f60Have = Test-Path -LiteralPath $f60File
+        $f60 = [pscustomobject]@{ Text = ''; Utf16 = $false; Error = '' }   # no fps60.ini: FFX-60fps's defaults, CFG-MENU on
+        if ($f60Have) { $f60 = Read-FfxvrFps60Ini $f60Full }
+        if ($null -eq $f60.Text) {
             Write-Host ''
-            Write-Host '[FFX-60fps: CFG-MENU]'
-            Write-Host '  ----------------------------------------------------------------------------------------------------------'
-            Write-Host "  FFX-60fps is installed, and its CFG-MENU row is on ($f60Why)."
-            Write-Host '  That row adds FFX-60fps''s own rows to the game''s Config page. Under Fahrenheit those rows start too early'
-            Write-Host '  (before the game itself has started), and the game closes at startup. CFG-MENU=0 avoids that.'
-            Write-Host '  What you lose: FFX-60fps''s rows in the game''s Config page. Its settings stay in fps60.ini (edit them there).'
-            Write-Host "    File:   $f60File"
-            if ($f60Have) {
-                Write-Host '    Change: the one line CFG-MENU=0 under [rows] (added if it is not there); every other line stays as it is'
-                Write-Host "    Backup: $f60Bak, made before the change (once; to undo, copy it back over fps60.ini)"
-            } else {
-                Write-Host '    Change: a new fps60.ini with only [rows] and CFG-MENU=0 (FFX-60fps uses its defaults for the rest)'
-            }
-            Write-Host '  ----------------------------------------------------------------------------------------------------------'
-            $f60Yes = $false
-            if ($f60.Utf16) {
-                Write-Host '  fps60.ini is UTF-16, which this script does not edit: add the line CFG-MENU=0 under [rows] yourself (Notepad).'
-            } elseif ($SetFps60CfgMenuOff) {
-                Write-Host '  -SetFps60CfgMenuOff: yes, setting it.'
-                $f60Yes = $true
-            } elseif (-not (Test-InstallConsole)) {
-                Write-Host '  No console to ask in (the input is redirected, or PowerShell runs -NonInteractive): fps60.ini is not changed.'
-                Write-Host '  Add the line CFG-MENU=0 under [rows] in fps60.ini yourself, or run this again with -SetFps60CfgMenuOff.'
-            } else {
-                $a = ''
-                try { $a = Read-Host '  Set CFG-MENU=0 in fps60.ini now? [y/N]' } catch { $a = '' }   # (a host that cannot ask: No)
-                if ("$a".Trim() -match '^(?i)(y|yes)$') { $f60Yes = $true }
-                else { Write-Host '  fps60.ini not changed (you said no). Check setup.cmd will warn about it; Install.cmd asks again.' }
-            }
-            if ($f60Yes -and (Get-FfxvrGameProcess $FfxvrRootExes).Count -gt 0) {
-                Write-Host '  The game or its launcher is running now: fps60.ini not changed. Close it and run Install.cmd again.'
+            Write-Host "  fps60.ini could not be read ($($f60.Error)); CFG-MENU not checked. Check setup.cmd looks again."
+        } else {
+            $f60r = Get-FfxvrFps60CfgMenu $f60.Text
+            if ($f60r.State -ne 'off') {
+                $f60Why = "fps60.ini has no CFG-MENU line in its first [rows] section, and on is FFX-60fps's default"
+                if (-not $f60r.Rows) { $f60Why = "fps60.ini has no [rows] section that FFX-60fps reads, and on is its default" }
+                if (-not $f60Have) { $f60Why = "there is no fps60.ini, and on is FFX-60fps's default" }
+                elseif ($f60r.State -eq 'on') { $f60Why = "CFG-MENU=$($f60r.Value) in the first [rows] section of fps60.ini" }
+                elseif ($f60r.Found) { $f60Why = "CFG-MENU=$($f60r.Value) is not a number, so FFX-60fps uses its default, on" }
+                Write-Host ''
+                Write-Host '[FFX-60fps: CFG-MENU]'
+                Write-Host '  ----------------------------------------------------------------------------------------------------------'
+                Write-Host "  FFX-60fps is installed, and its CFG-MENU row is on ($f60Why)."
+                Write-Host '  That row adds FFX-60fps''s own rows to the game''s Config page. Under Fahrenheit those rows start too early'
+                Write-Host '  (before the game itself has started), and the game closes at startup. CFG-MENU=0 avoids that.'
+                Write-Host '  What you lose: FFX-60fps''s rows in the game''s Config page. Its settings stay in fps60.ini (edit them there).'
+                Write-Host "    File:   $f60File"
+                if ($f60Have) {
+                    Write-Host '    Change: the line CFG-MENU=0 under the first [rows] (added if it is not there, and a [rows] line at the'
+                    Write-Host '            end if FFX-60fps would find none); every other line stays as it is'
+                    Write-Host "    Backup: $f60Bak, made before the change (once; to undo, copy it back over fps60.ini)"
+                } else {
+                    Write-Host '    Change: a new fps60.ini with only [rows] and CFG-MENU=0 (FFX-60fps uses its defaults for the rest)'
+                }
+                Write-Host '  ----------------------------------------------------------------------------------------------------------'
                 $f60Yes = $false
-            }
-            if ($f60Yes) {
-                $f60New = Set-FfxvrFps60CfgMenuOff $f60.Text
-                $f60Ok = $true
-                if ($f60Have -and -not (Test-Path -LiteralPath $f60Bak)) {
-                    try { Copy-Item -LiteralPath $f60File -Destination $f60Bak -ErrorAction Stop; Write-Host "  backed up fps60.ini to $f60Bak" }
-                    catch { $f60Ok = $false; Write-Host "  could not back up fps60.ini ($($_.Exception.Message)): it is not changed." }
-                } elseif ($f60Have) { Write-Host "  kept the backup already there: $f60Bak" }
-                if ($f60Ok) {
-                    try {
-                        [IO.File]::WriteAllBytes($f60Full, [Text.Encoding]::GetEncoding(28591).GetBytes($f60New.Text))
-                        if ($f60New.How -eq 'changed') { Write-Host '  fps60.ini: its CFG-MENU line is now CFG-MENU=0' }
-                        elseif ($f60New.How -eq 'added') { Write-Host '  fps60.ini: CFG-MENU=0 added under [rows]' }
-                        elseif ($f60Have) { Write-Host '  fps60.ini: [rows] with CFG-MENU=0 added at the end' }
-                        else { Write-Host '  fps60.ini: made, with [rows] and CFG-MENU=0' }
-                    } catch {
-                        Write-Host "  could not write fps60.ini ($($_.Exception.Message))."
-                        if ($f60Have) { Write-Host "  If it is damaged now, copy $f60Bak back over it." }
+                if ($f60.Utf16) {
+                    Write-Host '  fps60.ini is UTF-16, which this script does not edit: add the line CFG-MENU=0 under [rows] yourself (Notepad).'
+                } elseif ($SetFps60CfgMenuOff) {
+                    Write-Host '  -SetFps60CfgMenuOff: yes, setting it.'
+                    $f60Yes = $true
+                } elseif (-not (Test-InstallConsole)) {
+                    Write-Host '  No console to ask in (the input is redirected, or PowerShell runs -NonInteractive): fps60.ini is not changed.'
+                    Write-Host '  Add the line CFG-MENU=0 under [rows] in fps60.ini yourself, or run this again with -SetFps60CfgMenuOff.'
+                } else {
+                    $a = ''
+                    try { $a = Read-Host '  Set CFG-MENU=0 in fps60.ini now? [y/N]' } catch { $a = '' }   # (a host that cannot ask: No)
+                    if ("$a".Trim() -match '^(?i)(y|yes)$') { $f60Yes = $true }
+                    else { Write-Host '  fps60.ini not changed (you said no). Check setup.cmd will warn about it; Install.cmd asks again.' }
+                }
+                if ($f60Yes -and (Get-FfxvrGameProcess $FfxvrRootExes).Count -gt 0) {
+                    Write-Host '  The game or its launcher is running now: fps60.ini not changed. Close it and run Install.cmd again.'
+                    $f60Yes = $false
+                }
+                if ($f60Yes) {
+                    $f60New = Set-FfxvrFps60CfgMenuOff $f60.Text
+                    $f60Ok = $true
+                    if ($f60Have -and -not (Test-Path -LiteralPath $f60Bak)) {
+                        try { Copy-Item -LiteralPath $f60File -Destination $f60Bak -ErrorAction Stop; Write-Host "  backed up fps60.ini to $f60Bak" }
+                        catch { $f60Ok = $false; Write-Host "  could not back up fps60.ini ($($_.Exception.Message)): it is not changed." }
+                    } elseif ($f60Have) { Write-Host "  kept the backup already there: $f60Bak" }
+                    if ($f60Ok) {
+                        try {
+                            [IO.File]::WriteAllBytes($f60Full, [Text.Encoding]::GetEncoding(28591).GetBytes($f60New.Text))
+                            if ($f60New.How -eq 'changed') { Write-Host '  fps60.ini: its CFG-MENU line is now CFG-MENU=0' }
+                            elseif ($f60New.How -eq 'added') { Write-Host '  fps60.ini: CFG-MENU=0 added under [rows]' }
+                            elseif ($f60Have) { Write-Host '  fps60.ini: [rows] with CFG-MENU=0 added at the end' }
+                            else { Write-Host '  fps60.ini: made, with [rows] and CFG-MENU=0' }
+                        } catch {
+                            Write-Host "  could not write fps60.ini ($($_.Exception.Message))."
+                            if ($f60Have) { Write-Host "  If it is damaged now, copy $f60Bak back over it." }
+                        }
                     }
                 }
             }
         }
     }
-}
+} catch { Write-Host ''; Write-Host "  FFX-60fps's CFG-MENU was not checked ($($_.Exception.Message)). Check setup.cmd checks it." }
 
 # ---------------------------------------------------------------- the setup check (Check setup.cmd), on what is now installed
 # A failure of the checker itself never fails the install. Its exit code is its number of FAIL lines.

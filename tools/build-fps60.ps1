@@ -186,7 +186,7 @@ if ($text -match '(?mi)^CFG-MENU[ \t]*=') {
     $text = $text.TrimEnd() + "`r`n`r`n[rows]`r`n$cfgLine"
     Log 'WARNING: fps60.ini had no [rows] section; added one with CFG-MENU=0. Check fps60.log that the mod read it.'
 }
-if ($text -notmatch '(?mi)^CFG-MENU=0[ \t]*\r?$') { Log 'WARNING: fps60.ini still has no CFG-MENU=0 line; set it by hand, or the game may crash at start under Fahrenheit.' }
+if ((Get-FfxvrFps60CfgMenu $text).State -ne 'off') { Log 'WARNING: FFX-60fps would still read CFG-MENU as on (it reads only the first [rows] section): set CFG-MENU=0 there by hand, or the game closes at start under Fahrenheit.' }   # read as FFX-60fps reads it (paths.ps1)
 Set-Content -LiteralPath $ini -Value $text -NoNewline
 Log ''
 Log 'Done. Start the game as usual (run-ffx.ps1); fps60.log in the game folder says what the mod found.'

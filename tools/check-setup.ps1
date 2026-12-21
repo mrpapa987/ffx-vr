@@ -588,9 +588,10 @@ function Invoke-FfxvrSetupCheck {
                     $cfgMenu = $cmr.State
                     if ($cmi.Utf16) { $cfgFix = 'set CFG-MENU=0 under [rows] in fps60.ini in the game folder (in Notepad: the file is UTF-16, which Install.cmd does not edit)' }
                     if ($cmr.State -eq 'off') { Add-CsResult PASS 'CFG-MENU' "off (CFG-MENU=$($cmr.Value) under [rows] in fps60.ini)" }
-                    elseif ($cmr.State -eq 'on') { Add-CsResult WARN 'CFG-MENU' "on (CFG-MENU=$($cmr.Value) under [rows] in fps60.ini): $cfgWhy" $cfgFix $cfgNote }
+                    elseif ($cmr.State -eq 'on') { Add-CsResult WARN 'CFG-MENU' "on (CFG-MENU=$($cmr.Value) in the first [rows] section of fps60.ini): $cfgWhy" $cfgFix $cfgNote }
                     elseif ($cmr.Found) { Add-CsResult WARN 'CFG-MENU' "on (CFG-MENU=$($cmr.Value) in fps60.ini is not a number, so FFX-60fps uses its default, on): $cfgWhy" $cfgFix $cfgNote }
-                    else { Add-CsResult WARN 'CFG-MENU' "on (fps60.ini has no CFG-MENU line under [rows], and on is FFX-60fps's default): $cfgWhy" $cfgFix $cfgNote }
+                    elseif ($cmr.Rows) { Add-CsResult WARN 'CFG-MENU' "on (fps60.ini has no CFG-MENU line in its first [rows] section, which is the one FFX-60fps reads; on is its default): $cfgWhy" $cfgFix $cfgNote }
+                    else { Add-CsResult WARN 'CFG-MENU' "on (fps60.ini has no [rows] section that FFX-60fps reads, and on is its default): $cfgWhy" $cfgFix $cfgNote }
                 }
             }
         }
