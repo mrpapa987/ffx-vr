@@ -187,8 +187,8 @@ $natProj  = Join-Path $srcNat 'ffxvr_native.vcxproj'
 $substExe = [IO.Path]::Combine($env:SystemRoot, 'System32', 'subst.exe')
 $substDrive = $null
 $letter = Get-FreeDriveLetter
-if (-not $letter) { Log '[native] no free drive letter (J: to W:) for the build: building from the repository''s own folder (it is then named in ffxvr_native.pdb)' }
-elseif (-not [IO.File]::Exists($substExe)) { Log "[native] $substExe not found: building from the repository's own folder (it is then named in ffxvr_native.pdb)" }
+if (-not $letter) { Log '[native] no free drive letter (J: to W:) for the build: building from the repository''s own folder (it is then named in ffxvr_native.pdb, and package-release refuses it)' }
+elseif (-not [IO.File]::Exists($substExe)) { Log "[native] $substExe not found: building from the repository's own folder (it is then named in ffxvr_native.pdb, and package-release refuses it)" }
 else {
     $so = @(& $substExe "${letter}:" $proj 2>&1)
     $sc = $LASTEXITCODE
@@ -197,8 +197,9 @@ else {
         $natProj = "${letter}:\src\native\ffxvr_native.vcxproj"
         Log "[native] building through ${letter}: (subst for the repository's root, removed after the build), so ffxvr_native.pdb names no folder of this PC"
     } else {
-        if ($sc -eq 0) { & $substExe "${letter}:" /D 2>&1 | Out-Null }   # (made, but not usable: taken away again)
-        Log ("[native] subst ${letter}: failed (exit code $sc" + $(if ($so.Count -gt 0) { ": $($so -join ' ')" } else { '' }) + "): building from the repository's own folder (it is then named in ffxvr_native.pdb)")
+        # (Nothing is taken away here: a letter that is not known to name the repository may be someone else's drive.)
+        Log ("[native] subst ${letter}: failed (exit code $sc" + $(if ($so.Count -gt 0) { ": $($so -join ' ')" } else { '' }) + "): building from the repository's own folder (it is then named in ffxvr_native.pdb, and package-release refuses it)")
+        if ($sc -eq 0) { Log "[native]   ${letter}: may have been made all the same: 'subst' lists it; if it names this repository, 'subst ${letter}: /D' takes it away" }
     }
 }
 
