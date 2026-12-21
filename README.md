@@ -232,6 +232,16 @@ Quest buttons above are here:
 
 Other controllers on SteamVR get SteamVR's own remapping of the Quest layout.
 
+## For other mod authors
+
+FFX VR runs as the Fahrenheit mod `ffxvr`. Besides its Fahrenheit hooks, it patches some of the game's code and
+Direct3D 11 directly: 23 changes (call sites, a few branches, two function entries, three import slots, five Direct3D 11
+vtable slots), each checked against the bytes it expects and left alone if another mod changed them.
+[docs/native-patches.md](docs/native-patches.md) lists every one: the address, the bytes before and after, when it is
+written, and the setting that turns it off (the culling ones: F8 > View > Graphics & performance, `cull_dist` and
+`cull_scene`; the overdrive ones: F8 > Overdrives, the "Hide the game's ..." boxes). To run without any of them, take
+`ffxvr` out of `fahrenheit\mods\loadorder`. None of them is a place Fahrenheit 1.0.0 hooks itself.
+
 ## Other tools: RivaTuner, Special K, administrator
 
 These follow Fahrenheit's compatibility guide (`Check setup.cmd` checks the first and the last):
@@ -402,7 +412,8 @@ This mod only works because of other people's projects:
 [docs/design.md](docs/design.md) has the reasoning behind each view,
 [docs/design-notes.md](docs/design-notes.md) the running log of findings,
 [docs/camera-found.md](docs/camera-found.md) the constant-buffer camera,
-[docs/exe-analysis.md](docs/exe-analysis.md) everything known about FFX.exe itself, and
+[docs/exe-analysis.md](docs/exe-analysis.md) everything known about FFX.exe itself,
+[docs/native-patches.md](docs/native-patches.md) every place FFX VR patches directly, and
 [docs/release.md](docs/release.md) how a release is made. Changes per version: [CHANGELOG.md](CHANGELOG.md).
 
 ## Licence

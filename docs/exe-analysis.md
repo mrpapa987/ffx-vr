@@ -8,6 +8,9 @@ native helper converts with `gva_to_rt()` (= exe base + gva - 0x400000).
 Dates say when a fact was established; "static" means read from the
 disassembly and not yet confirmed at runtime.
 
+Every place FFX VR patches directly (outside Fahrenheit's hooks), with the bytes, when, and the setting that turns it
+off: [native-patches.md](native-patches.md).
+
 ## 1. The binary
 
 | | |
@@ -166,20 +169,24 @@ flag)` appends to list 1 (or the +0xF8D0 bucket when the flag byte is 0).
 | 0x9F3275 | another traversal (lights or particles), skips the node on a miss (`je` rel32 at 0x9F327C) |
 | 0x6527A1, 0x65E6ED | copy the frustum matrix (0x453340) for the sites above; no test of their own |
 
-Patches in `g_patches[]` (all verified-byte, restorable):
+Patches in `g_patches[]` (all verified-byte, restorable; every patch FFX VR makes outside Fahrenheit's hooks, with
+when and how it is written and the setting that turns it off, is in [native-patches.md](native-patches.md)):
 
 | # | Site | Bytes | Effect |
 | --- | --- | --- | --- |
-| 0, 1 | 0x6157A0 `75 35`, 0x6157B8 `75 1D` -> nop | render-command interpreter draw-model skips | no visible effect (the cull is upstream) |
-| 2 | 0x82E32A `75 1C` -> `EB 1C` | distance cull | characters never beyond cull distance |
-| 3 | 0x82E378 `74 B2` -> nop | map-0x24F9 distance case | same |
-| 4 | 0x6603D1 `75 1B` -> `EB 1B` | model-part frustum test answers visible | no bit 0x08 |
-| 5 | 0x663CC0 entry `55 8B EC 81 EC` -> `B0 01 C2 04 00` | wrapper returns visible | lists 1, 2 and model parts |
-| 6 | 0x663A30 entry `55 8B EC 81 EC` -> `B0 01 C2 04 00` | the primitive returns visible | every site, incl. list 3 and 0x9F3275 |
+| 0 | 0x82E32A `75 1C` -> `EB 1C` | distance cull | characters never beyond cull distance |
+| 1 | 0x82E378 `74 B2` -> `66 90` (one 2-byte nop; `90 90` until Dec 2026) | map-0x24F9 distance case | same |
+| 2 | 0x6603D1 `75 1B` -> `EB 1B` | model-part frustum test answers visible | no bit 0x08 |
+| 3 | 0x663CC0 entry `55 8B EC 81 EC`: +3..+7 -> `E9 <rel32>` to a stub `pop ebp; mov al,1; ret 4` (until Dec 2026 the entry itself became `B0 01 C2 04 00`) | wrapper returns visible | lists 1, 2 and model parts |
+| 4 | 0x663A30 entry, as 3 | the primitive returns visible | every site, incl. list 3 and 0x9F3275 |
 
-"keep characters drawn" = 2+3+4; "keep all geometry drawn" = 5+6. Status of
-the runtime test: 2-5 applied and verified ON in the 18 Oct run with no
-visible change reported; 6 added after, untested. What no patch reaches:
+Since December 2026 each of them is written live as one aligned 8-byte `lock cmpxchg8b` that keeps every instruction
+boundary (`src/native/ffxvr_codepatch.h`). The two render-command interpreter patches (0x6157A0 `75 35`, 0x6157B8
+`75 1D` -> nop) that once came first in the table had no visible effect (the cull is upstream) and are gone.
+
+"keep characters drawn" (`cull_dist`) = 0+1+2; "keep all geometry drawn" (`cull_scene`) = 3+4. Status of
+the runtime test (numbered as the table then was): the distance, model-part and wrapper patches applied and verified ON
+in the 18 Oct run with no visible change reported; the primitive added after. Both settings default to on. What no patch reaches:
 objects the game never registers (decided upstream by the field system or
 scripts) and actors hidden by the script table / +0x180 values other than
 0x08/0x20.
