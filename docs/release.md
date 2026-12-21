@@ -35,6 +35,9 @@ building anything:
                                 for it ("required to properly analyze crashes"); path-mapped, so it names no folder of
                                 the PC that built it (below)
         ffxvr_native.dll
+        ffxvr_native.pdb        (0.2.0-alpha.2) the native DLL's debug information, for the same reason; built through
+                                a drive letter of its own and path-mapped, so it names no folder of the PC that built
+                                it (below). Expect several MB (estimated 5 to 20 MB; package-release prints its size)
         openxr_loader.dll       Khronos OpenXR loader, 32-bit (Apache-2.0)
         hands/generic-glove/, hands/generic/   our generic hand packs (hand.json, right.glb; MIT). A fresh install
                                 draws generic-glove: VR hands are on by default since 0.1.0-alpha.1
@@ -72,7 +75,7 @@ building anything:
 
 **What the mod reads from its folder at run time** (audited 17 Nov 2026 for 0.1.0-alpha.1, again for 0.2.0-alpha.1's
 mod manager zip; everything else is compiled into the two DLLs, the shaders included): `ffxvr_native.dll` and
-`openxr_loader.dll` (packed); `ffxvr.pdb` is read by a debugger only (packed); `hands\<pack>\hand.json`
+`openxr_loader.dll` (packed); `ffxvr.pdb` and `ffxvr_native.pdb` are read by a debugger only (packed); `hands\<pack>\hand.json`
 and `right.glb` / `left.glb` (the two shipped packs are packed; without them VR hands fall back to boxes); optional and
 never packed: `art\targets\*.png` and `art\odbar\*.png` (the separate art zip), `fmvdepth\` (made on the player's PC), `bone_labels.txt`
 (developer), an old `ffxvr.ini` (from before 0.2.0-alpha.1, until the mod moves it). The settings are outside the mod
@@ -87,19 +90,54 @@ assembles everything in a fresh staging folder, never from the live mod folder (
 ini, logs and captures). `-SkipBuild` packs the existing build but refuses if any source
 file is newer than the DLLs.
 
-**No personal paths (0.2.0-alpha.1).** `ffxvr.csproj` maps the repository root to `/_/` (`PathMap`: the pdb's source file
-names, the pdb path in the DLL, every `[CallerFilePath]` string) and turns Source Link off (its table would be keyed by the
-local path); the native project links with `/PDBALTPATH:%_PDB%` (the DLL names only `ffxvr_native.pdb`). Before zipping,
-`package-release.ps1` reads every file of `mod\ffxvr\` (as Latin-1 and as UTF-16 at both alignments; a portable pdb's
-path parts as length-prefixed strings) and prints each DLL's CodeView pdb path. It **refuses to package** when a file holds
-the builder's user folder (`$env:USERPROFILE`), a `\Users\<name>\` path (only a note for `openxr_loader.dll`, Khronos's
-prebuilt binary, which is shipped as it is), or when one of our DLLs names its pdb by a full local path. Rebuild from a
-clean `bin\` / `obj\` if it does.
+**No personal paths (0.2.0-alpha.1; the native pdb 0.2.0-alpha.2).** `ffxvr.csproj` maps the repository root to `/_/`
+(`PathMap`: the pdb's source file names, the pdb path in the DLL, every `[CallerFilePath]` string) and turns Source Link
+off (its table would be keyed by the local path). The native DLL links with `/PDBALTPATH:%_PDB%` (it names only
+`ffxvr_native.pdb`). `ffxvr_native.pdb` is an MSVC pdb, which holds more paths than a portable one, written by two tools:
+
+- **The compiler** writes the source and header file names (the line tables, the file checksums), `__FILE__`, and a
+  build-info record per object file (its working folder, the compiler's path, the object's own pdb and its command line,
+  the include folders among them). `ffxvr_native.vcxproj` passes `/pathmap:<repository root>\=/_/` (VS 2019 16.10 and
+  later; the toolset is the installed default, Build Tools 2026 on the owner's PC), and builds the include path from the
+  same root.
+- **The linker** writes the object files' paths (the module list), and in its own `* Linker *` record its working folder,
+  its own path, the pdb's full path and its command line (`/OUT`, `/PDB`, `/IMPLIB`: the `bin\` and `obj\` paths). It has
+  no switch to map them. So `build-mod.ps1` builds the native project through a drive letter of its own that names the
+  repository's root (`subst W: <repository>`, the first free letter from W: down to J:, for this Windows session only,
+  taken away in a `finally` right after MSBuild ends; `/nr:false` so no MSBuild worker stays on it). Every path either tool
+  writes then starts with `W:\` or `/_/`. Without a free letter, or when `subst` fails, it builds from the real folder and
+  says so in its log; the scan below then stops the package.
+- **No manifest** (`<GenerateManifest>false</GenerateManifest>`): a DLL needs none, and embedding one made the linker add
+  a module named after a temporary file under the builder's `%TEMP%` (in the user folder).
+- **Not `/Brepro`**: it would fix `__DATE__`, which the native build info line shows (`k_build_info`). Not `/d1trimfile`
+  (undocumented; `/pathmap` covers what it would).
+
+What `ffxvr_native.pdb` still names, and is meant to: `W:\src\native\...` and `/_/...` (the repository's own layout,
+from no particular PC); the Windows SDK and the MSVC toolset under `C:\Program Files (x86)\...` / `C:\Program Files\...`
+(the header names, the import and runtime libraries, `link.exe` and `cl.exe`); Microsoft's own build folders for the
+static runtime's object files (as in every pdb that links it). What could still name the builder's PC: a Visual Studio
+or Windows SDK installed under the user folder; a build from Visual Studio itself (no drive letter: the real folder);
+`INCLUDE` / `LIB` set to folders of one's own; a source or header included from outside the repository. The scan catches
+each of these that holds the user folder or the repository's folder.
+
+Before zipping, `package-release.ps1` (which builds with `build-mod.ps1 -NoDeploy -Rebuild`, so the native pdb holds
+nothing of an earlier build) reads every file of `mod\ffxvr\` as Latin-1 and as UTF-16 at both alignments; an MSVC pdb
+also stream by stream, each stream joined up from its blocks (an MSF file keeps a stream in blocks that need not follow
+one another, so a path could be split between two of them in the raw file), and a pdb whose streams cannot be read that
+way stops the package; a portable pdb's path parts as length-prefixed strings. It prints each DLL's CodeView pdb path,
+and for `ffxvr_native.pdb` the folders its paths start with (three levels deep: the builder can see what it names). It
+**refuses to package** when a file holds the builder's user folder (`$env:USERPROFILE`), a `\Users\<name>\` path (only
+a note for `openxr_loader.dll`, Khronos's prebuilt binary, which is shipped as it is), the repository's folder in one of
+our four files (not looked for when the repository is a drive's root), or when one of our DLLs names its pdb by a full
+local path. Build again with `build-mod.ps1 -Rebuild` (its log says which drive letter the native build used) if it does.
+**Size:** not measured here (no MSVC in the cloud workspace); estimated 5 to 20 MB for `ffxvr_native.pdb` (static runtime,
+D3D11 and Windows types, about 37,000 lines of our C++ and headers), a few MB more in each zip after compression. `build-mod.ps1` and
+`package-release.ps1` print it.
 
 **The mod manager's zip (0.2.0-alpha.1).** `package-release.ps1` also writes `dist\ffxvr.zip` (+ `.sha256`) for players
 who install mods with Fahrenheit's mod manager (*Mods > Install Mod*). Its layout is the one Fahrenheit's distribution
 guide gives (`{MOD_ID}.zip` holding one `{MOD_ID}\` folder with the manifest, the deps / runtimeconfig json, the DLL and
-the pdb) plus the files of ours the mod needs in its folder: `ffxvr_native.dll`, `openxr_loader.dll`, `hands\generic-glove\`
+the pdb) plus the files of ours the mod needs in its folder: `ffxvr_native.dll` and its pdb, `openxr_loader.dll`, `hands\generic-glove\`
 and `hands\generic\`; that is exactly the player zip's `mod\ffxvr\` (the same files, after the same guards). What the
 mod reads from its folder is listed below; everything else is compiled into the two DLLs (shaders included) or written by
 the mod (its settings, in Fahrenheit's state folder) or made on the player's PC (`fmvdepth\`, own hand packs). Facts from the manager's source (v1.0.0,
@@ -137,7 +175,7 @@ mod draws its plain overdrive bar."). Without a pack the step prints a note and 
 **Nexus and other hosts ask whether a file contains AI-generated content: tick that disclosure for the art zip.**
 
 Not in the zip: settings of any kind (`ffxvr.ini`, or Fahrenheit's `state\` files: the mod writes its settings at the
-first change), `ffxvr_native.pdb` (deferred: `docs/fahrenheit-1.0.md`),
+first change), a player's own hand packs and FMV depth (in Fahrenheit's state folder since 0.2.0-alpha.2),
 Fahrenheit or any of its DLLs (its distribution guide: never), logs, captures, bone
 labels, `.bak`, the target art packs (a separate optional zip, above); Fahrenheit and FFX-60fps (separate projects, own licences and releases; the
 README sends players to them). The README puts the HD texture pack last, as an optional
@@ -337,7 +375,7 @@ release. You still do steps 1 (the version and the CHANGELOG entry), 2 (the chec
    `.sha256`, `dist\ffxvr.zip` (for Fahrenheit's mod manager) and its `.sha256`, and, when a target art pack is in the game's mod folder (`art\targets\`, or `-ArtDir`; the bar art
    `art\odbar\`, or `-BarArtDir`), `dist\ffxvr-target-art-0.2.0-alpha.1.zip` and its `.sha256` (its listing shows which
    packs went in). Read the listing it prints: `Install.cmd`, `Check setup.cmd`, `Play.cmd`, `README.md`, `TESTING.md`,
-   `LICENSE`, `THIRD-PARTY-NOTICES`, `docs\img\` (two PNGs), `mod\ffxvr\` (seven files, `ffxvr.pdb` among them, and the two hand packs),
+   `LICENSE`, `THIRD-PARTY-NOTICES`, `docs\img\` (two PNGs), `mod\ffxvr\` (eight files, `ffxvr.pdb` and `ffxvr_native.pdb` among them, and the two hand packs),
    `tools\` (with `check-setup.ps1`); no `art\` in the mod zip.
 5. **Smoke test the zip** on the game PC (the fail-safe tests in the release-prep notes; from 0.1.0-alpha.2 by
    double-clicking `Install.cmd`, `Check setup.cmd` and `Play.cmd` in the extracted folder): a fresh install into a game folder

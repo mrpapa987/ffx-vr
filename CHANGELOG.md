@@ -25,9 +25,17 @@ FFX-60fps no longer has to be an older version: use its latest release, with one
 - **`tools\game-settings.ps1 -Profile vr -Fps 90`** sets `CFG-MENU=0` too; `-Profile flat` keeps it off.
 - **`Check setup.cmd` no longer warns about V-Sync when it is already off.** The game writes `VSync=Off`, which the
   check did not count as off.
+- **`ffxvr_native.pdb` now ships too**, next to `ffxvr_native.dll` (both zips; `Install.cmd` installs it), so a crash
+  inside the native half can be read from Fahrenheit's crash dump as well. It names no folder of the PC that built it.
 
 ### For developers
 
+- **`ffxvr_native.pdb` ships** (Fahrenheit's distribution guide). The compiler maps the repository to `/_/`
+  (`/pathmap`); `tools\build-mod.ps1` builds the native project through a drive letter of its own (`subst`, removed after
+  the build), because MSVC's linker writes its working folder and command line into the pdb and cannot map them; no
+  embedded manifest (it put a `%TEMP%` path into the pdb). `-Rebuild` rebuilds the native half; `package-release.ps1` uses
+  it, reads the pdb stream by stream and refuses the user folder, any `\Users\` path and the repository's folder in it.
+  What a pdb can still name: `docs/release.md`, "No personal paths".
 - `tools\build-fps60.ps1` already wrote `CFG-MENU=0`; its comment now names the real cause, which `docs/setup.md`
   ("Frame rate: the FFX-60fps mod") describes. `tools\paths.ps1` reads and sets the line as FFX-60fps reads it
   (`Get-FfxvrFps60CfgMenu`, `Set-FfxvrFps60CfgMenuOff`), with the same cases in `tools\selftest-paths.ps1` and

@@ -180,6 +180,15 @@ Branch `fh-compliance`, 20 Dec 2026. Upstream's guides for mod authors at v1.0.0
       `bin\Win32\Release\ffxvr_native.pdb` path before). `package-release.ps1` refuses to package on the builder's user
       folder or a `\Users\` path in any file of the mod folder (`openxr_loader.dll`, prebuilt by Khronos: a note only),
       or a drive-rooted pdb path in our DLLs, and prints what it scanned.
+- [x] **Ship the native DLL's pdb too** (fh-polish, 0.2.0-alpha.2). `ffxvr_native.pdb` is in both zips, `install-mod.ps1`
+      installs it next to `ffxvr_native.dll`, `build-mod.ps1` deploys it. An MSVC pdb holds more paths than a portable one:
+      the compiler maps the repository root to `/_/` (`/pathmap`), and since MSVC's linker cannot map its own (its working
+      folder, the object files, its command line) `build-mod.ps1` builds the native project through a drive letter of its
+      own (`subst`, taken away after the build); no embedded manifest (its temporary file under `%TEMP%` was named in the
+      pdb); no `/Brepro` (it would fix `__DATE__`). `package-release.ps1` builds with `-Rebuild`, reads the pdb stream by
+      stream (MSF blocks joined up), refuses the user folder, any `\Users\` path and the repository's folder in our files,
+      and lists the folders the native pdb names. What it can still name, and the size: `docs/release.md`, "No personal
+      paths". Not built or measured here (no MSVC): on the owner's list in Phase 3.
 - [x] **No exception handlers or error reporting of our own** (guide-error-reporting), the part about handlers we
       install: the managed `UnhandledException` / `FirstChanceException` subscriptions (`crash_log.cs`) and the native
       CRT handlers (`_set_invalid_parameter_handler`, `std::set_terminate`, `_set_purecall_handler`, `signal(SIGABRT)`:
@@ -302,6 +311,13 @@ The checklist, first for Phase 2:
       (8) **damaged**: put a few NUL bytes in a copy (a hex editor) with the game closed: one start, `.bad` beside it,
       amber line in F8, defaults. (9) `Install.cmd` over the install and `-Uninstall` / `-Uninstall -Purge`: the state
       file is untouched and named in the output. (10) `selftest-paths.ps1`: the three new case tables PASS.
+- [ ] fh-polish, the native pdb (0.2.0-alpha.2): `tools\build-mod.ps1 -Rebuild`: its log says
+      `[native] building through W: (subst ...)` (or another letter), builds, prints `ffxvr_native.pdb <N> bytes`, and
+      `subst` afterwards lists no such drive. Then `tools\package-release.ps1`: `[paths] none found`, the line for
+      `ffxvr_native.pdb` says "its streams read whole", and its "folders named in it" list holds only the drive letter,
+      `_\src\...`, Program Files and Microsoft's own build folders: send that line. Optional, with LLVM installed:
+      `llvm-pdbutil dump -modules -il -symbols ffxvr_native.pdb` shows no folder of yours.
+      Install from the zip: `ffxvr_native.pdb` beside `ffxvr_native.dll`. Note the pdb's size for `docs/release.md`.
 - [ ] Every scratch suite chain (`resfix_chk/run_all.sh --suites`, `odsword_chk`, `extras_chk`, `setup_chk`, `xipad_chk`,
       `xrbind_chk`), with the pins for ".NET 10" and the Fahrenheit version updated.
 
@@ -321,9 +337,8 @@ Not part of the move. Each waits for a reason given here.
   (`fr_kernel_copy`), then remove the six blocks with no new crash path. Under stage 0 a fault inside them writes a
   crash log and a dump before our handler runs; that does not make them acceptable: Fahrenheit's guide asks mods not to
   install SEH handlers at all, so they go (not in 0.2.0-alpha.1's compliance round, which only marks them).
-- ~~**Shipping `ffxvr.pdb`.**~~ Done in 0.2.0-alpha.1 (above). **Shipping `ffxvr_native.pdb`** too: the native DLL
-  already names only its file name (`/PDBALTPATH`); before shipping it, check what else a native pdb holds (source
-  paths, the build machine's include paths: `/pathmap` or `/d1trimfile` for MSVC) and extend the path scan.
+- ~~**Shipping `ffxvr.pdb`.**~~ Done in 0.2.0-alpha.1 (above). ~~**Shipping `ffxvr_native.pdb`.**~~ Done in
+  0.2.0-alpha.2 (fh-polish, above: `/pathmap`, the build through a drive letter of its own, the scan of the pdb's streams).
 - ~~**Settings in Fahrenheit's places.**~~ The settings: done in 0.2.0-alpha.1 (above, global state). Still to do:
   `bone_labels.txt` (developer), and later sections of the state file for data that is not a setting (the VR menu
   panel's place, calibrations), once a reason comes; the file's `[settings]` header leaves room for them. A few pre-play
