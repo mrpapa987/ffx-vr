@@ -160,14 +160,20 @@ if ($Fps -gt 0) {
     if ($text -match '(?mi)^fps[ \t]*=[ \t]*\d+') { $text = [regex]::Replace($text, '(?mi)^fps[ \t]*=[ \t]*\d+', "fps=$Fps"); Log "fps60.ini: fps=$Fps" }
     else { Log "WARNING: no fps= line in $ini; -Fps $Fps not applied." }
 }
-# VR compatibility: the Config-page Frame Rate row (CFG-MENU) builds its text at
-# install through the game's text-language getter, which faults before the game
-# has created its settings object; under Fahrenheit's stage-0 debugger that
-# fault is fatal (crash at start, fps60_ffx!build_fps_text). The rate is set
+# VR compatibility: with the Config-page row (CFG-MENU) on, its default, FFX-60fps 0.5
+# and later install it from their own startup thread, and that install reads the
+# game's text language through the game's getter. Under Fahrenheit this runs before
+# the game's entry point (stage 1 holds it while .NET and the mods start), so the
+# getter's log line is the game's first: its logger registers itself with atexit
+# before the game's C runtime is set up, that faults, and the logger is left
+# half-built. The game's next log line, on its own thread, then reads through NULL
+# and the game closes at start (0xC0000005). Not the debugger or
+# its debug heap; FFX VR is not in that path. CFG-MENU=0 keeps the row from
+# installing (tools\paths.ps1, above Get-FfxvrFps60CfgMenu). The rate is set
 # here, so the row stays off. Keys and the section name match case-insensitively, as ini readers
 # do; [^\r\n]* keeps the line's CR; the new line goes right after the FIRST [rows] header (a
 # reader uses the first section of that name).
-$cfgLine = "; VR setup: Config-page Frame Rate row off (install-time text fault under Fahrenheit)`r`nCFG-MENU=0`r`n"
+$cfgLine = "; VR setup: Config-page rows off (under Fahrenheit they start before the game and close it at startup)`r`nCFG-MENU=0`r`n"
 $rows    = [regex]::Match($text, '(?mi)^\[rows\][ \t]*(\r?\n|\z)')
 if ($text -match '(?mi)^CFG-MENU[ \t]*=') {
     $text = [regex]::Replace($text, '(?mi)^CFG-MENU[ \t]*=[^\r\n]*', 'CFG-MENU=0')
