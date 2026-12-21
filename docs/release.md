@@ -69,7 +69,8 @@ building anything:
                                 the FMV depth converter (0.2.0-alpha.1; our code, MIT, copied by name: never
                                 tools/fmvdepth/tests or FORMAT.md). It downloads Video-Depth-Anything's code and
                                 Small weights (Apache-2.0) and PyTorch on the player's PC at its first run; the
-                                depth it writes (<game>\fahrenheit\mods\ffxvr\fmvdepth\) is private and never packed:
+                                depth it writes (<game>\fahrenheit\state\global\ffxvr\fmvdepth\ since 0.2.0-alpha.2)
+                                is private and never packed:
                                 the package guard fails on any .fvd, preview, video or fmvdepth\ path but exactly
                                 these .py files under tools\fmvdepth\
 
@@ -385,9 +386,10 @@ release. You still do steps 1 (the version and the CHANGELOG entry), 2 (the chec
    double-clicking `Install.cmd`, `Check setup.cmd` and `Play.cmd` in the extracted folder): a fresh install into a game folder
    with no settings (no `ffxvr.ini`, no `fahrenheit\state\global\ffxvr\FFXVR.FFXVRModule`) (the FFX VR window is open at the start; its header shows the version and no amber "log: N on", and there is no Developer tab; `ffxvr_diag.log` stays small;
    in first person the generic glove hands show: VR hands are on by default), a start without the
-   headset, `install-mod.ps1 -Uninstall -Purge`. Move your own `fahrenheit\mods\ffxvr` folder and your settings file
-   (`fahrenheit\state\global\ffxvr\FFXVR.FFXVRModule`) aside first and put them back afterwards (`-Purge` deletes the
-   mod folder's logs, captures, your own hand packs and the art folder; never the settings file). Also test the move:
+   headset, `install-mod.ps1 -Uninstall -Purge`. Move your own `fahrenheit\mods\ffxvr` folder and your
+   `fahrenheit\state\global\ffxvr\` folder (settings, own hand packs, 3D movie data) aside first and put them back afterwards
+   (`-Purge` deletes the mod folder's logs, captures and the art folder; never the state folder, `fmvdepth\` or a folder of
+   yours under `hands\`). Also test the move:
    an `ffxvr.ini` from an older build in the mod folder and no settings file; after one start the ini is
    `ffxvr.ini.migrated` and F8 shows its values. The zip's `tools\` has no
    `paths.local.ps1`: if the game is found through that file, set `FFXVR_GAME_DIR` for the test.
