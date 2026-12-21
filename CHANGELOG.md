@@ -34,7 +34,8 @@ FFX-60fps no longer has to be an older version: use its latest release, with one
   its log. `Make my hands.cmd` and `Make 3D movies.cmd` write there (finished movies are still skipped).
   `Check setup.cmd` says where they are. **To keep your settings, hands and 3D movie data, copy
   `<game folder>\fahrenheit\state\global\ffxvr\`.** `install-mod.ps1 -Uninstall -Purge` no longer deletes a hand pack of
-  yours that is still in the mod folder.
+  yours that is still in the mod folder. An older FFX VR does not look in the new place: going back to 0.2.0-alpha.1,
+  move `hands\<your pack>\` and `fmvdepth\` back into the mod folder yourself, with the game closed.
 
 ### For developers
 
