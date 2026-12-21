@@ -77,10 +77,13 @@ building anything:
 mod manager zip; everything else is compiled into the two DLLs, the shaders included): `ffxvr_native.dll` and
 `openxr_loader.dll` (packed); `ffxvr.pdb` and `ffxvr_native.pdb` are read by a debugger only (packed); `hands\<pack>\hand.json`
 and `right.glb` / `left.glb` (the two shipped packs are packed; without them VR hands fall back to boxes); optional and
-never packed: `art\targets\*.png` and `art\odbar\*.png` (the separate art zip), `fmvdepth\` (made on the player's PC), `bone_labels.txt`
-(developer), an old `ffxvr.ini` (from before 0.2.0-alpha.1, until the mod moves it). The settings are outside the mod
-folder since 0.2.0-alpha.1: `<fahrenheit>\state\global\ffxvr\FFXVR.FFXVRModule`, Fahrenheit's global state file for
-the module, written by the mod.
+never packed: `art\targets\*.png` and `art\odbar\*.png` (the separate art zip: distributed content, so it stays with the
+mod's files), an old `ffxvr.ini` (from before 0.2.0-alpha.1, until the mod moves it), and from an older install until the
+mod moves them: own hand packs under `hands\`, `fmvdepth\`, `bone_labels.txt`. The settings are outside the mod folder
+since 0.2.0-alpha.1: `<fahrenheit>\state\global\ffxvr\FFXVR.FFXVRModule`, Fahrenheit's global state file for the module,
+written by the mod; the player's own data since 0.2.0-alpha.2, in the same folder: `hands\<pack>\`, `fmvdepth\`,
+`bone_labels.txt` (developer). The developer captures go into Fahrenheit's session logs folder (0.2.0-alpha.2). No zip of
+ours holds anything of the state folder (`package-release.ps1` fails on a `state\` path or the state file's name).
 
 `<label>` is `-Version` if given, else the csproj `<Version>` plus the short commit
 (`-dirty` with uncommitted changes). A `.sha256` file is written next to the zip; `dist/` is
@@ -140,7 +143,8 @@ guide gives (`{MOD_ID}.zip` holding one `{MOD_ID}\` folder with the manifest, th
 the pdb) plus the files of ours the mod needs in its folder: `ffxvr_native.dll` and its pdb, `openxr_loader.dll`, `hands\generic-glove\`
 and `hands\generic\`; that is exactly the player zip's `mod\ffxvr\` (the same files, after the same guards). What the
 mod reads from its folder is listed below; everything else is compiled into the two DLLs (shaders included) or written by
-the mod (its settings, in Fahrenheit's state folder) or made on the player's PC (`fmvdepth\`, own hand packs). Facts from the manager's source (v1.0.0,
+the mod (its settings, in Fahrenheit's state folder) or made on the player's PC (`fmvdepth\`, own hand packs: in the same
+state folder since 0.2.0-alpha.2). Facts from the manager's source (v1.0.0,
 `src/modmgr/src/manager.cs`, `install_mod`): it unzips into a temporary folder; when that folder's top holds no file it
 takes its first subfolder; it reads the `*.manifest.json` there and copies the folder recursively into
 `mods\<manifest Id>\`, overwriting files of the same name and deleting none; it does not write `loadorder` at install (the

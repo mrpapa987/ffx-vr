@@ -27,6 +27,14 @@ FFX-60fps no longer has to be an older version: use its latest release, with one
   check did not count as off.
 - **`ffxvr_native.pdb` now ships too**, next to `ffxvr_native.dll` (both zips; `Install.cmd` installs it), so a crash
   inside the native half can be read from Fahrenheit's crash dump as well. It names no folder of the PC that built it.
+- **Your own hands and 3D movie data move out of the mod folder**, into FFX VR's folder in Fahrenheit's state folder,
+  next to your settings: `<game folder>\fahrenheit\state\global\ffxvr\hands\` and `...\fmvdepth\`. That is where Fahrenheit
+  wants a mod's data, and no install, update, mod manager or uninstall touches it. At its first start FFX VR moves them
+  there (renamed: nothing is copied or deleted; one it cannot move stays where it was and still works), and says so in
+  its log. `Make my hands.cmd` and `Make 3D movies.cmd` write there (finished movies are still skipped).
+  `Check setup.cmd` says where they are. **To keep your settings, hands and 3D movie data, copy
+  `<game folder>\fahrenheit\state\global\ffxvr\`.** `install-mod.ps1 -Uninstall -Purge` no longer deletes a hand pack of
+  yours that is still in the mod folder.
 
 ### For developers
 
@@ -36,6 +44,11 @@ FFX-60fps no longer has to be an older version: use its latest release, with one
   embedded manifest (it put a `%TEMP%` path into the pdb). `-Rebuild` rebuilds the native half; `package-release.ps1` uses
   it, reads the pdb stream by stream and refuses the user folder, any `\Users\` path and the repository's folder in it.
   What a pdb can still name: `docs/release.md`, "No personal paths".
+- **The player's own data in Fahrenheit's state folder** (`src/managed/player_data.cs`, ABI 81: `ffxvr_data_dir`): own
+  hand packs, FMV depth and `bone_labels.txt` in `<fahrenheit>\state\global\ffxvr\`, read there first and then in the mod
+  folder; the developer captures (BMP, DDS, bone captures) go into the session's logs folder with the logs. The tools
+  find the folders with `tools\paths.ps1` `Get-FfxvrPlayerDir` (cases in `selftest-paths.ps1`); why and how:
+  `docs/design-notes.md`, "The native pdb ships, and the player's own data".
 - `tools\build-fps60.ps1` already wrote `CFG-MENU=0`; its comment now names the real cause, which `docs/setup.md`
   ("Frame rate: the FFX-60fps mod") describes. `tools\paths.ps1` reads and sets the line as FFX-60fps reads it
   (`Get-FfxvrFps60CfgMenu`, `Set-FfxvrFps60CfgMenuOff`), with the same cases in `tools\selftest-paths.ps1` and

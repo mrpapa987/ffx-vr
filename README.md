@@ -38,7 +38,8 @@ details: what each does, what it needs, how, and how to undo it.
 - **Your own hands**: drag a character model `.obj` you own onto `Make my hands.cmd` (see
   [VR hands and your own hands](#vr-hands-and-your-own-hands)); the pack stays private.
 - **3D movies**: `Make 3D movies.cmd` makes depth for the game's movies on your PC, from your copy (an NVIDIA GPU, about
-  40 minutes, once); then F8 > Movies > "Movies in 3D". The depth stays private ([docs/setup.md](docs/setup.md), "FMV depth").
+  40 minutes, once); then F8 > Movies > "Movies in 3D". The depth stays private, in `<game>\fahrenheit\state\global\ffxvr\fmvdepth\`
+  ([docs/setup.md](docs/setup.md), "FMV depth").
 - **The target and overdrive art**: the optional `ffxvr-target-art-<version>.zip`.
 - **Your existing saves** (`tools\import-steam-saves.ps1`), **a lighter resolution** (`tools\game-settings.ps1 -Profile vr`)
   and the **HD texture pack** (not recommended).
@@ -156,13 +157,18 @@ Don't double-click the `.ps1` files: they open in Notepad. In a terminal in that
 `powershell -ExecutionPolicy Bypass -File .\tools\install-mod.ps1` and `... .\tools\run-ffx.ps1`.
 **Something's wrong? Double-click `Check setup.cmd` and send its output** with your bug report.
 
-Uninstall with `install-mod.ps1 -Uninstall` (add `-Purge` to delete the mod folder's captures too; the logs are in
-Fahrenheit's `logs\` folder, one folder a session, which Fahrenheit leaves for you to delete).
+Uninstall with `install-mod.ps1 -Uninstall` (add `-Purge` to delete the mod folder's old logs and captures too; the logs
+are in Fahrenheit's `logs\` folder, one folder a session, which Fahrenheit leaves for you to delete).
 
 **Settings** are changed in the F8 menu. Since 0.2.0-alpha.1 they are kept in Fahrenheit's state folder,
 `<game folder>\fahrenheit\state\global\ffxvr\FFXVR.FFXVRModule` (a text file; FFX VR moves an old `ffxvr.ini` there at its
 first start and renames the old file to `ffxvr.ini.migrated`). Updating, reinstalling and uninstalling keep that file. To
 start again from the defaults, delete or rename it with the game closed; edit it by hand only with the game closed.
+
+**Your own data** is in the same folder since 0.2.0-alpha.2: your own hand packs in `<game folder>\fahrenheit\state\global\ffxvr\hands\`
+and the 3D movie data in `<game folder>\fahrenheit\state\global\ffxvr\fmvdepth\`, not in the mod folder (FFX VR moves them
+there from the mod folder at its first start: renamed, nothing deleted). No FFX VR tool deletes them, `-Uninstall -Purge`
+included. **To keep your settings, hands and 3D movie data, copy `<game folder>\fahrenheit\state\global\ffxvr\`** somewhere safe.
 Building from source (testers and developers): see [INSTALL-ALPHA.md](INSTALL-ALPHA.md).
 
 The files are not code-signed: Windows SmartScreen may show "Windows protected your PC" when you double-click a `.cmd`
@@ -296,8 +302,10 @@ shown, never while it is still typing, never a choice). **tap sensitivity** sets
 **don't pass the grip to the game while a tap can fire** if that ever gets in the way: a grip squeezed where a tap can
 fire is then held back from the game until you let go (in battle and menus the grips work as before).
 
-**hand model** lists every pack in the mod folder's `hands\` folder: the two that ship with the mod (our own generic
-hand, MIT: a dark glove and a bare hand) and any you make yourself. **rescan** reads the folder again after you add one.
+**hand model** lists every pack: the two that ship with the mod (our own generic hand, MIT: a dark glove and a bare hand,
+in the mod folder's `hands\`) and any you make yourself (in `<game>\fahrenheit\state\global\ffxvr\hands\`, Fahrenheit's state
+folder; a pack of yours with the same name as one in the mod folder wins). **rescan** reads the folders again after you
+add one.
 
 **Your own hands, from a model you own.** `tools\import-hands.ps1` turns a character model you have (a Wavefront `.obj`
 with its `.mtl` and textures beside it: a full body in a T or A pose, Y up) into a hand pack: it finds both hands, cuts
@@ -309,7 +317,8 @@ to install numpy if it is missing). In the release folder, **drag the `.obj` ont
 powershell -ExecutionPolicy Bypass -File .\tools\import-hands.ps1 "D:\models\My Character.obj" -Name mine
 ```
 
-It writes `<game>\fahrenheit\mods\ffxvr\hands\mine\`. In game: F8 > Hands > hand model > **rescan**, pick it.
+It writes `<game>\fahrenheit\state\global\ffxvr\hands\mine\` (before 0.2.0-alpha.2: the mod folder's `hands\mine\`, which
+FFX VR moves there at its next start). In game: F8 > Hands > hand model > **rescan**, pick it.
 If a hand looks wrong: `-CutRight 0.095` / `-CutLeft` move the wrist cut, `-FlipRight` / `-FlipLeft` swap a palm and
 back, `-Only right` mirrors one hand, `-Tip "x,y,z"` picks a hand by hand, `-DebugImages` shows what it found,
 `-Preview preview.png` renders the poses into the pack folder (the script's header lists everything). A pack made
@@ -321,7 +330,7 @@ made 0.19 m from wrist to middle fingertip (`-HandLength`; `-KeepProportions` ke
 **A pack made from a model stays on your PC: do not share it.** Most character models, a game's above all, are someone
 else's copyright. The importer marks every pack it makes as private (`"private": true` and a
 `PRIVATE-do-not-share.txt`), refuses to write into a git checkout, and FFX VR's tools never copy, package or upload such
-a pack (`install-mod.ps1 -Uninstall` keeps it; `-Purge` names it before deleting it). FFX VR itself ships no game data.
+a pack (no install, update or uninstall touches it, `-Purge` included). FFX VR itself ships no game data.
 
 ## Testing this alpha
 

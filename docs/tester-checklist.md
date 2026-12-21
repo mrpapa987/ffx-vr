@@ -240,22 +240,29 @@ In first person, with VR hands on (F8 > Hands > "Grab spheres with your hands (C
 
 - **3D movies** (an NVIDIA GPU with 8 GB or more; about 40 minutes, once): double-click `Make 3D movies.cmd`. Does its
   first screen say clearly what it needs? Without Python or ffmpeg, does it say which `winget install` line to run?
-  Choose **P** first: two movies and check videos in the mod's `fmvdepth\preview\` folder (private: do not send them).
+  Choose **P** first: two movies and check videos in `<game folder>\fahrenheit\state\global\ffxvr\fmvdepth\preview\`
+  (private: do not send them).
   Then run it again with **Y**. In game, tick F8 > Movies > "Movies in 3D" and watch the opening movie: depth, comfort,
   any flicker? Send how long it took (the converter's own log is `fmvdepth\convert.log`: send its last lines, not the
   depth) and your GPU.
 - **Your own hands** (a character model `.obj` you own, Python 3 with numpy): drag the `.obj` onto `Make my hands.cmd`,
   give a name, then F8 > Hands > hand model > rescan and pick it. Do both hands look right, fingers included? Do not
   send the pack or the model (they are private): describe it, or send a screenshot of the hands only.
-- `Check setup.cmd` should list both under "FFX VR" as INFO lines ("Own hands", "3D movies").
+  The pack goes into `<game folder>\fahrenheit\state\global\ffxvr\hands\<name>\`.
+- `Check setup.cmd` should list both under "FFX VR" as INFO lines ("Own hands", "3D movies") and say where they are
+  ("Your data": Fahrenheit's state folder). **Had hands or 3D movies from 0.2.0-alpha.1?** Copy
+  `<game folder>\fahrenheit\state\global\ffxvr\` and `<game folder>\fahrenheit\mods\ffxvr\hands\` and `...\mods\ffxvr\fmvdepth\`
+  somewhere safe first. After the first start of this version they should be in the state folder (the module log says
+  "data: moved your own data ..."), and still work in game.
 
 ### 8. Without the headset, and uninstalling (5 minutes)
 
 - Start the game with Virtual Desktop **not** connected: it should play on the monitor, with the FFX VR window there
   as before (F8 hides and shows it).
 - `powershell -ExecutionPolicy Bypass -File .\tools\install-mod.ps1 -Uninstall` removes the mod and lists what it left
-  (captures, your own hand packs) and where your settings file is kept; add `-Purge` to delete the mod folder's files
-  too (your settings file stays, the output says where). Does the game then start without FFX VR?
+  (old logs and captures) and where your settings, own hands and 3D movie data are kept; add `-Purge` to delete the mod
+  folder's files too (your settings, own hands and 3D movie data stay in `<game folder>\fahrenheit\state\global\ffxvr\`, the
+  output says where). Does the game then start without FFX VR?
 
 ## Performance: what to record
 

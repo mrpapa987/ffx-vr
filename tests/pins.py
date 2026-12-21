@@ -1583,7 +1583,8 @@ check('game-settings -Profile vr -Fps: CFG-MENU=0 through Set-FfxvrFps60CfgMenuO
 # ---------------------------------------------------------------------------------------------------------------------
 # fh-polish (0.2.0-alpha.2): the player's own data (own hand packs, FMV depth, bone labels) in Fahrenheit's state folder for
 # the mod, <fahrenheit>\state\global\ffxvr\ (its src/core/paths.cs get_for_module makes it; nothing of Fahrenheit's deletes
-# or lists it); the developer captures in the session's logs folder. docs/design-notes.md, "The player's own data".
+# or lists it); the developer captures in the session's logs folder. docs/design-notes.md, "The native pdb ships, and the
+# player's own data".
 # ---------------------------------------------------------------------------------------------------------------------
 print()
 print("fh-polish: the player's own data in Fahrenheit's state folder")
@@ -1688,6 +1689,10 @@ check('data: package-release refuses a state\\ folder or a settings file in the 
 nocap = [m.group(0) for m in re.finditer(r'L"%s\\\\[^"]*", g_dir\b[^;]*', nat_c)]
 check('data: native writes no capture into the mod folder directly (every L"%s\\\\..." with g_dir is the fmvdepth fallback or the art packs)',
       bool(nocap) and all('fmvdepth' in x or 'art\\\\' in x for x in nocap), ', '.join(nocap) or 'none')
+bkp = [rel for rel in ('README.md', 'packaging/README-zip.md', 'INSTALL-ALPHA.md', 'docs/setup.md', 'docs/tester-checklist.md')
+       if 'state\\global\\ffxvr\\' not in read(rel) or 'fmvdepth' not in read(rel)
+       or not re.search(r'(?i)\bcopy\s+`<[^>`]+>\\fahrenheit\\state\\global\\ffxvr\\`', read(rel))]
+check('data: the player docs name the new place (state\\global\\ffxvr\\) for own hands and 3D movies, and say to copy that folder to keep them', not bkp, ', '.join(bkp) or 'ok')
 
 # ---------------------------------------------------------------------------------------------------------------------
 print()

@@ -179,6 +179,13 @@ renames it `ffxvr.ini.migrated`). Change settings in F8. To reset them, delete o
 (the game holds it open while it runs). Edit it by hand with the game closed; at the next start a bad value is ignored and
 listed in the module log (`FFXVR.FFXVRModule.log` in the session's logs folder).
 
+Your own hand packs and the 3D movie data (FMV depth) are in the same folder since 0.2.0-alpha.2, in
+`<game>\fahrenheit\state\global\ffxvr\hands\` and `<game>\fahrenheit\state\global\ffxvr\fmvdepth\`; the mod moves them there
+from the mod folder at its first start (renamed, nothing deleted) and still reads one it could not move. A build and a
+deploy never touch that folder. **To keep your settings, hands and 3D movie data, copy
+`<game>\fahrenheit\state\global\ffxvr\`.** The developer captures (F8 > Developer > Captures, Measure) go into the session's
+logs folder with the logs since 0.2.0-alpha.2.
+
 ---
 
 ## 7. Optional extras
@@ -187,7 +194,7 @@ listed in the module log (`FFXVR.FFXVRModule.log` in the session's logs folder).
 |---|---|
 | **VR render resolution**: 2560×1440 instead of 4K; much lighter on the GPU. (Anti-aliasing is handled by the mod: 4× by default, in F8 > View > Graphics & performance) | `.\tools\game-settings.ps1 -Profile vr` (`-Profile flat` restores yours) |
 | **Your existing saves**: Fahrenheit keeps its own save slots | `.\tools\import-steam-saves.ps1` copies your normal saves in (it never replaces a VR save unless you pass `-Force`); `.\tools\export-save-to-steam.ps1` copies one back |
-| **Your own VR hands** from a model you own (Python 3 + numpy; README.md, "VR hands and your own hands"). The pack goes into the game's mod folder, never into this repository: the importer refuses a git checkout | `.\tools\import-hands.ps1 "<model>.obj" -Name mine` |
+| **Your own VR hands** from a model you own (Python 3 + numpy; README.md, "VR hands and your own hands"). The pack goes into `<game>\fahrenheit\state\global\ffxvr\hands\` (FFX VR's folder in Fahrenheit's state folder), never into this repository: the importer refuses a git checkout | `.\tools\import-hands.ps1 "<model>.obj" -Name mine` |
 
 Prefix each with `powershell -ExecutionPolicy Bypass -File`.
 

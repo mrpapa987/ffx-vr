@@ -51,10 +51,29 @@ configuration (16 October 2026, on a source build of Fahrenheit) is in "History"
   `ffxvr_stacks.log`, `ffxvr_frame.log`, `ffxvr_frame_auto.log`, `ffxvr_cbdump_NN.txt`): the module finds the folder at
   init (`src/managed/log_dir.cs`: the newest session folder that holds our module log and is named between the game
   process's start and now, so neither an older session's folder nor one named while the PC's clock was ahead) and hands it to the native DLL (`ffxvr_log_dir`, ABI 80) before the DLL writes its first line. Not found: the
-  mod folder, as before, and `ffxvr_diag.log`'s first line says so. There is no `.prev.log` any more. Captures (`img_*.bmp`,
-  `seq_*.bmp`, `*.dds`, `ffxvr_bones_*.bin`), the hand packs, the art and `fmvdepth\` stay in the mod folder: they are not
-  logs. `run-ffx.ps1` names that run's session folder and zips it (`logs\run-*-fahrenheit-logs-<session>.zip`: the
+  mod folder, as before, and `ffxvr_diag.log`'s first line says so. There is no `.prev.log` any more. Since 0.2.0-alpha.2
+  the developer captures (`img_*.bmp`, `od_*_img_*.bmp`, `seq_*.bmp`, `*.dds`, `ffxvr_bones_*.bin`) go there too: they are
+  diagnostics (the mod folder only when the session folder is not known). The pictures and texture dumps show the game:
+  `run-ffx.ps1` says when the session folder holds any, so they are taken out before a zip is posted publicly. `run-ffx.ps1` names that run's session folder and zips it (`logs\run-*-fahrenheit-logs-<session>.zip`: the
   bug report Fahrenheit's docs ask for); `tools/paths.ps1` `Get-FfxvrLogSession` finds it.
+- **The player's own data (0.2.0-alpha.2).** Fahrenheit's rule (`docs/design/state.md`) is that a mod keeps its data in its
+  state, not in files of its own elsewhere; the mod folder is the mod's install (the mod manager copies a zip over it,
+  `install-mod.ps1 -Uninstall -Purge` deletes it). So the player's own hand packs, the FMV depth and a developer's
+  `bone_labels.txt` live in `<fahrenheit>\state\global\ffxvr\` (`hands\<pack>\`, `fmvdepth\`), the folder Fahrenheit 1.0.0
+  makes for the mod and opens the global state file in (its `src/core/paths.cs` `get_for_module`); nothing of Fahrenheit's,
+  its mod manager's or its launcher's deletes, lists or hashes anything under `state\`. The module takes the folder from
+  the global state file's name (`src/managed/player_data.cs`, only when it is `...\state\global\ffxvr`) and hands it to the
+  native DLL (`ffxvr_data_dir`, ABI 81). Reading: the state folder first, then the mod folder (an older install); hand
+  packs of both folders are listed, and a name in both places is the player's own copy (one log line). At every start
+  the module renames the player's own pack folders (under the mod folder's `hands\`, with a `hand.json` or a `.glb`, not
+  the two shipped ones) and `fmvdepth\` into the state folder: one `Directory.Move` each, never over a folder already
+  there, nothing copied or deleted; one it cannot move stays and is read where it is (a line each start). What moved: one
+  line in the module log and `ffxvr_diag.log`. `tools/paths.ps1` `Get-FfxvrPlayerDir` gives the folders to the tools
+  (`import-hands.ps1`, `convert-fmv-depth.ps1`, which do the same move first with the game closed:
+  `Move-FfxvrPlayerData`); `check-setup.ps1` and `install-mod.ps1` say where the data is (`Get-FfxvrPlayerData`); no tool
+  deletes it. The optional art pack (`art\`) stays in the mod folder: it is distributed content from a separate download
+  (`Install.cmd` copies it), not something the player makes. **Backup: copy `<game>\fahrenheit\state\global\ffxvr\`** (the
+  settings, the own hand packs and the FMV depth; `state\global\ffxvr\` under a Fahrenheit kept elsewhere).
   `check-setup.ps1` reads the newest session in which FFX VR ran for a hook that could not be installed:
   Fahrenheit's `MH_CreateHook() failed`, `MH_EnableHook() failed`, `MH_RemoveHook() failed` and `Late insertion
   rejected` lines, and our own `NOT queued` and `hook guard:` lines. Each is a FAIL that says it is from the last run's
@@ -870,7 +889,9 @@ list) and tuned the relief screen's defaults in the headset (below). From 0.2.0-
 streamed out of `data\FFX_Data.vbf` (read only, nothing extracted), decoded by ffmpeg, and run through
 Video-Depth-Anything-**Small** (Apache-2.0) on the GPU. Output: one `<name>.fvd` per video (320x180 a frame, 240x180
 for the 4:3 clips; format in `tools/fmvdepth/FORMAT.md`), `manifest.json` and `convert.log` in
-`<game>\fahrenheit\mods\ffxvr\fmvdepth\`. With F8 > Movies > `Movies in 3D (needs the depth pack)` (ini `fmv_depth=1`,
+`<game>\fahrenheit\state\global\ffxvr\fmvdepth\` (since 0.2.0-alpha.2, Fahrenheit's state folder for the mod; an older
+version's `<game>\fahrenheit\mods\ffxvr\fmvdepth\` is moved there by the mod at its start, or by the converter first, and
+read where it is until then). With F8 > Movies > `Movies in 3D (needs the depth pack)` (ini `fmv_depth=1`,
 off by default; `fmv_depth_amount`, `fmv_depth_range`, `fmv_depth_pop`, `fmv_depth_grid`, `fmv_depth_soften`, `fmv_depth_smooth`, `fmv_depth_flat_subs`) a converted FMV plays on the virtual screen with real depth in
 the headset (stage S3, design-notes "FMV relief screen"); any other FMV stays on the flat screen, and F8 > Movies says why.
 
@@ -886,14 +907,15 @@ only), is experimental and streaks at silhouettes.
 
 **The depth is derived from Square Enix's videos: it is made locally, it stays private, and it is never shipped.**
 The folder holds `PRIVATE-do-not-share.txt`; `package-release.ps1` fails on any `.fvd` or `fmvdepth\` path;
-`install-mod.ps1` never deletes it (not even `-Uninstall -Purge`, which keeps it and says so); `build-mod.ps1` and
+`install-mod.ps1` never deletes it (not even `-Uninstall -Purge`, which says where it is); `build-mod.ps1` and
 `run-ffx.ps1` leave it alone; `.gitignore` covers `*.fvd`, the previews and every folder named `fmvdepth` (except
 `tools/fmvdepth/`, the converter's source); the converter refuses to write inside a git checkout or the game's `data\`
 folder (junctions resolved). From 0.2.0-alpha.1 the converter is in the player zip (`tools\convert-fmv-depth.ps1` and
 `tools\fmvdepth\`'s .py files, by name; never its tests, never any depth), with **`Make 3D movies.cmd`** at the zip's root:
 it lists what it needs, asks for a quick preview (`-Preview`) or the whole list, runs the converter and says what to tick
 next. Its README (section 6, "3D movies") is the players' version of this section. `Check setup.cmd` reports how many
-`.fvd` files there are and whether `manifest.json` is there (INFO only), and the packs of your own in `hands\`.
+`.fvd` files there are, where, and whether `manifest.json` is there (INFO only), and the packs of your own in `hands\`
+(the state folder's, and any still in the mod folder).
 
 Requirements:
 
@@ -942,7 +964,7 @@ without those options. Tests (no torch, no GPU, no game data): `python -m unitte
 (the end-to-end test needs ffmpeg on PATH).
 
 Depth quality figures (read-only, prints numbers; noise, pumping, the model's window stride, clipping, per-shot raw range):
-`& "$env:LOCALAPPDATA\ffxvr\fmvdepth-venv\Scripts\python.exe" tools\fmvdepth\fvd_stats.py <game>\fahrenheit\mods\ffxvr\fmvdepth\opn_us.fvd
+`& "$env:LOCALAPPDATA\ffxvr\fmvdepth-venv\Scripts\python.exe" tools\fmvdepth\fvd_stats.py <game>\fahrenheit\state\global\ffxvr\fmvdepth\opn_us.fvd
 <...>\sin_us.fvd <...>\end_us.fvd --shots` (the converter's venv: XPRESS needs Windows' cabinet.dll). Send the output.
 
 ## Settings reference
@@ -1236,7 +1258,7 @@ offers smooth turning), `hide_list`, `markers_game_art`, `hands_cal`, `hands_px_
 | Key | Default | In F8 |
 |---|---|---|
 | `vr_hands` | 1 | "VR hands: your own hands at the controllers" |
-| `vr_hands_pack` | generic-glove | "hand model:"; a folder under the mod folder's `hands\` (`generic-glove` the dark glove, `generic` the bare hand, or your own) |
+| `vr_hands_pack` | generic-glove | "hand model:"; a folder under the mod folder's `hands\` (`generic-glove` the dark glove, `generic` the bare hand) or, for your own, under `<fahrenheit>\state\global\ffxvr\hands\` |
 | `vr_hands_views` | 1 | the "show in" checkboxes, as bits added up: 1 first person (always), 2 "the diorama", 4 "third person", 8 "the seat view" |
 | `vr_hands_rest_curl` | 0.20 | "idle finger curl" (0..1) |
 | `vr_hands_scale` | 1.00 | "size" (0.8..1.25) |

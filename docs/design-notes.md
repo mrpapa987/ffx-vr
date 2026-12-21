@@ -9502,3 +9502,59 @@ collects them, `install-mod.ps1` never writes them and says where they are. `tes
   own stream is buffered (4 KB), and whether a re-read after `Seek(0)` comes from its buffer depends on .NET's
   internals; with `bufferSize` 1 every read and write is one system call at an explicit offset. Neither stream is ever
   disposed, and both stay referenced by the module, so the shared handle is never finalized.
+
+## The native pdb ships, and the player's own data (branch `fh-polish`, 21 Dec 2026; 0.2.0-alpha.2; ABI 81)
+
+**`ffxvr_native.pdb` ships** (Fahrenheit's distribution guide: the pdb is "required to properly analyze crashes"). An MSVC
+pdb (MSF 7.00) holds paths from two tools. The compiler's (source and header names in the line tables, `__FILE__`, one
+build-info record per object with its working folder and command line) are mapped by `/pathmap:<repository root>\=/_/`
+in `ffxvr_native.vcxproj` (VS 2019 16.10 and later). The linker's (the object files in the module list; in its `* Linker
+*` record its working folder, its own path, the pdb's path and its command line) cannot be mapped by any switch of
+MSVC's linker, so `build-mod.ps1` builds the native project through a drive letter of its own for the repository's root
+(`subst`, taken away in a `finally`); `/nr:false` keeps no MSBuild worker on it. The embedded manifest is off: the linker
+made it from a temporary file in `%TEMP%` and named that file in the pdb. `/Brepro` is not used: it fixes `__DATE__`,
+which `k_build_info` shows; `/d1trimfile` (undocumented) is not needed. `package-release.ps1` builds with `-Rebuild` (no
+type records of an earlier build in `obj\`'s compiler pdb), joins each MSF stream from its blocks before it searches (a
+path split across two blocks that lie apart in the file is not seen in the raw bytes; the layout is the published one,
+`Get-MsfStreamBytes`), refuses the user folder, any `\Users\<name>\` path and the repository's folder in our four files,
+and prints the folders the native pdb names. What it can still name, and the size: `docs/release.md`, "No personal paths".
+Nothing was built here (no MSVC in the cloud workspace): the MSF reader was checked, as a Python copy, against a pdb made
+by `lld-link`; the rest is the owner's first build.
+
+**The player's own data.** The mod folder (`<fahrenheit>\mods\ffxvr\`) is the mod's install: Fahrenheit's mod manager
+copies a zip over it, and `install-mod.ps1 -Uninstall -Purge` deletes it. Fahrenheit's state.md: a mod keeps its data in
+its state, never in files of its own elsewhere. Inventory of what the mod, its tools or the player put into the mod folder
+(read from `src/managed/*.cs`, `src/native/*`, `tools/*.ps1`, `tools/hands/*.py`, `tools/fmvdepth/*.py`): the player's own
+hand packs (`hands\<pack>\`: `hand.json`, `right.glb`, `left.glb`, `PRIVATE-do-not-share.txt`, previews; import-hands), the
+FMV depth (`fmvdepth\`: `.fvd`, `manifest.json`, `convert.log`, `preview\`, `PRIVATE-do-not-share.txt`; the converter),
+`bone_labels.txt` (developer; the module), the developer captures (the native DLL: `img_*.bmp`, `od_*_img_*.bmp`,
+`seq_*.bmp`, `ui_atlas_*.dds`, `battle_atlas.dds`, `ffxvr_bones_*.bin`, `ffxvr_bones_seq.bin`), the logs when no session
+folder is found, and the old `ffxvr.ini` / `.migrated` / `.tmp` files. No cache: the converter's environment and weights
+are in `%LOCALAPPDATA%\ffxvr\`. Shipped content: the DLLs, the pdbs, the json files, `openxr_loader.dll`, the two shipped
+hand packs, and the optional art pack (`art\targets\`, `art\odbar\`: a separate download that `Install.cmd` copies; it is
+distributed content, not made by the player, so it stays with the mod's files).
+
+Where it goes: the player's durable data into `<fahrenheit>\state\global\ffxvr\` (`hands\<pack>\`, `fmvdepth\`,
+`bone_labels.txt`), the folder Fahrenheit makes for the mod's global state file; the captures into the session's logs
+folder with the logs (diagnostics; the mod folder only when that folder is not known). Facts from Fahrenheit 1.0.0 it rests
+on: `src/core/paths.cs` `get_for_module` makes `state\global\<mod id>\` (`Directory.CreateDirectory`) and names the module's
+state file in it; `src/core/mods.cs` `initialize` opens only that file; nothing in `src/` (core, runtime, modmgr, start)
+deletes, lists, copies or hashes anything under `state\` (the manager's deletes are its own temporary folders; the
+save-set hash is built from manifest ids); install-structure.md: state is "per-module supplementary information". So the
+folder is per mod, never cleaned, and a subfolder next to the state file is never looked at.
+
+How: `src/managed/player_data.cs` takes the folder from the global state file's name (only when it is
+`...\state\global\ffxvr`), at init before the settings, and hands it to the native DLL with `ffxvr_data_dir` (ABI 81) right
+after `ffxvr_log_dir`. Reading: the state folder first, then the mod folder (`data_file`, native `fmv_depth_path`); hand
+packs from both folders are merged (`HandPackJson.merge`; a name in both: the own copy, one line a launch). The move: at
+every start, each of the player's own pack folders (under the mod folder's `hands\`, with a `hand.json` or a `.glb`, not
+the shipped two) and `fmvdepth\` is renamed into the state folder (`Directory.Move`: same drive; to another drive it
+throws). Never over a folder already there, nothing copied, nothing deleted; one that is not moved stays and is read where
+it is, and a line each start says so. The tools do the same move before they write, with the game closed
+(`Move-FfxvrPlayerData`), and write into the new place (`Get-FfxvrPlayerDir`); `-OutDir` still works. `-Uninstall -Purge`
+now keeps every folder of the player's under `hands\` too (only the shipped packs go) and says where the state folder's
+data is; it never touches the state folder.
+
+Kept as it was, on purpose: the session's zip (`Play.cmd`) is the whole session folder, as Fahrenheit's docs ask, so a
+developer capture taken in that session is in it; the captures are developer buttons, and `run-ffx.ps1` says when the
+folder holds pictures or texture dumps (they show the game).

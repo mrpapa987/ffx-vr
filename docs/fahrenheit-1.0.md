@@ -81,7 +81,8 @@ Upstream now says: extract Fahrenheit **anywhere** and run `fhstage0.exe <path t
       (Phase 2). Not tested yet with an override: on the owner's list below.
 - [x] The private folders keep their rules wherever the mod folder is: `fmvdepth\`, the player's own `hands\<pack>\`
       (install-mod works from the mod folder it found; run-ffx's "never collect fmvdepth" prefix follows the found
-      Fahrenheit folder) (Phase 2).
+      Fahrenheit folder) (Phase 2). Since 0.2.0-alpha.2 they live in Fahrenheit's state folder (below, "The player's own
+      data"); the rules are the same there.
 
 ## Fahrenheit's new launcher and mod manager
 
@@ -202,7 +203,8 @@ Branch `fh-compliance`, 20 Dec 2026. Upstream's guides for mod authors at v1.0.0
       the framework's; zip the folder for a bug report). Ours: `ffxvr_diag.log`, `ffxvr_native.log`, `ffxvr_trace.log`,
       `ffxvr_stacks.log`, `ffxvr_frame.log`, `ffxvr_frame_auto.log`, `ffxvr_cbdump_NN.txt` go to
       `<fahrenheit>\logs\<yyyyMMdd_HHmmss>\` (found by `log_dir.cs`, handed to the native DLL by `ffxvr_log_dir`, ABI 80,
-      before its first line); `.prev.log` rotation removed. Captures and assets stay in the mod folder. `run-ffx.ps1`
+      before its first line); `.prev.log` rotation removed. Assets stay in the mod folder; the captures follow the logs since
+      0.2.0-alpha.2 (below). `run-ffx.ps1`
       zips the session's folder, `check-setup.ps1` reads it, the docs say "send the zip of the session's folder".
 - [x] **RivaTuner, Special K, administrator** (guide-compat): the Detours setting, `UseCrashHandler` off, mainline Special
       K not UnX, never elevated: in `check-setup.ps1`'s notes (and a FAIL for a `RUNASADMIN` compatibility flag on
@@ -219,8 +221,29 @@ Branch `fh-compliance`, 20 Dec 2026. Upstream's guides for mod authors at v1.0.0
       (`src/core/mods.cs` L58-62), never flushed or closed by the framework (state.md; nothing else in `src` touches
       it). F8 stays the one editor (F7 is not used); the save timing and the hand-edit reload are unchanged; the first
       start moves `mods\ffxvr\ffxvr.ini` in once and renames it `ffxvr.ini.migrated`; a damaged file is kept as `.bad`;
-      every tool finds the file through `tools\paths.ps1` `Get-FfxvrSettingsFile`. Still in the mod folder (deferred,
-      below): `bone_labels.txt` (developer) and the captures.
+      every tool finds the file through `tools\paths.ps1` `Get-FfxvrSettingsFile`. `bone_labels.txt` and the captures:
+      done in 0.2.0-alpha.2 (the next item).
+- [x] **The player's own data in the state folder, not the mod folder** (fh-polish, 0.2.0-alpha.2; state.md, and the mod
+      folder is the mod's install: the mod manager copies over it, `-Uninstall -Purge` deletes it). Inventory of what was
+      written into, or made by the player in, `mods\ffxvr\`: own hand packs (`hands\<pack>\` but `generic` and
+      `generic-glove`; import-hands), `fmvdepth\` (the converter: `.fvd`, `manifest.json`, `convert.log`, `preview\`,
+      `PRIVATE-do-not-share.txt`), `bone_labels.txt` (developer), the developer captures (`img_*.bmp`, `od_*_img_*.bmp`,
+      `seq_*.bmp`, `ui_atlas_*.dds`, `battle_atlas.dds`, `ffxvr_bones_*.bin`), the logs when no session folder is found,
+      the old `ffxvr.ini*` files; no cache of ours is there (the converter's environment is in `%LOCALAPPDATA%\ffxvr\`).
+      Now: own hand packs, `fmvdepth\` and `bone_labels.txt` in `<fahrenheit>\state\global\ffxvr\` (the folder Fahrenheit
+      1.0.0 makes per mod for the global state file: `src/core/paths.cs` `get_for_module`, named after the mod id; nothing
+      in `src/` of Fahrenheit, its mod manager or its launcher deletes, lists, copies or hashes anything under `state\`: the
+      manager's only deletes are its own temporary folders, the save-set hash is built from manifest ids; only the module's
+      state file is opened there, by its full name, so subfolders are never looked at), found from the global state file's
+      name (`src/managed/player_data.cs`) and given to the native DLL (`ffxvr_data_dir`, ABI 81). Read there first, then in
+      the mod folder; a pack in both places: the own copy. Moved there at every start (one rename each, never over an
+      existing folder, nothing copied or deleted; what moved: one line in the module log and `ffxvr_diag.log`). The
+      captures go into the session's logs folder with the logs. Stays in the mod folder: the shipped packs and the optional
+      art pack (`art\`: distributed content from a separate download that `Install.cmd` copies; not made by the player),
+      and the old `ffxvr.ini.migrated` files (named by `Check setup.cmd`; `-Purge` deletes them). Tools: `Get-FfxvrPlayerDir`,
+      `Move-FfxvrPlayerData`, `Get-FfxvrPlayerData` in `tools\paths.ps1` (`selftest-paths.ps1` and `tests/pins.py` run the
+      first's cases); `-Uninstall -Purge` keeps the player's own folders under `hands\` too and says where the state
+      folder's data is. Not run on Windows yet: on the owner's list in Phase 3.
 
 ## Phase 3: verify after the move (the owner's tests)
 
@@ -318,6 +341,20 @@ The checklist, first for Phase 2:
       `_\src\...`, Program Files and Microsoft's own build folders: send that line. Optional, with LLVM installed:
       `llvm-pdbutil dump -modules -il -symbols ffxvr_native.pdb` shows no folder of yours.
       Install from the zip: `ffxvr_native.pdb` beside `ffxvr_native.dll`. Note the pdb's size for `docs/release.md`.
+- [ ] fh-polish, the player's own data (0.2.0-alpha.2). **Back up first**: copy `<game>\fahrenheit\state\global\ffxvr\`,
+      `<game>\fahrenheit\mods\ffxvr\hands\` and `<game>\fahrenheit\mods\ffxvr\fmvdepth\` somewhere outside the game folder.
+      (1) `selftest-paths.ps1`: the `Get-FfxvrPlayerDir` cases PASS, and the "your own data" line. (2) Deploy (build-mod),
+      start once: the module log has "data: moved your own data ... hands\<yours>\, fmvdepth\" (and `ffxvr_diag.log` the
+      same line); the mod folder's `hands\` has only the two shipped packs, `state\global\ffxvr\` has `hands\` and
+      `fmvdepth\`; F8 > Hands lists your pack (its tooltip says "in Fahrenheit's state folder"), and it draws; an FMV with
+      depth plays in 3D (F8 > Movies). (3) Restart: no "moved" line, nothing "left". (4) Put a copy of a pack back into the
+      mod folder's `hands\` under the same name: one "in both places" line, the state folder's copy is used; at the next
+      start a "left in the mod folder ... already has one" line, and that copy is not touched. (5) `Make my hands.cmd` with
+      a new name: written to `state\global\ffxvr\hands\<name>\`, rescan finds it. (6) `Make 3D movies.cmd`: finished videos
+      skipped (it writes into the state folder's `fmvdepth\`). (7) `Check setup.cmd`: "Own hands", "3D movies", "Your
+      data" name the state folder. (8) `Install.cmd -Uninstall -Purge` on a copy of the setup with an own pack left in the
+      mod folder: that pack, `fmvdepth\` and the state folder stay; the output names them. (9) A developer capture (F8 >
+      Developer > Captures > Dump UI atlases): the `.dds` lands in `logs\<session>\`; `Play.cmd` notes the pictures.
 - [ ] Every scratch suite chain (`resfix_chk/run_all.sh --suites`, `odsword_chk`, `extras_chk`, `setup_chk`, `xipad_chk`,
       `xrbind_chk`), with the pins for ".NET 10" and the Fahrenheit version updated.
 
@@ -339,9 +376,9 @@ Not part of the move. Each waits for a reason given here.
   install SEH handlers at all, so they go (not in 0.2.0-alpha.1's compliance round, which only marks them).
 - ~~**Shipping `ffxvr.pdb`.**~~ Done in 0.2.0-alpha.1 (above). ~~**Shipping `ffxvr_native.pdb`.**~~ Done in
   0.2.0-alpha.2 (fh-polish, above: `/pathmap`, the build through a drive letter of its own, the scan of the pdb's streams).
-- ~~**Settings in Fahrenheit's places.**~~ The settings: done in 0.2.0-alpha.1 (above, global state). Still to do:
-  `bone_labels.txt` (developer), and later sections of the state file for data that is not a setting (the VR menu
-  panel's place, calibrations), once a reason comes; the file's `[settings]` header leaves room for them. A few pre-play
+- ~~**Settings in Fahrenheit's places.**~~ The settings: done in 0.2.0-alpha.1 (above, global state); `bone_labels.txt`,
+  the own hand packs and the FMV depth: done in 0.2.0-alpha.2 (above, the state folder). Still to do: later sections of
+  the state file for data that is not a setting (the VR menu panel's place, calibrations), once a reason comes; the file's `[settings]` header leaves room for them. A few pre-play
   choices may move to an F7 page once mods can set and save values there (the F7 item above).
 - **`_NO_DEBUG_HEAP=1` for the game.** Stage 0 starts the game as a debugger, which turns the Windows debug heap on.
   Upstream fixed that on its main in #457, after 1.0.0; it arrives with the next 1.0.x. Not set by `run-ffx.ps1`

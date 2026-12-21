@@ -251,20 +251,28 @@ something doesn't work.
   `<game folder>\fahrenheit\state\global\ffxvr\FFXVR.FFXVRModule` (a text file without an extension; Notepad opens it).
   At its first start the new version moves an old `ffxvr.ini` there once and renames the old file to
   `ffxvr.ini.migrated`; `Check setup.cmd` says where your settings are. Edit the file by hand only with the game closed.
+- **Where your own data is (0.2.0-alpha.2):** in the same folder, not in the mod folder: your own hand packs in
+  `<game folder>\fahrenheit\state\global\ffxvr\hands\`, the 3D movie data in `<game folder>\fahrenheit\state\global\ffxvr\fmvdepth\`.
+  At its first start the new version moves them there from the mod folder (renamed; nothing is copied or deleted; one
+  it cannot move stays where it was and is still used). `Check setup.cmd` says where they are. **To keep your settings,
+  hands and 3D movie data, copy `<game folder>\fahrenheit\state\global\ffxvr\`** (with the game closed) somewhere safe.
 - **Updating:** extract the new zip and double-click its `Install.cmd` (coming from 0.1.0-alpha.2 or older: Fahrenheit
-  first, section 2). Your settings are kept (the installer never
-  creates, changes or deletes them). To start again from the defaults, delete or rename the settings file above with the
+  first, section 2). Your settings, own hands and 3D movie data are kept (the installer never creates, changes or deletes
+  them). To start again from the defaults, delete or rename the settings file above with the
   game closed.
   Because your settings are kept, a new default does not reach you by itself. VR hands were off by default before
   0.1.0-alpha.1: the installer says so when your kept settings still have them off; tick F8 > Hands > "VR hands: your
   own hands at the controllers" to turn them on.
 - **Uninstalling:** `install-mod.ps1 -Uninstall` removes the mod and its load-order line and lists what is
-  left (captures, your own hand packs); `install-mod.ps1 -Uninstall -Purge` deletes those too. Neither deletes your
-  settings file: the installer says where it is (delete it yourself with the game closed if you want them gone). The
-  logs are in Fahrenheit's `logs\` folder, one folder a session: delete those yourself when you like.
+  left (old logs and captures in the mod folder); `install-mod.ps1 -Uninstall -Purge` deletes those too. Neither deletes
+  your settings, your own hand packs or your 3D movie data (in Fahrenheit's state folder, above; a hand pack or the 3D movie
+  data still in the mod folder is kept too): the installer says where they are (delete them yourself with the game closed
+  if you want them gone). The logs are in Fahrenheit's `logs\` folder, one folder a session: delete those yourself when
+  you like.
 - **Coming from a test build?** If your kept settings have diagnostics on, the installer says so:
   `install-mod.ps1 -ResetLogging` turns them all off (a backup is made first), and `-DeleteLogs` removes old
-  big logs (from before 0.2.0) and captures from the mod folder.
+  big logs (from before 0.2.0) and captures from the mod folder (since 0.2.0-alpha.2 new captures go into the session's
+  logs folder; they are for developers).
 
 ---
 
@@ -451,17 +459,18 @@ The mod works the same without it.
   powershell -ExecutionPolicy Bypass -File .\tools\import-hands.ps1 "<path to the .obj>" -Name mine
   ```
 
-  It writes the pack into the mod's `hands\mine\` folder; in game: F8 > Hands > hand model > **rescan**, then pick it.
+  It writes the pack into `<game folder>\fahrenheit\state\global\ffxvr\hands\mine\` (FFX VR's folder in Fahrenheit's state
+  folder: no install, update or uninstall touches it); in game: F8 > Hands > hand model > **rescan**, then pick it.
   Options for a hand that comes out wrong are listed at the top of `tools\import-hands.ps1` (`-CutRight 0.095`,
   `-FlipLeft`, `-Only right`, ...).
 - **Undo:** pick another hand model in F8 > Hands; to remove the pack, delete its folder
-  (`<game folder>\fahrenheit\mods\ffxvr\hands\mine\`) with the game closed. Untick the Hands tab's first checkbox to
+  (`<game folder>\fahrenheit\state\global\ffxvr\hands\mine\`; a pack from an older version, not moved yet:
+  `<game folder>\fahrenheit\mods\ffxvr\hands\mine\`) with the game closed. Untick the Hands tab's first checkbox to
   turn VR hands off.
 
 **Keep such a pack on your PC; do not share it.** It is made from someone else's model (a game's character, most
-likely), so it is marked private, and the installer and the release tools never copy or delete it
-(`install-mod.ps1 -Uninstall` keeps it; `-Purge` names it before deleting it). `Check setup.cmd` lists the packs of your
-own it finds.
+likely), so it is marked private, and the installer and the release tools never copy or delete it (`-Uninstall -Purge`
+included). `Check setup.cmd` lists the packs of your own it finds, and where.
 
 ### 3D movies
 
@@ -471,16 +480,18 @@ own it finds.
   graphics card. Any movie without depth plays flat, as before.
 - **What you need:** an **NVIDIA GPU with 8 GB of video memory or more** and a current driver; **Python 3.10 to 3.13**
   (`winget install Python.Python.3.12`); **ffmpeg** (`winget install Gyan.FFmpeg`); about **5 GB** of disk for the
-  converter's own Python environment (in `%LOCALAPPDATA%\ffxvr\`) plus about **1.5 GB** for the depth (in the mod's
-  folder); about **40 minutes** for all the movies on an RTX 3080 Ti (the first run also downloads about 3 GB: PyTorch,
+  converter's own Python environment (in `%LOCALAPPDATA%\ffxvr\`) plus about **1.5 GB** for the depth (in
+  `<game folder>\fahrenheit\state\global\ffxvr\fmvdepth\`; depth from an older version in the mod folder is moved there
+  first); about **40 minutes** for all the movies on an RTX 3080 Ti (the first run also downloads about 3 GB: PyTorch,
   the model's code and its weights). The mod must be installed (`Install.cmd`); the game may stay closed.
 - **How:** **double-click `Make 3D movies.cmd`**. It lists what it needs and asks: **P** makes a quick preview first (two
-  movies and side-by-side check videos in the mod's `fmvdepth\preview\` folder, to see that it works), **Y** makes them
+  movies and side-by-side check videos in the `fmvdepth\preview\` folder, to see that it works), **Y** makes them
   all (finished movies are kept: run it again to go on after a stop; Ctrl+C stops within a second or so). Then in the game
   tick **F8 > Movies > "Movies in 3D (needs the depth pack)"**: it is **off by default**, also once the depth exists. The
   sliders next to it set how deep and how far it pops out. In a terminal the same is
   `.\tools\convert-fmv-depth.ps1` (`-Preview` for the preview; the other options are listed at the top of the script).
-- **Undo:** untick "Movies in 3D". To remove the depth, delete `<game folder>\fahrenheit\mods\ffxvr\fmvdepth\`; to
+- **Undo:** untick "Movies in 3D". To remove the depth, delete `<game folder>\fahrenheit\state\global\ffxvr\fmvdepth\` (and
+  `<game folder>\fahrenheit\mods\ffxvr\fmvdepth\` if an older version's is still there); to
   remove the converter's environment, delete the `fmvdepth-*` folders in `%LOCALAPPDATA%\ffxvr\`.
 
 **The depth is made from Square Enix's videos: it stays on your PC. Never share or upload it, or the preview videos.**
