@@ -17,6 +17,8 @@
 # x64) are only a warning: only Fahrenheit's own launcher and mod manager need them. Everything missing of the four is
 # offered for install with winget in one prompt. It does not run while the game, Fahrenheit's stage 0 or Fahrenheit's mod
 # manager (fhmodmgr.exe: it would overwrite the load order) is running. It never deletes or changes Fahrenheit's own files.
+# With FFX-60fps installed and its CFG-MENU row on (its default), it explains why that closes the game at startup under
+# Fahrenheit and offers to set CFG-MENU=0 in fps60.ini (-SetFps60CfgMenuOff, below); nothing else of FFX-60fps is touched.
 # It ends with tools\check-setup.ps1's full list (Check setup.cmd).
 #
 #   -Uninstall     remove the mod's files and its load-order line (logs, captures and your own hand packs are kept, and
@@ -40,13 +42,19 @@
 #                  scripted use; -InstallDotNet, its name before 0.2.0, still works). Without it the script asks first
 #                  ("Install them now? [y/N]", default No), and only in an interactive console: with its input redirected
 #                  or with -NonInteractive it never asks and never installs, it prints the commands instead.
-#   -NonInteractive  never ask (Install.cmd -NonInteractive). Without -InstallPrereqs nothing is installed then. PowerShell's
-#                  own -NonInteractive (before -File) is noticed too.
+#   -NonInteractive  never ask (Install.cmd -NonInteractive). Without -InstallPrereqs nothing is installed then, and without
+#                  -SetFps60CfgMenuOff fps60.ini is not changed. PowerShell's own -NonInteractive (before -File) is noticed too.
+#   -SetFps60CfgMenuOff  when FFX-60fps is installed and its CFG-MENU row is on, set CFG-MENU=0 under [rows] in fps60.ini
+#                  without asking: the switch is the yes (as -InstallPrereqs is for the prerequisites). Without it the script
+#                  explains why and asks first ("Set CFG-MENU=0 in fps60.ini now? [y/N]", default No), only in an
+#                  interactive console; otherwise it only prints the advice. Before the change it copies fps60.ini to
+#                  fps60.ini.ffxvr-bak next to it (once: a backup already there is kept); only that one line changes or is
+#                  added, every other byte of the file stays as it was.
 #
 # Run with (from the ffx-vr-<version> folder, the one with README.md and tools\ in it), or double-click Install.cmd there:
 #   powershell -ExecutionPolicy Bypass -File .\tools\install-mod.ps1
 
-param([switch]$Uninstall, [switch]$Purge, [switch]$ResetLogging, [switch]$DeleteLogs, [switch]$Force,
+param([switch]$Uninstall, [switch]$Purge, [switch]$ResetLogging, [switch]$DeleteLogs, [switch]$Force, [switch]$SetFps60CfgMenuOff,
       [Alias('InstallDotNet')][switch]$InstallPrereqs, [switch]$NonInteractive)
 
 $ErrorActionPreference = 'Stop'
@@ -533,6 +541,90 @@ if ($sfText -and ((Get-FfxvrSettingsPart $sfText).Text -match '(?m)^\s*vr_hands\
     Write-Host '  Your kept settings have VR hands off (vr_hands=0, the default before 0.1.0-alpha.1). A fresh install has them on.'
     Write-Host '  To turn them on: F8 > Hands > "VR hands: your own hands at the controllers".'
     Write-Host '  The cloister sphere grab and tap to press need them.'
+}
+
+# ---------------------------------------------------------------- FFX-60fps's CFG-MENU (fps60.ini in the game folder)
+# FFX-60fps's own rows in the game's Config page (its CFG-MENU row, on by default) start too early under Fahrenheit, and the
+# game closes at startup (tools\paths.ps1, above Get-FfxvrFps60CfgMenu). CFG-MENU=0 under [rows] in fps60.ini avoids it.
+# fps60.ini is FFX-60fps's file, so it is changed only on a yes: "y" at the prompt (asked only in an interactive console,
+# Test-InstallConsole), or -SetFps60CfgMenuOff, the yes up front. Without a console to ask in (-NonInteractive) nothing
+# changes: the advice is printed. Before the change, fps60.ini.ffxvr-bak is made next to it, once (one already there is
+# never overwritten), and if that copy fails nothing is changed; then only the one line changes or is added
+# (Set-FfxvrFps60CfgMenuOff), the rest written back byte for byte (ISO-8859-1 both ways). Not while the game or its launcher
+# runs (checked again just before the write: the prompt may have waited); never a UTF-16 file (only advice then).
+if (Test-Path -LiteralPath (Join-Path $game 'fps60_ffx.dll')) {
+    $f60File = Join-Path $game 'fps60.ini'
+    $f60Bak = $f60File + '.ffxvr-bak'
+    $f60Full = $ExecutionContext.SessionState.Path.GetUnresolvedProviderPathFromPSPath($f60File)   # a full path, for [IO.File]
+    $f60Have = Test-Path -LiteralPath $f60File
+    $f60 = [pscustomobject]@{ Text = ''; Utf16 = $false; Error = '' }   # no fps60.ini: FFX-60fps's defaults, CFG-MENU on
+    if ($f60Have) { $f60 = Read-FfxvrFps60Ini $f60Full }
+    if ($null -eq $f60.Text) {
+        Write-Host ''
+        Write-Host "  fps60.ini could not be read ($($f60.Error)); CFG-MENU not checked. Check setup.cmd looks again."
+    } else {
+        $f60r = Get-FfxvrFps60CfgMenu $f60.Text
+        if ($f60r.State -ne 'off') {
+            $f60Why = "fps60.ini has no CFG-MENU line under [rows], and on is FFX-60fps's default"
+            if (-not $f60Have) { $f60Why = "there is no fps60.ini, and on is FFX-60fps's default" }
+            elseif ($f60r.State -eq 'on') { $f60Why = "CFG-MENU=$($f60r.Value) under [rows] in fps60.ini" }
+            elseif ($f60r.Found) { $f60Why = "CFG-MENU=$($f60r.Value) is not a number, so FFX-60fps uses its default, on" }
+            Write-Host ''
+            Write-Host '[FFX-60fps: CFG-MENU]'
+            Write-Host '  ----------------------------------------------------------------------------------------------------------'
+            Write-Host "  FFX-60fps is installed, and its CFG-MENU row is on ($f60Why)."
+            Write-Host '  That row adds FFX-60fps''s own rows to the game''s Config page. Under Fahrenheit those rows start too early'
+            Write-Host '  (before the game itself has started), and the game closes at startup. CFG-MENU=0 avoids that.'
+            Write-Host '  What you lose: FFX-60fps''s rows in the game''s Config page. Its settings stay in fps60.ini (edit them there).'
+            Write-Host "    File:   $f60File"
+            if ($f60Have) {
+                Write-Host '    Change: the one line CFG-MENU=0 under [rows] (added if it is not there); every other line stays as it is'
+                Write-Host "    Backup: $f60Bak, made before the change (once; to undo, copy it back over fps60.ini)"
+            } else {
+                Write-Host '    Change: a new fps60.ini with only [rows] and CFG-MENU=0 (FFX-60fps uses its defaults for the rest)'
+            }
+            Write-Host '  ----------------------------------------------------------------------------------------------------------'
+            $f60Yes = $false
+            if ($f60.Utf16) {
+                Write-Host '  fps60.ini is UTF-16, which this script does not edit: add the line CFG-MENU=0 under [rows] yourself (Notepad).'
+            } elseif ($SetFps60CfgMenuOff) {
+                Write-Host '  -SetFps60CfgMenuOff: yes, setting it.'
+                $f60Yes = $true
+            } elseif (-not (Test-InstallConsole)) {
+                Write-Host '  No console to ask in (the input is redirected, or PowerShell runs -NonInteractive): fps60.ini is not changed.'
+                Write-Host '  Add the line CFG-MENU=0 under [rows] in fps60.ini yourself, or run this again with -SetFps60CfgMenuOff.'
+            } else {
+                $a = ''
+                try { $a = Read-Host '  Set CFG-MENU=0 in fps60.ini now? [y/N]' } catch { $a = '' }   # (a host that cannot ask: No)
+                if ("$a".Trim() -match '^(?i)(y|yes)$') { $f60Yes = $true }
+                else { Write-Host '  fps60.ini not changed (you said no). Check setup.cmd will warn about it; Install.cmd asks again.' }
+            }
+            if ($f60Yes -and (Get-FfxvrGameProcess $FfxvrRootExes).Count -gt 0) {
+                Write-Host '  The game or its launcher is running now: fps60.ini not changed. Close it and run Install.cmd again.'
+                $f60Yes = $false
+            }
+            if ($f60Yes) {
+                $f60New = Set-FfxvrFps60CfgMenuOff $f60.Text
+                $f60Ok = $true
+                if ($f60Have -and -not (Test-Path -LiteralPath $f60Bak)) {
+                    try { Copy-Item -LiteralPath $f60File -Destination $f60Bak -ErrorAction Stop; Write-Host "  backed up fps60.ini to $f60Bak" }
+                    catch { $f60Ok = $false; Write-Host "  could not back up fps60.ini ($($_.Exception.Message)): it is not changed." }
+                } elseif ($f60Have) { Write-Host "  kept the backup already there: $f60Bak" }
+                if ($f60Ok) {
+                    try {
+                        [IO.File]::WriteAllBytes($f60Full, [Text.Encoding]::GetEncoding(28591).GetBytes($f60New.Text))
+                        if ($f60New.How -eq 'changed') { Write-Host '  fps60.ini: its CFG-MENU line is now CFG-MENU=0' }
+                        elseif ($f60New.How -eq 'added') { Write-Host '  fps60.ini: CFG-MENU=0 added under [rows]' }
+                        elseif ($f60Have) { Write-Host '  fps60.ini: [rows] with CFG-MENU=0 added at the end' }
+                        else { Write-Host '  fps60.ini: made, with [rows] and CFG-MENU=0' }
+                    } catch {
+                        Write-Host "  could not write fps60.ini ($($_.Exception.Message))."
+                        if ($f60Have) { Write-Host "  If it is damaged now, copy $f60Bak back over it." }
+                    }
+                }
+            }
+        }
+    }
 }
 
 # ---------------------------------------------------------------- the setup check (Check setup.cmd), on what is now installed
