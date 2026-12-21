@@ -6,7 +6,7 @@ derived from your game copy, PRIVATE, for your eyes only. Never share or upload 
 folder's preview\\ subfolder (with PRIVATE-do-not-share.txt), never into a repository.
 
 Needs numpy and ffmpeg only (no torch): it reads finished .fvd files.
-    python preview.py --vbf <game>/data/FFX_Data.vbf --dir <game>/fahrenheit/mods/ffxvr/fmvdepth SIN_us BTS_us
+    python preview.py --vbf <game>/data/FFX_Data.vbf --dir <game>/fahrenheit/state/global/ffxvr/fmvdepth SIN_us BTS_us
         [--frame N]   also <name>_frame<N>.png (video frame N | depth frame N)
         [--gray]      grey depth instead of the colour map (near = bright)
         [--ffmpeg <ffmpeg.exe>]

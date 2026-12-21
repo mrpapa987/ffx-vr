@@ -6,7 +6,7 @@ videos: it stays on your PC. Never share, upload or package it (the mod's tools 
 
 Usually run through tools\\convert-fmv-depth.ps1, which sets up Python, torch, Video-Depth-Anything and its Small
 weights first. Directly:
-    python convert.py --vbf <game>/data/FFX_Data.vbf --out <game>/fahrenheit/mods/ffxvr/fmvdepth
+    python convert.py --vbf <game>/data/FFX_Data.vbf --out <game>/fahrenheit/state/global/ffxvr/fmvdepth
                       --vda-dir <VDA checkout> --weights video_depth_anything_vits.pth [options]
 
 Per video, streaming (memory: about two shots' worth, see process_video; long shots spill to a temp file):
@@ -128,7 +128,7 @@ def check_out_dir(out, vbf_path):
     g = in_git_checkout(out)
     if g:
         raise ConvertError(f'--out {out} is inside a git checkout ({g}): depth made from the game\'s videos must never '
-                           'go near a repository. Use the mod folder (<game>/fahrenheit/mods/ffxvr/fmvdepth).')
+                           'go near a repository. Use FFX VR\'s folder in Fahrenheit\'s state folder (<game>/fahrenheit/state/global/ffxvr/fmvdepth).')
     data_dir = os.path.dirname(os.path.abspath(vbf_path))
     if is_inside(out, data_dir):
         raise ConvertError(f'--out {out} is inside the game\'s data folder: never write there.')
@@ -692,7 +692,7 @@ def _select(arc, a):
 def parse_args(argv):
     p = argparse.ArgumentParser(description='FFX VR: FMV depth converter (see the top of convert.py)')
     p.add_argument('--vbf', required=True, help='<game>/data/FFX_Data.vbf')
-    p.add_argument('--out', required=True, help='<game>/fahrenheit/mods/ffxvr/fmvdepth')
+    p.add_argument('--out', required=True, help='<game>/fahrenheit/state/global/ffxvr/fmvdepth (an older install: <game>/fahrenheit/mods/ffxvr/fmvdepth)')
     p.add_argument('--region', default='us', choices=['us', 'jp', 'asia'])
     p.add_argument('--all', action='store_true')
     p.add_argument('--only', default='')

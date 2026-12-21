@@ -455,23 +455,29 @@ function Invoke-FfxvrSetupCheck {
                 if ($on.Count -gt 0) { Add-CsResult WARN 'Diagnostics' ('on in the settings: ' + ($on -join ', ')) 'powershell -ExecutionPolicy Bypass -File .\tools\install-mod.ps1 -ResetLogging (big logs, slower frames)' }
                 else { Add-CsResult PASS 'Diagnostics' 'all off' }
             }
-            # the extras (0.2.0-alpha.1): read only, INFO either way
-            $hd = Join-Path $dest 'hands'; $own = @()
-            if (Test-Path -LiteralPath $hd) {
-                $own = @(Get-ChildItem -LiteralPath $hd -Directory -ErrorAction SilentlyContinue |
-                         Where-Object { $FfxvrHandPacks -notcontains $_.Name.ToLowerInvariant() -and (Test-Path -LiteralPath (Join-Path $_.FullName 'hand.json')) } |
-                         ForEach-Object { $_.Name } | Sort-Object)
+            # the extras (0.2.0-alpha.1): read only, INFO either way. Where they are (0.2.0-alpha.2): Fahrenheit's state folder
+            # for the mod (paths.ps1 Get-FfxvrPlayerData), or the mod folder for an older install until the mod moves them.
+            $pd = Get-FfxvrPlayerData $fh
+            $pdAt = "Fahrenheit's state folder, $($pd.StateDir)"
+            $inState = @($pd.Packs | Where-Object { $_.Where -eq 'state' } | ForEach-Object { $_.Name })
+            $inMod = @($pd.Packs | Where-Object { $_.Where -eq 'mod' } | ForEach-Object { $_.Name })
+            if ($pd.Packs.Count -gt 0) {
+                $own = @()
+                if ($inState.Count -gt 0) { $own += ("in $pdAt\hands\: " + ($inState -join ', ')) }
+                if ($inMod.Count -gt 0) { $own += ("still in the mod folder's hands\ (FFX VR moves them into the state folder at its next start): " + ($inMod -join ', ')) }
+                if ($pd.Both.Count -gt 0) { $own += ('in both places (the state folder''s copy is used): ' + ($pd.Both -join ', ')) }
+                Add-CsResult INFO 'Own hands' ("{0} pack(s) of your own; {1} (private: keep them on this PC; F8 > Hands > hand model picks one)" -f $pd.Packs.Count, ($own -join '; '))
             }
-            if ($own.Count -gt 0) { Add-CsResult INFO 'Own hands' ("{0} pack(s) of your own: {1} (private: keep them on this PC; F8 > Hands > hand model picks one)" -f $own.Count, ($own -join ', ')) }
-            else { Add-CsResult INFO 'Own hands' 'none (optional: drag a character model .obj you own onto Make my hands.cmd; README.md, section 6)' }
-            $fd = Join-Path $dest $FfxvrFmvDepthDir
-            $fvd = @(); $manifest = $false
-            if (Test-Path -LiteralPath $fd) {
-                $fvd = @(Get-ChildItem -LiteralPath $fd -File -Filter '*.fvd' -ErrorAction SilentlyContinue)
-                $manifest = Test-Path -LiteralPath (Join-Path $fd 'manifest.json')
+            else { Add-CsResult INFO 'Own hands' "none (optional: drag a character model .obj you own onto Make my hands.cmd; README.md, section 6). They go into $pdAt\hands\" }
+            $fvd = @($pd.FvdState) + @($pd.FvdMod)
+            if ($fvd.Count -gt 0) {
+                $fdWhere = @()
+                if ($pd.FvdState.Count -gt 0) { $fdWhere += ("$($pd.FvdState.Count) in " + $pdAt + "\$FfxvrFmvDepthDir\ (" + $(if ($pd.ManifestState) { 'manifest.json present' } else { 'NO manifest.json: convert again with Make 3D movies.cmd' }) + ')') }
+                if ($pd.FvdMod.Count -gt 0) { $fdWhere += ("{0} still in the mod folder's $FfxvrFmvDepthDir\ (FFX VR moves the folder at its next start when the state folder has none; the state folder's file is used first)" -f $pd.FvdMod.Count) }
+                Add-CsResult INFO '3D movies' ("{0} .fvd file(s), {1:N0} MB: {2} (F8 > Movies > `"Movies in 3D`" plays them; private: never share them)" -f $fvd.Count, (($fvd | Measure-Object -Property Length -Sum).Sum / 1MB), ($fdWhere -join '; '))
             }
-            if ($fvd.Count -gt 0) { Add-CsResult INFO '3D movies' ("{0} .fvd file(s), {1} ({2:N0} MB; F8 > Movies > `"Movies in 3D`" plays them; private: never share them)" -f $fvd.Count, $(if ($manifest) { 'manifest.json present' } else { 'NO manifest.json (convert again: Make 3D movies.cmd)' }), (($fvd | Measure-Object -Property Length -Sum).Sum / 1MB)) }
-            else { Add-CsResult INFO '3D movies' 'no movie depth yet (optional: double-click Make 3D movies.cmd; README.md, section 6)' }
+            else { Add-CsResult INFO '3D movies' "no movie depth yet (optional: double-click Make 3D movies.cmd; README.md, section 6). It goes into $pdAt\$FfxvrFmvDepthDir\" }
+            Add-CsResult INFO 'Your data' "settings, own hand packs and 3D movie data are in $pdAt (back it up: copy that folder; no FFX VR tool deletes it)"
         }
     } else { Add-CsResult INFO 'Installed' 'not checked: no Fahrenheit folder' }
 

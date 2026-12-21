@@ -8,7 +8,7 @@ game rips above all, are someone else's copyright).
 Usually run through tools\\import-hands.ps1, which finds Python and the game's mod folder:
     powershell -ExecutionPolicy Bypass -File tools\\import-hands.ps1 "D:\\models\\Tidus - HP.obj" -Name tidus
 Directly:
-    python import-hands.py "Tidus - HP.obj" --out "<game>/fahrenheit/mods/ffxvr/hands/tidus" [options]
+    python import-hands.py "Tidus - HP.obj" --out "<game>/fahrenheit/state/global/ffxvr/hands/tidus" [options]
 
 The model: one OBJ (with its .mtl and textures beside it), a full body in a T or A pose, Y up, arms out so the hands are
 the two ends of the model along X (else pick them with --tip). What it does, per hand:
@@ -591,7 +591,7 @@ def parse_xyz(t):
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("obj", help="the model (.obj, its .mtl and textures beside it)")
-    ap.add_argument("--out", required=True, help="the pack folder to write (normally <game>/fahrenheit/mods/ffxvr/hands/<name>)")
+    ap.add_argument("--out", required=True, help="the pack folder to write (normally <game>/fahrenheit/state/global/ffxvr/hands/<name>)")
     ap.add_argument("--name", default=None, help="the name shown in F8")
     ap.add_argument("--hand-length", type=float, default=0.19, help="wrist to middle fingertip, metres (0.12 .. 0.30)")
     ap.add_argument("--keep-proportions", action="store_true", help="keep each hand's own wrist estimate (default: both hands' wrist -> middle tip = --hand-length)")

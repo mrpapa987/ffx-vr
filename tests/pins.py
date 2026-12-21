@@ -1429,7 +1429,8 @@ check('settings: set-logging keeps one rolling <file>.set-logging.bak (not a new
       '$bak = "$ini.set-logging.bak"' in sl and 'Get-Date' not in sl[sl.find('# ---------------------------------------------------------------- write'):]
       and 'if (Test-FfxvrSettingsDamaged $text) {' in sl)
 check('settings: install-mod -Uninstall -Purge keeps an old ffxvr.ini (settings not moved yet), found through Get-FfxvrSettingsFile',
-      '$sfP = Get-FfxvrSettingsFile $fh' in im2 and '-not ($keepIni -and $_.Name -eq $iniName)' in im2 and 'if ($depthNote -or $keepIni) {' in im2)
+      '$sfP = Get-FfxvrSettingsFile $fh' in im2 and '-not ($keepIni -and $_.Name -eq $iniName' in im2 and 'if ($depthNote -or $keepIni -or $keepHands) {' in im2
+      and 'if ($keepIni) { $keepTop += $iniName }' in im2)
 check('settings: check-setup prints where the settings are and whether ffxvr.ini was moved',
       "Add-CsResult INFO 'Settings' (\"in Fahrenheit's global state" in cs and '$sf.Migrated.Count -gt 0' in cs
       and "still in the old mods\\ffxvr\\ffxvr.ini" in cs)
@@ -1578,6 +1579,115 @@ gs = read('tools/game-settings.ps1')
 check('game-settings -Profile vr -Fps: CFG-MENU=0 through Set-FfxvrFps60CfgMenuOff, under the same backup; -Profile flat keeps it off',
       '$fcm = Set-FfxvrFps60CfgMenuOff $fnew' in gs and gs.find('$fcm = Set-FfxvrFps60CfgMenuOff $fnew') < gs.find('[IO.File]::WriteAllBytes($fini, $latin1.GetBytes($fnew))')
       and '$keep = Set-FfxvrFps60CfgMenuOff $now.Text' in gs and "$wasOff = ($null -ne $was.Text) -and ((Get-FfxvrFps60CfgMenu $was.Text).State -eq 'off')" in gs)
+
+# ---------------------------------------------------------------------------------------------------------------------
+# fh-polish (0.2.0-alpha.2): the player's own data (own hand packs, FMV depth, bone labels) in Fahrenheit's state folder for
+# the mod, <fahrenheit>\state\global\ffxvr\ (its src/core/paths.cs get_for_module makes it; nothing of Fahrenheit's deletes
+# or lists it); the developer captures in the session's logs folder. docs/design-notes.md, "The player's own data".
+# ---------------------------------------------------------------------------------------------------------------------
+print()
+print("fh-polish: the player's own data in Fahrenheit's state folder")
+pd_cs = read('src/managed/player_data.cs')
+pd_code = cs_code(pd_cs)
+mod_cs = read('src/managed/module.cs')
+init_body = mod_cs[mod_cs.find('public override bool init('):mod_cs.find('private void load_native(')]
+check('data: init finds the state folder from the global state file\'s name (only ...\\state\\global\\ffxvr) and moves the old data, before the settings are read',
+      0 <= init_body.find('data_init(mod_context, global_state_file);') < init_body.find('settings_load(mod_context, global_state_file);')
+      and '_data_dir = data_dir_of(global_state_file.Name);' in pd_cs
+      and all(f'string.Equals({x}, "{y}", StringComparison.OrdinalIgnoreCase)' in pd_cs for x, y in (('d.Name', 'ffxvr'), ('d.Parent?.Name', 'global'), ('d.Parent?.Parent?.Name', 'state'))))
+check('data: the move renames only (Directory.Move), never over an existing folder, never the shipped packs, and deletes nothing',
+      'try { Directory.Move(from, to); moved.Add(what); }' in pd_code
+      and 'if (Directory.Exists(to) || File.Exists(to)) { left.Add(' in pd_code
+      and 'Array.Exists(HandPackJson.Shipped, s => string.Equals(s, id, StringComparison.OrdinalIgnoreCase))) continue;' in pd_code
+      and re.search(r'\b(File|Directory)\.(Delete|Copy|Replace)\b|\.Delete\(|CopyTo\(', pd_code) is None
+      and 'data_move(Path.Join(mod_dir, "fmvdepth"), Path.Join(_data_dir, "fmvdepth"), "fmvdepth\\\\", moved, left);' in pd_code
+      and pd_code.count('diag_note_add(m);') == 2)
+check('data: the state folder goes to native as the call right after ffxvr_log_dir (ffxvr_data_dir, ABI 81), bound with the others and cleared with them',
+      re.search(r'log_dir_push\(mod_context\.Paths\.ModDir\.FullName\);[^\n]*\n\s*data_dir_push\(\);', mod_cs) is not None
+      and '_fn_data_dir = (delegate* unmanaged[Cdecl]<char*, int>)req("ffxvr_data_dir");' in mod_cs and '_fn_data_dir = null;' in mod_cs
+      and 'extern "C" __declspec(dllexport) int ffxvr_data_dir(const wchar_t* dir)' in native
+      and 'constexpr int FFXVR_ABI = 81;' in native and 'const int k_abi = 81;' in mod_cs)
+nat_c = re.sub(r'//[^\n]*', '', native)
+fdp = nat_c[nat_c.find('static void fmv_depth_path('):]
+fdp = fdp[:fdp.find('\n}\n') + 3]
+check('data: native reads fmvdepth\\ from the state folder first, then the mod folder (fmv_depth_path at both reads; no other fmvdepth path)',
+      nat_c.count('fmv_depth_path(wf, path);') == 2 and fdp.find('g_data_dir, wf);') < fdp.find('g_dir, wf);')
+      and 'if (GetFileAttributesW(path) != INVALID_FILE_ATTRIBUTES) return;' in fdp
+      and len(re.findall(r'L"%s\\\\fmvdepth', nat_c)) == 2)
+fs_cs, hp_cs, hd_cs = read('src/managed/fmv_sync.cs'), read('src/managed/hand_pack.cs'), read('src/managed/hands.cs')
+check('data: managed reads FMV depth and bone labels the same way (data_file: the state folder first), and saves bone labels there',
+      'string path = data_file(data_dir, mod_dir, Path.Join("fmvdepth", file));' in fs_cs
+      and 'string path = data_file(_data_dir, _mod_dir, "bone_labels.txt");' in mod_cs
+      and '_bone_labels_path => _data_dir.Length > 0 ? Path.Join(_data_dir, "bone_labels.txt")' in mod_cs
+      and re.search(r'if \(data_dir\.Length > 0\) \{\s*string p = Path\.Join\(data_dir, rel\);\s*if \(File\.Exists\(p\) \|\| mod_dir\.Length == 0\) return p;', pd_cs) is not None)
+check('data: the hand packs of both folders are merged, a name in both places is the player\'s own copy (logged once), and own packs never count as shipped',
+      'mine = own.Length > 0 && Directory.Exists(own) ? HandPackJson.scan(own, out own_note)' in hd_cs
+      and '_h2_packs = HandPackJson.merge(mine, found, out List<string> both);' in hd_cs and '_h2_both_logged = true;' in hd_cs
+      and 'foreach (HandPack p in own) { p.own_place = true; p.shipped = false; list.Add(p); }' in hp_cs
+      and 'if (own.Exists(o => string.Equals(o.id, p.id, StringComparison.OrdinalIgnoreCase))) { both.Add(p.id); continue; }' in hp_cs)
+
+
+def player_dir(fh, kind):
+    """A Python copy of tools/paths.ps1 Get-FfxvrPlayerDir ([IO.Path]::Combine: no separator added after one)."""
+    if not fh:
+        return 'none'
+    k = kind.lower()
+    if k not in ('state', 'hands', 'fmvdepth'):
+        return 'none'
+    out = fh
+    for part in ['state', 'global', 'ffxvr'] + ([] if k == 'state' else [k]):
+        out = out + part if out.endswith(('\\', '/', ':')) else out + '\\' + part
+    return out
+
+
+DATA_CASES = [('C:\\G\\fahrenheit', 'state', 'C:\\G\\fahrenheit\\state\\global\\ffxvr'),
+              ('C:\\G\\fahrenheit', 'hands', 'C:\\G\\fahrenheit\\state\\global\\ffxvr\\hands'),
+              ('C:\\G\\fahrenheit\\', 'fmvdepth', 'C:\\G\\fahrenheit\\state\\global\\ffxvr\\fmvdepth'),
+              ('D:\\Fh', 'HANDS', 'D:\\Fh\\state\\global\\ffxvr\\hands'), ('', 'hands', 'none'),
+              ('C:\\G\\fahrenheit', 'art', 'none'), ('C:\\G\\fahrenheit', '', 'none')]
+cmt = paths[paths.find("# The player's own data (0.2.0-alpha.2)"):paths.find('function Get-FfxvrPlayerDir')]
+in_cmt = [(a, b, c) for a, b, c in re.findall(r"#\s+'([^']*)'\s+(\S+|'')\s+(\S+)\s*$", cmt, re.M)]
+in_cmt = [(a, '' if b == "''" else b, c) for a, b, c in in_cmt]
+st = read('tools/selftest-paths.ps1')
+in_st = re.findall(r"@\('([^']*)', '([^']*)', '([^']*)'\)", st[st.find('$dataCases'):st.find('foreach ($c in $dataCases)')])
+bad = [f'{c!r}: {player_dir(a, b)} vs {c}' for a, b, c in DATA_CASES if player_dir(a, b) != c]
+fn = paths[paths.find('function Get-FfxvrPlayerDir'):paths.find('function Test-FfxvrOwnPack')]
+check(f'data: Get-FfxvrPlayerDir over {len(DATA_CASES)} cases; the same table in paths.ps1\'s comment and in selftest-paths.ps1; $null for an empty Fahrenheit folder',
+      not bad and sorted(in_cmt) == sorted(DATA_CASES) and sorted(in_st) == sorted(DATA_CASES)
+      and "if (-not $Fh) { return $null }" in fn and "[IO.Path]::Combine($Fh, 'state', 'global', 'ffxvr')" in fn,
+      '; '.join(bad) or f'{len(in_cmt)} in the comment, {len(in_st)} in the selftest')
+mv = paths[paths.find('function Move-FfxvrPlayerData'):paths.find("# The player's own data and where it is")]
+check('data: Move-FfxvrPlayerData renames ([IO.Directory]::Move) the own packs and fmvdepth\\ into the state folder, never over one there, and deletes nothing',
+      '[IO.Directory]::Move($t[0], $t[1])' in mv and 'if (Test-Path -LiteralPath $t[1]) { $left +=' in mv
+      and 'if (Test-FfxvrOwnPack $d)' in mv and re.search(r'(?i)Remove-Item|Move-Item|Copy-Item|\.Delete\(', ps_code(mv)) is None
+      and "$FfxvrHandPacks -contains $Dir.Name.ToLowerInvariant()" in paths)
+ih, cf = read('tools/import-hands.ps1'), read('tools/convert-fmv-depth.ps1')
+check('data: import-hands and convert-fmv-depth write into the state folder by default (Get-FfxvrPlayerDir), move the old data first only with the game closed, and keep -OutDir',
+      "$handsDir = Get-FfxvrPlayerDir $fhDir 'hands'" in ih and '$out = [IO.Path]::Combine($handsDir, $Name)' in ih
+      and "$out = Get-FfxvrPlayerDir $fhDir $FfxvrFmvDepthDir" in cf
+      and all(0 < t.find('else { foreach ($l in @(Move-FfxvrPlayerData $fhDir))') - t.find('if ((Get-FfxvrGameProcess).Count -gt 0) {') < 400
+              and ps_code(t).count('Move-FfxvrPlayerData') == 1 for t in (ih, cf))
+      and '[string]$OutDir' in ih and '[string]$OutDir' in cf
+      and '--out "<game>/fahrenheit/state/global/ffxvr/hands/tidus"' in read('tools/hands/import-hands.py')
+      and '--out <game>/fahrenheit/state/global/ffxvr/fmvdepth' in read('tools/fmvdepth/convert.py'))
+im3 = read('packaging/install-mod.ps1')
+pur = im3[im3.find('if ($Uninstall) {'):im3.find('# ---------------------------------------------------------------- checks')]
+check('data: install-mod -Uninstall -Purge keeps the player\'s own folders under hands\\ (only the shipped packs go), and names the state folder\'s data instead of touching it',
+      "if ($keepHands) { $keepTop += 'hands' }" in pur and '$keepHands = $ownPacks.Count -gt 0' in pur
+      and 'foreach ($pk in $FfxvrHandPacks) {' in pur and '-not (Test-InOwnPack $_.FullName)' in pur
+      and 'Write-PlayerDataNote\n    exit 0' in pur.replace('\r\n', '\n') and 'function Write-PlayerDataNote {' in im3
+      and re.search(r'(?i)Remove-Item[^\n]*(StateDir|PlayerDir|state\\global)', ps_code(im3)) is None
+      and '-Purge also deletes your own hand packs' not in im3)
+cs3 = read('tools/check-setup.ps1')
+check('data: check-setup lists where the own hand packs and the 3D movie data are (Get-FfxvrPlayerData: the state folder, or still the mod folder) and how to back them up',
+      '$pd = Get-FfxvrPlayerData $fh' in cs3 and "Add-CsResult INFO 'Own hands'" in cs3 and "Add-CsResult INFO '3D movies'" in cs3
+      and "Add-CsResult INFO 'Your data'" in cs3 and "still in the mod folder's hands\\" in cs3)
+check('data: package-release refuses a state\\ folder or a settings file in the zip; publish-release refuses own hand packs and FMV depth',
+      "@($rel -split '[\\\\/]') -contains 'state' -or $f.Name -ieq $FfxvrModuleType" in pr
+      and "$_ -match '/mod/ffxvr/fmvdepth/'" in read('tools/publish-release.ps1'))
+nocap = [m.group(0) for m in re.finditer(r'L"%s\\\\[^"]*", g_dir\b[^;]*', nat_c)]
+check('data: native writes no capture into the mod folder directly (every L"%s\\\\..." with g_dir is the fmvdepth fallback or the art packs)',
+      bool(nocap) and all('fmvdepth' in x or 'art\\\\' in x for x in nocap), ', '.join(nocap) or 'none')
 
 # ---------------------------------------------------------------------------------------------------------------------
 print()

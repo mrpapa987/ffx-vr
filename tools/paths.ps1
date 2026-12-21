@@ -78,22 +78,24 @@ $FfxvrDiagKeys = [ordered]@{
 }
 # VR hands: the hand packs the mod ships, ours (tools\hands\make-generic-hand.py, MIT): assets\hands\<name>\ in the
 # repository, mod\ffxvr\hands\<name>\ in the release zip, <game>\fahrenheit\mods\ffxvr\hands\<name>\ installed. The tools
-# write and remove only these folders: any other folder under hands\ is a user's own pack (often made from a game model) and
-# is never copied, packaged or deleted, except by install-mod -Uninstall -Purge, which names it first.
+# write and remove only these folders. A user's own pack (often made from a game model) lives in Fahrenheit's state folder
+# since 0.2.0-alpha.2 (Get-FfxvrPlayerDir 'hands'), or under the mod folder's hands\ from an older install until the mod moves
+# it: it is never copied, packaged or deleted by any tool.
 $FfxvrHandPacks = @('generic-glove', 'generic')
-# FMV depth: <game>\fahrenheit\mods\ffxvr\fmvdepth\ (.fvd files, manifest.json, convert.log, preview\), made on the user's PC
-# by tools\convert-fmv-depth.ps1 from the game's own videos (1-2 hours of GPU time to remake). It is private and derived
-# from the game: no tool may package, copy or collect it, and no tool deletes it - install-mod -Uninstall -Purge included,
-# which keeps it and says so.
+# FMV depth: fmvdepth\ (.fvd files, manifest.json, convert.log, preview\), made on the user's PC by
+# tools\convert-fmv-depth.ps1 from the game's own videos (1-2 hours of GPU time to remake): in Fahrenheit's state folder since
+# 0.2.0-alpha.2 (Get-FfxvrPlayerDir 'fmvdepth'), or <game>\fahrenheit\mods\ffxvr\fmvdepth\ from an older install until the
+# mod moves it. It is private and derived from the game: no tool may package, copy or collect it, and no tool deletes it.
 $FfxvrFmvDepthDir = 'fmvdepth'
-# What the mod writes into its folder besides its DLLs and bone_labels.txt: captures and dumps; and, before 0.2.0-alpha.1 (or
-# when Fahrenheit's session logs folder is not found), its logs. The .prev.log names are from before 0.2.0-alpha.1 (no longer
+# What the mod writes into its folder besides its DLLs: captures and dumps when Fahrenheit's session logs folder is not found
+# (since 0.2.0-alpha.2 they go into that folder, with the logs), bone_labels.txt before 0.2.0-alpha.2; and, before
+# 0.2.0-alpha.1 (or when Fahrenheit's session logs folder is not found), its logs. The .prev.log names are from before 0.2.0-alpha.1 (no longer
 # written): listed so -DeleteLogs clears old ones, and so is ffxvr.ini.tmp, the old settings' temp file. (The settings
 # themselves are no longer in the mod folder since 0.2.0-alpha.1: Get-FfxvrSettingsFile below.)
 $FfxvrLogPatterns = @(   # install-mod -DeleteLogs deletes exactly these
                       'ffxvr_diag.log', 'ffxvr_diag.prev.log', 'ffxvr_native.log', 'ffxvr_trace.log', 'ffxvr_stacks.log',
                       'ffxvr_frame.log', 'ffxvr_frame_auto.log', 'ffxvr_frame_auto.prev.log', 'ffxvr_cbdump_*.txt', 'ffxvr_bones_*.bin',
-                      'img_*.bmp', 'seq_*.bmp', 'ui_atlas_*.dds', 'battle_atlas.dds', 'ffxvr.ini.tmp')
+                      'img_*.bmp', 'od_*_img_*.bmp', 'seq_*.bmp', 'ui_atlas_*.dds', 'battle_atlas.dds', 'ffxvr.ini.tmp')
 
 # Fahrenheit 1.0's per-session logs (its docs\design\install-structure.md, "logs"; its src\core\paths.cs and module.cs):
 # <fahrenheit>\logs\<yyyyMMdd_HHmmss>\, one folder per game session, named after the time (UTC) at which the framework
@@ -263,6 +265,103 @@ function Get-FfxvrSettingsFile([string]$Fh) {
     $o.Kind = Get-FfxvrSettingsKind $o.StateKeys $o.StateDamaged $o.IniKeys
     if ($o.Kind -eq 'ini') { $o.Path = $ini; $o.Where = 'mods\ffxvr\ffxvr.ini'; $o.Text = $iniText }
     elseif ($o.Kind -eq 'state') { $o.Text = $stText }
+    return $o
+}
+
+# The player's own data (0.2.0-alpha.2): Fahrenheit's state folder for the mod, <fahrenheit>\state\global\ffxvr\, the folder
+# that holds the settings file (Get-FfxvrSettingsFile). Fahrenheit 1.0.0 makes it for the mod (its src\core\paths.cs
+# get_for_module) and nothing of Fahrenheit's, its mod manager's or its launcher's deletes or lists anything under state\.
+# In it:
+#   hands\<pack>\   the player's own hand packs (tools\import-hands.ps1); the two shipped packs stay in the mod folder
+#   fmvdepth\       the FMV depth (tools\convert-fmv-depth.ps1)
+# The mod looks there first, then in the mod folder (an older install), and at its start renames the player's own packs and
+# fmvdepth\ from the mod folder into the state folder (src\managed\player_data.cs; Move-FfxvrPlayerData does the same for a
+# tool). No tool deletes anything there; to keep it, copy the state\global\ffxvr\ folder.
+# Get-FfxvrPlayerDir: the folder for $Kind ('state': the state folder itself, 'hands', 'fmvdepth', any letter case) under
+# Fahrenheit's folder $Fh, as a string; $null when $Fh is empty or $Kind is none of those, so no caller builds a path from
+# nothing. It never touches the disk. The cases tools\selftest-paths.ps1 runs, and tests\pins.py through its Python copy
+# (keep the three in step):
+#   'C:\G\fahrenheit'    state      C:\G\fahrenheit\state\global\ffxvr
+#   'C:\G\fahrenheit'    hands      C:\G\fahrenheit\state\global\ffxvr\hands
+#   'C:\G\fahrenheit\'   fmvdepth   C:\G\fahrenheit\state\global\ffxvr\fmvdepth
+#   'D:\Fh'              HANDS      D:\Fh\state\global\ffxvr\hands
+#   ''                   hands      none
+#   'C:\G\fahrenheit'    art        none
+#   'C:\G\fahrenheit'    ''         none
+function Get-FfxvrPlayerDir([string]$Fh, [string]$Kind) {
+    if (-not $Fh) { return $null }
+    $k = "$Kind".ToLowerInvariant()
+    if (@('state', 'hands', 'fmvdepth') -notcontains $k) { return $null }
+    $state = [IO.Path]::Combine($Fh, 'state', 'global', 'ffxvr')
+    if ($k -eq 'state') { return $state }
+    return [IO.Path]::Combine($state, $k)
+}
+
+# A folder of the mod folder's hands\ that is a player's own pack, by the mod's rule (src\managed\player_data.cs): not one of
+# the shipped packs, not hidden (a leading '.'), and with a hand.json or a .glb in it.
+function Test-FfxvrOwnPack([IO.DirectoryInfo]$Dir) {
+    if ($null -eq $Dir -or $Dir.Name.StartsWith('.') -or $FfxvrHandPacks -contains $Dir.Name.ToLowerInvariant()) { return $false }
+    if (Test-Path -LiteralPath (Join-Path $Dir.FullName 'hand.json') -PathType Leaf) { return $true }
+    return (@(Get-ChildItem -LiteralPath $Dir.FullName -File -Filter '*.glb' -ErrorAction SilentlyContinue).Count -gt 0)
+}
+
+# What the mod does at its start (player_data.cs data_migrate), for a tool about to write into the state folder before the
+# mod has run once: the player's own hand pack folders and fmvdepth\ renamed from <fh>\mods\ffxvr\ into the state folder, one
+# rename each ([IO.Directory]::Move: the same drive; to another drive it throws and nothing is moved). Nothing is copied or
+# deleted: a folder whose name is taken in the state folder, or that cannot be renamed, stays where it is (the mod reads it
+# there). Only with the game closed (the caller checks). Returns the lines to print; none when there was nothing to move.
+function Move-FfxvrPlayerData([string]$Fh) {
+    $lines = @()
+    $state = Get-FfxvrPlayerDir $Fh 'state'
+    if (-not $state) { return ,$lines }
+    $mod = [IO.Path]::Combine($Fh, 'mods', 'ffxvr')
+    if (-not (Test-Path -LiteralPath $mod -PathType Container)) { return ,$lines }
+    $todo = @()
+    $fd = [IO.Path]::Combine($mod, $FfxvrFmvDepthDir)
+    if (Test-Path -LiteralPath $fd -PathType Container) { $todo += ,@($fd, (Get-FfxvrPlayerDir $Fh 'fmvdepth'), "$FfxvrFmvDepthDir\") }
+    foreach ($d in @(Get-ChildItem -LiteralPath ([IO.Path]::Combine($mod, 'hands')) -Directory -Force -ErrorAction SilentlyContinue | Sort-Object Name)) {
+        if (Test-FfxvrOwnPack $d) { $todo += ,@($d.FullName, [IO.Path]::Combine((Get-FfxvrPlayerDir $Fh 'hands'), $d.Name), "hands\$($d.Name)\") }
+    }
+    $moved = @(); $left = @()
+    foreach ($t in $todo) {
+        if (Test-Path -LiteralPath $t[1]) { $left += "$($t[2]) (the state folder already has one)"; continue }
+        try {
+            [void][IO.Directory]::CreateDirectory((Split-Path -Parent $t[1]))
+            [IO.Directory]::Move($t[0], $t[1])
+            $moved += $t[2]
+        } catch { $left += "$($t[2]) (not moved: $($_.Exception.Message))" }
+    }
+    if ($moved.Count -gt 0) { $lines += "Moved your own data from the mod folder into Fahrenheit's state folder ($state): $($moved -join ', ') (renamed: nothing copied or deleted)." }
+    if ($left.Count -gt 0) { $lines += "Left in the mod folder (the mod still reads it there): $($left -join ', ')." }
+    return ,$lines
+}
+
+# The player's own data and where it is (read-only), for check-setup and install-mod: an object with
+#   StateDir        the state folder (Get-FfxvrPlayerDir 'state'), $null when $Fh is empty
+#   Packs           the own hand packs: objects with Name and Where ('state' or 'mod'), by name; a name in both places is
+#                   listed once, as 'state' (the copy the mod uses)
+#   Both            the names in both places
+#   FvdState, FvdMod   the .fvd files in the state folder's and in the mod folder's fmvdepth\
+#   ManifestState, ManifestMod   manifest.json there
+function Get-FfxvrPlayerData([string]$Fh) {
+    $o = [pscustomobject]@{ StateDir = (Get-FfxvrPlayerDir $Fh 'state'); Packs = @(); Both = @(); FvdState = @(); FvdMod = @(); ManifestState = $false; ManifestMod = $false }
+    if (-not $o.StateDir) { return $o }
+    $mod = [IO.Path]::Combine($Fh, 'mods', 'ffxvr')
+    $sp = @(Get-ChildItem -LiteralPath (Get-FfxvrPlayerDir $Fh 'hands') -Directory -Force -ErrorAction SilentlyContinue |
+            Where-Object { -not $_.Name.StartsWith('.') -and ((Test-Path -LiteralPath (Join-Path $_.FullName 'hand.json') -PathType Leaf) -or @(Get-ChildItem -LiteralPath $_.FullName -File -Filter '*.glb' -ErrorAction SilentlyContinue).Count -gt 0) } |
+            ForEach-Object { $_.Name })
+    $mp = @(Get-ChildItem -LiteralPath ([IO.Path]::Combine($mod, 'hands')) -Directory -Force -ErrorAction SilentlyContinue | Where-Object { Test-FfxvrOwnPack $_ } | ForEach-Object { $_.Name })
+    $packs = @()
+    foreach ($n in $sp) { $packs += [pscustomobject]@{ Name = $n; Where = 'state' } }
+    foreach ($n in $mp) {
+        if ($sp -contains $n) { $o.Both += $n } else { $packs += [pscustomobject]@{ Name = $n; Where = 'mod' } }
+    }
+    $o.Packs = @($packs | Sort-Object Name)
+    $fs = Get-FfxvrPlayerDir $Fh 'fmvdepth'; $fm = [IO.Path]::Combine($mod, $FfxvrFmvDepthDir)
+    $o.FvdState = @(Get-ChildItem -LiteralPath $fs -File -Filter '*.fvd' -ErrorAction SilentlyContinue)
+    $o.FvdMod = @(Get-ChildItem -LiteralPath $fm -File -Filter '*.fvd' -ErrorAction SilentlyContinue)
+    $o.ManifestState = Test-Path -LiteralPath ([IO.Path]::Combine($fs, 'manifest.json')) -PathType Leaf
+    $o.ManifestMod = Test-Path -LiteralPath ([IO.Path]::Combine($fm, 'manifest.json')) -PathType Leaf
     return $o
 }
 

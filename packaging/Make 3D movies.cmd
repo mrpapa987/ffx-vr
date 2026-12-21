@@ -38,7 +38,7 @@ if not exist "%FFXVR_PS%" set "FFXVR_PS=powershell.exe"
 set "FFXVR_RC=%ERRORLEVEL%"
 echo.
 if "%FFXVR_RC%"=="0" if defined FFXVR_ARGS (
-    echo Preview done: look at the check videos in the mod's fmvdepth\preview\ folder ^(the path is above^).
+    echo Preview done: look at the check videos in the fmvdepth\preview\ folder ^(the path is above^).
     echo Then double-click Make 3D movies.cmd again and choose Y for all the movies.
 )
 if "%FFXVR_RC%"=="0" if not defined FFXVR_ARGS (

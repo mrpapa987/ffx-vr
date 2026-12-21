@@ -112,8 +112,9 @@ finally {
 
 # Gather the logs and captures this run wrote (UI atlas dumps are .dds, bone captures .bin). They
 # only appear in four places: the game folder itself (fps60.log), Fahrenheit's logs\<session>\ (its logs and, since
-# 0.2.0-alpha.1, FFX VR's) and crash\, and the VR mod's folder (captures; FFX VR's logs only when it could not find the
-# session folder, or from an older FFX VR). The rest of the game folder is not walked: a texture pack under
+# 0.2.0-alpha.1, FFX VR's; FFX VR's captures since 0.2.0-alpha.2) and crash\, and the VR mod's folder (FFX VR's logs and
+# captures only when it could not find the session folder, or from an older FFX VR). Fahrenheit's state folder (the
+# settings, the player's own hand packs and FMV depth) is never walked. The rest of the game folder is not walked: a texture pack under
 # Fahrenheit's mods holds tens of thousands of files. Paths are kept relative to the game folder (a file in Fahrenheit's
 # folder: under fahrenheit\, wherever Fahrenheit is), so two files with the same name don't overwrite each other.
 $collected = Join-Path $logDir "run-$stamp-gamelogs"
@@ -195,6 +196,9 @@ Write-Host "Console output: $log"
 if ($sess) {
     Write-Host "Fahrenheit's logs of this run (Fahrenheit's core.log, the FFX VR module log, ffxvr_diag.log): $($sess.Dir)"
     if ($sessZip) { Write-Host "  zipped for a bug report: $sessZip" }
+    # (0.2.0-alpha.2: the developer captures land in the session folder too; pictures and texture dumps show the game)
+    $pics = @(Get-ChildItem -LiteralPath $sess.Dir -File -ErrorAction SilentlyContinue | Where-Object { @('.bmp', '.dds') -contains $_.Extension.ToLower() })
+    if ($pics.Count -gt 0) { Write-Host "  It holds $($pics.Count) picture(s) or texture dump(s) from the developer captures (.bmp, .dds): they show the game; take them out of the zip before you post it publicly." }
 } else {
     Write-Host "Fahrenheit's logs of this run: no session folder with FFX VR's log ($FfxvrModuleLog) started during this run under"
     Write-Host "  $(Join-Path $fh 'logs') (the mod did not load?). Check setup.cmd looks at the newest one."

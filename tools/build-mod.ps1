@@ -326,8 +326,9 @@ $dest = Join-Path $modsDir $modId
 Log ''
 Log "[deploy] -> $dest"
 # Keep the user's files: an old ffxvr.ini (until the mod moves it into Fahrenheit's global state; the settings live there
-# since 0.2.0-alpha.1, outside the mod folder, and a deploy never touches them), bone labels, captures (img_*.bmp, seq_*.bmp,
-# ui_atlas_*.dds, ffxvr_bones_*.bin) and logs live next to the DLLs; the Bushido target art pack (<mod>\art\targets\, an
+# since 0.2.0-alpha.1, outside the mod folder, and a deploy never touches them; so do the user's own hand packs and FMV depth
+# since 0.2.0-alpha.2), and from older builds or a session without Fahrenheit's logs folder: bone labels, captures
+# (img_*.bmp, seq_*.bmp, ui_atlas_*.dds, ffxvr_bones_*.bin) and logs next to the DLLs; the Bushido target art pack (<mod>\art\targets\, an
 # optional separate download or the user's own) is a subfolder and is never touched (the delete below is not recursive). Only the build output is deleted
 # and replaced. The managed output has no subfolders (owner checked, 24 Oct 2026), so the delete is not recursive: a hand-made
 # subfolder (an old\ copy for A/B tests) survives. ffxvr.manifest.json is overwritten by the copy.
@@ -368,8 +369,9 @@ try {
 Get-ChildItem -LiteralPath $dest -File | ForEach-Object { Log ('  ' + $_.Name + '  (' + $_.Length + ' bytes)') }
 foreach ($pk in $FfxvrHandPacks) { Get-ChildItem -LiteralPath (Join-Path $dest "hands\$pk") -File | ForEach-Object { Log ("  hands\$pk\" + $_.Name + '  (' + $_.Length + ' bytes)') } }
 $shipped = @($FfxvrHandPacks | ForEach-Object { [IO.Path]::Combine($dest, 'hands', $_) + [IO.Path]::DirectorySeparatorChar })
-# FMV depth (tools\paths.ps1 $FfxvrFmvDepthDir, made on this PC by convert-fmv-depth.ps1): never deleted by the deploy above
-# (its delete is not recursive), reported on its own line.
+# FMV depth (tools\paths.ps1 $FfxvrFmvDepthDir, made on this PC by convert-fmv-depth.ps1) of an older install, until the mod
+# moves it into Fahrenheit's state folder: never deleted by the deploy above (its delete is not recursive), reported on its
+# own line.
 $depthPfx = [IO.Path]::Combine($dest, $FfxvrFmvDepthDir) + [IO.Path]::DirectorySeparatorChar
 $all  = @(Get-ChildItem -LiteralPath $dest -Recurse -File)
 $depth = @($all | Where-Object { $_.FullName.StartsWith($depthPfx, [StringComparison]::OrdinalIgnoreCase) })
@@ -410,5 +412,5 @@ Log ''
 Log ('=' * 70)
 Log 'Done. Now run:  tools\run-ffx.ps1'
 Log '  Logging: tools\set-logging.ps1 -Profile Dev turns the diagnostics on (Release: off, as a fresh install).'
-Log '  Logs land in Fahrenheit''s logs\<session>\ folder, captures beside the mod DLL; run-ffx collects both when the game exits.'
+Log '  Logs and captures land in Fahrenheit''s logs\<session>\ folder; run-ffx collects them when the game exits.'
 Log "Log: $log"

@@ -1,11 +1,15 @@
-# import-hands.ps1 - make a VR hand pack from a character model YOU OWN, into the installed mod's hands\ folder.
+# import-hands.ps1 - make a VR hand pack from a character model YOU OWN, into FFX VR's folder in Fahrenheit's state folder.
 #
 # Runs tools\hands\import-hands.py (Python 3 + numpy) on a Wavefront OBJ (a full body in a T or A pose, Y up, its .mtl
-# and textures beside it) and writes <game>\fahrenheit\mods\ffxvr\hands\<Name>\: right.glb, left.glb, hand.json and
-# PRIVATE-do-not-share.txt. In game: F8 > VR hands > hand model > rescan, then pick it.
+# and textures beside it) and writes <game>\fahrenheit\state\global\ffxvr\hands\<Name>\ (0.2.0-alpha.2; before, the mod
+# folder's hands\, which the mod still reads): right.glb, left.glb, hand.json and PRIVATE-do-not-share.txt. In game: F8 >
+# Hands > hand model > rescan, then pick it. Fahrenheit's state folder is where a mod keeps its data (Fahrenheit's
+# docs\design\state.md); unlike the mod folder, no install, update or uninstall touches it (tools\paths.ps1
+# Get-FfxvrPlayerDir). Before writing, with the game closed, it moves your own packs and FMV depth that are still in the mod
+# folder into it, as the mod does at its start (Move-FfxvrPlayerData: renamed, nothing copied or deleted).
 #
 # The pack is made from your model: keep it on your PC and never share it (most character models, a game's above all, are
-# someone else's copyright). The mod's tools never copy, package or delete it (install-mod -Uninstall -Purge names it first).
+# someone else's copyright). The mod's tools never copy, package or delete it.
 #
 # Run with (from the repository or the release folder; in the release folder, drag the .obj onto Make my hands.cmd instead):
 #   powershell -ExecutionPolicy Bypass -File .\tools\import-hands.ps1 "D:\models\Tidus - HP.obj" -Name tidus
@@ -24,7 +28,7 @@
 #   -DebugImages          print the search, write debug-preview.png into the pack folder (needs matplotlib)
 #   -Preview preview.png  previews of the open / fist / point / grip poses (needs matplotlib). A bare file name goes into
 #                         the pack folder; like the pack, it is refused inside a git checkout (it is a picture of your model)
-#   -OutDir <folder>      write the pack there instead of the mod folder (never inside a git checkout)
+#   -OutDir <folder>      write the pack there instead of Fahrenheit's state folder (never inside a git checkout)
 #   -Python <exe>         the Python 3 to use (default: py -3, python, python3, whichever works first)
 # Windows PowerShell 5.1 and PowerShell 7.
 
@@ -116,12 +120,19 @@ if ($Title -match '"') { Write-Host '-Title may not contain a double quote.'; ex
 if ($OutDir) { $out = $ExecutionContext.SessionState.Path.GetUnresolvedProviderPathFromPSPath($OutDir).TrimEnd('\', '/') }   # N6: no "...\" into Python
 else {
     $game = Get-FfxvrGame
-    $mod = [IO.Path]::Combine((Get-FfxvrFh $game), 'mods', 'ffxvr')   # (Fahrenheit's folder: tools\paths.ps1)
+    $fhDir = Get-FfxvrFh $game   # (Fahrenheit's folder: tools\paths.ps1)
+    $mod = [IO.Path]::Combine($fhDir, 'mods', 'ffxvr')
     if (-not (Test-Path -LiteralPath (Join-Path $mod 'ffxvr.dll'))) {
         Write-Host "The mod is not installed in $mod (no ffxvr.dll): install it first (double-click Install.cmd; or tools\install-mod.ps1 or tools\build-mod.ps1), or give -OutDir."
         exit 1
     }
-    $out = [IO.Path]::Combine($mod, 'hands', $Name)
+    $handsDir = Get-FfxvrPlayerDir $fhDir 'hands'   # <fahrenheit>\state\global\ffxvr\hands (0.2.0-alpha.2)
+    if (-not $handsDir) { Write-Host 'Fahrenheit''s folder is not known: give -OutDir.'; exit 1 }
+    # Your own packs and FMV depth still in the mod folder go into the state folder first, as the mod moves them at its start
+    # (renamed; nothing copied or deleted), so a pack of the same name is not left behind there. Not while the game runs.
+    if ((Get-FfxvrGameProcess).Count -gt 0) { Write-Host 'The game is running: your own data still in the mod folder is moved at its next start (the mod does it).' }
+    else { foreach ($l in @(Move-FfxvrPlayerData $fhDir)) { Write-Host $l } }
+    $out = [IO.Path]::Combine($handsDir, $Name)
 }
 
 # ------------------------------------------------------------------ run
@@ -151,7 +162,11 @@ Write-Host ''
 $rc = $LASTEXITCODE
 Write-Host ''
 if ($rc -ne 0) { Write-Host "The import failed (exit code $rc): see the message above."; exit $rc }
-if ($OutDir) { Write-Host "Made the pack in $out (copy that folder to <game>\fahrenheit\mods\ffxvr\hands\ to use it)." }
-else { Write-Host "Made hands\$Name. In game: F8 > Hands > hand model > rescan, then pick it." }
+if ($OutDir) { Write-Host "Made the pack in $out (copy that folder to <game>\fahrenheit\state\global\ffxvr\hands\ to use it)." }
+else {
+    Write-Host "Made hands\$Name in Fahrenheit's state folder: $out"
+    Write-Host 'In game: F8 > Hands > hand model > rescan, then pick it.'
+    Write-Host "To keep a copy of your own hands (and 3D movie data), copy $(Split-Path -Parent $handsDir)."
+}
 Write-Host 'It is made from your model: keep it on this PC, do not share the folder.'
 exit 0

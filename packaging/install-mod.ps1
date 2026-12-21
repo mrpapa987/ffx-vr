@@ -7,8 +7,11 @@
 # for the mod, <fahrenheit>\state\global\ffxvr\FFXVR.FFXVRModule, which this script never creates, changes or deletes (only
 # -ResetLogging edits it); an old ffxvr.ini is moved there by the mod itself at its next start (tools\paths.ps1
 # Get-FfxvrSettingsFile). The shipped hand packs (hands\generic-glove\,
-# hands\generic\) are replaced; a hand pack folder of your own under hands\ is never touched. Neither is fmvdepth\ (FMV depth
-# made on your PC by convert-fmv-depth.ps1, private): not even -Uninstall -Purge deletes it. The optional target art
+# hands\generic\) are replaced. Your own data is not in the mod folder either since 0.2.0-alpha.2: your own hand packs and the
+# FMV depth (made on your PC by import-hands.ps1 and convert-fmv-depth.ps1, private) are in Fahrenheit's state folder for the
+# mod, <fahrenheit>\state\global\ffxvr\hands\ and ...\fmvdepth\ (tools\paths.ps1 Get-FfxvrPlayerDir), which this script never
+# deletes or changes; the mod moves them there from the mod folder at its next start. While some are still in the mod folder
+# (an older install), they are never touched either: not even -Uninstall -Purge deletes them. The optional target art
 # (ffxvr-target-art-<version>.zip extracted into the same folder as this zip: mod\ffxvr\art\targets\ and art\odbar\) is copied
 # when it is there; an installed art\ folder is never deleted by an install whose zip has none (only -Uninstall -Purge deletes it).
 # It also checks what the mod needs at run time and says what is missing. It does not install when Fahrenheit is missing or
@@ -22,12 +25,14 @@
 # It ends with tools\check-setup.ps1's full list (Check setup.cmd).
 #
 #   -Uninstall     remove the mod's files and its load-order line (logs, captures and your own hand packs are kept, and
-#                  listed; so are your settings, in Fahrenheit's state folder: the end of the output says where)
-#   -Purge         with -Uninstall: also delete the whole mod folder (logs, captures, ffxvr.ini.migrated, your own hand
-#                  packs, named first), except fmvdepth\ (FMV depth made on this PC: hours to remake), which is kept and
-#                  named; delete that folder yourself if you no longer want it. Settings are never deleted here: neither
-#                  the file in Fahrenheit's state folder (the output says where it is; delete or rename it with the game
-#                  closed to start from the defaults) nor an old ffxvr.ini the mod has not moved there yet (kept, named)
+#                  listed; so are your settings, own hand packs and FMV depth in Fahrenheit's state folder: the end of the
+#                  output says where)
+#   -Purge         with -Uninstall: also delete the rest of the mod folder (logs, captures, ffxvr.ini.migrated, the
+#                  optional art), except what is yours: fmvdepth\ (FMV depth made on this PC: hours to remake) and your own
+#                  hand pack folders under hands\ (from an older install, not moved yet) are kept and named, and so is an
+#                  old ffxvr.ini the mod has not moved yet. Fahrenheit's state folder (your settings, own hand packs and FMV
+#                  depth) is never deleted here: the output says where it is; delete what you no longer want there yourself,
+#                  with the game closed
 #   -ResetLogging  set every diagnostic in the settings to off (tools\set-logging.ps1 -Profile Release, on the file
 #                  Get-FfxvrSettingsFile names; a copy, <file>.set-logging.bak, is made first). A fresh install needs nothing: its
 #                  defaults are all off.
@@ -128,6 +133,21 @@ function Get-DepthNote {
 }
 function Test-InDepth([string]$Path) { $Path.StartsWith($depthDir + [IO.Path]::DirectorySeparatorChar, [StringComparison]::OrdinalIgnoreCase) }
 
+# The player's own hand packs and FMV depth in Fahrenheit's state folder (0.2.0-alpha.2; tools\paths.ps1 Get-FfxvrPlayerData):
+# where they are, and that nothing here deletes them. Read-only.
+function Write-PlayerDataNote {
+    $pd = $null
+    try { $pd = Get-FfxvrPlayerData $fh } catch { $pd = $null }
+    if ($null -eq $pd -or -not $pd.StateDir) { return }
+    $sp = @($pd.Packs | Where-Object { $_.Where -eq 'state' } | ForEach-Object { $_.Name })
+    if ($sp.Count -eq 0 -and $pd.FvdState.Count -eq 0) { return }
+    $what = @()
+    if ($sp.Count -gt 0) { $what += "hands\: $($sp -join ', ')" }
+    if ($pd.FvdState.Count -gt 0) { $what += ('{0}\: {1} movie(s), {2:N0} MB' -f $FfxvrFmvDepthDir, $pd.FvdState.Count, (($pd.FvdState | Measure-Object Length -Sum).Sum / 1MB)) }
+    Write-Host "Your own hand packs and 3D movie data are kept in Fahrenheit's state folder: $($pd.StateDir) ($($what -join '; '))."
+    Write-Host '  No tool of FFX VR deletes them. To keep a copy, copy that folder; to remove them, delete them there yourself with the game closed.'
+}
+
 # ---------------------------------------------------------------- uninstall
 if ($Uninstall) {
     Assert-FfxvrWritable $mods
@@ -139,14 +159,20 @@ if ($Uninstall) {
             Write-Host '  Remove the link yourself, or uninstall without -Purge.'
             exit 1
         }
-        # Then everything in it except fmvdepth\, which is kept, so it is not walked (it may well be a junction to
-        # another drive)
+        # Then everything in it except what is kept, which is not walked: fmvdepth\ (it may well be a junction to another
+        # drive) and the player's own pack folders under hands\ (0.2.0-alpha.2: hands\ itself and the shipped packs are)
         foreach ($c in @(Get-ChildItem -LiteralPath $dest -Force | Where-Object { $_.Name -ne $FfxvrFmvDepthDir })) {
-            $rp = Find-ReparsePoint $c.FullName
-            if ($rp) {
-                Write-Host "  $rp is a junction or link: -Purge does not delete through it. Nothing was changed."
-                Write-Host '  Remove the link yourself, or uninstall without -Purge.'
-                exit 1
+            $walk = @($c)
+            if ($c.PSIsContainer -and $c.Name -eq 'hands' -and -not ($c.Attributes -band [IO.FileAttributes]::ReparsePoint)) {
+                $walk = @(Get-ChildItem -LiteralPath $c.FullName -Directory -Force | Where-Object { $FfxvrHandPacks -contains $_.Name })
+            }
+            foreach ($w in $walk) {
+                $rp = Find-ReparsePoint $w.FullName
+                if ($rp) {
+                    Write-Host "  $rp is a junction or link: -Purge does not delete through it. Nothing was changed."
+                    Write-Host '  Remove the link yourself, or uninstall without -Purge.'
+                    exit 1
+                }
             }
         }
     }
@@ -157,25 +183,39 @@ if ($Uninstall) {
         if ($loNew.Changed) { [IO.File]::WriteAllLines($loPath, [string[]]$loNew.Lines, $FfxvrUtf8) }
         if ($loNew.Had) { Write-Host "  removed '$modId' from mods\loadorder" }
     }
-    $ownPacks = @(Get-ChildItem -LiteralPath (Join-Path $dest 'hands') -Directory -ErrorAction SilentlyContinue | Where-Object { $FfxvrHandPacks -notcontains $_.Name })
+    $ownPacks = @(Get-ChildItem -LiteralPath (Join-Path $dest 'hands') -Directory -Force -ErrorAction SilentlyContinue | Where-Object { $FfxvrHandPacks -notcontains $_.Name })
+    # (Any folder of the player's under hands\, a pack or not: it is theirs, so it is kept. The mod moves the packs into
+    # Fahrenheit's state folder at its next start.)
+    $ownPfx = @($ownPacks | ForEach-Object { $_.FullName.TrimEnd('\') + '\' })
+    function Test-InOwnPack([string]$Path) { foreach ($q in $ownPfx) { if ($Path.StartsWith($q, [StringComparison]::OrdinalIgnoreCase)) { return $true } }; return $false }
     if ($Purge) {
         if (Test-Path -LiteralPath $dest) {
-            if ($ownPacks.Count -gt 0) { Write-Host ('  -Purge also deletes your own hand packs: ' + (($ownPacks | ForEach-Object { "hands\$($_.Name)" }) -join ', ')) }
+            $keepHands = $ownPacks.Count -gt 0
             $depthNote = Get-DepthNote
             # An old ffxvr.ini the mod has not moved into Fahrenheit's state folder yet is the player's settings: -Purge
             # never deletes settings, so it stays (ffxvr.ini.migrated, a copy of settings already moved, goes).
             $sfP = Get-FfxvrSettingsFile $fh
             $iniName = ''; if ($sfP.IniExists) { $iniName = Split-Path -Leaf $sfP.IniPath }
             $keepIni = ($iniName -ne '')
-            $all = @(Get-ChildItem -LiteralPath $dest -Recurse -File -Force -ErrorAction SilentlyContinue | Where-Object { -not (Test-InDepth $_.FullName) -and -not ($keepIni -and $_.Name -eq $iniName -and [string]::Equals($_.DirectoryName.TrimEnd('\'), $destFull, [StringComparison]::OrdinalIgnoreCase)) })
+            $all = @(Get-ChildItem -LiteralPath $dest -Recurse -File -Force -ErrorAction SilentlyContinue | Where-Object { -not (Test-InDepth $_.FullName) -and -not (Test-InOwnPack $_.FullName) -and -not ($keepIni -and $_.Name -eq $iniName -and [string]::Equals($_.DirectoryName.TrimEnd('\'), $destFull, [StringComparison]::OrdinalIgnoreCase)) })
             try {
-                if ($depthNote -or $keepIni) {
-                    Get-ChildItem -LiteralPath $dest -Force | Where-Object { $_.Name -ne $FfxvrFmvDepthDir -and -not ($keepIni -and $_.Name -eq $iniName) } | Remove-Item -Recurse -Force -ErrorAction Stop
+                if ($depthNote -or $keepIni -or $keepHands) {
+                    $keepTop = @($FfxvrFmvDepthDir)
+                    if ($keepIni) { $keepTop += $iniName }
+                    if ($keepHands) { $keepTop += 'hands' }
+                    Get-ChildItem -LiteralPath $dest -Force | Where-Object { $keepTop -notcontains $_.Name } | Remove-Item -Recurse -Force -ErrorAction Stop
+                    if ($keepHands) {   # hands\ stays for the player's own folders: only the shipped packs go
+                        foreach ($pk in $FfxvrHandPacks) {
+                            $p = Join-Path $dest "hands\$pk"
+                            if (Test-Path -LiteralPath $p) { Remove-Item -LiteralPath $p -Recurse -Force -ErrorAction Stop }
+                        }
+                    }
                 } else {
                     Remove-Item -LiteralPath $dest -Recurse -Force -ErrorAction Stop
                 }
                 Write-Host ('  deleted {0} ({1} files, {2:N1} MB: the mod, its logs and captures)' -f $dest, $all.Count, (($all | Measure-Object Length -Sum).Sum / 1MB))
                 if ($depthNote) { Write-Host "  kept $depthNote" }
+                if ($keepHands) { Write-Host ('  kept your own hand pack folders (FFX VR moves them into Fahrenheit''s state folder at its next start): ' + (($ownPacks | ForEach-Object { "hands\$($_.Name)" }) -join ', ')) }
                 if ($keepIni) { Write-Host "  kept ${iniName}: settings of yours from an older version (the mod moves them into Fahrenheit's state folder at its next start, or ignores them if settings are there already)" }
             } catch {
                 Write-Host "  could not delete everything in ${dest}: $($_.Exception.Message)"
@@ -198,14 +238,14 @@ if ($Uninstall) {
     }
     Write-Host ''
     $depthNote = Get-DepthNote
-    $left = @(if (Test-Path -LiteralPath $dest) { Get-ChildItem -LiteralPath $dest -Recurse -File -ErrorAction SilentlyContinue | Where-Object { -not (Test-InDepth $_.FullName) } })
+    $left = @(if (Test-Path -LiteralPath $dest) { Get-ChildItem -LiteralPath $dest -Recurse -File -Force -ErrorAction SilentlyContinue | Where-Object { -not (Test-InDepth $_.FullName) } })
     if ($left.Count -eq 0 -and -not $depthNote) {
         if (Test-Path -LiteralPath $dest) { Remove-Item -LiteralPath $dest -Force -Recurse -ErrorAction SilentlyContinue }
         Write-Host "Done. Nothing of FFX VR is left in $mods."
     } elseif ($left.Count -eq 0) {
         Write-Host "Done. Left in ${dest}: $depthNote"
     } else {
-        Write-Host ('Done. Left in {0} ({1} files, {2:N1} MB): your settings, logs and captures:' -f $dest, $left.Count, (($left | Measure-Object Length -Sum).Sum / 1MB))
+        Write-Host ('Done. Left in {0} ({1} files, {2:N1} MB): files of yours (own hand packs not moved yet, old settings, logs, captures):' -f $dest, $left.Count, (($left | Measure-Object Length -Sum).Sum / 1MB))
         $left | Sort-Object Length -Descending | Select-Object -First 8 | ForEach-Object { Write-Host ('  {0,12:N0} KB  {1}' -f ($_.Length / 1KB), $_.Name) }
         if (-not $Purge) { Write-Host '  To remove them too: install-mod.ps1 -Uninstall -Purge' }
         if ($depthNote) { Write-Host "  Also kept: $depthNote" }
@@ -218,6 +258,7 @@ if ($Uninstall) {
         Write-Host "Your settings are kept in Fahrenheit's state folder: $($sfU.StatePath)"
         Write-Host '  (a reinstall finds them there; to start from the defaults instead, delete or rename that file with the game closed)'
     }
+    Write-PlayerDataNote
     exit 0
 }
 
@@ -527,6 +568,7 @@ if ($sfText -and $ResetLogging) {
     } else { Write-Host '  diagnostics: all off' }
 }
 Write-Host '  Change settings in F8 in the game. To start again from the defaults: with the game closed, delete or rename that file.' 
+Write-PlayerDataNote
 if ($DeleteLogs) { Remove-ModLogs }
 else {
     $logs = Get-ModLogFiles; $sz = ($logs | Measure-Object Length -Sum).Sum

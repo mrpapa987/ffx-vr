@@ -2,7 +2,11 @@
 #
 # Runs tools\fmvdepth\convert.py: each video of the game's list is read straight out of data\FFX_Data.vbf (nothing is
 # extracted), decoded by ffmpeg and run through Video-Depth-Anything-Small on your NVIDIA GPU. It writes one .fvd per video
-# (8-bit relative depth, 320x180 per frame) and manifest.json into <game>\fahrenheit\mods\ffxvr\fmvdepth\.
+# (8-bit relative depth, 320x180 per frame) and manifest.json into <game>\fahrenheit\state\global\ffxvr\fmvdepth\, FFX VR's
+# folder in Fahrenheit's state folder (0.2.0-alpha.2; tools\paths.ps1 Get-FfxvrPlayerDir: where a mod keeps its data, and
+# no install, update or uninstall touches it). Depth from an older version in the mod folder's fmvdepth\ is moved there
+# first, with the game closed, as the mod does at its start (Move-FfxvrPlayerData: renamed, nothing copied or deleted), so
+# finished videos are still skipped; the mod reads either place.
 # Nothing in the game's data is changed. The depth is made from Square Enix's videos: it stays on this PC. Never share or
 # upload it, or the previews (the mod's tools never package or delete that folder).
 #
@@ -10,7 +14,7 @@
 #   fmvdepth-venv\     Python venv with PyTorch (CUDA 12.4), numpy, OpenCV (headless), einops, easydict, tqdm (pinned)
 #   fmvdepth-vda\      Video-Depth-Anything's code (Apache-2.0) at the pinned commit, from GitHub
 #   fmvdepth-models\   the Small model's weights (Apache-2.0, ~110 MB) from Hugging Face, with their SHA-256
-# Later runs reuse them. Delete %LOCALAPPDATA%\ffxvr\fmvdepth-* to remove them (the depth itself stays in the mod folder).
+# Later runs reuse them. Delete %LOCALAPPDATA%\ffxvr\fmvdepth-* to remove them (the depth itself stays where it is).
 #
 # Needs: Windows 10/11, an NVIDIA GPU with a current driver (8 GB VRAM or more; tested design: RTX 3080 Ti, 12 GB),
 # Python 3.10 - 3.13 (py launcher), ffmpeg + ffprobe (winget install Gyan.FFmpeg), ~1.5 GB free for the depth (US list) and
@@ -40,7 +44,8 @@
 #   -SetupOnly            set up the environment, download code and weights, and stop
 #   -Ffmpeg <path>        ffmpeg.exe (or its folder) if it is not on PATH; ffprobe.exe must be next to it
 #   -Python <exe>         the Python used to make the venv (default: py -3, then py -3.13 ... -3.10, python)
-#   -OutDir <folder>      write the depth there instead of the mod folder (never inside a git checkout)
+#   -OutDir <folder>      write the depth there instead of Fahrenheit's state folder (never inside a git checkout; the mod
+#                         reads only <fahrenheit>\state\global\ffxvr\fmvdepth\ and <fahrenheit>\mods\ffxvr\fmvdepth\)
 # Windows PowerShell 5.1 and PowerShell 7.
 
 param(
@@ -119,11 +124,23 @@ if ($OutDir) {
     $out = [IO.Path]::GetFullPath($ExecutionContext.SessionState.Path.GetUnresolvedProviderPathFromPSPath($OutDir))
     if ($out.Length -gt 3) { $out = $out.TrimEnd('\', '/') }
 } else {
-    $mod = [IO.Path]::Combine((Get-FfxvrFh $game), 'mods', 'ffxvr')   # (Fahrenheit's folder: tools\paths.ps1)
+    $fhDir = Get-FfxvrFh $game   # (Fahrenheit's folder: tools\paths.ps1)
+    $mod = [IO.Path]::Combine($fhDir, 'mods', 'ffxvr')
     if (-not (Test-Path -LiteralPath (Join-Path $mod 'ffxvr.dll'))) {
         Fail "the mod is not installed in $mod (no ffxvr.dll): install it first (double-click Install.cmd; or tools\build-mod.ps1), or give -OutDir."
     }
-    $out = Join-Path $mod $FfxvrFmvDepthDir
+    $out = Get-FfxvrPlayerDir $fhDir $FfxvrFmvDepthDir   # <fahrenheit>\state\global\ffxvr\fmvdepth (0.2.0-alpha.2)
+    if (-not $out) { Fail "Fahrenheit's folder is not known: give -OutDir." }
+    # Depth and own hand packs still in the mod folder go into the state folder first (renamed; nothing copied or deleted),
+    # so the videos already converted there are found and skipped. Not while the game runs: the mod moves them at its start.
+    if ((Get-FfxvrGameProcess).Count -gt 0) {
+        if (Test-Path -LiteralPath ([IO.Path]::Combine($mod, $FfxvrFmvDepthDir))) { Write-Host "  NOTE: the game is running, so the mod folder's $FfxvrFmvDepthDir\ is not moved now (the mod moves it at its next start)." }
+    } else { foreach ($l in @(Move-FfxvrPlayerData $fhDir)) { Write-Host "  $l" } }
+    $oldOut = [IO.Path]::Combine($mod, $FfxvrFmvDepthDir)
+    if (-not (Test-Path -LiteralPath $out) -and (Test-Path -LiteralPath $oldOut)) {
+        $out = $oldOut   # (it could not be moved: carry on where the finished videos are, which the mod reads too)
+        Write-Host "  The mod folder's $FfxvrFmvDepthDir\ is still there (not moved): converting into it, so finished videos are skipped."
+    }
 }
 Write-Host "  output: $out"
 # A first, cheap check of the same refusals convert.py makes (it repeats them later with junctions resolved, before

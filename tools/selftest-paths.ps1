@@ -13,6 +13,7 @@
 #   - "is this override a full path"           Test-FfxvrFullPath, and Find-FfxvrFh with a wrong FFXVR_FH_DIR (set for
 #                                              this process only, and put back)
 #   - the settings in the global state file    Get-FfxvrSettingsPart, Test-FfxvrSettingsDamaged, Get-FfxvrSettingsKind
+#   - the player's own data's folders          Get-FfxvrPlayerDir (Fahrenheit's state folder: hands\, fmvdepth\)
 # Then it shows, without judging, what the detection finds on this PC. One line a case, PASS or FAIL, and a one-line
 # summary; the exit code is the number of FAIL lines.
 #
@@ -243,6 +244,24 @@ try {
     )
     foreach ($c in $kindCases) { Test-StCase ("{0} {1} {2}" -f $c[0], $c[1], $c[2]) (Get-FfxvrSettingsKind $c[0] ($c[1] -eq 'yes') $c[2]) $c[3] }
 
+    # ---------------------------------------------------------------- the player's own data (0.2.0-alpha.2)
+    Write-Host ''
+    Write-Host '[Get-FfxvrPlayerDir: Fahrenheit''s state folder for the mod, and its hands\ and fmvdepth\ (Fahrenheit folder, kind)]'
+    $dataCases = @(
+        @('C:\G\fahrenheit', 'state', 'C:\G\fahrenheit\state\global\ffxvr'),
+        @('C:\G\fahrenheit', 'hands', 'C:\G\fahrenheit\state\global\ffxvr\hands'),
+        @('C:\G\fahrenheit\', 'fmvdepth', 'C:\G\fahrenheit\state\global\ffxvr\fmvdepth'),
+        @('D:\Fh', 'HANDS', 'D:\Fh\state\global\ffxvr\hands'),
+        @('', 'hands', 'none'),
+        @('C:\G\fahrenheit', 'art', 'none'),
+        @('C:\G\fahrenheit', '', 'none')
+    )
+    foreach ($c in $dataCases) {
+        $got = Get-FfxvrPlayerDir $c[0] $c[1]
+        if ($null -eq $got) { $got = 'none' }
+        Test-StCase ("'" + $c[0] + "' " + $c[1]) $got $c[2]
+    }
+
     # ---------------------------------------------------------------- an override must be a full path
     Write-Host ''
     Write-Host '[Test-FfxvrFullPath: a drive letter, a colon and a slash, or a share]'
@@ -312,6 +331,8 @@ try {
             $sf = Get-FfxvrSettingsFile $f.Dir
             if ($sf.Error) { Write-Host "      settings: $($sf.Error)" }
             else { Write-Host "      settings: $($sf.Kind), $($sf.Path) (state keys $($sf.StateKeys), old ffxvr.ini keys $($sf.IniKeys), migrated: $(Get-StYesNo ($sf.Migrated.Count -gt 0)))" }
+            $pd = Get-FfxvrPlayerData $f.Dir
+            Write-Host ("      your own data: {0}; hand packs {1}; .fvd files {2} there, {3} still in the mod folder" -f $pd.StateDir, $(if ($pd.Packs.Count -gt 0) { ($pd.Packs | ForEach-Object { "$($_.Name) ($($_.Where))" }) -join ', ' } else { 'none' }), $pd.FvdState.Count, $pd.FvdMod.Count)
         }
     }
 } catch {

@@ -1,9 +1,10 @@
 # The .fvd file (FMV depth), version 1
 
-One file per game video: `<game>\fahrenheit\mods\ffxvr\fmvdepth\<name>.fvd`, `<name>` being the video's file name
-without `.webm`, lower-cased (`OPN_us.webm` -> `opn_us.fvd`). It holds one 8-bit relative depth map per video frame,
-each compressed on its own, so a reader can fetch any frame with one `ReadFile` and one `Decompress`. Written by
-`convert.py`, read by `fvd.py`; this page is what the mod's 32-bit C++ reader follows.
+One file per game video: `<game>\fahrenheit\state\global\ffxvr\fmvdepth\<name>.fvd` (FFX VR's folder in Fahrenheit's state
+folder, since 0.2.0-alpha.2; the mod also reads `<game>\fahrenheit\mods\ffxvr\fmvdepth\`, where older versions wrote it),
+`<name>` being the video's file name without `.webm`, lower-cased (`OPN_us.webm` -> `opn_us.fvd`). It holds one 8-bit
+relative depth map per video frame, each compressed on its own, so a reader can fetch any frame with one `ReadFile` and
+one `Decompress`. Written by `convert.py`, read by `fvd.py`; this page is what the mod's 32-bit C++ reader follows.
 
 The data is made on the player's PC from the player's own copy of the game. It is never shipped, packaged or committed.
 
