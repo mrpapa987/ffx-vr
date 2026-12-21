@@ -264,9 +264,9 @@ Recommended settings, tested on an RTX 3080 Ti (the developer's own):
 - the mod's anti-aliasing **4x** (F8 > View > Graphics & performance, `msaa=4`).
 
 With the game closed, `game-settings.ps1 -Profile vr -Fps 90` writes the game's part (Resolution, ScreenMode) and
-`fps=90` in fps60.ini (backups the first time; `-Profile flat` restores both). Every refresh is then a fresh game frame:
-nothing is reprojected and nothing ghosts. GPU span at 2560x1440 / 4x: about 8.6 ms (15 ms at 4K / 8x), under the
-11.1 ms period.
+`fps=90` and `CFG-MENU=0` in fps60.ini (backups the first time; `-Profile flat` restores both but keeps `CFG-MENU=0`).
+Every refresh is then a fresh game frame: nothing is reprojected and nothing ghosts. GPU span at 2560x1440 / 4x: about
+8.6 ms (15 ms at 4K / 8x), under the 11.1 ms period.
 
 The alternative is 120 Hz with `fps=60` (the section below): it works, but between the game's frames the mod only turns
 the last image (stick reprojection), so characters near you can ghost during stick turns while you move (strafing past
