@@ -3,6 +3,34 @@
 All notable changes for players. Versions follow [Semantic Versioning](https://semver.org/); the
 `-alpha.N` releases are tested on one setup only (Quest 3, Virtual Desktop VDXR, RTX 3080 Ti).
 
+## Unreleased
+
+FFX-60fps no longer has to be an older version: use its latest release, with one setting.
+
+### What's new for players
+
+- **FFX-60fps: its latest release, with `CFG-MENU=0`.** The game closing at a white window at startup with FFX-60fps
+  installed comes from FFX-60fps's CFG-MENU row (its own rows in the game's Config page, on by default): under
+  Fahrenheit those rows start too early, before the game itself has started, and the game closes. Set `CFG-MENU=0` in
+  the `[rows]` section of `fps60.ini` in the game folder. What you lose: FFX-60fps's rows in the game's Config page; its
+  settings stay in `fps60.ini`. Tested with FFX-60fps 0.13, Fahrenheit 1.0.0 and FFX VR 0.2.0-alpha.1 at `fps=90` on the
+  developer's setup. This replaces the advice to use FFX-60fps pre-release 0.4 (thanks to the tester on issue #3, whose
+  finding led to the cause). FFX VR itself is not in the crash path.
+- **`Install.cmd`** explains this when FFX-60fps is installed with CFG-MENU on, and asks "Set CFG-MENU=0 in fps60.ini
+  now? [y/N]". Only on `y` does it change `fps60.ini`: it copies the file to `fps60.ini.ffxvr-bak` first (once), then
+  changes or adds that one line and leaves the rest of the file as it was. For a script, `install-mod.ps1
+  -SetFps60CfgMenuOff` is the yes; with `-NonInteractive` alone it only prints the advice.
+- **`Check setup.cmd`** checks the line: PASS when CFG-MENU is off, WARN when it is on or not set, with the fix. Its
+  advice for a crash in FFX-60fps names `CFG-MENU=0` first.
+- **`tools\game-settings.ps1 -Profile vr -Fps 90`** sets `CFG-MENU=0` too; `-Profile flat` keeps it off.
+
+### For developers
+
+- `tools\build-fps60.ps1` already wrote `CFG-MENU=0`; its comment now names the real cause, which `docs/setup.md`
+  ("Frame rate: the FFX-60fps mod") describes. `tools\paths.ps1` reads and sets the line as FFX-60fps reads it
+  (`Get-FfxvrFps60CfgMenu`, `Set-FfxvrFps60CfgMenuOff`), with the same cases in `tools\selftest-paths.ps1` and
+  `tests/pins.py`.
+
 ## 0.2.0-alpha.1 - 20 December 2026
 
 FFX VR now runs on **Fahrenheit 1.0.0** (the official release) and **.NET 11**. It also brings
