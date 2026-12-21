@@ -29,8 +29,8 @@
 #                  output says where)
 #   -Purge         with -Uninstall: also delete the rest of the mod folder (logs, captures, ffxvr.ini.migrated, the
 #                  optional art), except what is yours: fmvdepth\ (FMV depth made on this PC: hours to remake) and your own
-#                  hand pack folders under hands\ (from an older install, not moved yet) are kept and named, and so is an
-#                  old ffxvr.ini the mod has not moved yet. Fahrenheit's state folder (your settings, own hand packs and FMV
+#                  hand pack folders under hands\ (from an older install, not moved yet) are kept and named, and so are an
+#                  old ffxvr.ini the mod has not moved yet and a developer's bone_labels.txt. Fahrenheit's state folder (your settings, own hand packs and FMV
 #                  depth) is never deleted here: the output says where it is; delete what you no longer want there yourself,
 #                  with the game closed
 #   -ResetLogging  set every diagnostic in the settings to off (tools\set-logging.ps1 -Profile Release, on the file
@@ -197,11 +197,15 @@ if ($Uninstall) {
             $sfP = Get-FfxvrSettingsFile $fh
             $iniName = ''; if ($sfP.IniExists) { $iniName = Split-Path -Leaf $sfP.IniPath }
             $keepIni = ($iniName -ne '')
-            $all = @(Get-ChildItem -LiteralPath $dest -Recurse -File -Force -ErrorAction SilentlyContinue | Where-Object { -not (Test-InDepth $_.FullName) -and -not (Test-InOwnPack $_.FullName) -and -not ($keepIni -and $_.Name -eq $iniName -and [string]::Equals($_.DirectoryName.TrimEnd('\'), $destFull, [StringComparison]::OrdinalIgnoreCase)) })
+            # A developer's bone_labels.txt of an older build (0.2.0-alpha.2 reads it there until it saves its own copy in
+            # Fahrenheit's state folder; it is never moved or deleted by the mod): theirs, so it stays too.
+            $keepLabels = Test-Path -LiteralPath (Join-Path $dest 'bone_labels.txt') -PathType Leaf
+            $all = @(Get-ChildItem -LiteralPath $dest -Recurse -File -Force -ErrorAction SilentlyContinue | Where-Object { -not (Test-InDepth $_.FullName) -and -not (Test-InOwnPack $_.FullName) -and -not ((($keepIni -and $_.Name -eq $iniName) -or ($keepLabels -and $_.Name -eq 'bone_labels.txt')) -and [string]::Equals($_.DirectoryName.TrimEnd('\'), $destFull, [StringComparison]::OrdinalIgnoreCase)) })
             try {
-                if ($depthNote -or $keepIni -or $keepHands) {
+                if ($depthNote -or $keepIni -or $keepHands -or $keepLabels) {
                     $keepTop = @($FfxvrFmvDepthDir)
                     if ($keepIni) { $keepTop += $iniName }
+                    if ($keepLabels) { $keepTop += 'bone_labels.txt' }
                     if ($keepHands) { $keepTop += 'hands' }
                     Get-ChildItem -LiteralPath $dest -Force | Where-Object { $keepTop -notcontains $_.Name } | Remove-Item -Recurse -Force -ErrorAction Stop
                     if ($keepHands) {   # hands\ stays for the player's own folders: only the shipped packs go
@@ -216,6 +220,7 @@ if ($Uninstall) {
                 Write-Host ('  deleted {0} ({1} files, {2:N1} MB: the mod, its logs and captures)' -f $dest, $all.Count, (($all | Measure-Object Length -Sum).Sum / 1MB))
                 if ($depthNote) { Write-Host "  kept $depthNote" }
                 if ($keepHands) { Write-Host ('  kept your own hand pack folders (FFX VR moves them into Fahrenheit''s state folder at its next start): ' + (($ownPacks | ForEach-Object { "hands\$($_.Name)" }) -join ', ')) }
+                if ($keepLabels) { Write-Host '  kept bone_labels.txt (a developer''s bone labels from an older version; delete it yourself if you no longer want it)' }
                 if ($keepIni) { Write-Host "  kept ${iniName}: settings of yours from an older version (the mod moves them into Fahrenheit's state folder at its next start, or ignores them if settings are there already)" }
             } catch {
                 Write-Host "  could not delete everything in ${dest}: $($_.Exception.Message)"

@@ -236,8 +236,10 @@ Branch `fh-compliance`, 20 Dec 2026. Upstream's guides for mod authors at v1.0.0
       manager's only deletes are its own temporary folders, the save-set hash is built from manifest ids; only the module's
       state file is opened there, by its full name, so subfolders are never looked at), found from the global state file's
       name (`src/managed/player_data.cs`) and given to the native DLL (`ffxvr_data_dir`, ABI 81). Read there first, then in
-      the mod folder; a pack in both places: the own copy. Moved there at every start (one rename each, never over an
-      existing folder, nothing copied or deleted; what moved: one line in the module log and `ffxvr_diag.log`). The
+      the mod folder; a pack in both places: the own copy. The pack folders and `fmvdepth\` are moved there at every start
+      (one rename each, never over an existing folder, nothing copied or deleted; what moved: one line in the module log
+      and `ffxvr_diag.log`); `bone_labels.txt` is not moved (a file's rename to another drive would be a copy and a
+      delete): the mod folder's is read until the first save writes the state folder's, and `-Purge` keeps it. The
       captures go into the session's logs folder with the logs. Stays in the mod folder: the shipped packs and the optional
       art pack (`art\`: distributed content from a separate download that `Install.cmd` copies; not made by the player),
       and the old `ffxvr.ini.migrated` files (named by `Check setup.cmd`; `-Purge` deletes them). Tools: `Get-FfxvrPlayerDir`,

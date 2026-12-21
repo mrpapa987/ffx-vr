@@ -1429,8 +1429,9 @@ check('settings: set-logging keeps one rolling <file>.set-logging.bak (not a new
       '$bak = "$ini.set-logging.bak"' in sl and 'Get-Date' not in sl[sl.find('# ---------------------------------------------------------------- write'):]
       and 'if (Test-FfxvrSettingsDamaged $text) {' in sl)
 check('settings: install-mod -Uninstall -Purge keeps an old ffxvr.ini (settings not moved yet), found through Get-FfxvrSettingsFile',
-      '$sfP = Get-FfxvrSettingsFile $fh' in im2 and '-not ($keepIni -and $_.Name -eq $iniName' in im2 and 'if ($depthNote -or $keepIni -or $keepHands) {' in im2
-      and 'if ($keepIni) { $keepTop += $iniName }' in im2)
+      '$sfP = Get-FfxvrSettingsFile $fh' in im2 and "-not ((($keepIni -and $_.Name -eq $iniName) -or ($keepLabels -and $_.Name -eq 'bone_labels.txt')) -and" in im2
+      and 'if ($depthNote -or $keepIni -or $keepHands -or $keepLabels) {' in im2
+      and 'if ($keepIni) { $keepTop += $iniName }' in im2 and "if ($keepLabels) { $keepTop += 'bone_labels.txt' }" in im2)
 check('settings: check-setup prints where the settings are and whether ffxvr.ini was moved',
       "Add-CsResult INFO 'Settings' (\"in Fahrenheit's global state" in cs and '$sf.Migrated.Count -gt 0' in cs
       and "still in the old mods\\ffxvr\\ffxvr.ini" in cs)

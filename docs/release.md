@@ -80,7 +80,8 @@ mod manager zip; everything else is compiled into the two DLLs, the shaders incl
 and `right.glb` / `left.glb` (the two shipped packs are packed; without them VR hands fall back to boxes); optional and
 never packed: `art\targets\*.png` and `art\odbar\*.png` (the separate art zip: distributed content, so it stays with the
 mod's files), an old `ffxvr.ini` (from before 0.2.0-alpha.1, until the mod moves it), and from an older install until the
-mod moves them: own hand packs under `hands\`, `fmvdepth\`, `bone_labels.txt`. The settings are outside the mod folder
+mod moves them: own hand packs under `hands\`, `fmvdepth\`; a developer's `bone_labels.txt` (read there until the mod
+saves its own copy in the state folder; never moved). The settings are outside the mod folder
 since 0.2.0-alpha.1: `<fahrenheit>\state\global\ffxvr\FFXVR.FFXVRModule`, Fahrenheit's global state file for the module,
 written by the mod; the player's own data since 0.2.0-alpha.2, in the same folder: `hands\<pack>\`, `fmvdepth\`,
 `bone_labels.txt` (developer). The developer captures go into Fahrenheit's session logs folder (0.2.0-alpha.2). No zip of

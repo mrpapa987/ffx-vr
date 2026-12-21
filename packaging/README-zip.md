@@ -256,6 +256,9 @@ something doesn't work.
   At its first start the new version moves them there from the mod folder (renamed; nothing is copied or deleted; one
   it cannot move stays where it was and is still used). `Check setup.cmd` says where they are. **To keep your settings,
   hands and 3D movie data, copy `<game folder>\fahrenheit\state\global\ffxvr\`** (with the game closed) somewhere safe.
+  Updating from 0.2.0-alpha.1 with hands or 3D movies of your own: before you install, also copy
+  `<game folder>\fahrenheit\mods\ffxvr\hands\` and `<game folder>\fahrenheit\mods\ffxvr\fmvdepth\` (they are moved at the
+  first start).
 - **Updating:** extract the new zip and double-click its `Install.cmd` (coming from 0.1.0-alpha.2 or older: Fahrenheit
   first, section 2). Your settings, own hands and 3D movie data are kept (the installer never creates, changes or deletes
   them). To start again from the defaults, delete or rename the settings file above with the
