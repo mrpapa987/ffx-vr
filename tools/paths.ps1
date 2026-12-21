@@ -890,7 +890,7 @@ function Read-FfxvrFps60Ini([string]$Path) {
     catch { return [pscustomobject]@{ Text = $null; Utf16 = $false; Error = "$($_.Exception.Message)" } }
     if ($bytes.Length -ge 2 -and $bytes[0] -eq 0xFF -and $bytes[1] -eq 0xFE) { return [pscustomobject]@{ Text = [Text.Encoding]::Unicode.GetString($bytes, 2, $bytes.Length - 2); Utf16 = $true; Error = '' } }
     if ($bytes.Length -ge 2 -and $bytes[0] -eq 0xFE -and $bytes[1] -eq 0xFF) { return [pscustomobject]@{ Text = [Text.Encoding]::BigEndianUnicode.GetString($bytes, 2, $bytes.Length - 2); Utf16 = $true; Error = '' } }
-    if ([Array]::IndexOf($bytes, [byte]0) -ge 0) { return [pscustomobject]@{ Text = [Text.Encoding]::Unicode.GetString($bytes); Utf16 = $true; Error = '' } }
+    if ($bytes -contains [byte]0) { return [pscustomobject]@{ Text = [Text.Encoding]::Unicode.GetString($bytes); Utf16 = $true; Error = '' } }
     return [pscustomobject]@{ Text = [Text.Encoding]::GetEncoding(28591).GetString($bytes); Utf16 = $false; Error = '' }
 }
 
