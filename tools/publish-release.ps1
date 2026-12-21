@@ -193,13 +193,17 @@ Ok "$(Split-Path -Leaf $zip)  sha256 $zipHash"
 $names = Zip-Names $zip
 $root = "ffx-vr-$Version/"
 $need = @('Install.cmd', 'Check setup.cmd', 'Play.cmd', 'README.md', 'TESTING.md', 'LICENSE', 'THIRD-PARTY-NOTICES',
-          'mod/ffxvr/ffxvr.dll', 'mod/ffxvr/ffxvr.pdb', 'mod/ffxvr/ffxvr_native.dll', 'mod/ffxvr/openxr_loader.dll', 'mod/ffxvr/ffxvr.manifest.json',
+          'mod/ffxvr/ffxvr.dll', 'mod/ffxvr/ffxvr.pdb', 'mod/ffxvr/ffxvr_native.dll', 'mod/ffxvr/ffxvr_native.pdb', 'mod/ffxvr/openxr_loader.dll', 'mod/ffxvr/ffxvr.manifest.json',
           'tools/install-mod.ps1', 'tools/check-setup.ps1', 'tools/run-ffx.ps1', 'tools/paths.ps1')
 $missing = @($need | Where-Object { $names -notcontains ($root + $_) })
 if ($missing.Count -gt 0) { Stop-Here "the zip is missing: $($missing -join ', ')" }
-$bad = @($names | Where-Object { $_ -match '/art/' -or ($_ -match '\.pdb$' -and $_ -ne ($root + 'mod/ffxvr/ffxvr.pdb')) -or $_ -match '\.(ini|log|dmp)$' -or $_ -match 'paths\.local\.ps1$' -or $_ -match '(^|/)(state/|FFXVR\.FFXVRModule$)' })
+# (Only the two pdbs of ours; no hand pack but the shipped two, no FMV depth: a player's own data lives in Fahrenheit's
+# state folder since 0.2.0-alpha.2 and never ships.)
+$pdbs = @(($root + 'mod/ffxvr/ffxvr.pdb'), ($root + 'mod/ffxvr/ffxvr_native.pdb'))
+$bad = @($names | Where-Object { $_ -match '/art/' -or ($_ -match '\.pdb$' -and $pdbs -notcontains $_) -or $_ -match '\.(ini|log|dmp|fvd)$' -or $_ -match 'paths\.local\.ps1$' -or $_ -match '(^|/)(state/|FFXVR\.FFXVRModule$)' -or
+                                 $_ -match '/mod/ffxvr/fmvdepth/' -or ($_ -match '/mod/ffxvr/hands/([^/]+)/' -and @('generic-glove', 'generic') -notcontains $Matches[1]) })
 if ($bad.Count -gt 0) { Stop-Here "the zip holds files that must not ship: $($bad -join ', ')" }
-Ok "zip contents ($($names.Count) entries: the launchers, the mod (with ffxvr.pdb), the tools; no art, settings or logs)"
+Ok "zip contents ($($names.Count) entries: the launchers, the mod (with ffxvr.pdb and ffxvr_native.pdb), the tools; no art, settings, logs or own hands)"
 
 # The mod manager's zip: exactly the mod folder of the player zip, under one ffxvr/ folder (package-release made it).
 if (-not (Test-Path -LiteralPath $mmZip)) { Stop-Here "$mmZip was not made." }

@@ -1135,8 +1135,33 @@ check('A: the release zip ships ffxvr.pdb (package-release $mgdFiles) and Instal
 check('A: ffxvr.csproj maps the repository to /_/ (PathMap from the repository root) and writes no Source Link table',
       re.search(r"<FfxvrRepoRoot>\$\(\[System\.IO\.Path\]::GetFullPath\('\$\(MSBuildThisFileDirectory\)\.\.\\\.\.\\'\)\)</FfxvrRepoRoot>", csproj) is not None
       and '<PathMap>$(FfxvrRepoRoot)=/_/</PathMap>' in csproj and '<EnableSourceLink>false</EnableSourceLink>' in csproj)
-check('A: the native DLL names only its pdb\'s file name (/PDBALTPATH:%_PDB%), and ffxvr_native.pdb is not shipped',
-      '/PDBALTPATH:%_PDB%' in vcx and 'ffxvr_native.pdb' not in re.sub(r'(?m)^\s*#.*$', '', pr) and 'ffxvr_native.pdb' not in im)
+check('A: the native DLL names only its pdb\'s file name (/PDBALTPATH:%_PDB%)', '/PDBALTPATH:%_PDB%' in vcx)
+# ---- A2 (0.2.0-alpha.2). ffxvr_native.pdb ships too, built so that it names no folder of the builder's PC
+bm = read('tools/build-mod.ps1')
+pub2 = read('tools/publish-release.ps1')
+check('A2: ffxvr_native.pdb ships: package-release stages it and lets it into ffxvr.zip, publish-release needs it, install-mod and build-mod copy it, check-setup looks for it in the zip',
+      "Copy-Item -LiteralPath $natPdb -Destination $modDst" in pr and "$mmAllowed = @($mgdFiles + @('ffxvr_native.dll', 'ffxvr_native.pdb', 'openxr_loader.dll'))" in pr
+      and "'mod/ffxvr/ffxvr_native.pdb'" in pub2 and "$pdbs = @(($root + 'mod/ffxvr/ffxvr.pdb'), ($root + 'mod/ffxvr/ffxvr_native.pdb'))" in pub2
+      and re.search(r"\$files = @\('ffxvr\.dll', 'ffxvr\.pdb', [^)]*'ffxvr_native\.dll', 'ffxvr_native\.pdb', 'openxr_loader\.dll'\)", im) is not None
+      and "if (Test-Path -LiteralPath $natPdb) { Copy-Item -LiteralPath $natPdb -Destination $dest -Force -ErrorAction Stop }" in bm
+      and "'ffxvr_native.dll', 'ffxvr_native.pdb', 'openxr_loader.dll', 'ffxvr.manifest.json')" in read('tools/check-setup.ps1'))
+check('A2: the native project maps the repository root to /_/ (/pathmap from $(FfxvrRepoRoot), the include path from it too), embeds no manifest, and has no /Brepro (k_build_info shows __DATE__)',
+      "<FfxvrRepoRoot>$([System.IO.Path]::GetFullPath('$(MSBuildProjectDirectory)\\..\\..\\'))</FfxvrRepoRoot>" in vcx
+      and '<AdditionalOptions>"/pathmap:$(FfxvrRepoRoot)=/_/" %(AdditionalOptions)</AdditionalOptions>' in vcx
+      and '$(FfxvrRepoRoot)_ext\\openxr\\headers\\include' in vcx and '<GenerateManifest>false</GenerateManifest>' in vcx
+      and not re.search(r'(?i)[/-]Brepro|d1trimfile|experimental:deterministic', re.sub(r'<!--.*?-->', '', vcx, flags=re.S))
+      and '__DATE__' in native)
+check('A2: build-mod builds the native project through a drive letter of its own (subst, taken away in a finally), never through a PowerShell drive; -Rebuild; package-release builds with -NoDeploy -Rebuild',
+      '& $substExe "${letter}:" $proj 2>&1' in bm and '& $substExe $substDrive /D 2>&1 | Out-Null' in bm
+      and bm.find('} finally {\n    if ($substDrive) {') > bm.find('& $msbuild $natProj $natTarget') > 0
+      and '$natProj = "${letter}:\\src\\native\\ffxvr_native.vcxproj"' in bm and '[IO.File]::Exists("${letter}:\\src\\native\\ffxvr_native.vcxproj")' in bm
+      and "$natTarget = if ($Rebuild) { '/t:Rebuild' } else { '/t:Build' }" in bm and 'param([switch]$NoDeploy, [switch]$Rebuild)' in bm
+      and "-File (Join-Path $PSScriptRoot 'build-mod.ps1') -NoDeploy -Rebuild" in pr)
+check('A2: the scan reads an MSVC pdb\'s streams whole (Get-MsfStreamBytes; one it cannot read stops the package), looks for the repository\'s folder in our files, keeps the path-part checks to portable pdbs, and lists the folders the native pdb names',
+      'function Get-MsfStreamBytes([byte[]]$B)' in pr and '$msf = Get-MsfStreamBytes $bytes' in pr and "an MSVC pdb whose streams could not be read" in pr
+      and "$ourBins = @(\"$modId.dll\", \"$modId.pdb\", 'ffxvr_native.dll', 'ffxvr_native.pdb')" in pr
+      and 'foreach ($p in $repoForms)' in pr and "Get-PathForms ($repoDir + '\\')" in pr
+      and "[Text.Encoding]::ASCII.GetString($bytes, 0, 4) -ceq 'BSJB'" in pr and 'folders named in it' in pr)
 check('A: package-release refuses a personal path in any file of the mod folder ($env:USERPROFILE, \\Users\\, the pdb\'s path parts, the CodeView path)',
       '$env:USERPROFILE' in pr and "[regex]::Matches($t, '(?i)(?:[A-Za-z]:)?[\\\\/]Users[\\\\/]" in pr and '$([char]5)Users' in pr
       and "'RSDS" in pr and '$pathHits.Count -gt 0' in pr and 'a personal path is in the mod' in pr
@@ -1270,13 +1295,13 @@ pub = read('tools/publish-release.ps1')
 tpl = read('.github/release-template.md')
 check('E: package-release zips mod\\ffxvr\\ with its folder at the top into ffxvr.zip (+ .sha256), after the manifest Id, allowlist and Fahrenheit-file guards',
       '$mmName = "$modId.zip"' in pr and '[IO.Compression.ZipFile]::CreateFromDirectory($modDst, $mmZip, [IO.Compression.CompressionLevel]::Optimal, $true)' in pr
-      and '"$($mf.Id)" -cne $modId' in pr and "$mmAllowed = @($mgdFiles + @('ffxvr_native.dll', 'openxr_loader.dll'))" in pr
+      and '"$($mf.Id)" -cne $modId' in pr and "$mmAllowed = @($mgdFiles + @('ffxvr_native.dll', 'ffxvr_native.pdb', 'openxr_loader.dll'))" in pr
       and "Fahrenheit[^\\\\/]*|Hexa\\.NET" in pr and '$mmTop.Count -ne 1 -or $mmTop[0] -cne $modId' in pr
       and 'Set-Content -Path "$mmZip.sha256"' in pr
       and pr.find('$mmAllowed -notcontains $rel') < pr.find('[IO.Compression.ZipFile]::CreateFromDirectory($root, $zip'))
-check('E: publish-release checks ffxvr.zip against the player zip\'s mod folder, attaches it, and lets ffxvr.pdb (only) into the player zip',
+check('E: publish-release checks ffxvr.zip against the player zip\'s mod folder, attaches it, and lets ffxvr.pdb and ffxvr_native.pdb (only) into the player zip',
       "$mmZip = Join-Path $dist 'ffxvr.zip'" in pub and '$assets = @($zip, "$zip.sha256", $mmZip, "$mmZip.sha256")' in pub
-      and "($_ -match '\\.pdb$' -and $_ -ne ($root + 'mod/ffxvr/ffxvr.pdb'))" in pub and "'mod/ffxvr/ffxvr.pdb'" in pub
+      and "($_ -match '\\.pdb$' -and $pdbs -notcontains $_)" in pub and "'mod/ffxvr/ffxvr.pdb'" in pub
       and "[paste from ffxvr.zip.sha256]" in tpl and 'ffxvr.zip.sha256' in tpl)
 miss = [rel for rel in ('README.md', 'packaging/README-zip.md', 'docs/release.md', '.github/release-template.md') if '`ffxvr.zip`' not in read(rel)]
 check('E: README, the zip\'s README, release.md and the release notes name ffxvr.zip and say it skips Install.cmd\'s checks',

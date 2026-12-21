@@ -14,7 +14,8 @@
 #       docs\img\              controls.png, controls-chords.png (the controller diagrams the README and TESTING.md show)
 #       mod\ffxvr\             ffxvr.dll (+ deps/runtimeconfig/manifest json), ffxvr.pdb (0.2.0-alpha.1: Fahrenheit's
 #                              distribution guide asks for it, to read crash dumps; path-mapped, see below), ffxvr_native.dll,
-#                              openxr_loader.dll, hands\generic-glove\ and hands\generic\ (our generic hand packs, MIT:
+#                              ffxvr_native.pdb (0.2.0-alpha.2, the same reason; built through a drive letter of its own and
+#                              path-mapped, see below), openxr_loader.dll, hands\generic-glove\ and hands\generic\ (our generic hand packs, MIT:
 #                              an allowlist, tools\paths.ps1 $FfxvrHandPacks; a guard below fails on anything else there)
 #       tools\                 install-mod.ps1 (from packaging\), check-setup.ps1, paths.ps1, run-ffx.ps1, import-hands.ps1 and
 #                              hands\{import-hands,objio,handlib,preview-pack}.py (VR hands: make a pack from your own model),
@@ -25,14 +26,14 @@
 #   dist\ffxvr.zip (+ .sha256)   0.2.0-alpha.1: the same mod folder alone, for Fahrenheit's mod manager (Mods > Install Mod),
 #                              in the layout Fahrenheit's distribution guide gives: {MOD_ID}.zip holding one {MOD_ID}\ folder
 #                              with the manifest, deps / runtimeconfig json, the DLL and the pdb, plus our own files the
-#                              mod needs in its folder (ffxvr_native.dll, openxr_loader.dll, hands\generic-glove\ and
-#                              hands\generic\). The manager unzips it, takes the one folder at the top (its first one when the
+#                              mod needs in its folder (ffxvr_native.dll and its pdb, openxr_loader.dll, hands\generic-glove\
+#                              and hands\generic\). The manager unzips it, takes the one folder at the top (its first one when the
 #                              top holds no file), reads *.manifest.json there and copies that folder into
 #                              mods\<manifest Id>\, overwriting files of the same name and deleting none (its
 #                              src\modmgr\src\manager.cs, install_mod). So: exactly ffxvr\ at the top, no file beside it, and
 #                              nothing the player keeps in the mod folder (no old ffxvr.ini; no logs, captures, art,
-#                              fmvdepth). The settings are in Fahrenheit's state folder since 0.2.0-alpha.1, which no zip
-#                              of ours holds. No Fahrenheit DLL (its guide: never).
+#                              fmvdepth). The settings are in Fahrenheit's state folder since 0.2.0-alpha.1, and the
+#                              player's own hand packs and 3D movie depth since 0.2.0-alpha.2: no zip of ours holds it. No Fahrenheit DLL (its guide: never).
 #                              It skips Install.cmd's checks: docs\release.md says what a manager user loses.
 #   dist\ffxvr-target-art-<label>.zip (+ .sha256)   OPTIONAL, a separate download: the owner's AI-generated art, never in
 #                              the repository or in the mod's zip: the Bushido target art pack (the medallions), from
@@ -46,9 +47,10 @@
 # Fahrenheit and FFX-60fps are NOT included: they are separate projects with their own licences
 # and releases (see docs\release.md); no Fahrenheit DLL either (its distribution guide: never ship it). No settings, logs or
 # captures are included, and nothing is taken from the game folder: everything comes from this repository's build output.
-# ffxvr.pdb is included; ffxvr_native.pdb is not (yet: docs\fahrenheit-1.0.md, "Deferred"). Before zipping, every file of
-# the mod folder is scanned for a personal path (the builder's user folder, any \Users\ path; and the path each DLL gives
-# for its pdb): a hit stops the package (ffxvr.csproj's PathMap and the native project's /PDBALTPATH keep them out).
+# ffxvr.pdb and (0.2.0-alpha.2) ffxvr_native.pdb are included. Before zipping, every file of the mod folder is scanned for a
+# personal path (the builder's user folder, any \Users\ path, the repository's folder in our own files; and the path each
+# DLL gives for its pdb): a hit stops the package (ffxvr.csproj's PathMap, the native project's /pathmap and /PDBALTPATH,
+# and build-mod's drive letter for the native build keep them out). The build is a Rebuild of the native half (-Rebuild).
 # Never FMV depth (fmvdepth\, *.fvd) or previews: they are made on a player's PC from the game's videos (a guard below
 # fails the package if any turns up). The FMV depth converter itself (convert-fmv-depth.ps1, tools\fmvdepth\'s .py files by
 # name) is in the zip from 0.2.0-alpha.1: it downloads Video-Depth-Anything's code and Small weights (Apache-2.0) and PyTorch
@@ -92,9 +94,9 @@ function Invoke-GitQuiet {
 
 # ---------------------------------------------------------------- build
 if (-not $SkipBuild) {
-    Write-Host '[build] tools\build-mod.ps1 -NoDeploy'
+    Write-Host '[build] tools\build-mod.ps1 -NoDeploy -Rebuild'
     $host_exe = (Get-Process -Id $PID).Path
-    & $host_exe -NoProfile -ExecutionPolicy Bypass -File (Join-Path $PSScriptRoot 'build-mod.ps1') -NoDeploy
+    & $host_exe -NoProfile -ExecutionPolicy Bypass -File (Join-Path $PSScriptRoot 'build-mod.ps1') -NoDeploy -Rebuild
     if ($LASTEXITCODE -ne 0) { Fail 'the build failed (see the log above).' }
     Write-Host ''
 }
@@ -102,6 +104,11 @@ if (-not $SkipBuild) {
 # ---------------------------------------------------------------- build outputs
 $natDll = Join-Path $proj 'src\native\bin\Win32\Release\ffxvr_native.dll'
 if (-not (Test-Path $natDll)) { Fail "ffxvr_native.dll not found at $natDll. Build first." }
+$natPdb = Join-Path $proj 'src\native\bin\Win32\Release\ffxvr_native.pdb'
+if (-not (Test-Path -LiteralPath $natPdb)) { Fail "ffxvr_native.pdb not found at $natPdb. Build first (tools\build-mod.ps1)." }
+if ((Get-Item -LiteralPath $natPdb).LastWriteTime -lt (Get-Item -LiteralPath $natDll).LastWriteTime.AddMinutes(-5)) {
+    Fail 'ffxvr_native.pdb is older than ffxvr_native.dll (not from the same build). Run without -SkipBuild.'
+}
 
 # The managed output: the newest ffxvr.dll with a manifest beside it, never a Debug build (one
 # from Visual Studio can be newer), and only a build for $FfxvrTfm: an older build for an older Fahrenheit is never packed
@@ -127,7 +134,7 @@ if ($SkipBuild) {
     $newestSrc = Get-ChildItem (Join-Path $proj 'src') -Recurse -File -Include *.cpp, *.h, *.cs, *.csproj, *.vcxproj |
                  Where-Object { $_.FullName -notmatch '\\(bin|obj)\\' } |
                  Sort-Object LastWriteTime -Descending | Select-Object -First 1
-    $oldestBin = @((Get-Item $natDll), (Get-Item (Join-Path $mgdDir "$modId.dll"))) | Sort-Object LastWriteTime | Select-Object -First 1
+    $oldestBin = @((Get-Item $natDll), (Get-Item -LiteralPath $natPdb), (Get-Item (Join-Path $mgdDir "$modId.dll"))) | Sort-Object LastWriteTime | Select-Object -First 1
     if ($newestSrc -and $newestSrc.LastWriteTime -gt $oldestBin.LastWriteTime) {
         Fail ("$($newestSrc.Name) is newer than $($oldestBin.Name): the build is stale. Run without -SkipBuild.")
     }
@@ -183,6 +190,7 @@ New-Item -ItemType Directory -Force -Path $modDst, $toolsDst | Out-Null
 
 foreach ($f in $mgdFiles) { Copy-Item (Join-Path $mgdDir $f) -Destination $modDst }
 Copy-Item $natDll          -Destination $modDst
+Copy-Item -LiteralPath $natPdb -Destination $modDst
 Copy-Item $oxrDll.FullName -Destination $modDst
 # VR hands: only the shipped hand packs, from the repository (never from a game folder, where a user's own packs live).
 foreach ($pk in $FfxvrHandPacks) {
@@ -251,6 +259,9 @@ foreach ($f in @(Get-ChildItem -LiteralPath $root -Recurse -File)) {
     if (@('.fvd', '.part', '.mp4', '.webm', '.bik', '.npz', '.exr') -contains $f.Extension.ToLowerInvariant()) { Fail "${rel}: FMV depth, a preview or a video does not belong in the zip" }
     # The Bushido target art pack (<mod>\art\targets\, assets\art\) is the owner's own AI-generated art: never in the zip.
     if (@($rel -split '[\\/]') -contains 'art') { Fail "${rel}: under an art\ folder (the local target art pack is never shipped)" }
+    # Fahrenheit's state folder (the settings; the player's own hand packs and 3D movie depth since 0.2.0-alpha.2) or its
+    # global state file: never in a zip of ours (nothing here is taken from a game folder; this says so if it ever is).
+    if (@($rel -split '[\\/]') -contains 'state' -or $f.Name -ieq $FfxvrModuleType) { Fail "${rel}: Fahrenheit's state folder or a settings file does not belong in the zip" }
 }
 
 foreach ($f in 'LICENSE', 'THIRD-PARTY-NOTICES') {
@@ -281,59 +292,134 @@ if (-not (Test-Path -LiteralPath $checklist)) { Fail 'docs\tester-checklist.md i
 $testing = [IO.File]::ReadAllText($checklist).Replace('](img/', '](docs/img/')
 [IO.File]::WriteAllText((Join-Path $root 'TESTING.md'), $testing, (New-Object Text.UTF8Encoding $false))
 
-# ---------------------------------------------------------------- no personal paths (0.2.0-alpha.1)
-# A folder of the PC that built the mod must never ship inside a binary: the pdb's source file names, the pdb path a DLL
-# names in its debug directory, [CallerFilePath] strings. ffxvr.csproj maps the repository to /_/ (PathMap) and the native
-# project names only its pdb's file name (/PDBALTPATH); this checks the result, over every file of mod\ffxvr\ (the same
-# files go into the mod manager's zip below). Read as bytes three ways: Latin-1 (ASCII and UTF-8 text), and UTF-16 from an
-# even and from an odd offset (the DLL's user-string heap is not aligned). Searched for:
+# ---------------------------------------------------------------- no personal paths (0.2.0-alpha.1; the native pdb 0.2.0-alpha.2)
+# A folder of the PC that built the mod must never ship inside a binary: the pdbs' source file names, the pdb path a DLL
+# names in its debug directory, [CallerFilePath] strings, the linker's records in ffxvr_native.pdb. ffxvr.csproj maps the
+# repository to /_/ (PathMap); the native project maps it too (/pathmap: what the compiler writes), names only its pdb's file
+# name (/PDBALTPATH), and build-mod builds it through a drive letter of its own (subst: what the linker writes, its working
+# folder, the object files and its command line, which no switch maps). This checks the result, over every file of
+# mod\ffxvr\ (the same files go into the mod manager's zip below). Read as bytes three ways: Latin-1 (ASCII and UTF-8 text),
+# and UTF-16 from an even and from an odd offset (the DLL's user-string heap is not aligned). An MSVC pdb (MSF 7.00) keeps
+# each stream in blocks that need not follow one another in the file, so a path can be split between two blocks that lie
+# apart: its streams, each joined up from its blocks (Get-MsfStreamBytes), are read the same three ways as well, and a pdb
+# whose streams cannot be read that way stops the package. Searched for:
 #   - the builder's user folder ($env:USERPROFILE), with \ or /, any letter case: a hit stops the package, in any file;
 #   - any \Users\<name>\ path (C:\Users\..., \Users\..., /Users/...): stops the package in our own files; in
 #     openxr_loader.dll (Khronos's prebuilt binary from NuGet, shipped as it is: not built on this PC) it is only reported;
-#   - in a portable pdb a path is also stored split into its parts, each a length-prefixed string: the parts "Users" and
-#     the user folder's own name are looked for that way too (pdb files only: ffxvr.dll names its author, which may be the
-#     same word as a Windows user name);
+#   - the repository's folder ($FfxvrRepo, not when it is a drive's root), with \ or /: stops the package in our own files;
+#   - in a portable pdb (ffxvr.pdb) a path is also stored split into its parts, each a length-prefixed string: the parts
+#     "Users" and the user folder's own name are looked for that way too (portable pdbs only: ffxvr.dll names its author,
+#     which may be the same word as a Windows user name; an MSF pdb stores its paths whole);
 #   - the pdb path in each DLL's debug directory (CodeView "RSDS"): printed; a full local path (a drive letter, \\server)
 #     in one of our two DLLs stops the package.
+# For ffxvr_native.pdb it also prints the folders that the paths in it start with (three levels deep), so the builder sees
+# what it names: the temporary drive letter (W:\src\...), /_/, the Windows SDK and Visual Studio under Program Files, and
+# Microsoft's own build folders of the static runtime.
+
+# An MSVC pdb's streams, each joined up from its blocks in order and followed by a NUL, as one byte array; $null when $B is
+# not an MSF 7.00 file or does not parse. The layout (the superblock: the magic, then at 32 the block size, at 40 the block
+# count, at 44 the directory's size in bytes, at 52 the block holding the directory's block numbers; the directory: the
+# stream count, each stream's size (0xFFFFFFFF: none), then each stream's block numbers) is LLVM's and Microsoft's
+# published description of the format; nothing of theirs is copied.
+function Get-MsfStreamBytes([byte[]]$B) {
+    $head = "Microsoft C/C++ MSF 7.00`r`n" + [char]0x1A + 'DS'
+    if ($null -eq $B -or $B.Length -lt 56 -or [Text.Encoding]::ASCII.GetString($B, 0, $head.Length) -cne $head) { return $null }
+    try {
+        $bs = [BitConverter]::ToInt32($B, 32); $nb = [BitConverter]::ToInt32($B, 40)
+        $dirLen = [BitConverter]::ToInt32($B, 44); $mapBlk = [BitConverter]::ToInt32($B, 52)
+        if (@(512, 1024, 2048, 4096) -notcontains $bs -or $nb -le 0 -or ([long]$nb * $bs) -gt $B.Length -or $dirLen -lt 4 -or $mapBlk -lt 0 -or $mapBlk -ge $nb) { return $null }
+        $dirBlocks = [int][Math]::Ceiling($dirLen / $bs)
+        if ($dirBlocks * 4 -gt $bs) { return $null }
+        $dir = New-Object byte[] ($dirBlocks * $bs)
+        for ($i = 0; $i -lt $dirBlocks; $i++) {
+            $blk = [BitConverter]::ToInt32($B, $mapBlk * $bs + 4 * $i)
+            if ($blk -lt 0 -or $blk -ge $nb) { return $null }
+            [Array]::Copy($B, $blk * $bs, $dir, $i * $bs, $bs)
+        }
+        $ns = [BitConverter]::ToInt32($dir, 0)
+        if ($ns -lt 0 -or (4 + 4 * [long]$ns) -gt $dirLen) { return $null }
+        $ms = New-Object IO.MemoryStream
+        $p = 4 + 4 * $ns
+        for ($k = 0; $k -lt $ns; $k++) {
+            $size = [BitConverter]::ToUInt32($dir, 4 + 4 * $k)
+            if ($size -eq [uint32]::MaxValue) { continue }   # (a stream that is not there: no blocks)
+            $left = [long]$size
+            while ($left -gt 0) {
+                if ($p + 4 -gt $dirLen) { return $null }
+                $blk = [BitConverter]::ToInt32($dir, $p); $p += 4
+                if ($blk -lt 0 -or $blk -ge $nb) { return $null }
+                $take = [int][Math]::Min([long]$bs, $left)
+                $ms.Write($B, $blk * $bs, $take); $left -= $take
+            }
+            $ms.WriteByte(0)
+        }
+        return ,$ms.ToArray()
+    } catch { return $null }
+}
+
 $l1 = [Text.Encoding]::GetEncoding(28591)
 $profileDir = "$env:USERPROFILE".TrimEnd('\', '/')
 $profileLeaf = ''
 if ($profileDir) { $profileLeaf = Split-Path -Leaf $profileDir }
-# The user folder as it can appear: with \ or /, and each also as its UTF-8 bytes read as Latin-1 (the form a UTF-8 path
-# takes in $texts[0] when the folder's name has a letter outside ASCII; the same string otherwise).
-$profileForms = @()
-if ($profileDir) {
-    foreach ($p in @($profileDir, ($profileDir -replace '\\', '/'))) {
-        foreach ($q in @($p, $l1.GetString([Text.Encoding]::UTF8.GetBytes($p)))) { if ($profileForms -notcontains $q) { $profileForms += $q } }
+# A folder as it can appear: with \ or /, and each also as its UTF-8 bytes read as Latin-1 (the form a UTF-8 path takes in
+# $texts[0] when the folder's name has a letter outside ASCII; the same string otherwise).
+function Get-PathForms([string]$Dir) {
+    $forms = @()
+    foreach ($p in @($Dir, ($Dir -replace '\\', '/'))) {
+        foreach ($q in @($p, $l1.GetString([Text.Encoding]::UTF8.GetBytes($p)))) { if ($forms -notcontains $q) { $forms += $q } }
     }
+    return $forms
 }
+$profileForms = @()
+if ($profileDir) { $profileForms = @(Get-PathForms $profileDir) }
+# The repository's folder (where this script runs from) followed by a separator, unless it is a drive's root (then every
+# path on that drive would match): its forms are looked for in our own files.
+$repoDir = "$proj".TrimEnd('\', '/')
+$repoForms = @()
+if ($repoDir.Length -gt 3) { $repoForms = @(Get-PathForms ($repoDir + '\')) }   # (with the separator after it: C:\src is not C:\src2)
 # The pdb's length-prefixed path part named like the user folder: only for a name of 4 or more letters. A shorter one
 # (a, pc, dev) turns up by chance in a binary of a few MB (a length byte followed by those letters, any case) and would
 # stop every release; a path under the user folder is still caught by the "Users" part and the full-path search.
 $leafPartCheck = $profileLeaf -and $profileLeaf.Length -ge 4 -and $profileLeaf.Length -lt 128
-$ourBins = @("$modId.dll", "$modId.pdb", 'ffxvr_native.dll')
+$ourBins = @("$modId.dll", "$modId.pdb", 'ffxvr_native.dll', 'ffxvr_native.pdb')
 $pathHits = New-Object System.Collections.Generic.List[string]
 Write-Host ''
-Write-Host "[paths] scanning mod\$modId\ for personal paths (your user folder: $(if ($profileDir) { $profileDir } else { 'unknown' }); any \Users\ path)"
+Write-Host "[paths] scanning mod\$modId\ for personal paths (your user folder: $(if ($profileDir) { $profileDir } else { 'unknown' }); any \Users\ path; the repository's folder: $(if ($repoForms.Count -gt 0) { $repoDir } else { 'a drive root, not looked for' }))"
 if ($profileLeaf -and -not $leafPartCheck) { Write-Host "  (your user folder's name, $profileLeaf, is too short to look for as a pdb path part: the other checks still run)" }
 foreach ($f in @(Get-ChildItem -LiteralPath $modDst -Recurse -File)) {
     $rel = $f.FullName.Substring($modDst.Length + 1)
     $bytes = [IO.File]::ReadAllBytes($f.FullName)
-    $texts = @($l1.GetString($bytes), [Text.Encoding]::Unicode.GetString($bytes))
-    if ($bytes.Length -gt 1) { $texts += [Text.Encoding]::Unicode.GetString($bytes, 1, $bytes.Length - 1) }
+    $own = $ourBins -contains $rel
     $found = New-Object System.Collections.Generic.List[string]
     $generic = New-Object System.Collections.Generic.List[string]
+    $views = @(,$bytes)
+    $msf = $null
+    if ($f.Extension -ieq '.pdb') {
+        $msf = Get-MsfStreamBytes $bytes
+        if ($null -ne $msf) { $views += ,$msf }
+        elseif ([Text.Encoding]::ASCII.GetString($bytes, 0, [Math]::Min(9, $bytes.Length)) -ceq 'Microsoft') { $found.Add('an MSVC pdb whose streams could not be read (so it could not be scanned whole)') }
+    }
+    $texts = @()
+    foreach ($v in $views) {
+        $texts += $l1.GetString($v)
+        $texts += [Text.Encoding]::Unicode.GetString($v)
+        if ($v.Length -gt 1) { $texts += [Text.Encoding]::Unicode.GetString($v, 1, $v.Length - 1) }
+    }
     foreach ($t in $texts) {
-        if ($profileDir) {
-            foreach ($p in $profileForms) {
-                if ($t.IndexOf($p, [StringComparison]::OrdinalIgnoreCase) -ge 0) { if (-not $found.Contains("your user folder ($profileDir)")) { $found.Add("your user folder ($profileDir)") } }
+        foreach ($p in $profileForms) {
+            if ($t.IndexOf($p, [StringComparison]::OrdinalIgnoreCase) -ge 0) { if (-not $found.Contains("your user folder ($profileDir)")) { $found.Add("your user folder ($profileDir)") } }
+        }
+        if ($own) {
+            foreach ($p in $repoForms) {
+                if ($t.IndexOf($p, [StringComparison]::OrdinalIgnoreCase) -ge 0) { if (-not $found.Contains("the repository's folder ($repoDir)")) { $found.Add("the repository's folder ($repoDir)") } }
             }
         }
         foreach ($m in [regex]::Matches($t, '(?i)(?:[A-Za-z]:)?[\\/]Users[\\/][^\\/\x00-\x1F]{1,40}[\\/]')) {
             if (-not $generic.Contains($m.Value)) { $generic.Add($m.Value) }
         }
     }
-    if ($f.Extension -ieq '.pdb') {
+    # A portable pdb (its metadata starts with "BSJB"): the path parts, each a length-prefixed string.
+    if ($f.Extension -ieq '.pdb' -and $bytes.Length -ge 4 -and [Text.Encoding]::ASCII.GetString($bytes, 0, 4) -ceq 'BSJB') {
         $t = $texts[0]
         if ($t.IndexOf("$([char]5)Users", [StringComparison]::OrdinalIgnoreCase) -ge 0) { $generic.Add('a path part "Users"') }
         if ($leafPartCheck) {
@@ -341,7 +427,6 @@ foreach ($f in @(Get-ChildItem -LiteralPath $modDst -Recurse -File)) {
             if ($leaf8.Length -lt 128 -and $t.IndexOf("$([char]($leaf8.Length))$leaf8", [StringComparison]::OrdinalIgnoreCase) -ge 0) { $found.Add("a path part named like your user folder ($profileLeaf)") }
         }
     }
-    $own = $ourBins -contains $rel
     $cv = ''
     if (@('.dll', '.exe') -contains $f.Extension.ToLowerInvariant()) {
         $mc = [regex]::Match($texts[0], 'RSDS[\s\S]{20}([\x20-\x7E]{1,259}?\.[Pp][Dd][Bb])\x00')
@@ -350,7 +435,18 @@ foreach ($f in @(Get-ChildItem -LiteralPath $modDst -Recurse -File)) {
     }
     $line = '  {0,-40} {1,12:N0} bytes' -f $rel, $bytes.Length
     if ($cv) { $line += "   pdb named in it: $cv" }
+    if ($null -ne $msf) { $line += '   (an MSVC pdb: its streams read whole)' }
     Write-Host $line
+    if ($null -ne $msf) {
+        # The folders its paths start with (up to three levels, each counted once; at most 16 shown).
+        $roots = New-Object System.Collections.Generic.SortedSet[string] ([StringComparer]::OrdinalIgnoreCase)
+        foreach ($m in [regex]::Matches($l1.GetString($msf), '(?:[A-Za-z]:\\|/_/)[^\x00-\x1F"*?<>|]{0,240}')) {
+            $parts = @($m.Value -split '[\\/]' | Where-Object { $_ -ne '' })
+            [void]$roots.Add(($parts | Select-Object -First 3) -join '\')
+        }
+        $shown = @($roots | Select-Object -First 16)
+        Write-Host ('    folders named in it ({0}): {1}{2}' -f $roots.Count, ($shown -join '; '), $(if ($roots.Count -gt $shown.Count) { '; ...' } else { '' }))
+    }
     foreach ($h in $found) { $pathHits.Add("${rel}: $h") }
     if ($generic.Count -gt 0) {
         if ($own -or $rel -notlike '*.dll') { foreach ($h in $generic) { $pathHits.Add("${rel}: $h") } }
@@ -359,8 +455,9 @@ foreach ($f in @(Get-ChildItem -LiteralPath $modDst -Recurse -File)) {
 }
 if ($pathHits.Count -gt 0) {
     foreach ($h in $pathHits) { Write-Host "  FOUND  $h" }
-    Fail ("a personal path is in the mod's files (above). Build again with tools\build-mod.ps1 (ffxvr.csproj's PathMap, the native " +
-          "project's /PDBALTPATH) from a clean bin\ and obj\; for another file, find where it comes from.")
+    Fail ("a personal path is in the mod's files (above). Build again with tools\build-mod.ps1 -Rebuild (ffxvr.csproj's PathMap; the " +
+          "native project's /pathmap and /PDBALTPATH, built through a drive letter of its own: build-mod's log says whether it got " +
+          "one); for another file, find where it comes from.")
 }
 Write-Host '[paths] none found'
 
@@ -373,7 +470,7 @@ $mmZip  = Join-Path $OutDir $mmName
 $mf = $null
 try { $mf = [IO.File]::ReadAllText((Join-Path $modDst "$modId.manifest.json")) | ConvertFrom-Json } catch { $mf = $null }
 if ($null -eq $mf -or "$($mf.Id)" -cne $modId) { Fail "mod\$modId\$modId.manifest.json does not say Id `"$modId`" (the mod manager installs into mods\<Id>)" }
-$mmAllowed = @($mgdFiles + @('ffxvr_native.dll', 'openxr_loader.dll'))
+$mmAllowed = @($mgdFiles + @('ffxvr_native.dll', 'ffxvr_native.pdb', 'openxr_loader.dll'))
 foreach ($f in @(Get-ChildItem -LiteralPath $modDst -Recurse -File)) {
     $rel = $f.FullName.Substring($modDst.Length + 1)
     $top = ($rel -split '[\\/]')[0]

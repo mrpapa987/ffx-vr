@@ -254,7 +254,7 @@ function Invoke-FfxvrSetupCheck {
     $zipMod = Join-Path $here 'mod\ffxvr'
     $isZip = Test-Path -LiteralPath $zipMod
     if ($isZip) {
-        $miss = @('ffxvr.dll', 'ffxvr.pdb', 'ffxvr_native.dll', 'openxr_loader.dll', 'ffxvr.manifest.json') | Where-Object { -not (Test-Path -LiteralPath (Join-Path $zipMod $_)) }
+        $miss = @('ffxvr.dll', 'ffxvr.pdb', 'ffxvr_native.dll', 'ffxvr_native.pdb', 'openxr_loader.dll', 'ffxvr.manifest.json') | Where-Object { -not (Test-Path -LiteralPath (Join-Path $zipMod $_)) }
         if ($miss) { Add-CsResult FAIL 'Zip contents' ('mod\ffxvr\ lacks ' + ($miss -join ', ')) 'extract the whole zip again (an antivirus may have removed a DLL: check its quarantine)' }
         else { Add-CsResult PASS 'Zip contents' 'mod\ffxvr\ is complete' }
     } else { Add-CsResult INFO 'Zip contents' 'no mod\ffxvr\ here (a source checkout, not a release zip): the installed mod is not compared with it' }

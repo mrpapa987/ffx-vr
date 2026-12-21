@@ -68,10 +68,11 @@ $mods  = Join-Path $fh 'mods'
 $dest  = Join-Path $mods $modId
 $lo    = Join-Path $mods 'loadorder'
 $loPath = $ExecutionContext.SessionState.Path.GetUnresolvedProviderPathFromPSPath($lo)   # a full path, for [IO.File]
-# (ffxvr.pdb from 0.2.0-alpha.1: the debug information Fahrenheit's guides ask a mod to ship beside its DLL, so a crash dump
-# can be read. It holds no path of the PC that built it: tools\package-release.ps1 checks.)
+# (ffxvr.pdb from 0.2.0-alpha.1, ffxvr_native.pdb from 0.2.0-alpha.2: the debug information Fahrenheit's guides ask a mod to
+# ship beside its DLLs, so a crash dump can be read. They hold no path of the PC that built them: tools\package-release.ps1
+# checks.)
 $files = @('ffxvr.dll', 'ffxvr.pdb', 'ffxvr.deps.json', 'ffxvr.runtimeconfig.json', 'ffxvr.manifest.json',
-           'ffxvr_native.dll', 'openxr_loader.dll')
+           'ffxvr_native.dll', 'ffxvr_native.pdb', 'openxr_loader.dll')
 
 Write-Host "Game folder: $game"
 if ($fhAt.Override) { Write-Host "Fahrenheit:  $fh (from $($fhAt.Source))" }
