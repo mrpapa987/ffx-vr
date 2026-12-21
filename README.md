@@ -68,12 +68,13 @@ The chords and gestures the mod adds are on a second picture, under [Controls](#
   `Microsoft.VCRedist.2015+.x64`).
 - A GPU that renders the game twice per frame comfortably (tested on an RTX 3080 Ti).
 - Optional, recommended: **[FFX-60fps](https://github.com/peternguyenst/FFX-60fps)** at 90 (or 60) fps
-  (smoother motion; without it the game runs at 30). **If the game closes at startup with FFX-60fps installed**, a tester
-  ([issue #3](https://github.com/mrpapa987/ffx-vr/issues/3)) found that FFX-60fps **pre-release 0.4 (17 October 2026)**
-  works with FFX VR: use that version for now, or play without FFX-60fps (move `fps60_ffx.dll` and `dbghelp.dll` out of
-  the game folder). Newer FFX-60fps releases have made the game close at a white window at startup for some testers; we
-  are looking into it. The developer's own build, from 18 October 2026, is close to pre-release 0.4. `Check setup.cmd`
-  reports that crash when the last run's log shows it.
+  (smoother motion; without it the game runs at 30). Use its latest release, and **set `CFG-MENU=0` in the `[rows]`
+  section of `fps60.ini`** in the game folder (`Install.cmd` offers to do it). With CFG-MENU on (FFX-60fps's default),
+  its rows in the game's Config page start too early under Fahrenheit and the game closes at a white window at startup.
+  What you lose: FFX-60fps's rows in the game's Config page; its settings stay in `fps60.ini`. Tested with FFX-60fps
+  0.13 and `CFG-MENU=0` on the developer's setup. (Thanks to the tester on
+  [issue #3](https://github.com/mrpapa987/ffx-vr/issues/3), whose finding that an older FFX-60fps worked led to the
+  cause.) `Check setup.cmd` checks the line, and reports that crash when the last run's log shows it.
 - Optional, and **not recommended without hardware stronger than an RTX 3080 Ti**: the
   **[Re-Remastered](https://www.nexusmods.com/finalfantasyxx2hdremaster/mods/244)** HD texture pack. It caused
   performance problems in VR on the developer's PC (RTX 3080 Ti), and it needs a lot of disk space: the Medium (2.5x)
@@ -114,8 +115,9 @@ game folder, and follow the `README.md` inside. In short:
 1. Install Fahrenheit 1.0.0 into `<game folder>\fahrenheit\`: extract `fahrenheit_release_windows_v1.0.0.zip` so
    that its `bin` folder becomes `fahrenheit\bin` (`<game folder>\fahrenheit\bin\fhstage0.exe`; the `mods` folder
    doesn't exist until the installer makes it).
-2. Optionally install FFX-60fps per its own README, with `fps=90` for Virtual Desktop at 90 Hz (the recommended
-   setup below) or `fps=60` for 120 Hz. If the game then closes at startup, see Requirements (pre-release 0.4).
+2. Optionally install FFX-60fps (its latest release) per its own README, with `fps=90` for Virtual Desktop at 90 Hz
+   (the recommended setup below) or `fps=60` for 120 Hz, and `CFG-MENU=0` under `[rows]` in its `fps60.ini` (see
+   Requirements; `Install.cmd` in the next step offers to set it).
 3. In the extracted folder, **double-click `Install.cmd`** (not as administrator) and read what it says. It checks
    Fahrenheit, the .NET 11 runtime, the Visual C++ Redistributable, the 32-bit OpenXR runtime and FFX-60fps. It offers
    to install a missing .NET or Visual C++ part (it asks first). It installs nothing while Fahrenheit or one of the x86
@@ -260,8 +262,8 @@ These follow Fahrenheit's compatibility guide (`Check setup.cmd` checks the firs
   menu panel, as before" there and send the log. "Aim spell effects at your eyes" is experimental and off.
 - **The Re-Remastered HD texture pack** caused performance problems on the developer's RTX 3080 Ti and needs a lot of
   disk space (see Requirements): not recommended without stronger hardware.
-- **FFX-60fps:** newer releases have made the game close at startup for some testers. A tester found that pre-release
-  0.4 (17 October 2026) works (see Requirements); we are looking into it.
+- **FFX-60fps:** with its CFG-MENU row on (its default), the game closes at startup under Fahrenheit. Set `CFG-MENU=0`
+  under `[rows]` in `fps60.ini` (see Requirements); FFX-60fps's own Config-page rows are then not there.
 - The developer tests on one setup: Virtual Desktop (VDXR), a Quest 3, one PC (RTX 3080 Ti). A tester has confirmed the
   Steam Frame on SteamVR; the rest of SteamVR is untested.
 - New in 0.2.0-alpha.1 and not tried yet: see the CHANGELOG's known issues for the list.

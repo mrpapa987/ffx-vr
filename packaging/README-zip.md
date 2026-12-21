@@ -195,14 +195,16 @@ smoothing between frames, which makes a big difference in VR. Install it per its
 `fps60.ini` for Virtual Desktop at 90 Hz (recommended, section 5), or `fps=60` for 120 Hz.
 `tools\game-settings.ps1 -Profile vr -Fps 90` sets that line for you.
 
-**Which version:** FFX-60fps is optional. **If the game closes at startup with FFX-60fps installed**, a tester (issue #3)
-found that FFX-60fps **pre-release 0.4 (17 October 2026)** works with FFX VR: use that version for now (from FFX-60fps's
-own page, linked above), or play without FFX-60fps. To play without it: with the game closed, move `fps60_ffx.dll` and
-`dbghelp.dll` out of the game folder (into a folder of their own, so you can put them back), and start again. Newer
-FFX-60fps releases have made the game close at a white window right after starting for some testers; we are looking
-into it. (The developer's own build, from 18 October 2026, is close to pre-release 0.4.) `Check setup.cmd` lists the
-FFX-60fps it finds (as INFO: it cannot tell one version from another) and reports that crash when the last run's log
-shows it.
+**Which version, and one setting:** FFX-60fps is optional. Use its latest release (from FFX-60fps's own page, linked
+above), and **set `CFG-MENU=0` in the `[rows]` section of `fps60.ini`** in the game folder: add the line under `[rows]`
+(or change the CFG-MENU line there if it has one), with the game closed. `Install.cmd` offers to do it for you (it asks
+first, and keeps a copy of the file as `fps60.ini.ffxvr-bak`), and `game-settings.ps1 -Fps` sets it too. Why: with
+CFG-MENU on (FFX-60fps's default), its rows in the game's Config page start too early under Fahrenheit and the game
+closes at a white window right after starting. What you lose: FFX-60fps's rows in the game's Config page; its settings
+stay in `fps60.ini` (edit them there). Tested with FFX-60fps 0.13 and `CFG-MENU=0` on the developer's setup.
+`Check setup.cmd` lists the FFX-60fps it finds (it cannot tell one version from another), checks the CFG-MENU line, and
+reports that crash when the last run's log shows it. To play without FFX-60fps: with the game closed, move
+`fps60_ffx.dll` and `dbghelp.dll` out of the game folder (into a folder of their own, so you can put them back).
 
 ---
 
@@ -229,6 +231,10 @@ It finds the game through Steam, checks the list in section 1, copies the mod in
   without a question. Without it, and with no console to ask in (or with `-NonInteractive`), nothing is installed.
 - **If winget fails** for one of them, the install goes on with the others, and one line names what is still missing
   and the page to download it from yourself.
+- **FFX-60fps's CFG-MENU:** with FFX-60fps installed and its CFG-MENU row on, it says why that closes the game at startup
+  (section 3) and asks "Set CFG-MENU=0 in fps60.ini now? [y/N]". Only on `y` does it copy `fps60.ini` to
+  `fps60.ini.ffxvr-bak` (once) and change or add that one line under `[rows]`; the rest of the file stays as it was. For a
+  script: `install-mod.ps1 -SetFps60CfgMenuOff` is that yes. With `-NonInteractive` alone it only prints the advice.
 - **It does not run while** the game or Fahrenheit's mod manager is open: close them first.
 - It never deletes or replaces Fahrenheit's own files.
 
@@ -388,7 +394,7 @@ terminal in the extracted folder (section "What's in this zip") and prefix each 
   is needed (not yet confirmed in testing: if it crashes at the title, see the fallback below).
 - **What you need:** nothing; the game closed.
 - **How:** `.\tools\game-settings.ps1 -Profile vr -Fps 90` (borderless; it says when the size is not one your display
-  lists; `-Fps 90` sets FFX-60fps to 90 for Virtual Desktop at 90 Hz).
+  lists; `-Fps 90` sets FFX-60fps to 90 for Virtual Desktop at 90 Hz, and `CFG-MENU=0` in its `fps60.ini`, section 3).
 - **Undo:** `.\tools\game-settings.ps1 -Profile flat` puts yours back.
 - **The fallback, if it still crashes at the title**: make the display list 2560x1440 with a custom resolution in NVIDIA
   Control Panel (Display > Change resolution > Customize). The desktop can stay at 4K, or be switched only while the game
@@ -505,7 +511,7 @@ fix, and saves its output in `logs\setup-check-*.txt` for a bug report. It chang
 |---|---|
 | Double-clicking a `.ps1` file opens Notepad | That is Windows' default. Double-click the `.cmd` files instead (`Install.cmd`, `Play.cmd`, `Check setup.cmd`). |
 | "Windows protected your PC" when you double-click a `.cmd` file | SmartScreen, because the files are not code-signed: **More info** > **Run anyway**. To avoid it, unblock the zip before extracting it (right-click > *Properties* > **Unblock**). |
-| The game closes at a white window right after starting | Most likely FFX-60fps (section 3). A tester (issue #3) found that FFX-60fps pre-release 0.4 (17 October 2026) works: use that version for now, or move `fps60_ffx.dll` and `dbghelp.dll` out of the game folder and play without FFX-60fps. `Check setup.cmd` reads the last run's log and says so when the crash was in FFX-60fps. |
+| The game closes at a white window right after starting | Most likely FFX-60fps's CFG-MENU row (section 3): set `CFG-MENU=0` under `[rows]` in `fps60.ini` in the game folder, or run `Install.cmd`, which offers to. If it still closes, move `fps60_ffx.dll` and `dbghelp.dll` out of the game folder and try without FFX-60fps. `Check setup.cmd` checks the CFG-MENU line, reads the last run's log and says so when the crash was in FFX-60fps. |
 | The VR controllers or the keyboard do nothing in the headset | Close the F8 menu (F8, or left grip + left menu button) and try again: in 0.1.0-alpha.2 and earlier, the menu holding the focus kept every input away from the game. Run `Check setup.cmd`: a "Game controller ... not XInput" WARN line names a controller the game may read instead of the VR controllers (a PlayStation or Nintendo pad without Steam Input, vJoy, a SpaceMouse, a button box). FFX VR now puts the VR controllers first; if they still do not work, unplug or disable that device for a test. F8 > Developer > Logging & status > Headset and controllers shows "game pad slot 0" (the device the game reads). Send `ffxvr_diag.log` (its `xipad:`, `input:` and `imgui:` lines) with the report. |
 | The game starts flat, nothing in the headset | Was Virtual Desktop connected *before* launch? Is **Headset** ticked in the F8 overlay? Does `Check setup.cmd` show VDXR as the 32-bit OpenXR runtime? |
 | Fahrenheit doesn't start at all | Not as administrator: Fahrenheit does not work elevated. If `FFX.exe` (or `fhstage0.exe` in `fahrenheit\bin`) shows a small shield on its icon, right-click it > *Properties* > *Compatibility* and untick **Run this program as an administrator** (`Check setup.cmd` says when it is set). Is Fahrenheit release {FAHRENHEIT_RELEASE} installed in the right place (section 2; `Check setup.cmd` shows the version and the place it found)? Are the .NET 11 x86 runtime and the Visual C++ Redistributable x86 there (section 1)? Check `logs\run-*.txt`. |

@@ -146,14 +146,13 @@ powershell -ExecutionPolicy Bypass -File .\tools\install-fahrenheit.ps1
 
 FFX runs at 30 fps internally. [FFX-60fps](https://github.com/peternguyenst/FFX-60fps) draws
 60 (or 90) by smoothing between frames, which matters a lot in VR. It is optional. Players install it per its own
-README. **If the game closes at startup with FFX-60fps installed**, a tester (issue #3) found that FFX-60fps
-**pre-release 0.4 (17 October 2026)** works with FFX VR: use that version for now, or play without FFX-60fps (move
-`fps60_ffx.dll` and `dbghelp.dll` out of the game folder). Newer FFX-60fps releases have made the game close at startup
-for some testers; we are looking into it.
+README: use its latest release, and **set `CFG-MENU=0` in the `[rows]` section of `fps60.ini`** in the game folder
+(`Install.cmd` offers to do it). With CFG-MENU on (FFX-60fps's default), its rows in the game's Config page start too
+early under Fahrenheit and the game closes at startup. What you lose: FFX-60fps's rows in the game's Config page; its
+settings stay in `fps60.ini`. Tested with FFX-60fps 0.13 and `CFG-MENU=0` on the developer's setup.
 
-Developers can build it from source instead. Note that the script builds FFX-60fps's newest code, not pre-release 0.4
-(the developer's own build, from 18 October 2026, is close to pre-release 0.4; `docs/setup.md`, "Frame rate: the
-FFX-60fps mod"):
+Developers can build it from source instead. The script builds FFX-60fps's newest code (or the checkout in
+`_ext\FFX-60fps` with `-NoUpdate`) and always writes `CFG-MENU=0` (`docs/setup.md`, "Frame rate: the FFX-60fps mod"):
 
 ```
 powershell -ExecutionPolicy Bypass -File .\tools\build-fps60.ps1 -Fps 60

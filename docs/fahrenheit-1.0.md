@@ -330,7 +330,9 @@ Not part of the move. Each waits for a reason given here.
   choices may move to an F7 page once mods can set and save values there (the F7 item above).
 - **`_NO_DEBUG_HEAP=1` for the game.** Stage 0 starts the game as a debugger, which turns the Windows debug heap on.
   Upstream fixed that on its main in #457, after 1.0.0; it arrives with the next 1.0.x. Not set by `run-ffx.ps1`
-  meanwhile, so the performance numbers stay comparable.
+  meanwhile, so the performance numbers stay comparable. It is not expected to change FFX-60fps's startup crash with its
+  CFG-MENU row on (the debug heap only adds the first, handled fault): `CFG-MENU=0` is the fix there (`docs/setup.md`,
+  "Frame rate: the FFX-60fps mod").
 - ~~**A standalone mod zip for Fahrenheit's mod manager.**~~ Done in 0.2.0-alpha.1: `ffxvr.zip` (above).
 - **Linux / Proton.** Upstream documents it; we do not test it. The tools are Windows PowerShell.
 - Also: finding Fahrenheit automatically outside the game folder (today: one override); starting through `fhstart`;

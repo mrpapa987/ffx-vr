@@ -28,10 +28,11 @@ SHA-256: `[paste from ffxvr.zip.sha256]`
 .NET 11 runtime and Visual C++ Redistributable 14.52.37029 or later (x86 required, x64 recommended; `Install.cmd`
 offers to install what is missing) · Quest 3 + Virtual Desktop (VDXR), 90 Hz, SSW Disabled · game V-Sync off (on an
 RTX 3080 Ti class GPU: the game at 2560x1440) ·
-optional, recommended: [FFX-60fps](https://github.com/peternguyenst/FFX-60fps) at `fps=90` (if the game closes at
-startup with it, a tester (issue #3) found that FFX-60fps pre-release 0.4 (17 October 2026) works: use that version for
-now, or play without FFX-60fps; newer releases have made the game close at startup for some testers, and we are looking
-into it). SteamVR: experimental (the Steam Frame confirmed by a tester; the Valve Index controllers untested).
+optional, recommended: [FFX-60fps](https://github.com/peternguyenst/FFX-60fps), its latest release, at `fps=90` and
+with **`CFG-MENU=0` in the `[rows]` section of `fps60.ini`** in the game folder (`Install.cmd` offers to set it): with
+CFG-MENU on (its default), its rows in the game's Config page start too early under Fahrenheit and the game closes at
+startup; with it off, those rows are gone and its settings stay in `fps60.ini`. Tested with FFX-60fps 0.13 on the
+developer's setup. SteamVR: experimental (the Steam Frame confirmed by a tester; the Valve Index controllers untested).
 
 **Tested on one setup only:** Quest 3, Virtual Desktop (VDXR), RTX 3080 Ti.
 

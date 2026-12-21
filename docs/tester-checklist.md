@@ -43,8 +43,8 @@ Three things are different with Fahrenheit 1.0:
   **SSW** (should be Disabled), quality preset, codec and bitrate if you changed them.
 - OpenXR runtime (VDXR is the tested one; SteamVR is experimental, the Steam Frame confirmed working by a tester;
   `Check setup.cmd` prints what it finds).
-- The game's resolution and V-Sync (should be off), whether FFX-60fps is installed and at what `fps=`, and whether a
-  texture pack is installed.
+- The game's resolution and V-Sync (should be off), whether FFX-60fps is installed, which version, at what `fps=` and
+  with `CFG-MENU=0`, and whether a texture pack is installed.
 
 ## If you only have 15 minutes
 
@@ -63,8 +63,9 @@ Three things are different with Fahrenheit 1.0:
    `powershell -ExecutionPolicy Bypass -File .\tools\import-steam-saves.ps1`
 3. **Start** with Virtual Desktop connected first: double-click **`Play.cmd`**
    (or `powershell -ExecutionPolicy Bypass -File .\tools\run-ffx.ps1`). If the game closes at a white window right
-   after starting, double-click `Check setup.cmd`: it says when the crash was in FFX-60fps. A tester found that FFX-60fps
-   pre-release 0.4 (17 October 2026) works: use that version, or try without FFX-60fps (README section 3).
+   after starting, double-click `Check setup.cmd`: it says when the crash was in FFX-60fps, and whether `CFG-MENU=0` is
+   set under `[rows]` in `fps60.ini` (the fix: README section 3; `Install.cmd` offers to set it). If it still closes,
+   try without FFX-60fps (README section 3).
 4. Load a save in the field. The FFX VR window is already open (**F8** hides and shows it): tick **Headset** (top
    left). The picture should appear in the headset, in 3D, and follow your head.
 5. Press **right grip + right stick click** until you are in first person (the first view after ticking Headset is the

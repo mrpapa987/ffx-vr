@@ -195,9 +195,10 @@ uses [peternguyenst/FFX-60fps](https://github.com/peternguyenst/FFX-60fps)
 (Apache-2.0) alongside Fahrenheit: it keeps the logic at 30 Hz and draws N
 frames per logic tick (`fps=60/90/120...`), interpolating the camera and the
 characters, so our hooks see a camera upload - and a head pose - per drawn
-frame. Players install one of its releases per its own README; for developers,
-`tools\build-fps60.ps1` clones its newest code, builds it (VS toolset v145, or the
-newest installed) and installs it:
+frame. Players install its latest release per its own README, with `CFG-MENU=0`
+under `[rows]` in `fps60.ini` (below); for developers, `tools\build-fps60.ps1`
+clones its newest code, builds it (VS toolset v145, or the newest installed),
+installs it and writes `CFG-MENU=0`:
 
     powershell -ExecutionPolicy Bypass -File .\tools\build-fps60.ps1 -Fps 60
     powershell -ExecutionPolicy Bypass -File .\tools\build-fps60.ps1 -Uninstall
@@ -208,18 +209,36 @@ launches the game through fhstage0.exe and does not use a dbghelp proxy, so the
 two coexist. `fps60.log` (game folder, collected by run-ffx.ps1) says what the
 mod found and enabled.
 
-**The tested build** (0.1.0-alpha.2, GitHub #1 and #3): FFX VR is tested with the owner's build of 18 October 2026
-(`fps60_ffx.dll`, SHA-256 `eb0c4a859095fc087ee87ece678d6f8edc86ff0319fd5812071f80eff7f3a437`; its `fps60.log` says
-"37 on"). Two testers with FFX-60fps 0.13 at `fps=90` (its `fps60.log`: "rows: 71 registered, 54 on") had the same
-startup crash: a white window, then back to PowerShell, right after FFX-60fps logged "fps60 ready", with
-"Process exited with code 0xC0000005" and `fps60_ffx!` frames in Fahrenheit's stack; one tester's stopped when he moved
-the FFX-60fps DLLs aside. Not reproduced here (that build was not tried). **20 Dec 2026:** a tester (issue #3) reports
-that FFX-60fps pre-release 0.4 (17 October 2026) works with FFX VR; the owner's build of 18 October is close to it. The
-player docs now say: FFX-60fps is optional; if the game closes at startup with it, use pre-release 0.4 for now, or play
-without it; we are looking into it. A rebuild of the same commit differs byte for byte, so a hash says nothing useful
-to a tester. `tools\check-setup.ps1`
-lists the `fps60_ffx.dll` it finds as INFO (date, size, with the note above) and raises it only on evidence: the newest
-run log with that crash is a FAIL, with the advice to move `fps60_ffx.dll` and `dbghelp.dll` out of the game folder.
+**CFG-MENU=0: the startup crash and its cause** (GitHub #1 and #3; cause found 21 Dec 2026). Two testers with
+FFX-60fps 0.13 at `fps=90` had the same startup crash: a white window, then back to PowerShell, right after FFX-60fps
+logged "fps60 ready", with "Process exited with code 0xC0000005" and `fps60_ffx!` frames in Fahrenheit's stack. A tester
+(issue #3) then found that FFX-60fps pre-release 0.4 worked, which narrowed it down. What the crash dump, the logs and
+FFX-60fps's source show:
+
+- FFX-60fps's CFG-MENU row (its own rows in the game's Config page) is on by default in every version, and the shipped
+  `fps60.ini` has no CFG-MENU line. The row is installed on FFX-60fps's own startup thread, and from 0.5 on that install
+  reads the game's text language through the game's own getter (0.4 reads it only when the Config page is drawn, which
+  is why 0.4 works).
+- Under Fahrenheit that happens before the game's entry point has run: Fahrenheit's stage 1 holds the entry point while
+  it starts .NET and every mod's `init`. FFX VR's `init` runs there too, which makes that window longer; nothing of
+  FFX VR is in the crash path (its native DLL was not even loaded yet).
+- The getter writes a line through the game's log function. Its logger is created at that first call and registers
+  itself with `atexit`, which faults because the game's C runtime has not started yet. FFX-60fps catches the fault, but
+  the game's logger is left half-built, so the game's next log line, on its own main thread, faults with no handler,
+  and the game exits with 0xC0000005. Without Fahrenheit the entry point runs at once, long before FFX-60fps gets
+  there, which is why FFX-60fps alone does not show it.
+- `CFG-MENU=0` under `[rows]` keeps the row from installing. Confirmed on the developer's PC on 20 Dec 2026: FFX-60fps
+  0.13 with `CFG-MENU=0`, Fahrenheit 1.0.0 and FFX VR 0.2.0-alpha.1 at `fps=90` started and played with no problems
+  (`fps60.log`: "row CFG-MENU OFF (ini)", "fps60 ready"). What it costs: FFX-60fps's rows in the game's Config page
+  (its settings stay in `fps60.ini`). `_NO_DEBUG_HEAP=1` is not expected to help: the debug heap only adds the first,
+  handled fault.
+
+The tools read the line as FFX-60fps does (`tools\paths.ps1`, `Get-FfxvrFps60CfgMenu`): `tools\check-setup.ps1` gives a
+PASS when it is off and a WARN when it is on or not set, and its advice for a crash in `fps60_ffx!` names `CFG-MENU=0`
+first; `Install.cmd` explains it and asks before it sets the line (`-SetFps60CfgMenuOff` is the yes; a copy
+`fps60.ini.ffxvr-bak` first); `game-settings.ps1 -Fps` and `build-fps60.ps1` set it. The full write-up (the dump's
+analysis, the bisect by tag, the test plan) is kept outside the repository, because the dumps it reads hold Windows user
+paths.
 
 Bring-up order:
 1. Flat screen, headset off, `fps=60`: the game must play normally and

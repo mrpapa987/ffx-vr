@@ -217,9 +217,9 @@ which becomes the release notes: delete `fahrenheit\bin`, extract the new Fahren
 `Check setup.cmd`, `Play.cmd`; saves, settings and mods are kept.
 
 Also record the exact FFX-60fps commit the mod was tested with, and the
-game version (Steam build id). FFX-60fps (20 Dec 2026): the owner's build of 18 October 2026; a tester (issue #3)
-found that the public pre-release 0.4 (17 October 2026) works, and the player docs suggest it when the game closes at
-startup with a newer one.
+game version (Steam build id). FFX-60fps (21 Dec 2026): 0.13 with `CFG-MENU=0` under `[rows]` in `fps60.ini`, tested by
+the owner on 20 Dec 2026; the player docs tell players to use its latest release with that line (the cause of the
+startup crash with CFG-MENU on: `docs/setup.md`, "Frame rate: the FFX-60fps mod").
 
 ## 5. Before the first tag
 
