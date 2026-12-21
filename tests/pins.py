@@ -768,6 +768,144 @@ check('Get-FfxvrLoadOrder compares trimmed and ordinal, writes back exactly the 
                                 '$out.Insert($at, $Id)', 'foreach ($l in $Lines)'))
       and not re.search(r'\$(t|l)"?\s+-c?(eq|ne)\s', lo_src))
 
+# FFX-60fps's CFG-MENU line in fps60.ini (tools/paths.ps1 Get-FfxvrFps60CfgMenu / Set-FfxvrFps60CfgMenuOff), as a Python
+# copy over the case table in the comment above them (the same table is in tools/selftest-paths.ps1). In a cell, | is
+# CRLF, ~ LF, _ a space, > a tab, ^ a UTF-8 BOM (as ISO-8859-1), (empty) an empty file; = is "unchanged".
+CFGMENU_CASES = [
+    ('[rows]|CFG-MENU=0|', 'off', '='), ('[rows]|CFG-MENU=1|', 'on', '[rows]|CFG-MENU=0|'),
+    ('[rows]|CFG-MENU=2|', 'on', '[rows]|CFG-MENU=0|'), ('[rows]|SMOOTH=1|', 'unset', '[rows]|CFG-MENU=0|SMOOTH=1|'),
+    ('[fps60]|fps=90|', 'unset', '[fps60]|fps=90|[rows]|CFG-MENU=0|'),
+    ('[fps60]~fps=90', 'unset', '[fps60]~fps=90~[rows]~CFG-MENU=0~'),
+    ('^[ROWS]~__cfg-menu_=_0__;off~', 'off', '='), ('>[_rows_]>|CFG-MENU>=>1|', 'on', '>[_rows_]>|CFG-MENU=0|'),
+    ('[rows]|;CFG-MENU=0|#CFG-MENU=0|', 'unset', '[rows]|CFG-MENU=0|;CFG-MENU=0|#CFG-MENU=0|'),
+    ('[rows]|CFG-MENU-SCROLL=0|CFG-MENU=1', 'on', '[rows]|CFG-MENU-SCROLL=0|CFG-MENU=0'),
+    ('[fps60]|CFG-MENU=0|[rows]|SMOOTH=1|', 'unset', '[fps60]|CFG-MENU=0|[rows]|CFG-MENU=0|SMOOTH=1|'),
+    ('[rows]|SMOOTH=1|[fps60]|fps=90|', 'unset', '[rows]|CFG-MENU=0|SMOOTH=1|[fps60]|fps=90|'),
+    ('[rows]|CFG-MENU=off|', 'unset', '[rows]|CFG-MENU=0|'), ('[rows]|CFG-MENU=|', 'unset', '[rows]|CFG-MENU=0|'),
+    ('[rows]|CFG-MENU=0x0|', 'off', '='), ('[rows]|CFG-MENU=08|', 'off', '='), ('[rows]|CFG-MENU=0x10|', 'on', '[rows]|CFG-MENU=0|'),
+    ('[rows]|CFG-MENU="0"|', 'off', '='), ('[rows]|CFG-MENU=1|CFG-MENU=0|', 'on', '[rows]|CFG-MENU=0|CFG-MENU=0|'),
+    ('[rows]~CFG-MENU=1|x=1~', 'on', '[rows]~CFG-MENU=0|x=1~'), ('(empty)', 'unset', '[rows]|CFG-MENU=0|'),
+    ('[rows]', 'unset', '[rows]|CFG-MENU=0'), ('^[rows]|x=1|', 'unset', '^[rows]|CFG-MENU=0|x=1|'),
+]
+
+
+def cfg_text(cell):
+    if cell == '(empty)':
+        return ''
+    return (cell.replace('|', '\r\n').replace('~', '\n').replace('_', ' ').replace('>', '\t')
+            .replace('^', '\u00ef\u00bb\u00bf'))
+
+
+def cfgmenu_get(text):
+    """tools/paths.ps1 Get-FfxvrFps60CfgMenu, line for line: (state, found, value, rows, key_at, rows_at, bodies, eols)."""
+    bodies, eols = [], []
+    for m in re.finditer(r'[^\r\n]*(?:\r\n|\n|\r)|[^\r\n]+', text):
+        body = m.group(0).rstrip('\r\n')
+        bodies.append(body)
+        eols.append(m.group(0)[len(body):])
+    bom = '\u00ef\u00bb\u00bf'
+    rows_at, key_at, value, in_rows = -1, -1, '', False
+    for i, b in enumerate(bodies):
+        if i == 0:
+            b = b.lstrip('\ufeff')
+            if b.startswith(bom):
+                b = b[3:]
+        t = b.strip(' \t')
+        if len(t) == 0 or t[0] in ';#':
+            continue
+        if t[0] == '[':
+            in_rows = False
+            e = t.find(']')
+            if e < 0:
+                e = len(t)
+            name = t[1:e].strip(' \t')
+            if rows_at < 0 and name.upper() == 'ROWS':
+                in_rows, rows_at = True, i
+            continue
+        if not in_rows or key_at >= 0:
+            continue
+        eq = t.find('=')
+        if eq < 1:
+            continue
+        if t[:eq].strip(' \t').upper() == 'CFG-MENU':
+            key_at, value = i, t[eq + 1:].strip(' \t')
+    v = value
+    if len(v) >= 2 and v[0] in '"\'' and v[-1] == v[0]:
+        v = v[1:-1]
+    state = 'unset'
+    if key_at >= 0:
+        n = re.match(r'[+-]?(?:0[xX][0-9A-Fa-f]+|0[0-7]*|[1-9])', v)
+        if n:
+            state = 'off' if re.fullmatch(r'[+-]?0[xX]?0*', n.group(0)) else 'on'
+    return state, key_at >= 0, value, rows_at >= 0, key_at, rows_at, bodies, eols
+
+
+def cfgmenu_set_off(text):
+    """tools/paths.ps1 Set-FfxvrFps60CfgMenuOff, line for line: (text, changed, how)."""
+    state, found, _, rows, key_at, rows_at, b, e = cfgmenu_get(text)
+    if state == 'off':
+        return text, False, 'already'
+    b, e = list(b), list(e)
+    m = re.search(r'\r\n|\n|\r', text)
+    eol = m.group(0) if m else '\r\n'
+    if found:
+        b[key_at] = 'CFG-MENU=0'
+        how = 'changed'
+    elif rows:
+        if e[rows_at] == '':
+            e[rows_at] = eol
+            b.insert(rows_at + 1, 'CFG-MENU=0')
+            e.insert(rows_at + 1, '')
+        else:
+            b.insert(rows_at + 1, 'CFG-MENU=0')
+            e.insert(rows_at + 1, e[rows_at])
+        how = 'added'
+    else:
+        if e and e[-1] == '':
+            e[-1] = eol
+        b += ['[rows]', 'CFG-MENU=0']
+        e += [eol, eol]
+        how = 'section'
+    new = ''.join(x + y for x, y in zip(b, e))
+    return new, new != text, how
+
+
+bad = []
+for cell, want_state, want_out in CFGMENU_CASES:
+    t = cfg_text(cell)
+    st_ = cfgmenu_get(t)[0]
+    out, changed, how = cfgmenu_set_off(t)
+    want = t if want_out == '=' else cfg_text(want_out)
+    if st_ != want_state or out != want or changed != (want_out != '=') or (how == 'already') != (want_state == 'off'):
+        bad.append(f'{cell}: {st_} {out!r} {how}')
+    # a second pass changes nothing, and the bytes outside the one line stay (ISO-8859-1 round trip)
+    if cfgmenu_set_off(out)[1] or cfgmenu_get(out)[0] != 'off' or out.encode('latin-1').decode('latin-1') != out:
+        bad.append(f'{cell}: not off after one pass')
+check(f'fps60.ini CFG-MENU over {len(CFGMENU_CASES)} cases (read as FFX-60fps reads it; set off by changing or adding one line, the rest kept byte for byte)',
+      not bad, '; '.join(bad) or 'ok')
+doc_cfg = set()
+for ln in paths.splitlines():
+    mm = re.match(r'#\s+cfgmenu\s+(\S+)\s+(off|on|unset)\s+(\S+)\s*$', ln)
+    if mm:
+        doc_cfg.add((mm.group(1), mm.group(2), mm.group(3)))
+check('the same CFG-MENU cases are in the comment above Get-FfxvrFps60CfgMenu', doc_cfg == set(CFGMENU_CASES),
+      f'only in pins.py: {sorted(set(CFGMENU_CASES) - doc_cfg)}; only in paths.ps1: {sorted(doc_cfg - set(CFGMENU_CASES))}')
+m = re.search(r"function Get-FfxvrFps60CfgMenu\([^)]*\)\s*\{(.*?)\n\}", paths, re.S)
+cg_src = m.group(1) if m else ''
+m = re.search(r"function Set-FfxvrFps60CfgMenuOff\([^)]*\)\s*\{(.*?)\n\}", paths, re.S)
+cs_src = m.group(1) if m else ''
+check('Get-FfxvrFps60CfgMenu / Set-FfxvrFps60CfgMenuOff are the functions the Python copy follows',
+      all(x in cg_src for x in ("[regex]::Matches($Text, '[^\\r\\n]*(?:\\r\\n|\\n|\\r)|[^\\r\\n]+')", '$bom = -join [char[]](0xEF, 0xBB, 0xBF)',
+                                '$ws = [char[]]" `t"', "if ($t.Length -eq 0 -or $t[0] -eq ';' -or $t[0] -eq '#') { continue }",
+                                "if ($rowsAt -lt 0 -and [string]::Equals($name, 'rows', [StringComparison]::OrdinalIgnoreCase)) { $inRows = $true; $rowsAt = $i }",
+                                "if (-not $inRows -or $keyAt -ge 0) { continue }", "if ($eq -lt 1) { continue }",
+                                "[string]::Equals($t.Substring(0, $eq).Trim($ws), 'CFG-MENU', [StringComparison]::OrdinalIgnoreCase)",
+                                "[regex]::Match($v, '^[+-]?(?:0[xX][0-9A-Fa-f]+|0[0-7]*|[1-9])')", "[regex]::IsMatch($n.Value, '^[+-]?0[xX]?0*$')"))
+      and all(x in cs_src for x in ("if ($r.State -eq 'off') { return [pscustomobject]@{ Text = $Text; Changed = $false; How = 'already' } }",
+                                    "$line = 'CFG-MENU=0'", '$b[$r.KeyAt] = $line', '$b.Insert($at + 1, $line); $e.Insert($at + 1, $e[$at])',
+                                    "$b.Add('[rows]'); $e.Add($eol); $b.Add($line); $e.Add($eol)", 'Changed = ($new -cne $Text)'))
+      and "Text = [Text.Encoding]::GetEncoding(28591).GetString($bytes); Utf16 = $false" in paths)
+
 check('install-fahrenheit (it empties bin\\): both of its "is it closed" checks include Fahrenheit\'s mod manager and its launcher fhstart',
       read('tools/install-fahrenheit.ps1').count("Assert-FfxvrGameClosed 'Fahrenheit''s files' $closed") == 2
       and "$closed = @($FfxvrModExes) + 'fhstart'" in read('tools/install-fahrenheit.ps1')
@@ -792,13 +930,15 @@ for inst, vers_, want in re.findall(r"@\((\$null|\d), (\$null|'[\d.]+'), '(missi
 st_lo = {(a, b, c, d == 'yes', e == 'yes') for a, b, c, d, e in
          re.findall(r"@\('(add|remove|before)', '([^']*)', '([^']*)', '(yes|no)', '(yes|no)'\)", st)}
 st_path = {(a, b == 'yes') for a, b in re.findall(r"@\('([^']*)', '(yes|no)'\)", st)}
+st_cfg = set(re.findall(r"@\('([^']*)', '(off|on|unset)', '([^']*)'\)", st))
 diff = []
 for name, got, want in (('the version policy', st_verdict, set(VERDICT_CASES)), ('Visual C++', st_vc, set(VC_CASES)),
-                        ('the load order', st_lo, set(LOADORDER_CASES)), ('full path', st_path, set(FULLPATH_CASES))):
+                        ('the load order', st_lo, set(LOADORDER_CASES)), ('full path', st_path, set(FULLPATH_CASES)),
+                        ('CFG-MENU', st_cfg, set(CFGMENU_CASES))):
     if got != want:
         diff.append(f'{name}: only in selftest {sorted(map(str, got - want))}, only in pins.py {sorted(map(str, want - got))}')
-check('tools/selftest-paths.ps1 runs the same four case tables as pins.py', not diff, '; '.join(diff) or
-      f'{len(st_verdict)} + {len(st_vc)} + {len(st_lo)} + {len(st_path)} cases')
+check('tools/selftest-paths.ps1 runs the same five case tables as pins.py', not diff, '; '.join(diff) or
+      f'{len(st_verdict)} + {len(st_vc)} + {len(st_lo)} + {len(st_path)} + {len(st_cfg)} cases')
 st_code = ps_code(st)
 check('selftest-paths.ps1 is read-only: it writes, deletes, installs and downloads nothing, and puts FFXVR_FH_DIR back',
       re.search(r'(?i)\b(Set-Content|Add-Content|Out-File|New-Item|Remove-Item|Copy-Item|Move-Item|Rename-Item|Set-ItemProperty|New-ItemProperty|'

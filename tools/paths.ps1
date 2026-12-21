@@ -743,6 +743,136 @@ function Get-FfxvrLoadOrder([string[]]$Lines, [string]$Id, [switch]$Remove, [str
     return [pscustomobject]@{ Lines = $out.ToArray(); Had = $had; Changed = $changed; Blank = $blank; Untidy = $untidy }
 }
 
+# FFX-60fps's CFG-MENU row (its own rows in the game's Config page) in fps60.ini, the file next to FFX.exe. With the row
+# on (FFX-60fps's default in every version, and the shipped fps60.ini has no CFG-MENU line), FFX-60fps 0.5 and later
+# install it from their own startup thread and read the game's text language there; under Fahrenheit that happens
+# before the game itself has started (Fahrenheit holds the game's entry point while it loads .NET and the mods), which
+# leaves the game's logger broken, and the game closes at startup (0xC0000005). CFG-MENU=0 under [rows] avoids it; what
+# goes is FFX-60fps's rows in the Config page (its settings stay in fps60.ini). FFX VR is not in that path.
+# FFX-60fps reads the file with GetPrivateProfileString, and these two read it the same way: the first [rows] section
+# (any letter case, spaces or tabs around the name), its first CFG-MENU key (any letter case, spaces or tabs around it;
+# CFG-MENU-SCROLL and the like are other keys); a line that starts with ; or # is a comment; quotes around the value go;
+# the value is a number as C's strtol(base 0) reads it (0, 00, 0x0, -0 are 0; "0 ; off" is 0 too); no line, an empty
+# value or one that is not a number is the default, on. CRLF, LF or CR line ends, and a BOM before the first line.
+# $Text is the file's bytes as ISO-8859-1 (one char a byte: Read-FfxvrFps60Ini), so a change is written back byte for
+# byte (WriteAllBytes with the same encoding): only the one line changes or is added, everything else stays as it was.
+#   Get-FfxvrFps60CfgMenu $Text      -> State (off | on | unset: no line, or a value that is not a number), Found (a
+#                                       CFG-MENU line in [rows]), Value (as written), Rows (a [rows] section), and the
+#                                       lines (Bodies, Eols) with KeyAt / RowsAt (-1: none), for the next one
+#   Set-FfxvrFps60CfgMenuOff $Text   -> Text, Changed, How: already (off: the text as it was) | changed (that line
+#                                       becomes exactly CFG-MENU=0, its line end kept) | added (a CFG-MENU=0 line right
+#                                       after the [rows] line) | section ([rows] and CFG-MENU=0 at the end). A new line
+#                                       ends like the line before it, else like the file's first line, else CRLF.
+# The cases tools\selftest-paths.ps1 runs, and tests\pins.py through its Python copy (keep the three in step). In the
+# text | is CRLF, ~ is LF, _ a space, > a tab, ^ a UTF-8 BOM; (empty) is an empty file; = is "unchanged":
+#   cfgmenu  [rows]|CFG-MENU=0|                  off    =
+#   cfgmenu  [rows]|CFG-MENU=1|                  on     [rows]|CFG-MENU=0|
+#   cfgmenu  [rows]|CFG-MENU=2|                  on     [rows]|CFG-MENU=0|
+#   cfgmenu  [rows]|SMOOTH=1|                    unset  [rows]|CFG-MENU=0|SMOOTH=1|
+#   cfgmenu  [fps60]|fps=90|                     unset  [fps60]|fps=90|[rows]|CFG-MENU=0|
+#   cfgmenu  [fps60]~fps=90                      unset  [fps60]~fps=90~[rows]~CFG-MENU=0~
+#   cfgmenu  ^[ROWS]~__cfg-menu_=_0__;off~       off    =
+#   cfgmenu  >[_rows_]>|CFG-MENU>=>1|            on     >[_rows_]>|CFG-MENU=0|
+#   cfgmenu  [rows]|;CFG-MENU=0|#CFG-MENU=0|     unset  [rows]|CFG-MENU=0|;CFG-MENU=0|#CFG-MENU=0|
+#   cfgmenu  [rows]|CFG-MENU-SCROLL=0|CFG-MENU=1 on     [rows]|CFG-MENU-SCROLL=0|CFG-MENU=0
+#   cfgmenu  [fps60]|CFG-MENU=0|[rows]|SMOOTH=1| unset  [fps60]|CFG-MENU=0|[rows]|CFG-MENU=0|SMOOTH=1|
+#   cfgmenu  [rows]|SMOOTH=1|[fps60]|fps=90|     unset  [rows]|CFG-MENU=0|SMOOTH=1|[fps60]|fps=90|
+#   cfgmenu  [rows]|CFG-MENU=off|                unset  [rows]|CFG-MENU=0|
+#   cfgmenu  [rows]|CFG-MENU=|                   unset  [rows]|CFG-MENU=0|
+#   cfgmenu  [rows]|CFG-MENU=0x0|                off    =
+#   cfgmenu  [rows]|CFG-MENU=08|                 off    =
+#   cfgmenu  [rows]|CFG-MENU=0x10|               on     [rows]|CFG-MENU=0|
+#   cfgmenu  [rows]|CFG-MENU="0"|                off    =
+#   cfgmenu  [rows]|CFG-MENU=1|CFG-MENU=0|       on     [rows]|CFG-MENU=0|CFG-MENU=0|
+#   cfgmenu  [rows]~CFG-MENU=1|x=1~              on     [rows]~CFG-MENU=0|x=1~
+#   cfgmenu  (empty)                             unset  [rows]|CFG-MENU=0|
+#   cfgmenu  [rows]                              unset  [rows]|CFG-MENU=0
+#   cfgmenu  ^[rows]|x=1|                        unset  ^[rows]|CFG-MENU=0|x=1|
+function Get-FfxvrFps60CfgMenu([string]$Text) {
+    $bodies = New-Object System.Collections.Generic.List[string]
+    $eols = New-Object System.Collections.Generic.List[string]
+    foreach ($m in [regex]::Matches($Text, '[^\r\n]*(?:\r\n|\n|\r)|[^\r\n]+')) {
+        $body = $m.Value.TrimEnd([char[]]"`r`n")
+        $bodies.Add($body); $eols.Add($m.Value.Substring($body.Length))
+    }
+    $bom = -join [char[]](0xEF, 0xBB, 0xBF)   # a UTF-8 BOM read as ISO-8859-1
+    $ws = [char[]]" `t"
+    $rowsAt = -1; $keyAt = -1; $value = ''; $inRows = $false
+    for ($i = 0; $i -lt $bodies.Count; $i++) {
+        $b = $bodies[$i]
+        if ($i -eq 0) {
+            $b = $b.TrimStart([char]0xFEFF)
+            if ($b.StartsWith($bom, [StringComparison]::Ordinal)) { $b = $b.Substring(3) }
+        }
+        $t = $b.Trim($ws)
+        if ($t.Length -eq 0 -or $t[0] -eq ';' -or $t[0] -eq '#') { continue }
+        if ($t[0] -eq '[') {
+            $inRows = $false
+            $e = $t.IndexOf(']'); if ($e -lt 0) { $e = $t.Length }
+            $name = $t.Substring(1, $e - 1).Trim($ws)
+            if ($rowsAt -lt 0 -and [string]::Equals($name, 'rows', [StringComparison]::OrdinalIgnoreCase)) { $inRows = $true; $rowsAt = $i }
+            continue
+        }
+        if (-not $inRows -or $keyAt -ge 0) { continue }
+        $eq = $t.IndexOf('=')
+        if ($eq -lt 1) { continue }
+        if ([string]::Equals($t.Substring(0, $eq).Trim($ws), 'CFG-MENU', [StringComparison]::OrdinalIgnoreCase)) {
+            $keyAt = $i; $value = $t.Substring($eq + 1).Trim($ws)
+        }
+    }
+    $v = $value
+    if ($v.Length -ge 2 -and ($v[0] -eq '"' -or $v[0] -eq "'") -and $v[$v.Length - 1] -eq $v[0]) { $v = $v.Substring(1, $v.Length - 2) }
+    $state = 'unset'
+    if ($keyAt -ge 0) {
+        $n = [regex]::Match($v, '^[+-]?(?:0[xX][0-9A-Fa-f]+|0[0-7]*|[1-9])')
+        if ($n.Success) {
+            $state = 'on'
+            if ([regex]::IsMatch($n.Value, '^[+-]?0[xX]?0*$')) { $state = 'off' }
+        }
+    }
+    return [pscustomobject]@{ State = $state; Found = ($keyAt -ge 0); Value = $value; Rows = ($rowsAt -ge 0); KeyAt = $keyAt; RowsAt = $rowsAt
+                              Bodies = $bodies.ToArray(); Eols = $eols.ToArray() }
+}
+function Set-FfxvrFps60CfgMenuOff([string]$Text) {
+    $r = Get-FfxvrFps60CfgMenu $Text
+    if ($r.State -eq 'off') { return [pscustomobject]@{ Text = $Text; Changed = $false; How = 'already' } }
+    $b = New-Object System.Collections.Generic.List[string]
+    $e = New-Object System.Collections.Generic.List[string]
+    foreach ($x in $r.Bodies) { $b.Add($x) }
+    foreach ($x in $r.Eols) { $e.Add($x) }
+    $eol = "`r`n"
+    $m = [regex]::Match($Text, '\r\n|\n|\r')
+    if ($m.Success) { $eol = $m.Value }
+    $line = 'CFG-MENU=0'
+    if ($r.Found) {
+        $b[$r.KeyAt] = $line
+        $how = 'changed'
+    } elseif ($r.Rows) {
+        $at = $r.RowsAt
+        if ($e[$at] -eq '') { $e[$at] = $eol; $b.Insert($at + 1, $line); $e.Insert($at + 1, '') }   # [rows] was the last line, with no line end
+        else { $b.Insert($at + 1, $line); $e.Insert($at + 1, $e[$at]) }
+        $how = 'added'
+    } else {
+        if ($e.Count -gt 0 -and $e[$e.Count - 1] -eq '') { $e[$e.Count - 1] = $eol }
+        $b.Add('[rows]'); $e.Add($eol); $b.Add($line); $e.Add($eol)
+        $how = 'section'
+    }
+    $sb = New-Object System.Text.StringBuilder
+    for ($i = 0; $i -lt $b.Count; $i++) { [void]$sb.Append($b[$i]); [void]$sb.Append($e[$i]) }
+    $new = $sb.ToString()
+    return [pscustomobject]@{ Text = $new; Changed = ($new -cne $Text); How = $how }
+}
+# fps60.ini's text for the two above: @{ Text; Utf16; Error }. ISO-8859-1 (one char a byte: written back byte for byte),
+# or, for a file that starts with a UTF-16 BOM, its decoded text with Utf16 set (read, never edited: the editors refuse
+# it). Error (and Text $null) when the file cannot be read.
+function Read-FfxvrFps60Ini([string]$Path) {
+    try { $bytes = [IO.File]::ReadAllBytes($Path) }
+    catch { return [pscustomobject]@{ Text = $null; Utf16 = $false; Error = "$($_.Exception.Message)" } }
+    if ($bytes.Length -ge 2 -and $bytes[0] -eq 0xFF -and $bytes[1] -eq 0xFE) { return [pscustomobject]@{ Text = [Text.Encoding]::Unicode.GetString($bytes, 2, $bytes.Length - 2); Utf16 = $true; Error = '' } }
+    if ($bytes.Length -ge 2 -and $bytes[0] -eq 0xFE -and $bytes[1] -eq 0xFF) { return [pscustomobject]@{ Text = [Text.Encoding]::BigEndianUnicode.GetString($bytes, 2, $bytes.Length - 2); Utf16 = $true; Error = '' } }
+    return [pscustomobject]@{ Text = [Text.Encoding]::GetEncoding(28591).GetString($bytes); Utf16 = $false; Error = '' }
+}
+
 # Stop with a clear message when this user can't write to $Dir (or, if it doesn't exist yet, to
 # its nearest existing parent).
 function Assert-FfxvrWritable([string]$Dir) {

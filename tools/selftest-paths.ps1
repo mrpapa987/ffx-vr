@@ -8,6 +8,7 @@
 #   - the Fahrenheit version policy            Get-FfxvrFhVerdict
 #   - the Visual C++ version comparison        Get-FfxvrVcState
 #   - the load order's lines                   Get-FfxvrLoadOrder
+#   - FFX-60fps's CFG-MENU line in fps60.ini   Get-FfxvrFps60CfgMenu, Set-FfxvrFps60CfgMenuOff (on text only: no file)
 #   - a session logs folder's name as a time   Get-FfxvrLogSessionTime (Fahrenheit's logs\<yyyyMMdd_HHmmss>\)
 #   - "is this override a full path"           Test-FfxvrFullPath, and Find-FfxvrFh with a wrong FFXVR_FH_DIR (set for
 #                                              this process only, and put back)
@@ -126,6 +127,49 @@ try {
         $shown = '(no lines)'
         if ($c[1] -ne '') { $shown = $c[1] }
         Test-StCase ($c[0] + ' ' + $shown) $got ($c[2] + ' Had ' + $c[3] + ' Changed ' + $c[4])
+    }
+
+    # ---------------------------------------------------------------- FFX-60fps's CFG-MENU line in fps60.ini
+    # Each case: the file's text, the state read, the text after Set-FfxvrFps60CfgMenuOff (= unchanged). | is CRLF, ~ LF,
+    # _ a space, > a tab, ^ a UTF-8 BOM (as ISO-8859-1), (empty) an empty file.
+    Write-Host ''
+    Write-Host '[Get-FfxvrFps60CfgMenu / Set-FfxvrFps60CfgMenuOff: CFG-MENU in fps60.ini (| CRLF, ~ LF, _ a space, > a tab, ^ a BOM)]'
+    $cfgCases = @(
+        @('[rows]|CFG-MENU=0|', 'off', '='),
+        @('[rows]|CFG-MENU=1|', 'on', '[rows]|CFG-MENU=0|'),
+        @('[rows]|CFG-MENU=2|', 'on', '[rows]|CFG-MENU=0|'),
+        @('[rows]|SMOOTH=1|', 'unset', '[rows]|CFG-MENU=0|SMOOTH=1|'),
+        @('[fps60]|fps=90|', 'unset', '[fps60]|fps=90|[rows]|CFG-MENU=0|'),
+        @('[fps60]~fps=90', 'unset', '[fps60]~fps=90~[rows]~CFG-MENU=0~'),
+        @('^[ROWS]~__cfg-menu_=_0__;off~', 'off', '='),
+        @('>[_rows_]>|CFG-MENU>=>1|', 'on', '>[_rows_]>|CFG-MENU=0|'),
+        @('[rows]|;CFG-MENU=0|#CFG-MENU=0|', 'unset', '[rows]|CFG-MENU=0|;CFG-MENU=0|#CFG-MENU=0|'),
+        @('[rows]|CFG-MENU-SCROLL=0|CFG-MENU=1', 'on', '[rows]|CFG-MENU-SCROLL=0|CFG-MENU=0'),
+        @('[fps60]|CFG-MENU=0|[rows]|SMOOTH=1|', 'unset', '[fps60]|CFG-MENU=0|[rows]|CFG-MENU=0|SMOOTH=1|'),
+        @('[rows]|SMOOTH=1|[fps60]|fps=90|', 'unset', '[rows]|CFG-MENU=0|SMOOTH=1|[fps60]|fps=90|'),
+        @('[rows]|CFG-MENU=off|', 'unset', '[rows]|CFG-MENU=0|'),
+        @('[rows]|CFG-MENU=|', 'unset', '[rows]|CFG-MENU=0|'),
+        @('[rows]|CFG-MENU=0x0|', 'off', '='),
+        @('[rows]|CFG-MENU=08|', 'off', '='),
+        @('[rows]|CFG-MENU=0x10|', 'on', '[rows]|CFG-MENU=0|'),
+        @('[rows]|CFG-MENU="0"|', 'off', '='),
+        @('[rows]|CFG-MENU=1|CFG-MENU=0|', 'on', '[rows]|CFG-MENU=0|CFG-MENU=0|'),
+        @('[rows]~CFG-MENU=1|x=1~', 'on', '[rows]~CFG-MENU=0|x=1~'),
+        @('(empty)', 'unset', '[rows]|CFG-MENU=0|'),
+        @('[rows]', 'unset', '[rows]|CFG-MENU=0'),
+        @('^[rows]|x=1|', 'unset', '^[rows]|CFG-MENU=0|x=1|')
+    )
+    $stBom = -join [char[]](0xEF, 0xBB, 0xBF)
+    foreach ($c in $cfgCases) {
+        $t = ''
+        if ($c[0] -ne '(empty)') { $t = $c[0].Replace('|', "`r`n").Replace('~', "`n").Replace('_', ' ').Replace('>', "`t").Replace('^', $stBom) }
+        $st = (Get-FfxvrFps60CfgMenu $t).State
+        $s = Set-FfxvrFps60CfgMenuOff $t
+        $shown = '='
+        if ($s.Changed) { $shown = $s.Text.Replace("`r`n", '|').Replace("`n", '~').Replace(' ', '_').Replace("`t", '>').Replace($stBom, '^') }
+        $again = Set-FfxvrFps60CfgMenuOff $s.Text   # a second pass changes nothing
+        if ($again.Changed -or (Get-FfxvrFps60CfgMenu $s.Text).State -ne 'off') { $shown += ' (not off after one pass)' }
+        Test-StCase $c[0] ($st + ' ' + $shown) ($c[1] + ' ' + $c[2])
     }
 
     # ---------------------------------------------------------------- a session logs folder's name (0.2.0-alpha.1)
