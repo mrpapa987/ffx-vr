@@ -241,7 +241,8 @@ Other controllers on SteamVR get SteamVR's own remapping of the Quest layout.
 
 FFX VR runs as the Fahrenheit mod `ffxvr`. Besides its Fahrenheit hooks, it patches some of the game's code and
 Direct3D 11 directly: 23 changes (call sites, a few branches, two function entries, three import slots, five Direct3D 11
-vtable slots), each checked against the bytes it expects and left alone if another mod changed them.
+vtable slots and, for developers only, one ntdll entry). Each code patch is checked against the bytes it expects and left
+alone if another mod changed them; the import and vtable slots are chained (whatever they held is still called).
 [docs/native-patches.md](docs/native-patches.md) lists every one: the address, the bytes before and after, when it is
 written, and the setting that turns it off (the culling ones: F8 > View > Graphics & performance, `cull_dist` and
 `cull_scene`; the overdrive ones: F8 > Overdrives, the "Hide the game's ..." boxes). To run without any of them, take

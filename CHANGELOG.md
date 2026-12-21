@@ -56,7 +56,6 @@ FFX-60fps no longer has to be an older version: use its latest release, with one
   0x663CC0 / 0x663A30 keep `push ebp; mov ebp, esp` and jump from +3 to a stub (`pop ebp; mov al,1; ret 4`) instead of
   `mov al,1; ret 4` over the entry. `tests/codepatch` (run by `tests/odsword/run.sh`) checks the helpers, the rule on the
   bytes, and the real patch code behind Windows stand-ins. No ABI change.
-
 - **`ffxvr_native.pdb` ships** (Fahrenheit's distribution guide). The compiler maps the repository to `/_/`
   (`/pathmap`); `tools\build-mod.ps1` builds the native project through a drive letter of its own (`subst`, removed after
   the build), because MSVC's linker writes its working folder and command line into the pdb and cannot map them; no
