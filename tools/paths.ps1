@@ -758,7 +758,8 @@ function Get-FfxvrGameProcess([string[]]$Names = @('FFX', 'fhstage0')) {
 
 # The game, Fahrenheit's stage 0 and Fahrenheit's mod manager: what must be closed while a tool changes the mods folder or
 # the load order. The manager (fhmodmgr.exe, Fahrenheit 1.0) writes mods\loadorder again when Play is pressed in it, from the
-# list it read when it started, so a mod installed while it is open would lose its line.
+# list it read when it started, so a mod installed while it is open would lose its line. Its Mods > Refresh Installed Mods
+# (Fahrenheit 1.0.0 src\modmgr\src\ui\menu.cs) reads mods\ and the load order again: the refusal below says to use it.
 $FfxvrModExes = @('FFX', 'fhstage0', 'fhmodmgr')
 
 # Stop with a clear message while the game runs (or, when $Names has them, Fahrenheit's mod manager fhmodmgr or its
@@ -779,6 +780,8 @@ function Assert-FfxvrGameClosed([string]$What = 'its files', [string[]]$Names = 
         Write-Host ('Fahrenheit''s mod manager or its launcher is open (' + (($m | ForEach-Object { "$_.exe" }) -join ', ') + '). Close it first: it runs from')
         Write-Host 'Fahrenheit''s folder, and when you press Play in the manager, it writes the load order again from the list it read when'
         Write-Host 'it started (a change made here would be lost). Nothing was changed.'
+        Write-Host 'If you use the manager after this tool has run: choose Mods > Refresh Installed Mods in it before you press Play,'
+        Write-Host 'so that it reads the mods as they are now (on Play it leaves out of the load order a mod it has not seen).'
     }
     exit 1
 }

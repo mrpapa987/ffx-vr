@@ -161,10 +161,15 @@ there, show the Fahrenheit version they found, and name these mistakes.
 ### Fahrenheit's mod manager
 
 Fahrenheit 1.0 has its own launcher, `fhstart.exe`, which opens its mod manager. You do not need either for FFX VR:
-`Install.cmd` installs the mod and `Play.cmd` starts the game. If you use the manager:
+`Install.cmd` installs the mod and `Play.cmd` starts the game. `Play.cmd` starts it exactly as the manager's Play does
+(Fahrenheit's stage 0, `fhstage0.exe`, from `fahrenheit\bin` with the game's full path) and adds the log collection. The
+manager's Play works too, and FFX VR loads the same way, but then the logs are not collected and zipped for you. If you
+use the manager:
 
 - **Close it before you run `Install.cmd`.** When you press Play in it, it writes the load order again from the list it
   read when it started, so a mod installed meanwhile would be dropped. `Install.cmd` does not run while it is open.
+  After an install, a manager that is open (or was left open) must read the mods again: choose
+  *Mods > Refresh Installed Mods* in it before you press Play.
 - It can install FFX VR too: *Mods > Install Mod*, then pick `mod\ffxvr\ffxvr.manifest.json` in this folder, or the
   release's separate **`ffxvr.zip`** (the mod folder alone, made for the manager). That is how Fahrenheit installs any
   mod, but we have not tested it: it only copies the mod's files and runs none of our checks (the .NET 11 and Visual C++
@@ -236,7 +241,8 @@ It finds the game through Steam, checks the list in section 1, copies the mod in
   (section 3) and asks "Set CFG-MENU=0 in fps60.ini now? [y/N]". Only on `y` does it copy `fps60.ini` to
   `fps60.ini.ffxvr-bak` (once) and change or add that one line under `[rows]`; the rest of the file stays as it was. For a
   script: `install-mod.ps1 -SetFps60CfgMenuOff` is that yes. With `-NonInteractive` alone it only prints the advice.
-- **It does not run while** the game or Fahrenheit's mod manager is open: close them first.
+- **It does not run while** the game or Fahrenheit's mod manager is open: close them first (and if you open the manager
+  after the install, choose *Mods > Refresh Installed Mods* in it before Play: section 2).
 - It never deletes or replaces Fahrenheit's own files.
 
 It ends with the same list `Check setup.cmd` prints: fix the **FAIL** lines; the **WARN** lines matter if
@@ -533,7 +539,7 @@ fix, and saves its output in `logs\setup-check-*.txt` for a bug report. It chang
 | No F8 overlay | The mod didn't load: run `Check setup.cmd` (the .NET 11 x86 runtime, the Visual C++ Redistributable x86, the load order, the "Hooks" line), then `Install.cmd` again. If RivaTuner (RTSS, also MSI Afterburner's overlay) or Special K is running, close it and try again. |
 | RivaTuner (RTSS, also MSI Afterburner's overlay) is running: no F7 screen, no save or load screen, no F8 window | Fahrenheit needs one RivaTuner setting: *Setup* > *General* > *Compatibility properties* > **Use Microsoft Detours API hooking**, on. Without it Fahrenheit's screens do not show. Still wrong? Close RivaTuner and try again. |
 | Special K is running | Turn its crash handler off for the game (`UseCrashHandler`, in SKIF or the game's Special K settings), as Fahrenheit asks. Even so, Fahrenheit may write crash logs for errors that are not crashes while Special K runs: say that you use it in a bug report. Use the current Special K, not the old UnX mod for this game (no longer supported). |
-| FFX VR is gone after using Fahrenheit's mod manager | The manager wrote the load order without `ffxvr` (it was open while you installed). Close it and run `Install.cmd` again. |
+| FFX VR is gone after using Fahrenheit's mod manager | The manager wrote the load order without `ffxvr` (it was open while you installed). Close it and run `Install.cmd` again. Next time, after an install choose *Mods > Refresh Installed Mods* in the manager before you press Play. |
 | The game freezes for up to a minute, then goes on or closes | Fahrenheit is writing a crash report (below). Wait for it. |
 | Fahrenheit's launcher (`fhstart.exe`) shows an error box | It needs the x64 .NET 11 runtime and the x64 Visual C++ Redistributable (section 1). `Play.cmd` does not need them. |
 | Black for a few seconds at some scene changes | The headset should now keep showing the last picture (head-tracked) while the game loads. If it still goes black, send the logs: the `sr:` lines in `ffxvr_diag.log` say why. |

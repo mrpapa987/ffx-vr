@@ -141,13 +141,18 @@ Your settings move by themselves at the first start (from `ffxvr.ini` into Fahre
 
 **F7 and F8.** F8 is FFX VR's menu. F7 opens Fahrenheit's own settings screen (FFX-60fps uses F7 too).
 
-**Fahrenheit's mod manager** (new in Fahrenheit 1.0, opened by its `fhstart.exe`) is not needed. If you use it, each
+**Fahrenheit's mod manager** (new in Fahrenheit 1.0, opened by its `fhstart.exe`) is not needed. `Play.cmd` starts the
+game exactly as the manager's Play does (Fahrenheit's stage 0, `fhstage0.exe`, from `fahrenheit\bin` with the game's full
+path) and adds the log collection. The launcher or the manager can start the game instead, and FFX VR loads the same
+way, but then the logs are not collected and zipped for you. If you use the manager, each
 release also has **`ffxvr.zip`**: the mod folder alone, in the layout the manager installs (*Mods > Install Mod*, pick
 the zip; or pick `mod\ffxvr\ffxvr.manifest.json` in the extracted release folder). The manager only copies the files:
 it skips everything `Install.cmd` checks and offers (the .NET 11 and Visual C++ x86 runtimes, the Fahrenheit version,
 the OpenXR runtime), and the tools are not in that zip. So take the main zip as well, double-click its
 `Check setup.cmd` (it only reads) and start VR with its `Play.cmd`, which collects the logs. It is not the tested way.
-Close the manager before you run `Install.cmd`.
+Close the manager before you run `Install.cmd`. After an install, a manager that is open (or was left open) must read
+the mods again: *Mods > Refresh Installed Mods*, before you press Play. On Play it writes the load order from the list
+it last read, and leaves out a mod it has not seen.
 
 **Crash logs.** Fahrenheit 1.0 writes `<game folder>\fahrenheit\crash\*.log` and `*.dmp`. One can appear without a
 crash. They contain your Windows user name: look at a `.log` before you post it publicly, and send a `.dmp` only

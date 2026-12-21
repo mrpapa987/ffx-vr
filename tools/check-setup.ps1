@@ -357,7 +357,7 @@ function Invoke-FfxvrSetupCheck {
     } elseif ($progs.Count -gt 0) { Add-CsResult PASS 'Run as admin' 'FFX.exe and Fahrenheit are not set to run as administrator' }
     # Fahrenheit's mod manager (1.0) writes mods\loadorder again when Play is pressed in it, from the list it read when it
     # started: Install.cmd refuses while it is open.
-    if ($procs -contains 'fhmodmgr') { Add-CsResult WARN 'Mod manager' 'Fahrenheit''s mod manager (fhmodmgr.exe) is open' 'close it before you run Install.cmd: when you press Play in it, it writes the load order again from the list it read when it started' }
+    if ($procs -contains 'fhmodmgr') { Add-CsResult WARN 'Mod manager' 'Fahrenheit''s mod manager (fhmodmgr.exe) is open' 'close it before you run Install.cmd: when you press Play in it, it writes the load order again from the list it read when it started. If you use it after an install: Mods > Refresh Installed Mods in it before Play' }
 
     # -------- what Fahrenheit 1.0 needs installed (paths.ps1 Get-FfxvrPrereqs, as install-mod.ps1 looks)
     Write-CsSection '.NET and Visual C++'

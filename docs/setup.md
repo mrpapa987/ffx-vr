@@ -33,9 +33,15 @@ configuration (16 October 2026, on a source build of Fahrenheit) is in "History"
   and mods are kept (they are in the folders next to `bin`). `Install.cmd` deletes nothing of Fahrenheit's.
 - **Fahrenheit's mod manager** (`bin\fhmodmgr.exe`, opened by `fhstart.exe`). It lists the mods in `mods\` and takes
   those named in `mods\loadorder` as enabled. When Play is pressed in it, it writes `loadorder` again from the list it
-  read when it started. So `Install.cmd` (and `build-mod.ps1`, `install-texture-pack.ps1`) refuse to run while it is
-  open. It can install FFX VR itself (*Mods > Install Mod*, pick `ffxvr.manifest.json`): that copies the mod folder,
-  without our checks. Not the tested path. `Play.cmd` stays the way to start VR: it collects the logs.
+  read when it started; its *Mods > Refresh Installed Mods* reads `mods\` and `loadorder` again. So `Install.cmd` (and
+  `build-mod.ps1`, `install-texture-pack.ps1`) refuse to run while it is open, and say to use Refresh before Play in a
+  manager opened (or left open) after an install. It can install FFX VR itself (*Mods > Install Mod*, pick
+  `ffxvr.manifest.json`): that copies the mod folder, without our checks. Not the tested path.
+- **Starting the game.** `Play.cmd` (`tools\run-ffx.ps1`) starts it exactly as the manager's Play does: `fhstage0.exe`
+  from `<fahrenheit>\bin`, with the game's full path as its one argument (Fahrenheit's `guide-install.md`, "To launch
+  manually"; the manager's `src/modmgr/src/ui/menu.cs`), and adds the transcript, the exit code and the log
+  collection. The launcher or the manager can start it instead, and FFX VR loads the same way, but then the logs are not
+  collected and zipped for you.
 - **Keys.** F7 opens Fahrenheit's settings screen (FFX-60fps uses F7 for its own menu too). F8 is FFX VR's.
 - **Crash logs.** Stage 0 writes `<fahrenheit>\crash\<time>.log` and `.dmp`: for a crash, and also for any access
   violation or C++ exception that was then handled (the game can look frozen for 20 to 60 seconds while symbols are
