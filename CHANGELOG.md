@@ -23,6 +23,8 @@ FFX-60fps no longer has to be an older version: use its latest release, with one
 - **`Check setup.cmd`** checks the line: PASS when CFG-MENU is off, WARN when it is on or not set, with the fix. Its
   advice for a crash in FFX-60fps names `CFG-MENU=0` first.
 - **`tools\game-settings.ps1 -Profile vr -Fps 90`** sets `CFG-MENU=0` too; `-Profile flat` keeps it off.
+- **`Check setup.cmd` no longer warns about V-Sync when it is already off.** The game writes `VSync=Off`, which the
+  check did not count as off.
 
 ### For developers
 

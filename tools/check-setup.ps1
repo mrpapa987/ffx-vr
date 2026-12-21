@@ -608,8 +608,10 @@ function Invoke-FfxvrSetupCheck {
         if ($null -eq $g) { Add-CsResult WARN 'GameSetting.ini' 'not readable' 'close the game and its launcher, then check again' }
         else {
             $vs = if ($g.ContainsKey('vsync')) { $g['vsync'] } else { '' }
-            if ($fpsVal -gt 60 -and $vs -ne '0') { Add-CsResult WARN 'V-Sync' "VSync=$vs with FFX-60fps at fps=$fpsVal" "set the game's V-Sync off (its Config page, or VSync=0 in GameSetting.ini; the headset paces the frames)" }
-            elseif ($vs -eq '0') { Add-CsResult PASS 'V-Sync' 'off' }
+            # The game writes VSync=Off / On; Off, 0 and False all count as off.
+            $vsOff = @('0', 'off', 'false') -contains ([string]$vs).Trim().ToLowerInvariant()
+            if ($fpsVal -gt 60 -and -not $vsOff) { Add-CsResult WARN 'V-Sync' "VSync=$vs with FFX-60fps at fps=$fpsVal" "set the game's V-Sync off (its Config page, or VSync=Off in GameSetting.ini; the headset paces the frames)" }
+            elseif ($vsOff) { Add-CsResult PASS 'V-Sync' "off (VSync=$vs)" }
             else { Add-CsResult INFO 'V-Sync' "VSync=$vs (turn it off when FFX-60fps runs above 60)" }
             $res = if ($g.ContainsKey('resolution')) { $g['resolution'] } else { '' }
             $sm = if ($g.ContainsKey('screenmode')) { $g['screenmode'] } else { '' }
