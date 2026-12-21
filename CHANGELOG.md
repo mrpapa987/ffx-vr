@@ -36,8 +36,26 @@ FFX-60fps no longer has to be an older version: use its latest release, with one
   `<game folder>\fahrenheit\state\global\ffxvr\`.** `install-mod.ps1 -Uninstall -Purge` no longer deletes a hand pack of
   yours that is still in the mod folder. An older FFX VR does not look in the new place: going back to 0.2.0-alpha.1,
   move `hands\<your pack>\` and `fmvdepth\` back into the mod folder yourself, with the game closed.
+- **Fahrenheit's mod manager: Refresh before Play.** When `Install.cmd` refuses because the manager is open, it now also
+  says: after the install, choose *Mods > Refresh Installed Mods* in the manager before you press Play (on Play it writes
+  the load order from its own list and leaves out a mod it has not seen). `Check setup.cmd` and the READMEs say it too,
+  and that `Play.cmd` starts the game exactly as the manager's Play does, plus the log collection.
+- **"Never hide distant characters" and "Draw the whole scene" switch on and off safely while you play.** Their code
+  patches were written byte by byte while the game could be running that very code; each is now one atomic write that
+  leaves no thread in the middle of an instruction, on or off. Nothing else changes.
 
 ### For developers
+
+- **Every place FFX VR patches outside Fahrenheit's hooks is documented** in `docs/native-patches.md` (23 changes, 29
+  places: the address, the bytes before and after, when and from which thread, whether it is undone, the setting that
+  turns it off, and what Fahrenheit and FFX-60fps hook nearby), linked from README ("For other mod authors") and
+  `docs/exe-analysis.md`. They stay native (`docs/fahrenheit-1.0.md`, "Load order and hooks").
+- **The cull patches' live write** (`src/native/ffxvr_codepatch.h`): one aligned 8-byte `lock cmpxchg8b` per site that
+  writes the block's other bytes back, then `FlushInstructionCache`; refused (-5) where a site does not fit one block.
+  No instruction starts inside the changed bytes before or after, so 0x82E378 is now `66 90` (one nop, not two) and
+  0x663CC0 / 0x663A30 keep `push ebp; mov ebp, esp` and jump from +3 to a stub (`pop ebp; mov al,1; ret 4`) instead of
+  `mov al,1; ret 4` over the entry. `tests/codepatch` (run by `tests/odsword/run.sh`) checks the helpers, the rule on the
+  bytes, and the real patch code behind Windows stand-ins. No ABI change.
 
 - **`ffxvr_native.pdb` ships** (Fahrenheit's distribution guide). The compiler maps the repository to `/_/`
   (`/pathmap`); `tools\build-mod.ps1` builds the native project through a drive letter of its own (`subst`, removed after

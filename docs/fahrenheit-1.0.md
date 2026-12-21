@@ -92,6 +92,16 @@ Upstream now says: extract Fahrenheit **anywhere** and run `fhstage0.exe <path t
       tested path. It rewrites `loadorder` when Play is pressed in it, from the list it read at its start, so
       install-mod (and build-mod, install-texture-pack) refuse while `fhmodmgr.exe` runs, check-setup WARNs when it is
       open and FAILs when `ffxvr` is missing from `loadorder` (Phase 2).
+- [x] **The launch path and the load order match Fahrenheit's documented manual method** (fh-patches, 0.2.0-alpha.2;
+      checked against 1.0.0). `guide-install.md`, "Running": "To launch manually, run `fhstage0.exe` with the full path
+      to the game binary"; `run-ffx.ps1` does exactly that from `<fahrenheit>\bin`, which is also what the manager's Play
+      does (`src/modmgr/src/ui/menu.cs`: working directory `bin`, `fhstage0.exe`, `<game path>\FFX.exe`; the launcher
+      `fhstart.exe` only opens the manager). `guide-quick-start.md` has a mod author create `mods\loadorder` and add the
+      mod id by hand, which is what `install-mod.ps1` does (one exact line; nothing in the docs forbids an installer
+      from editing it). The manager reads `loadorder` at its start and on *Mods > Refresh Installed Mods* and writes it
+      again on Play from its own list (`src/modmgr/src/manager.cs`), dropping a mod it has not seen: the installer's
+      refusal while it is open now also says to use Refresh before Play, and README, the zip's README and setup.md
+      say the same, and that `Play.cmd` is the manager's launch plus the log collection.
 
 ## Load order and hooks
 
@@ -106,6 +116,20 @@ Upstream now says: extract Fahrenheit **anywhere** and run `fhstage0.exe <path t
       come up) checks that each target starts with a jump, once more 8 s later if not, and names any that does not in the
       FFX VR log and `ffxvr_diag.log`; the F8 red line is only a second signal (Phase 1). Most targets have no exact
       prologue on record yet: the launch log's `hook guard:` line lists their first bytes, to pin them later.
+
+- [x] **FFX VR's own code patches stay native, documented** (fh-patches, 0.2.0-alpha.2; decided by the owner after the
+      research of 21 Dec 2026). 23 changes in 29 places are made by `ffxvr_native.dll` outside Fahrenheit's hook API (call
+      sites, branch flips, two function entries, three import slots, five Direct3D 11 vtable slots, a developer-only
+      ntdll entry): all listed, with bytes, timing and the setting that turns each off, in `docs/native-patches.md`
+      (README "For other mod authors" points there). None is moved to a Fahrenheit hook in this round. Why: Fahrenheit's
+      hook commit stops at the first insertion that fails, so each patch moved into it would be one more way to leave
+      Fahrenheit's own hooks out, while today a patch that does not fit switches off only its own feature; none of the
+      29 places is one Fahrenheit 1.0.0 hooks itself (its runtime hooks function entries such as Sg_MainLoop, the PInput
+      update, the file loader, Present and ResizeBuffers); several cannot be expressed as a hook on a function entry
+      (mid-function rewrites, register arguments, `__fastcall`) or sit on per-draw / per-node hot paths. Revisit if
+      Fahrenheit's developers ask. The one live-toggled kind was hardened instead: the cull patches are written as one
+      aligned 8-byte `lock cmpxchg8b` that keeps every instruction boundary (`src/native/ffxvr_codepatch.h`,
+      `tests/codepatch`).
 
 ## Changed contracts to re-check
 

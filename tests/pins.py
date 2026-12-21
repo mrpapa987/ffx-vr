@@ -1697,6 +1697,64 @@ check('data: the player docs name the new place (state\\global\\ffxvr\\) for own
 
 # ---------------------------------------------------------------------------------------------------------------------
 print()
+print('fh-patches: the native patches documented, the cull patches written safely, the mod manager\'s Refresh')
+# ---------------------------------------------------------------------------------------------------------------------
+# docs/native-patches.md lists every place FFX VR writes outside Fahrenheit's hooks (fh-patches, Dec 2026); the cull
+# patches are written live as one aligned 8-byte exchange (src/native/ffxvr_codepatch.h; tests/codepatch, run by
+# tests/odsword/run.sh); Install.cmd's refusal while the mod manager is open names its Refresh.
+np_md = read('docs/native-patches.md')
+np_rows = re.findall(r'^\| (\d+) \|', np_md, re.M)
+check('native-patches: one table of 23 rows, numbered 1-23, linked from README ("For other mod authors") and exe-analysis',
+      np_rows == [str(i) for i in range(1, 24)] and '## For other mod authors' in rm
+      and rm.count('(docs/native-patches.md)') >= 2 and '(native-patches.md)' in read('docs/exe-analysis.md'),
+      f'{len(np_rows)} rows')
+nat_all = native + read('src/native/ffxvr_xipad.h') + read('src/native/ffxvr_resfix.h') + read('src/native/ffxvr_odbar.h')
+np_addr = ['0x62F350', '0x624167', '0x6FCCFD', '0x6FF2C3', '0x89B411', '0x89B416', '0x89B41B', '0x89B3B8', '0x89B3C3',
+           '0x89B513', '0x82E32A', '0x82E378', '0x6603D1', '0x663CC0', '0x663A30', '0x6D16F5', '0x6D14AA', '0x82F4BE',
+           '0x616060', '0xB0C100']
+np_miss = [a for a in np_addr if a not in np_md
+           or (a not in nat_all and ('0x%X' % (int(a, 16) - 0x400000)) not in nat_all)]
+check('native-patches: every written address in the table is in the native code (as itself or as an FhUtil offset)', not np_miss,
+      ', '.join(np_miss) or f'{len(np_addr)} addresses')
+cp_h = read('src/native/ffxvr_codepatch.h')
+cp_code = native[native.find('struct CodePatch {'):native.find('extern "C" __declspec(dllexport) int ffxvr_patch_set(')]
+cp_apply = cp_code[cp_code.find('static int patch_apply('):]
+check('cull patches: the table (66 90 at 0x82E378; the entries checked as 55 8B EC 81 EC, written at +3) and the stub (pop ebp; mov al,1; ret 4)',
+      '0x82E378, { 0x74, 0xB2 }, { 0x66, 0x90 }, 2, false, false, {} }' in cp_code
+      and cp_code.count('{ 0x55, 0x8B, 0xEC, 0x81, 0xEC }, {}, 5, false, true, {} }') == 2
+      and 'constexpr uint8_t k_ret1_stub[6] = { 0x5D, 0xB0, 0x01, 0xC2, 0x04, 0x00 };' in cp_h
+      and 'constexpr int k_entry_at = 3;' in cp_h and '0xB0, 0x01, 0xC2, 0x04, 0x00 }, 5' not in cp_code
+      and '{ 0x90, 0x90 }' not in cp_code)
+check('cull patches: every write is code_write_q (one InterlockedCompareExchange64 on the aligned block, then FlushInstructionCache; -5 when it does not fit); no memcpy into the code',
+      'if (!cpatch::qword_span(static_cast<uint32_t>(a), n, nullptr, &off)) return -5;' in cp_code
+      and 'InterlockedCompareExchange64(reinterpret_cast<volatile LONG64*>(qa)' in cp_code
+      and cp_code.find('InterlockedCompareExchange64(') < cp_code.find('FlushInstructionCache(GetCurrentProcess(), reinterpret_cast<void*>(qa), 8);')
+      and cp_apply.count('code_write_q(') == 3 and 'memcpy(at' not in cp_apply and 'VirtualProtect(' not in cp_apply
+      and 'if (!VirtualProtect(s, 16, PAGE_EXECUTE_READ, &old))' in cp_code and '#include "ffxvr_codepatch.h"' in native)
+run_sh = read('tests/odsword/run.sh')
+check('cull patches: tests/odsword/run.sh builds and runs tests/codepatch (the real patch code cut out by cut_patch.py)',
+      'python3 "$here/../codepatch/cut_patch.py" "$here/../.." "$tmp/ffxvr_codepatch_glue.inc"' in run_sh
+      and '"$here/../codepatch/codepatch_test.cpp"' in run_sh and '"$tmp/ffxvr_codepatch_test"' in run_sh
+      and "a = find('struct CodePatch { const char* name;')" in read('tests/codepatch/cut_patch.py'))
+acl = paths[paths.find('function Assert-FfxvrGameClosed'):paths.find("# Fahrenheit's load order (mods\\loadorder")]
+mgr_branch = acl[acl.find('if ($m.Count -gt 0) {'):]
+check('mod manager: the refusal while it is open says to use Mods > Refresh Installed Mods before Play (the menu item of Fahrenheit 1.0.0\'s manager); check-setup\'s WARN too',
+      'Mods > Refresh Installed Mods' in mgr_branch and 'before you press Play' in mgr_branch
+      and "If you use it after an install: Mods > Refresh Installed Mods in it before Play' }" in cs)
+rd_miss = [rel for rel in ('README.md', 'packaging/README-zip.md', 'docs/setup.md')
+           if '*Mods > Refresh Installed Mods*' not in read(rel) or "exactly as the manager's Play does" not in read(rel)
+           or 'fhstage0.exe' not in read(rel)]
+check('launching: README, the zip\'s README and setup.md say Play.cmd is the manager\'s launch (stage 0 from bin, the full path) plus the logs, and Refresh before Play',
+      not rd_miss, ', '.join(rd_miss) or 'ok')
+cl_a2 = read('CHANGELOG.md').split('## 0.2.0-alpha.2 - unreleased')[1].split('\n## ')[0]
+fh10 = read('docs/fahrenheit-1.0.md')
+check('CHANGELOG 0.2.0-alpha.2 and fahrenheit-1.0.md: the patch table, the safe cull toggle, the Refresh hint; the decision to keep the patches native',
+      'docs/native-patches.md' in cl_a2 and 'Refresh Installed Mods' in cl_a2 and 'ffxvr_codepatch.h' in cl_a2
+      and "**FFX VR's own code patches stay native, documented**" in fh10 and 'Revisit if\n      Fahrenheit\'s developers ask.' in fh10
+      and "**The launch path and the load order match Fahrenheit's documented manual method**" in fh10)
+
+# ---------------------------------------------------------------------------------------------------------------------
+print()
 print('release: placeholders')
 # ---------------------------------------------------------------------------------------------------------------------
 # A doc written before a fact is known carries a placeholder of one token, NAME_TBD (the first was FFX60FPS_VERSION_TBD,
