@@ -18,8 +18,13 @@
 #
 #   -NoDeploy   build only; leave the game folder alone (tools\package-release.ps1 uses this,
 #               and it works on a PC without the game installed)
+#   -Rebuild    build the native half from scratch (MSBuild's Rebuild: its obj\ and bin\ outputs, the pdbs included, are
+#               made again); tools\package-release.ps1 uses this, so ffxvr_native.pdb holds nothing of an earlier build
+#
+# The native half is built through a temporary drive letter that names the repository's root (subst, removed again right
+# after the build), so ffxvr_native.pdb names no folder of this PC: see "native half" below.
 
-param([switch]$NoDeploy)
+param([switch]$NoDeploy, [switch]$Rebuild)
 
 $ErrorActionPreference = 'Continue'
 
@@ -163,11 +168,54 @@ if (-not $msbuild) {
 }
 Log "  $msbuild"
 
+# ffxvr_native.pdb ships since 0.2.0-alpha.2. The compiler maps the repository's folder to /_/ (/pathmap, the vcxproj), but
+# MSVC's linker writes its own working folder, the object files' paths and its command line (the DLL's and the pdb's
+# paths) into the pdb, and has no switch to map them. So the project is built through a drive letter of its own that names
+# the repository's root (subst: for this Windows session only, and removed right after the build): every such path then
+# starts with that letter (W:\src\native\...), not with the folder the repository is in. With no free letter, or when subst
+# fails, the build goes on from the real folder and says so; package-release.ps1 then refuses to package a pdb that names
+# that folder (docs\release.md, "No personal paths"). Paths on the letter are built as strings and tested with .NET: it is
+# not a PowerShell drive of this session.
+function Get-FreeDriveLetter {
+    $used = @([IO.DriveInfo]::GetDrives() | ForEach-Object { $_.Name.Substring(0, 1).ToUpperInvariant() })
+    foreach ($l in 'W', 'V', 'U', 'T', 'S', 'R', 'Q', 'P', 'O', 'N', 'M', 'L', 'K', 'J') {
+        if ($used -notcontains $l -and -not [IO.Directory]::Exists("${l}:\")) { return $l }
+    }
+    return $null
+}
+$natProj  = Join-Path $srcNat 'ffxvr_native.vcxproj'
+$substExe = [IO.Path]::Combine($env:SystemRoot, 'System32', 'subst.exe')
+$substDrive = $null
+$letter = Get-FreeDriveLetter
+if (-not $letter) { Log '[native] no free drive letter (J: to W:) for the build: building from the repository''s own folder (it is then named in ffxvr_native.pdb)' }
+elseif (-not [IO.File]::Exists($substExe)) { Log "[native] $substExe not found: building from the repository's own folder (it is then named in ffxvr_native.pdb)" }
+else {
+    $so = @(& $substExe "${letter}:" $proj 2>&1)
+    $sc = $LASTEXITCODE
+    if ($sc -eq 0 -and [IO.File]::Exists("${letter}:\src\native\ffxvr_native.vcxproj")) {
+        $substDrive = "${letter}:"
+        $natProj = "${letter}:\src\native\ffxvr_native.vcxproj"
+        Log "[native] building through ${letter}: (subst for the repository's root, removed after the build), so ffxvr_native.pdb names no folder of this PC"
+    } else {
+        if ($sc -eq 0) { & $substExe "${letter}:" /D 2>&1 | Out-Null }   # (made, but not usable: taken away again)
+        Log ("[native] subst ${letter}: failed (exit code $sc" + $(if ($so.Count -gt 0) { ": $($so -join ' ')" } else { '' }) + "): building from the repository's own folder (it is then named in ffxvr_native.pdb)")
+    }
+}
+
 Log ''
-Log '[native] building ffxvr_native.dll (Win32 / Release)'
-& $msbuild (Join-Path $srcNat 'ffxvr_native.vcxproj') /p:Configuration=Release /p:Platform=Win32 /v:minimal 2>&1 |
-    ForEach-Object { Log "  $_" }
-$natCode = $LASTEXITCODE
+$natTarget = if ($Rebuild) { '/t:Rebuild' } else { '/t:Build' }
+Log "[native] building ffxvr_native.dll (Win32 / Release, $($natTarget.Substring(3)))"
+try {
+    # (/nr:false: no MSBuild worker left running with its working folder on the temporary drive letter)
+    & $msbuild $natProj $natTarget /p:Configuration=Release /p:Platform=Win32 /v:minimal /nr:false 2>&1 |
+        ForEach-Object { Log "  $_" }
+    $natCode = $LASTEXITCODE
+} finally {
+    if ($substDrive) {
+        & $substExe $substDrive /D 2>&1 | Out-Null
+        if ($LASTEXITCODE -ne 0) { Log "[native] WARNING: could not take the temporary drive $substDrive away again (subst $substDrive /D does; it goes at sign-out anyway)" }
+    }
+}
 Log "[native] exit code: $natCode"
 
 $natDll = Join-Path $srcNat 'bin\Win32\Release\ffxvr_native.dll'
@@ -184,6 +232,11 @@ if (-not (Test-Path $natDll)) {
     exit 1
 }
 Log ("[native] " + (Get-Item $natDll).Length + " bytes")
+# ffxvr_native.pdb (0.2.0-alpha.2): deployed next to the DLL and shipped by package-release (Fahrenheit's guides: it is what
+# makes a crash dump readable).
+$natPdb = Join-Path $srcNat 'bin\Win32\Release\ffxvr_native.pdb'
+if (Test-Path -LiteralPath $natPdb) { Log ("[native] ffxvr_native.pdb " + (Get-Item -LiteralPath $natPdb).Length + " bytes") }
+else { Log "WARNING: no ffxvr_native.pdb next to ffxvr_native.dll in $(Split-Path -Parent $natDll) (package-release needs it)." }
 
 # ---------------------------------------------------------------- managed half
 Log ''
@@ -256,7 +309,7 @@ if (-not (Test-Path -LiteralPath (Join-Path $outDir "$modId.pdb"))) {
 if ($NoDeploy) {
     Log ''
     Log 'Built (-NoDeploy: nothing copied to the game).'
-    Log "  native : $natDll"
+    Log "  native : $natDll (and ffxvr_native.pdb)"
     Log "  managed: $outDir"
     Log "Log: $log"
     exit 0
@@ -292,6 +345,7 @@ try {
     Get-ChildItem -LiteralPath $outDir | Where-Object { @('.nupkg', '.snupkg') -notcontains $_.Extension.ToLowerInvariant() } |
         Copy-Item -Destination $dest -Recurse -Force -ErrorAction Stop
     Copy-Item -LiteralPath $natDll          -Destination $dest -Force -ErrorAction Stop
+    if (Test-Path -LiteralPath $natPdb) { Copy-Item -LiteralPath $natPdb -Destination $dest -Force -ErrorAction Stop }   # (0.2.0-alpha.2)
     Copy-Item -LiteralPath $oxrDll.FullName -Destination $dest -Force -ErrorAction Stop
     # VR hands: the shipped hand packs -> <mod>\hands\<name>\ (their files replaced). A pack folder of the user's own is
     # never touched (tools\paths.ps1 $FfxvrHandPacks is the whole list).

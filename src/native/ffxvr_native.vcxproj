@@ -42,6 +42,13 @@
     <TargetName>ffxvr_native</TargetName>
     <OutDir>$(MSBuildProjectDirectory)\bin\$(Platform)\$(Configuration)\</OutDir>
     <IntDir>$(MSBuildProjectDirectory)\obj\$(Platform)\$(Configuration)\</IntDir>
+    <!-- The repository's root with a trailing backslash (src\native\..\..\), for /pathmap below. tools\build-mod.ps1 builds
+         this project through a temporary drive letter that names the repository's root (subst), so it is "X:\" there and
+         no folder of the PC that built it goes into ffxvr_native.pdb; a build from Visual Studio has the real folder. -->
+    <FfxvrRepoRoot>$([System.IO.Path]::GetFullPath('$(MSBuildProjectDirectory)\..\..\'))</FfxvrRepoRoot>
+    <!-- No manifest: a DLL needs none (its only content would be the UAC level, which applies to an .exe), and embedding
+         one makes the linker add a module named after a temporary file under the user's %TEMP% to the pdb. -->
+    <GenerateManifest>false</GenerateManifest>
   </PropertyGroup>
 
   <ItemDefinitionGroup>
@@ -51,7 +58,12 @@
       <SDLCheck>true</SDLCheck>
       <ConformanceMode>true</ConformanceMode>
       <PreprocessorDefinitions>WIN32;_WINDOWS;_USRDLL;%(PreprocessorDefinitions)</PreprocessorDefinitions>
-      <AdditionalIncludeDirectories>$(MSBuildProjectDirectory)\..\..\_ext\openxr\headers\include;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
+      <AdditionalIncludeDirectories>$(FfxvrRepoRoot)_ext\openxr\headers\include;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
+      <!-- ffxvr_native.pdb ships (0.2.0-alpha.2): every path the compiler writes (the source and header names in the line
+           tables, __FILE__) starts with /_/ instead of the repository's folder (/pathmap, VS 2019 16.10 and later; an older
+           compiler ignores it with warning D9002). Not /Brepro: it would fix __DATE__, which the build info line shows
+           (k_build_info). What a pdb can still name, and the check before packaging: docs\release.md, "No personal paths". -->
+      <AdditionalOptions>"/pathmap:$(FfxvrRepoRoot)=/_/" %(AdditionalOptions)</AdditionalOptions>
       <!-- Static CRT: avoids depending on a redistributable being present in the game folder. -->
       <RuntimeLibrary Condition="'$(Configuration)'=='Release'">MultiThreaded</RuntimeLibrary>
       <RuntimeLibrary Condition="'$(Configuration)'=='Debug'">MultiThreadedDebug</RuntimeLibrary>
@@ -62,8 +74,8 @@
       <SubSystem>Windows</SubSystem>
       <GenerateDebugInformation>true</GenerateDebugInformation>
       <!-- Only the pdb's file name goes into the DLL's debug directory, not the full path of bin\Win32\Release\ on the PC
-           that built it (the linker's default). A debugger still finds ffxvr_native.pdb beside the DLL or on a symbol path.
-           (ffxvr_native.pdb itself is not shipped yet: docs\fahrenheit-1.0.md, "Deferred".) -->
+           that built it (the linker's default). A debugger finds ffxvr_native.pdb beside the DLL (it ships there since
+           0.2.0-alpha.2) or on a symbol path. -->
       <AdditionalOptions>/PDBALTPATH:%_PDB% %(AdditionalOptions)</AdditionalOptions>
       <AdditionalDependencies>d3d11.lib;dxgi.lib;psapi.lib;ole32.lib;windowscodecs.lib;%(AdditionalDependencies)</AdditionalDependencies>
     </Link>
