@@ -447,6 +447,10 @@ entry = m.group(1) if m else ''
 old = old_names('CHANGELOG.md', entry, cl.count('\n', 0, m.start(1)) + 1) if m else ['no entry']
 check(f'CHANGELOG has an entry for {ver} with no old Fahrenheit / .NET name', bool(m) and not old, ', '.join(old[:10]) or 'ok')
 check('CHANGELOG: the unreleased 0.1.0-alpha.3 entry is merged (no heading of its own)', re.search(r'^## 0\.1\.0-alpha\.3\b', cl, re.M) is None)
+cl_heads = re.findall(r'^## .*$', cl, re.M)
+cl_bad = [h for h in cl_heads if not re.fullmatch(r'## \d+\.\d+\.\d+(-(alpha|beta|rc)\.\d+)? - (unreleased|\d{1,2} [A-Z][a-z]+ \d{4})[ \t]*\r?', h)]
+check('CHANGELOG: every "## " heading is "<version> - unreleased" or "<version> - <d Month yyyy>" (what publish-release.ps1 reads and dates)',
+      bool(cl_heads) and not cl_bad, ', '.join(cl_bad) or f'{len(cl_heads)} headings')
 check(f'CHANGELOG {ver}: a **Requires** paragraph and the update steps', '\n**Requires** ' in entry and '**Updating from 0.1.0-alpha.2' in entry
       and 'fahrenheit\\bin' in entry)
 

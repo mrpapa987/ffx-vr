@@ -3,7 +3,7 @@
 All notable changes for players. Versions follow [Semantic Versioning](https://semver.org/); the
 `-alpha.N` releases are tested on one setup only (Quest 3, Virtual Desktop VDXR, RTX 3080 Ti).
 
-## Unreleased
+## 0.2.0-alpha.2 - unreleased
 
 FFX-60fps no longer has to be an older version: use its latest release, with one setting.
 
