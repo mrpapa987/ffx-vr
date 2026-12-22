@@ -1746,7 +1746,7 @@ rd_miss = [rel for rel in ('README.md', 'packaging/README-zip.md', 'docs/setup.m
            or 'fhstage0.exe' not in read(rel)]
 check('launching: README, the zip\'s README and setup.md say Play.cmd is the manager\'s launch (stage 0 from bin, the full path) plus the logs, and Refresh before Play',
       not rd_miss, ', '.join(rd_miss) or 'ok')
-cl_a2 = read('CHANGELOG.md').split('## 0.2.0-alpha.2 - unreleased')[1].split('\n## ')[0]
+cl_a2 = read('CHANGELOG.md').split('## 0.2.0-alpha.2 - ')[1].split('\n## ')[0]
 fh10 = read('docs/fahrenheit-1.0.md')
 check('CHANGELOG 0.2.0-alpha.2 and fahrenheit-1.0.md: the patch table, the safe cull toggle, the Refresh hint; the decision to keep the patches native',
       'docs/native-patches.md' in cl_a2 and 'Refresh Installed Mods' in cl_a2 and 'ffxvr_codepatch.h' in cl_a2
