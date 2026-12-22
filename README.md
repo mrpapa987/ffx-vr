@@ -5,7 +5,8 @@ unofficial fan mod, built on the [Fahrenheit](https://github.com/fahrenheit-crew
 framework.
 
 > **Status: alpha (0.2.0-alpha.2, for Fahrenheit 1.0.0).** Playable on the developer's setup (Quest 3, Virtual Desktop,
-> RTX 3080 Ti). Tested on that one setup only: expect rough edges, and please report what you find.
+> RTX 3080 Ti), the only one it is tested on; a tester has also played it on a Steam Frame over SteamVR. Expect rough
+> edges, and please report what you find.
 
 <!-- SCREENSHOTS / CLIP (to do before the release): a short clip, or 3-4 screenshots (first person in
      Besaid, a tabletop battle, the UI panel, the blitzball screen), e.g. in docs/media/. -->
@@ -26,19 +27,24 @@ The VR controllers act as the gamepad (with rumble), the stick turns smoothly at
 refresh rate, and the game's own battle cursors are drawn in 3D over their targets.
 Your hands are drawn at the controllers in first person (VR hands, on by default), and in Djose's Cloister of Trials
 you take and place the spheres with them.
-Overdrives can be played with gestures (F8 > Overdrives): Lulu's Fury by drawing circles, and Auron's Bushido by
-cutting targets with a blade in each hand ("strike the targets", on by default); an optional download,
-`ffxvr-target-art-<version>.zip` (AI-generated art), turns those targets into textured medallions.
+In a first-person battle the character you look through holds his own weapon in your right hand (F8 > Battle >
+Weapons, on by default).
+Overdrives can be played with gestures (F8 > Overdrives): Lulu's Fury by drawing circles, Auron's Bushido by cutting
+targets with a blade in each hand ("strike the targets", on by default), and Tidus's Swordplay by swinging (off by
+default); with those gestures on and the weapon in your hand, Tidus and Auron keep their real sword through the
+overdrive. An optional download, `ffxvr-target-art-<version>.zip` (AI-generated art), turns the targets into textured
+medallions.
 
 ### Extras (optional)
 
-The release zip has a double-click launcher for each of these; its README (`packaging/README-zip.md`, section 6) has the
-details: what each does, what it needs, how, and how to undo it.
+The release zip's README ([packaging/README-zip.md](packaging/README-zip.md), section 6) says what each does, what it
+needs (also listed under [Requirements](#requirements)), how, and how to undo it. The first two have a double-click
+launcher in the zip.
 
 - **Your own hands**: drag a character model `.obj` you own onto `Make my hands.cmd` (see
   [VR hands and your own hands](#vr-hands-and-your-own-hands)); the pack stays private.
-- **3D movies**: `Make 3D movies.cmd` makes depth for the game's movies on your PC, from your copy (an NVIDIA GPU, about
-  40 minutes, once); then F8 > Movies > "Movies in 3D". The depth stays private, in `<game>\fahrenheit\state\global\ffxvr\fmvdepth\`
+- **3D movies**: `Make 3D movies.cmd` makes depth for the game's movies on your PC, from your copy (an NVIDIA GPU,
+  Python and ffmpeg; about 40 minutes, once); then F8 > Movies > "Movies in 3D". The depth stays private, in `<game>\fahrenheit\state\global\ffxvr\fmvdepth\`
   ([docs/setup.md](docs/setup.md), "FMV depth").
 - **The target and overdrive art**: the optional `ffxvr-target-art-<version>.zip`.
 - **Your existing saves** (`tools\import-steam-saves.ps1`), **a lighter resolution** (`tools\game-settings.ps1 -Profile vr`)
@@ -154,10 +160,10 @@ fixed it.
 
 ## Install
 
-Download the latest `ffx-vr-<version>.zip` from the
-[Releases page](https://github.com/mrpapa987/ffx-vr/releases). Before extracting it, right-click it > *Properties* and
-tick **Unblock** (then Windows does not warn about every file). Extract it (right-click > *Extract All*) **outside** the
-game folder, and follow the `README.md` inside. In short:
+To build from source instead, see [INSTALL-ALPHA.md](INSTALL-ALPHA.md). To play, download the latest
+`ffx-vr-<version>.zip` from the [Releases page](https://github.com/mrpapa987/ffx-vr/releases). Before extracting it,
+right-click it > *Properties* and tick **Unblock** (then Windows does not warn about every file). Extract it
+(right-click > *Extract All*) **outside** the game folder, and follow the `README.md` inside. In short:
 
 1. Install Fahrenheit 1.0.0 into `<game folder>\fahrenheit\`: extract `fahrenheit_release_windows_v1.0.0.zip` so
    that its `bin` folder becomes `fahrenheit\bin` (`<game folder>\fahrenheit\bin\fhstage0.exe`; the `mods` folder
@@ -171,6 +177,10 @@ game folder, and follow the `README.md` inside. In short:
    parts is missing. Then it copies the mod into `<game folder>\fahrenheit\mods\ffxvr\`, adds `ffxvr` to Fahrenheit's
    load order and ends with a PASS / WARN / FAIL list of your setup.
 4. Start the game through Fahrenheit: **double-click `Play.cmd`**.
+
+**Updating from FFX VR 0.2.0-alpha.1:** close the game, extract the new zip and double-click its `Install.cmd`;
+Fahrenheit stays as it is. At the first start your own hand packs and 3D movie data move into Fahrenheit's state folder
+by themselves ("Your own data", below).
 
 **Updating from FFX VR 0.1.0-alpha.2 or older (Fahrenheit 1.0.0-alpha12).** FFX VR 0.2.0 needs Fahrenheit 1.0.0, so
 update both together: FFX VR 0.1 does not work on Fahrenheit 1.0, nor FFX VR 0.2 on the old Fahrenheit. Your saves,
@@ -208,8 +218,9 @@ Don't double-click the `.ps1` files: they open in Notepad. In a terminal in that
 `powershell -ExecutionPolicy Bypass -File .\tools\install-mod.ps1` and `... .\tools\run-ffx.ps1`.
 **Something's wrong? Double-click `Check setup.cmd` and send its output** with your bug report.
 
-Uninstall with `install-mod.ps1 -Uninstall` (add `-Purge` to delete the mod folder's old logs and captures too; the logs
-are in Fahrenheit's `logs\` folder, one folder a session, which Fahrenheit leaves for you to delete).
+Uninstall with `install-mod.ps1 -Uninstall` (add `-Purge` to delete the rest of the mod folder too: old logs, captures,
+the optional art; the logs are in Fahrenheit's `logs\` folder, one folder a session, which Fahrenheit leaves for you to
+delete).
 
 **Settings** are changed in the F8 menu. Since 0.2.0-alpha.1 they are kept in Fahrenheit's state folder,
 `<game folder>\fahrenheit\state\global\ffxvr\FFXVR.FFXVRModule` (a text file; FFX VR moves an old `ffxvr.ini` there at its
@@ -220,7 +231,6 @@ start again from the defaults, delete or rename it with the game closed; edit it
 and the 3D movie data in `<game folder>\fahrenheit\state\global\ffxvr\fmvdepth\`, not in the mod folder (FFX VR moves them
 there from the mod folder at its first start: renamed, nothing deleted). No FFX VR tool deletes them, `-Uninstall -Purge`
 included. **To keep your settings, hands and 3D movie data, copy `<game folder>\fahrenheit\state\global\ffxvr\`** somewhere safe.
-Building from source (testers and developers): see [INSTALL-ALPHA.md](INSTALL-ALPHA.md).
 
 The files are not code-signed: Windows SmartScreen may show "Windows protected your PC" when you double-click a `.cmd`
 file (click **More info**, then **Run anyway**; unblocking the zip first avoids it), and an antivirus may ask about the
@@ -242,8 +252,9 @@ DLLs.
 - **Turn**: right stick, smooth (the speed is in F8 > Controls > Turning); there is no snap turn.
 - **The F8 menu in the headset** is a panel in the room: hold the **left grip**, then press the **left menu button** to
   open or close it; point at it with either controller (trigger clicks, stick scrolls); squeeze a grip on it to move it.
-- **VR hands are on** for a fresh install (our generic dark glove; F8 > Hands). If you update from a test build your
-  settings are kept, so tick F8 > Hands > "VR hands: your own hands at the controllers" yourself.
+- **VR hands are on** for a fresh install (our generic dark glove; F8 > Hands). They were off by default before
+  0.1.0-alpha.1, and an update keeps your settings: if they are off, tick F8 > Hands > "VR hands: your own hands at the
+  controllers" yourself.
 - Play seated, and quit through the game's menu rather than by closing the window.
 
 ## Controls
@@ -334,7 +345,7 @@ These follow Fahrenheit's compatibility guide (`Check setup.cmd` checks the firs
   under `[rows]` in `fps60.ini` (see Requirements); FFX-60fps's own Config-page rows are then not there.
 - The developer tests on one setup: Virtual Desktop (VDXR), a Quest 3, one PC (RTX 3080 Ti). A tester has confirmed the
   Steam Frame on SteamVR; the rest of SteamVR is untested.
-- What is new and not tried yet: see the CHANGELOG's known issues for the list.
+- What is new and not tried yet: see the known issues of 0.2.0-alpha.1 in the [CHANGELOG](CHANGELOG.md).
 
 ## VR hands and your own hands
 
@@ -442,7 +453,7 @@ This mod only works because of other people's projects:
   pattern-scanned offsets confirmed ours and led to the game's own battle field roster, which
   the first-person battle view now follows (a reference only; no code taken).
 - **[OpenXR](https://www.khronos.org/openxr/)** (Khronos; loader and headers from the official
-  NuGet packages) - the headset interface, through Virtual Desktop's VDXR runtime.
+  NuGet packages) - the headset interface, through Virtual Desktop's VDXR runtime (or SteamVR).
 - **[Re-Remastered](https://www.nexusmods.com/finalfantasyxx2hdremaster/mods/244)**
   (HitokageWorshipper) - an optional texture pack, written for ffgriever's External
   File Loader and served here through Fahrenheit's file loader instead.
@@ -453,12 +464,14 @@ This mod only works because of other people's projects:
 
     src/managed/   C# Fahrenheit module: camera hook, mode detection, settings, the F8 overlay
     src/native/    C++ DLL: D3D11 hooks, OpenXR session, per-eye render, UI panels
-    tools/         Build, install and diagnostic scripts
+    tools/         Build, install and diagnostic scripts (tools/build-mod.ps1 builds and deploys; INSTALL-ALPHA.md)
     assets/hands/  The generic VR hand packs (ours, MIT; regenerate with python tools/hands/make-generic-hand.py).
                    Only generic/ and generic-glove/ belong here: .gitignore keeps any other pack out of git
     tools/hands/   The hand-pack tools: the generator, the importer (import-hands.py, objio.py; tools/import-hands.ps1),
                    handlib.py, preview-pack.py
-    packaging/     The release zip's installer and README
+    tools/fmvdepth/ The 3D movie converter's Python code (tools/convert-fmv-depth.ps1 runs it)
+    packaging/     The release zip's installer, its double-click launchers and README
+    tests/         pins.py (python3 tests/pins.py: the static checks), odsword/ and codepatch/ (g++: bash tests/odsword/run.sh)
     docs/          Design notes; docs/img/ the controller diagrams; docs/tester-checklist.md the tester's checklist
 
 [docs/design.md](docs/design.md) has the reasoning behind each view,
