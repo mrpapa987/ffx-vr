@@ -4,7 +4,7 @@
 unofficial fan mod, built on the [Fahrenheit](https://github.com/fahrenheit-crew/fahrenheit) mod
 framework.
 
-> **Status: alpha (0.2.0-alpha.1, for Fahrenheit 1.0.0).** Playable on the developer's setup (Quest 3, Virtual Desktop,
+> **Status: alpha (0.2.0-alpha.2, for Fahrenheit 1.0.0).** Playable on the developer's setup (Quest 3, Virtual Desktop,
 > RTX 3080 Ti). Tested on that one setup only: expect rough edges, and please report what you find.
 
 <!-- SCREENSHOTS / CLIP (to do before the release): a short clip, or 3-4 screenshots (first person in
@@ -288,7 +288,7 @@ These follow Fahrenheit's compatibility guide (`Check setup.cmd` checks the firs
   under `[rows]` in `fps60.ini` (see Requirements); FFX-60fps's own Config-page rows are then not there.
 - The developer tests on one setup: Virtual Desktop (VDXR), a Quest 3, one PC (RTX 3080 Ti). A tester has confirmed the
   Steam Frame on SteamVR; the rest of SteamVR is untested.
-- New in 0.2.0-alpha.1 and not tried yet: see the CHANGELOG's known issues for the list.
+- What is new and not tried yet: see the CHANGELOG's known issues for the list.
 
 ## VR hands and your own hands
 

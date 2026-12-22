@@ -5,7 +5,26 @@ All notable changes for players. Versions follow [Semantic Versioning](https://s
 
 ## 0.2.0-alpha.2 - unreleased
 
-FFX-60fps no longer has to be an older version: use its latest release, with one setting.
+Better Fahrenheit 1.0.0 compatibility: FFX VR now follows more of Fahrenheit's rules for mods (its native debug file
+ships, your own hands and 3D movie data live in Fahrenheit's state folder, every direct patch is documented, and the
+culling toggles switch safely). And FFX-60fps no longer has to be an older version: use its latest release, with one
+setting.
+
+**Requires** the same as 0.2.0-alpha.1: FINAL FANTASY X/X-2 HD Remaster (Steam, after the 1 October 2026 patch),
+**Fahrenheit 1.0.0** (`fahrenheit_release_windows_v1.0.0.zip`; a later 1.0.x also works), the **.NET 11 runtime** and the
+**Visual C++ Redistributable 14.52.37029 or later** (x86 required, x64 recommended; `Install.cmd` offers to install what
+is missing), and an OpenXR headset (tested: Quest 3 with Virtual Desktop's VDXR at 90 Hz and FFX-60fps at `fps=90`).
+
+**Updating from 0.2.0-alpha.1:** close the game, extract the new zip and double-click its `Install.cmd`; Fahrenheit stays
+as it is. At the first start your own hand packs and 3D movie data move into Fahrenheit's state folder by themselves.
+
+**Updating from 0.1.0-alpha.2 or older:** Fahrenheit has to be updated too. Your saves, settings and other mods are kept.
+
+1. Close the game. Delete the folder `<game folder>\fahrenheit\bin`. Only `bin`.
+2. Download `fahrenheit_release_windows_v1.0.0.zip` from Fahrenheit's releases page and extract it into
+   `<game folder>\fahrenheit\`, so that its `bin` folder becomes `<game folder>\fahrenheit\bin`.
+3. Extract the new FFX VR zip and double-click its `Install.cmd`. It offers to install what Fahrenheit 1.0 needs.
+4. Double-click `Check setup.cmd` (no FAIL lines), then `Play.cmd`.
 
 ### What's new for players
 

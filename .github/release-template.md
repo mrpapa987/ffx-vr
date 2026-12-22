@@ -9,6 +9,11 @@ double-click `Install.cmd`, read what it says, then double-click `Play.cmd`. Som
 `Check setup.cmd` and send its output.
 SHA-256: `[paste from ffx-vr-X.Y.Z.zip.sha256]`
 
+**Coming from FFX VR 0.2.0-alpha.1?** Close the game, extract `ffx-vr-X.Y.Z.zip` and double-click its `Install.cmd`;
+Fahrenheit 1.0.0 stays as it is. At the first start your own hand packs and 3D movie data move into
+`<game folder>\fahrenheit\state\global\ffxvr\` by themselves (copy that folder to keep your settings, hands and 3D
+movie data).
+
 **Coming from FFX VR 0.1.0-alpha.2 or older?** Update Fahrenheit too, both together (FFX VR 0.1 does not work on
 Fahrenheit 1.0, nor 0.2 on the old Fahrenheit): close the game; delete the folder `<game folder>\fahrenheit\bin` (only
 `bin`); extract `fahrenheit_release_windows_v1.0.0.zip` into `<game folder>\fahrenheit\`; extract `ffx-vr-X.Y.Z.zip`

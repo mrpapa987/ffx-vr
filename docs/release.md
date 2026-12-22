@@ -270,7 +270,7 @@ startup crash with CFG-MENU on: `docs/setup.md`, "Frame rate: the FFX-60fps mod"
 - [x] LICENSE (ours) + THIRD-PARTY-NOTICES (OpenXR Apache-2.0; credits for the rest) at the repo root
 - [x] both copied into the release zip by the packaging script
 - [x] `tools/package-release.ps1`: builds, assembles the zip from a clean folder (never from the live mod folder - it has the ini, logs and captures), writes a SHA-256 next to it
-- [x] version: one place (`ffxvr.csproj` `<Version>`, now `0.2.0-alpha.1`) flowing into the assembly's informational version,
+- [x] version: one place (`ffxvr.csproj` `<Version>`, now `0.2.0-alpha.2`) flowing into the assembly's informational version,
   the manifest, and (through `src/native/ffxvr_version.h`, written by build-mod) the native DLL's `ffxvr_build_info`; both
   shown in the F8 overlay's header (the version, the native one in its tooltip), in the Developer tab, and at the top of
   `ffxvr_diag.log`; package-release names the zip from it.
