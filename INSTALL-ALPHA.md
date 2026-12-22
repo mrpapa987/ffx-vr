@@ -31,7 +31,7 @@ over Virtual Desktop (VDXR)**. Anything else is untested.
 |---|---|---|
 | Git | Downloading the source | `winget install Git.Git` |
 | PowerShell 7 (optional) | Not needed: every command below uses Windows PowerShell (`powershell`), which comes with Windows | `winget install Microsoft.PowerShell` |
-| Visual Studio **Build Tools 2026** | Building the C++ part of the mod (and, optionally, Fahrenheit from source) | `winget install Microsoft.VisualStudio.BuildTools`, then in the Visual Studio Installer tick **Desktop development with C++** and **.NET desktop build tools**; the **vcpkg** component only for building Fahrenheit from source |
+| Visual Studio **Build Tools 2026** | Building the C++ part of the mod (and, optionally, Fahrenheit from source) | `winget install Microsoft.VisualStudio.BuildTools`, then in the Visual Studio Installer tick **Desktop development with C++**; **.NET desktop build tools** and the **vcpkg** component only for building Fahrenheit from source |
 | vcpkg integration | Only for building Fahrenheit from source (step 4, optional) | After the Build Tools install, run once in a *Developer* prompt: `vcpkg integrate install` |
 | .NET 11 SDK | Building the mod | `winget install Microsoft.DotNet.SDK.11` |
 | .NET 11 runtime, **x86** (and x64) | Running the mod (it's 32-bit, like the game). The x64 one only for Fahrenheit's own launcher and mod manager | `winget install Microsoft.DotNet.Runtime.11 --architecture x86` (and the same with `x64`) |
