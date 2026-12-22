@@ -50,57 +50,103 @@ The chords and gestures the mod adds are on a second picture, under [Controls](#
 
 ## Requirements
 
+Two lists: what you need to **play** from a release zip (most people), and what a developer needs on top of that to
+**build from source**.
+
+### To play (the release zip)
+
+The release zip holds FFX VR ready-built: nothing is compiled on your PC.
+
+- **Windows** (the developer's PC runs Windows 11) and **Steam**, running when you play.
 - **FINAL FANTASY X/X-2 HD Remaster** on Steam, the current version (after the 1 October 2026 patch).
-- **Meta Quest 3** with **[Virtual Desktop](https://www.vrdesktop.net/)** and its **VDXR** OpenXR runtime
-  (chosen in the Virtual Desktop Streamer on the PC). That is the only tested headset and runtime.
-  **SteamVR** is experimental: the **Steam Frame** has been confirmed working by a tester; the Valve Index controllers'
-  binding is untested (testers welcome). Other Quest headsets may work but are untested.
-- **Virtual Desktop settings:** **SSW (Synchronous Spacewarp): Disabled**. Refresh rate: see "Recommended settings"
-  below (**90 Hz with FFX-60fps at `fps=90`** on an RTX 3080 Ti; 120 Hz with `fps=60` also works).
-- **In the game's settings: V-Sync off** (the headset paces the frames).
 - **[Fahrenheit 1.0.0](https://github.com/fahrenheit-crew/fahrenheit/releases/tag/v1.0.0)**, the mod loader: the
   official release zip, `fahrenheit_release_windows_v1.0.0.zip` (a later 1.0.x also works). FFX VR 0.2.0 and later need
-  it; the older alpha releases of Fahrenheit do not work with them.
+  it; the older alpha releases of Fahrenheit do not work with them. It is a separate project: you install it yourself
+  (Install, step 1).
 - **.NET 11 runtime**: **x86 (32-bit) is required** (the game is 32-bit); x64 is recommended (only Fahrenheit's own
-  launcher and mod manager need it). The release's `Install.cmd` offers to install what is missing (it asks first), or
-  `winget install --id Microsoft.DotNet.Runtime.11 --architecture x86 -e --source winget` (and the same with `x64`).
+  launcher and mod manager need it).
 - **Visual C++ Redistributable**, version 14.52.37029 or later: x86 required, x64 recommended, as for .NET.
-  `Install.cmd` offers it too, or `winget install --id Microsoft.VCRedist.2015+.x86 -e --source winget` (and
+- The release's **`Install.cmd` checks both and offers to install what is missing** (from Microsoft, through winget; it
+  asks first). Or yourself: `winget install --id Microsoft.DotNet.Runtime.11 --architecture x86 -e --source winget` (and
+  the same with `x64`), `winget install --id Microsoft.VCRedist.2015+.x86 -e --source winget` (and
   `Microsoft.VCRedist.2015+.x64`).
+- **A headset with a 32-bit OpenXR runtime.** Tested: a **Meta Quest 3** with
+  **[Virtual Desktop](https://www.vrdesktop.net/)** and its **VDXR** OpenXR runtime (chosen in the Virtual Desktop
+  Streamer on the PC), the only setup the developer tests.
+  **SteamVR** is experimental: the **Steam Frame** has been confirmed working by a tester; the Valve Index controllers'
+  binding is untested (testers welcome). Other Quest headsets may work but are untested.
+- **Virtual Desktop settings:** **SSW (Synchronous Spacewarp): Disabled**; refresh rate: see "Recommended settings"
+  below. **In the game's settings: V-Sync off** (the headset paces the frames).
 - A GPU that renders the game twice per frame comfortably (tested on an RTX 3080 Ti).
-- Optional, recommended: **[FFX-60fps](https://github.com/peternguyenst/FFX-60fps)** at 90 (or 60) fps
-  (smoother motion; without it the game runs at 30). Use its latest release, and **set `CFG-MENU=0` in the `[rows]`
-  section of `fps60.ini`** in the game folder (`Install.cmd` offers to do it). With CFG-MENU on (FFX-60fps's default),
-  its rows in the game's Config page start too early under Fahrenheit and the game closes at a white window at startup.
-  What you lose: FFX-60fps's rows in the game's Config page; its settings stay in `fps60.ini`. Tested with FFX-60fps
-  0.13 and `CFG-MENU=0` on the developer's setup. (Thanks to the tester on
-  [issue #3](https://github.com/mrpapa987/ffx-vr/issues/3), whose finding that an older FFX-60fps worked led to the
-  cause.) `Check setup.cmd` checks the line, and reports that crash when the last run's log shows it.
-- Optional, and **not recommended without hardware stronger than an RTX 3080 Ti**: the
-  **[Re-Remastered](https://www.nexusmods.com/finalfantasyxx2hdremaster/mods/244)** HD texture pack. It caused
-  performance problems in VR on the developer's PC (RTX 3080 Ti), and it needs a lot of disk space: the Medium (2.5x)
-  pack is about 18 GB of loose files once installed (the installer's `-Compress` roughly halves that), on top of the
-  downloaded archive. Get everything else working first.
+- Optional, recommended: **[FFX-60fps](https://github.com/peternguyenst/FFX-60fps)** at 90 (or 60) fps (smoother
+  motion; without it the game runs at 30). Use its latest release, and **set `CFG-MENU=0` in the `[rows]` section of
+  `fps60.ini`** in the game folder (`Install.cmd` offers to do it): with CFG-MENU on (its default), its rows in the game's
+  Config page start too early under Fahrenheit and the game closes at a white window at startup. You lose only those
+  rows; its settings stay in `fps60.ini`. Tested with FFX-60fps 0.13 and `CFG-MENU=0` on the developer's setup (thanks
+  to the tester on [issue #3](https://github.com/mrpapa987/ffx-vr/issues/3), whose finding led to the cause).
+  `Check setup.cmd` checks the line. Details: the zip's README, section 3.
+- Optional extras, each with needs of its own (the zip's README, [packaging/README-zip.md](packaging/README-zip.md),
+  section 6, has the details):
+  - **Your own hands** (`Make my hands.cmd`): a character model you own, as a Wavefront `.obj`, and **Python 3** (3.8 or
+    newer) with **numpy**. Neither is installed for you; the tool says how (`winget install Python.Python.3.12`, and the
+    pip command for numpy).
+  - **3D movies** (`Make 3D movies.cmd`): an **NVIDIA GPU with 8 GB** of video memory or more and a current driver,
+    **Python 3.10 to 3.13** and **ffmpeg** (`winget install Gyan.FFmpeg`), which you install yourself (the tool says how),
+    and about 6.5 GB of disk. Its first run downloads about 3 GB (PyTorch, the depth model's code and weights) into an
+    environment of its own under `%LOCALAPPDATA%\ffxvr\`.
+  - **The target and overdrive art**: the separate `ffxvr-target-art-<version>.zip`; nothing else.
+  - **The [Re-Remastered](https://www.nexusmods.com/finalfantasyxx2hdremaster/mods/244) HD texture pack**: **not
+    recommended without hardware stronger than an RTX 3080 Ti** (it caused performance problems in VR on the developer's
+    PC). It needs [7-Zip](https://www.7-zip.org/) and a lot of disk: the Medium (2.5x) pack is about 18 GB of loose files
+    once installed (the installer's `-Compress` roughly halves that), on top of the downloaded archive. Get everything
+    else working first.
+- **Not needed to play:** the .NET SDK, Visual Studio or its Build Tools, git, or anything else in the list below.
+
+### To build from source (developers)
+
+Everything above (the game, Fahrenheit 1.0.0, the .NET 11 and Visual C++ runtimes, a headset), plus what
+`tools\build-mod.ps1` needs:
+
+- **The .NET 11 SDK** (`winget install Microsoft.DotNet.SDK.11`; the usual x64 SDK is fine), with `dotnet` on PATH:
+  `build-mod.ps1` stops without an 11.x SDK. It builds the managed half (`ffxvr.dll`).
+- **Visual Studio Build Tools 2026** (or Visual Studio) with the **Desktop development with C++** workload: the MSVC
+  x86/x64 tools and a Windows SDK, for the native half (`ffxvr_native.dll`, Win32 only). `build-mod.ps1` finds MSBuild
+  through `vswhere` (the newest install that has the C++ tools); the project uses that install's default toolset and the
+  newest Windows 10/11 SDK installed (`$(DefaultPlatformToolset)`, `WindowsTargetPlatformVersion` 10.0). Tested with Build
+  Tools 2026 only.
+- **Windows PowerShell 5.1**, which comes with Windows: every command uses `powershell`. PowerShell 7 is not needed.
+- **git**, to get the source (the build also writes the commit into the version shown in F8).
+- **Network on the first build**: the Fahrenheit SDK (`Fahrenheit.Sdk` and `Fahrenheit` 1.0.0) is restored from
+  nuget.org into `_ext\nuget` (`src/managed/nuget.config`), and the OpenXR loader and headers are downloaded from NuGet
+  into `_ext\openxr`. Nothing to install by hand.
+- To deploy, the game and Fahrenheit installed: `build-mod.ps1` copies the mod into `<game>\fahrenheit\mods\ffxvr\`
+  (`-NoDeploy` builds without them).
+- **Python 3** only for the checks (`python3 tests/pins.py`; `bash tests/odsword/run.sh` also needs g++) and for the hand
+  and 3D movie tools above.
+- For packaging a release (`tools\package-release.ps1`): a free drive letter from J: to W:. The native half is built
+  through a temporary `subst` drive, so that `ffxvr_native.pdb` names no folder of your PC; without one the build still
+  works, but packaging refuses the pdb ([docs/release.md](docs/release.md), "No personal paths").
+- Building Fahrenheit itself from source is optional, and needs more (the vcpkg component and the .NET desktop build
+  tools): [INSTALL-ALPHA.md](INSTALL-ALPHA.md), step 4.
+
+Step by step: [INSTALL-ALPHA.md](INSTALL-ALPHA.md); the versions on the developer's PC: [docs/setup.md](docs/setup.md),
+"Required".
 
 ### Recommended settings (RTX 3080 Ti, 23 Nov 2026)
 
-Recommended settings, tested on the developer's RTX 3080 Ti:
+Tested on the developer's RTX 3080 Ti:
 
 - **The game at 2560x1440.** With the game closed: `powershell -ExecutionPolicy Bypass -File .\tools\game-settings.ps1 -Profile vr -Fps 90`
-  (`-Profile flat` puts your settings back). A 2560x1440 game on a 4K desktop used to crash at startup: the game's own
-  Esc menu overran a buffer when the display does not list the size. The mod now patches that at launch (res-fix), so
-  the desktop can stay at 4K and no custom resolution is needed: **not yet confirmed in the owner's test**. If it still
-  crashes at the title, the fallback: add 2560x1440 as a custom resolution in NVIDIA Control Panel (Display > Change
-  resolution > Customize), with the desktop at it, or at 4K with `-Desktop 2560x1440` passed to that command and the game
-  started with `.\tools\run-ffx.ps1 -Desktop 2560x1440`, which switches the desktop for the run and back
-  (`tools\desktop-res.ps1`; docs/setup.md, "When the custom resolution does not stay", for one that disappears, and CRU).
+  (`-Profile flat` puts your settings back). That size on a 4K desktop used to crash at startup; the mod now patches
+  that at launch (res-fix), so the desktop can stay at 4K: **not yet confirmed in the owner's test**. If it still
+  crashes at the title, the fallback (a custom resolution, or `-Desktop 2560x1440`) is in the zip's README, section 6,
+  "Lighter render resolution", and [docs/setup.md](docs/setup.md), "When the custom resolution does not stay".
 - **Virtual Desktop at 90 Hz**, SSW Disabled, and **FFX-60fps at `fps=90`**: every refresh is a new game frame.
 - **The game's V-Sync off**, and the mod's **anti-aliasing 4x** (F8 > View > Graphics & performance).
 
 The alternative is **120 Hz with `fps=60`**. It works: the mod fills every other refresh with the last frame turned by
-the stick. But characters near you can ghost during stick turns while you move. (Older notes said "avoid 90 Hz": that
-was for `fps=60` at 90 Hz, where 60 does not divide into 90 and the game falls back to 30. With `fps=90` it is the
-recommended rate.)
+the stick. But characters near you can ghost during stick turns while you move. (`fps=60` at 90 Hz is the one to avoid:
+60 does not divide into 90, and the game falls back to 30.)
 
 If the frame rate in the headset drops, open Virtual Desktop's performance overlay. On 22 Nov a high **Encoding**
 latency capped it at about 90 frames a second at 120 Hz; changing the encoding settings and restarting the headset
