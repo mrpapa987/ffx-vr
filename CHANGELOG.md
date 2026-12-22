@@ -3,7 +3,7 @@
 All notable changes for players. Versions follow [Semantic Versioning](https://semver.org/); the
 `-alpha.N` releases are tested on one setup only (Quest 3, Virtual Desktop VDXR, RTX 3080 Ti).
 
-## 0.2.0-alpha.2 - unreleased
+## 0.2.0-alpha.2 - 22 December 2026
 
 Better Fahrenheit 1.0.0 compatibility: FFX VR now follows more of Fahrenheit's rules for mods (its native debug file
 ships, your own hands and 3D movie data live in Fahrenheit's state folder, every direct patch is documented, and the
