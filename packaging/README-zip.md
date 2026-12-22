@@ -409,7 +409,7 @@ terminal in the extracted folder (section "What's in this zip") and prefix each 
 - **What it does:** the game renders at 2560x1440 instead of 4K, much easier on the GPU (the mod does its own
   anti-aliasing). A 2560x1440 game on a 4K desktop used to crash at startup (the game's own Esc menu, when the display
   does not list the size); the mod now patches that at launch, so the desktop can stay at 4K and no custom resolution
-  is needed (not yet confirmed in testing: if it crashes at the title, see the fallback below).
+  is needed (confirmed on the developer's PC; if it still crashes at the title, see the fallback below).
 - **What you need:** nothing; the game closed.
 - **How:** `.\tools\game-settings.ps1 -Profile vr -Fps 90` (borderless; it says when the size is not one your display
   lists; `-Fps 90` sets FFX-60fps to 90 for Virtual Desktop at 90 Hz, and `CFG-MENU=0` in its `fps60.ini`, section 3).

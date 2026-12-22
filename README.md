@@ -144,7 +144,8 @@ Tested on the developer's RTX 3080 Ti:
 
 - **The game at 2560x1440.** With the game closed: `powershell -ExecutionPolicy Bypass -File .\tools\game-settings.ps1 -Profile vr -Fps 90`
   (`-Profile flat` puts your settings back). That size on a 4K desktop used to crash at startup; the mod now patches
-  that at launch (res-fix), so the desktop can stay at 4K: **not yet confirmed in the owner's test**. If it still
+  that at launch (res-fix), so the desktop can stay at 4K (confirmed on the developer's PC: a 4K desktop, the game at
+  2560x1440, a size the display does not list). If it still
   crashes at the title, the fallback (a custom resolution, or `-Desktop 2560x1440`) is in the zip's README, section 6,
   "Lighter render resolution", and [docs/setup.md](docs/setup.md), "When the custom resolution does not stay".
 - **Virtual Desktop at 90 Hz**, SSW Disabled, and **FFX-60fps at `fps=90`**: every refresh is a new game frame.
