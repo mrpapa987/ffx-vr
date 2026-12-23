@@ -13,7 +13,8 @@ namespace FFXVR;
 //     eye 1: the view goes flat), 3 s with; then a perf: line in ffxvr_diag.log with the GPU span (and, with the verbose log,
 //     every GPU phase) with and without eye 2. Eye 2 comes back by itself; the 3D headset view only.
 //
-// The GPU phase timers on the perf: line need nothing from here: they run while diag_verbose (developer mode) is on.
+// The GPU phase timers on the perf: line need nothing from here: they run while diag_verbose (developer mode) is on, and
+// (perf-pass) whenever the hitch watch is on (hitch_ms > 0, the default; cpu_report.cs).
 public sealed unsafe partial class FFXVRModule {
 
     private int  _sr_skip_busy = 1;           // ini sr_skip_busy (= native g_srb_mode's default)
@@ -53,8 +54,8 @@ public sealed unsafe partial class FFXVRModule {
                                    + "0 off; 1 log only (the sr: line counts the extras the rule would skip and their xrEndFrame time); 2 skip that slot (the runtime repeats the last frame there).";
     /// <summary>Developer > Rendering > GPU timing and the busy-GPU gate.</summary>
     private void perf_dev_ui() {
-        ImGui.TextWrapped("GPU phases: with the verbose log on, every perf: line in ffxvr_diag.log (every 30 s) ends with the GPU time per phase "
-                        + "(shadows, scene, post, UI, the mod's work after Present, the whole frame, the gap to the next frame), measured with timestamp queries.");
+        ImGui.TextWrapped("GPU phases: with the verbose log or the hitch watch (hitch_ms, Logging & status) on, every perf: line in ffxvr_diag.log (every 30 s) ends with the GPU time per phase "
+                        + "(shadows, scene, post, UI, the mod's work after Present, the whole frame, the gap to the next frame, the game's backbuffer write to Present), measured with timestamp queries.");
         ui_grey("busy-GPU gate for the extra frames (sr_skip_busy):");
         ui_same(); ui_radio("sr_skip_busy", "off##srb", ref _sr_skip_busy, 0, UiTag.Dev, k_srb_tip);
         ui_same(); ui_radio("sr_skip_busy", "log only##srb", ref _sr_skip_busy, 1, UiTag.Dev, k_srb_tip);
