@@ -4889,14 +4889,16 @@ SF1-SF3, N1-N4, N6-N8) and review 2 (od-guard-review2.md: SF1, SF2, N1-N4).
   left open, VDXR reporting VISIBLE while the stream lagged) is not known: the ring now says (`u`, `l`). The guard is
   left as it is: its steps (switching our work off) and its session restart are the wrong answer to a spike that
   passes by itself, and its long-state rules are reviewed and tested.
-- **The spike watch** (`slow::Spike` in ffxvr_slow.h, pure, tested; the glue `spike_frame` before `slow_frame`).
+- **The spike watch** (`slow::Spike` in ffxvr_slow.h, pure, tested; the glue `spike_frame`, called from `slow_frame` after the guard's tick).
   Diagnostics only: nothing is switched off. A hot frame: span over max(3 x the view's learnt baseline, 30 ms), 50 ms
   without a learnt baseline; a frame whose span was not read is hot when it took over 40 ms. Only in a battle
   (battle_state > 0), with the headset session running, outside a battle transition window, slow motion and the eye-2
   test, and not across a Present gap over 250 ms. A load phase and a session that is not FOCUSED do *not* stop it (they
   are on its line): either may be what kept the guard blind. The span's own exclusion is tracked per query slot as for
   the guard (`g_gpuq_sexcl`). A run starts at a hot frame and ends after 400 ms of other frames in a row; 1 s into it,
-  with hot frames covering 60 % of its time and at least 5 of them, it is a candidate. Admitted: at most 4 a session,
+  with hot frames covering 60 % of its time and at least 5 of them, it is a candidate; a run 1 s old that is not one
+  starts again at its next hot frame (review: sparse hot frames would otherwise keep one diluted run alive through a real
+  spike). Admitted: at most 4 a session,
   15 s apart, each key (magic id, acting actor, last parsed command) once a session, none while the guard's own episode
   runs (a refused one waits quietly for its spike to pass; with a diagnostic key on it gets one line). Then:
   1. one `slow: spike N of at most 4 ...` line: how long and how hot; span avg / max, frame avg, xrEndFrame; per frame
@@ -4914,9 +4916,10 @@ SF1-SF3, N1-N4, N6-N8) and review 2 (od-guard-review2.md: SF1, SF2, N1-N4).
   4. the 600-frame ring 5 s after the trigger, or at the spike's end if sooner (2 a session, 4 with a diagnostic key
      on), so it holds the onset and the slow frames;
   5. `slow: spike over: hot for N s ...` after 2 s without a hot frame (or 60 s: from there the guard's business).
-  It runs with slow_guard=1 (the default), so in the Release logging profile too: about four lines and one dump per
-  spike, nothing in normal play. Per Present it costs a few stores into the ring and a few compares; the game reads
-  (two guarded bytes), the VRAM query and the line happen only at an admitted candidate.
+  It runs with slow_guard=1 (the default), so in the Release logging profile too: three lines (the spike line, the
+  PDH snapshot, the end line) and at most one dump per spike, at most 4 spikes and 2 dumps a session, nothing in normal
+  play (the `not reported` line only with a diagnostic key on); slow_guard=0 closes an open spike (its end line and dump). Per Present it costs a few stores into the ring and a few compares; the game reads
+  (two guarded bytes, for the key) happen only at a candidate, the VRAM query and the line only at an admitted one.
 - **The ring's new columns** (both dumps, the guard's too): `r` the game's resolves / of the scene target, `n` scene
   draws without an eye image, `t` twins created, `c` copies mirrored onto a twin, `b` eye-2 begin failures, `u` the last
   UI pass's draws, `h` draws hidden by the body hide, `m` the magic id; flags `u` session not FOCUSED, `l` load phase.

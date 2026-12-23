@@ -8615,7 +8615,8 @@ static void spike_frame(uintptr_t base, double now, double fm, double end_ms, bo
     si.now = now; si.frame_ms = fm; si.span_ok = span_ok; si.span = g_gpu_last_ms;
     si.base = g_slow.base[screen ? 1 : 0]; si.learnt = g_slow.learnt[screen ? 1 : 0];
     si.battle = bst > 0; si.excluded = sp_excl; si.running = running;
-    const int ev = g_slow_on ? g_spike.tick(si) : 0;
+    if (!g_slow_on) si.running = false;   // (review) slow_guard=0 closes an open spike (its END and dump now, not at a later re-enable)
+    const int ev = g_spike.tick(si);
     if (ev & slow::SPK_CAND) {
         int actor = -1, cmd = -1; char ctext[200]; spike_cmd(base, &actor, &cmd, ctext, sizeof(ctext));
         const int magic = g_l3d.battle_live(g_frames) ? static_cast<int>(g_l3d.magic) : -1;
@@ -8646,7 +8647,7 @@ static void spike_frame(uintptr_t base, double now, double fm, double end_ms, bo
             char line[2048]; size_t l = 0;
             spk_add(line, sizeof(line), l, "slow: spike %d of at most %d a session in a battle: hot for %.1f s (%d of %d frames hot: %d by the gpu span over %.1f ms (%s %.1f ms), %d by a frame over 40 ms with no span read) | "
                     "gpu span avg %.1f ms max %.0f, frame avg %.1f ms, xrEndFrame now %.1f ms | per frame in the spike (in the 5 s before): draws %.0f (%.0f), eye2 %.0f (%.0f), "
-                    "UI-pass draws %.0f (%.0f), hidden %.0f (%.0f), the game's resolves %.1f (%.1f), of the scene target %.1f (%.1f), copies mirrored %.1f (%.1f), scene draws without an eye image %.0f (%.0f), eye-2 begin failures %.1f (%.1f), twins created %u (%u) | ",
+                    "UI-pass draws %.0f (%.0f), hidden %.0f (%.0f), the game's resolves %.1f (%.1f), of the scene target %.1f (%.1f), copies mirrored %.1f (%.1f), scene draws without an eye image %.0f (%.0f), eye-2 begin failures %.1f (%.1f); twins created in all %u (%u) | ",
                     k.reports, k.c.per_session, len / 1000.0, k.hot_n, k.frames, k.hot_span, thr, si.learnt ? "3 x the learnt baseline, at least 30:" : "no learnt baseline: fixed", si.learnt ? si.base : 50.0, k.hot_frame,
                     k.span_avg(), k.span_max, k.frame_avg(), end_ms, in.draws, pre.draws, in.e2, pre.e2, in.ui, pre.ui, in.hid, pre.hid, in.res, pre.res, in.sres, pre.sres, in.cp, pre.cp, in.ni, pre.ni, in.bf, pre.bf, in.tw, pre.tw);
             spk_add(line, sizeof(line), l, "twins %u, constant buffers %u, vram %llu / %llu MB, private %llu MB | battle_state %ld, map '%s', magic id %s, magic DLLs: %s, %s | ",
