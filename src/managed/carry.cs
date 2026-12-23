@@ -38,6 +38,14 @@ public sealed unsafe partial class FFXVRModule {
     private uint* _carry_keys, _carry_q; private byte* _carry_seg; private float* _carry_avoid;   // kept for the session
     private int _carry_nk, _carry_na, _carry_actor = -1, _carry_moved, _carry_lines; private nint _carry_model; private double _carry_keys_t = -1;
     private bool _carry_sent; private string _carry_note = "";
+    // perf-pass: the carried actor's note is kept as its values (the name read once per actor and model) and formatted only when
+    // F8 > Developer shows it (carry_note_text); it was a new string every frame of a carry. 0: _carry_note, 1 / 2: the actor's.
+    private int _carry_note_kind, _carry_nt_who = -1; private nint _carry_nt_model; private string _carry_nt_name = "";
+    private string carry_note_text() => _carry_note_kind switch {
+        1 => I($"actor #{_carry_nt_who} '{_carry_nt_name}', {_carry_nk} segments, {_carry_na} other actors of the model"),
+        2 => I($"actor #{_carry_nt_who}: its model's segments did not read"),
+        _ => _carry_note,
+    };
 
     private bool carry_parse(string k, string v) {
         switch (k) {
@@ -65,7 +73,7 @@ public sealed unsafe partial class FFXVRModule {
     /// snapshot; the model's segment walk once per carried actor and every 2 s.
     private void carry_tick() {
         if (_fn_carry_set == null) return;
-        if (!_sphere_carry || !sphh_wanted()) { _carry_note = !_sphere_carry ? "off (the setting)" : "off (needs sphere hands on, the VR hands, first person, a trial with a socket table)"; carry_push_off(); return; }
+        if (!_sphere_carry || !sphh_wanted()) { _carry_note = !_sphere_carry ? "off (the setting)" : "off (needs sphere hands on, the VR hands, first person, a trial with a socket table)"; _carry_note_kind = 0; carry_push_off(); return; }
         if (_carry_keys == null) {
             _carry_keys = (uint*)Marshal.AllocHGlobal(k_carry_keys * 12); _carry_q = (uint*)Marshal.AllocHGlobal(k_carry_keys * 16);
             _carry_seg = (byte*)Marshal.AllocHGlobal(32 * 0x6C); _carry_avoid = (float*)Marshal.AllocHGlobal(k_carry_avoid * 12);
@@ -78,16 +86,17 @@ public sealed unsafe partial class FFXVRModule {
         gs_player(out uint pl);
         int ti = snap != null ? sph_player_slot(actors, pl) : -1;
         if (snap != null && ti >= 0 && ti < 48) who = CarryPick.Carried(snap, (uint)(nint)(actors + ti), ti);
-        if (who < 0) { _carry_note = snap == null ? "the actor table did not read" : ti < 0 ? "Tidus not found" : "no shown object rides Tidus (nothing carried)"; _carry_actor = -1; _carry_nk = 0; }
+        if (who < 0) { _carry_note = snap == null ? "the actor table did not read" : ti < 0 ? "Tidus not found" : "no shown object rides Tidus (nothing carried)"; _carry_note_kind = 0; _carry_actor = -1; _carry_nk = 0; }
         else {
             byte* r = (byte*)(snap + who);
             Vector3 root = *(Vector3*)(r + 0x200);
             d.root[0] = -root.X; d.root[1] = -root.Y; d.root[2] = root.Z;   // render space negates X and Y
             _carry_na = CarryPick.Others(snap, who, new Span<float>(_carry_avoid, k_carry_avoid * 3));
             nint model = (nint)(*(uint*)(r + 0x830));
+            if (who != _carry_nt_who || model != _carry_nt_model) { _carry_nt_who = who; _carry_nt_model = model; _carry_nt_name = actor_name(snap[who].chr_name); }   // perf-pass: the note's name, once per actor and model
             if (who != _carry_actor || model != _carry_model || _carry_nk == 0 || _now - _carry_keys_t >= 2.0 || _now < _carry_keys_t) carry_keys(who, model, snap);
-            if (_carry_nk > 0) { d.flags |= k_cf_on; _carry_note = I($"actor #{who} '{actor_name(snap[who].chr_name)}', {_carry_nk} segments, {_carry_na} other actors of the model"); }
-            else _carry_note = I($"actor #{who}: its model's segments did not read");
+            if (_carry_nk > 0) { d.flags |= k_cf_on; _carry_note_kind = 1; }   // perf-pass: formatted only when shown (carry_note_text)
+            else _carry_note_kind = 2;
         }
         d.nkeys = _carry_nk; d.navoid = _carry_na;
         _carry_moved = _fn_carry_set(&d, _carry_nk > 0 ? _carry_keys : null, _carry_na > 0 ? _carry_avoid : null);
@@ -134,7 +143,7 @@ public sealed unsafe partial class FFXVRModule {
         byte* s = _fn_carry_status(k_carry_slot, v, 16);
         string line = s != null ? Marshal.PtrToStringAnsi((nint)s) ?? "" : "";
         ImGui.TextWrapped(esc("carry: " + line));
-        ui_grey(esc(I($"managed: {_carry_note} | carried value {v[9]:F0}, quiet frames {v[10]:F0} | last frame: nearest buffer {v[8]:F2} units from the root (tolerance {k_carry_tol:F1}), moved by translation only {v[7]:F0}")));
+        ui_grey(esc(I($"managed: {carry_note_text()} | carried value {v[9]:F0}, quiet frames {v[10]:F0} | last frame: nearest buffer {v[8]:F2} units from the root (tolerance {k_carry_tol:F1}), moved by translation only {v[7]:F0}")));
     }
 }
 

@@ -69,6 +69,12 @@ public sealed unsafe partial class FFXVRModule {
     private bool _wh_line_test;                                                // Developer, this session: draw the line the overdrive hits are measured on (od-sword2)
     private int _wh_battle, _wh_bits, _wh_chr_id = -1, _wh_tune = -1; private bool _wh_in_battle, _wh_sent;
     private string _wh_note = "";
+    // perf-pass: the pushed frame's note is kept as its values and formatted only when F8 > Developer shows it (wh_note_text);
+    // it was a new ~250-character string (and its boxed values) every frame of a first-person battle
+    private bool _wh_note_live; private int _wh_nt_id, _wh_nt_s0, _wh_nt_m0, _wh_nt_k0, _wh_nt_s1, _wh_nt_m1, _wh_nt_k1, _wh_nt_mot;
+    private string wh_note_text() => _wh_note_live
+        ? I($"{k_wh_title[_wh_nt_id]}: weapon #{_wh_nt_s0} model id 0x{_wh_nt_m0:X} ({_wh_nt_k0} segments), armour #{_wh_nt_s1} 0x{_wh_nt_m1:X} ({_wh_nt_k1} segments), motion 0x{_wh_nt_mot:X2}")
+        : _wh_note;
 
     private void wh_tables() {
         if (_wh_tables_init) return;
@@ -168,7 +174,7 @@ public sealed unsafe partial class FFXVRModule {
         bool gates = battle && _wh_on && _fp_mode == 1 && _xr_on && _fn_safe_read != null;
         _wh_chr_id = -1;
         if (!gates) {
-            _wh_note = !_wh_on ? "off (the setting)" : !battle ? "not in a battle" : _fp_mode != 1 ? "not first person" : !_xr_on ? "the headset is off" : "no safe read";
+            _wh_note = !_wh_on ? "off (the setting)" : !battle ? "not in a battle" : _fp_mode != 1 ? "not first person" : !_xr_on ? "the headset is off" : "no safe read"; _wh_note_live = false;
             _wh_have_last = false;
             if (!_wh_sent && !battle) return;   // nothing to end
             _wh_bits = _fn_wpnh_set(&p, null, null); _wh_sent = battle; return;
@@ -180,7 +186,7 @@ public sealed unsafe partial class FFXVRModule {
         if (id < 0 && chrs != 0 && _fp_actor_idx >= 0)   // the battle follow off: the party member the field pick is on
             for (int c = 0; c < 7 && id < 0; c++) { uint ap = 0; if (_fn_safe_read((byte*)chrs + c * 0xF90, &ap, 4) != 0 && wpn_slot(actors, (nint)ap) == _fp_actor_idx) id = c; }
         if (id < 0 || chrs == 0 || wtab == 0 || snap == null || _fn_safe_read((byte*)chrs + id * 0xF90, _wh_chr, k_wh_chr_len) == 0) {
-            _wh_note = id < 0 ? "no party member followed" : "the Chr record, the weapon records or the actor table did not read";
+            _wh_note = id < 0 ? "no party member followed" : "the Chr record, the weapon records or the actor table did not read"; _wh_note_live = false;
             if (_wh_have_last && _wh_miss < k_wh_keep && _wh_last.battle == p.battle) {   // a frame or three: the last good push again (review N4)
                 _wh_miss++; WhPush q = _wh_last; q.flags = p.flags;   // (the keys and the avoid lists are still that push's)
                 _wh_bits = _fn_wpnh_set(&q, _wh_keys, _wh_avoid); _wh_sent = true; return;
@@ -201,7 +207,8 @@ public sealed unsafe partial class FFXVRModule {
         wh_hand(&p.h1, 1, wtab, id, owner, actors, snap, p.battle);
         _wh_bits = _fn_wpnh_set(&p, _wh_keys, _wh_avoid); _wh_sent = true;
         _wh_last = p; _wh_have_last = true; _wh_miss = 0;
-        _wh_note = I($"{k_wh_title[id]}: weapon #{p.h0.slot} model id 0x{p.h0.model_id:X} ({_wh_nk[0]} segments), armour #{p.h1.slot} 0x{p.h1.model_id:X} ({_wh_nk[1]} segments), motion 0x{p.motion:X2}");
+        _wh_nt_id = id; _wh_nt_s0 = p.h0.slot; _wh_nt_m0 = p.h0.model_id; _wh_nt_k0 = _wh_nk[0]; _wh_nt_s1 = p.h1.slot; _wh_nt_m1 = p.h1.model_id; _wh_nt_k1 = _wh_nk[1]; _wh_nt_mot = p.motion;
+        _wh_note_live = true;   // perf-pass: formatted only when shown (wh_note_text)
     }
     /// <summary>One hand's part of the push: the weapon record (hand 0: chr, hand 1: chr + 0x1F), its actor from the snapshot, the
     /// keys (walked when due), the other shown actors of its model, the grip.</summary>
@@ -259,7 +266,7 @@ public sealed unsafe partial class FFXVRModule {
             byte* s = _fn_wpnh_status(v, 12);
             ImGui.TextWrapped(esc("weapon hands: " + (s != null ? Marshal.PtrToStringAnsi((nint)s) ?? "" : "")));
         }
-        ui_grey(esc("managed: " + _wh_note));
+        ui_grey(esc("managed: " + wh_note_text()));
         ui_check("weapon_hands_od_sword", "Swordplay and Bushido hits are measured on the real sword (as it is held, out to its tip)##wh", ref _wh_sword, UiTag.Dev,
                  "The sword in your right hand keeps its grip in Tidus's Swordplay and Auron's strike-the-targets windows: it is held exactly as in the rest of the battle, on or off. On (default): the swing and the strikes are measured on that sword, from the hand along its blade out to its tip (the blade length below: the tip's distance from the weapon's root). Off: the sword is still in your hand, but Tidus's swing is measured at the hand and Auron's targets are cut by the old glowing blade's line (straight out of the grip, the Overdrives tab's reach and pitch), which is not drawn under the sword (its faint trail still sweeps along that line). Practice targets keep the glowing blade (the weapon is held only in a battle).");
         ui_check("", "Show the line the hits are measured on (this session)##whln", ref _wh_line_test, UiTag.Dev,
