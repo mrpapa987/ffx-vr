@@ -68,7 +68,7 @@ int main() {
     {   Run r; r.frames(300, 11.1, 6.0, false); r.spike(0.0); for (int i = 0; i < 45; ++i) r.frames(1, 66.0, 80.0, false);
         check(r.cand == 0, "outside a battle: nothing"); }
     {   Run r; for (int i = 0; i < 45; ++i) r.frames(1, 66.0, 80.0, true, true);
-        check(r.cand == 0, "excluded frames (a transition window, a load phase): nothing"); }
+        check(r.cand == 0, "excluded frames (native: a transition window, slow motion, the eye-2 test): nothing"); }
     {   Run r; for (int i = 0; i < 10; ++i) { r.frames(1, 66.0, 80.0); r.frames(1, 300.0, 80.0); }
         check(r.cand == 0, "load hitches (Present gaps over 250 ms) between hot frames: no run survives"); }
     {   Run r; r.frames(45, 66.0, 40.0, true, false, false);
@@ -78,6 +78,11 @@ int main() {
     {   Run r; r.frames(45, 66.0, -1.0);
         check(r.cand == 1, "spans not read, frames of 66 ms: hot by the frame time");
         check(r.s.hot_frame > 0 && r.s.hot_span == 0, "... counted as frame-time hot"); }
+    {   // (review) sparse hot frames (one 35 ms span every 333 ms) keep a run alive for 20 s; the spike after them is still seen
+        Run r; r.frames(300, 11.1, 6.0); for (int i = 0; i < 1800; ++i) r.frames(1, 11.1, i % 30 == 0 ? 35.0 : 6.0);
+        check(r.cand == 0, "sparse hot frames (one every 333 ms for 20 s): no candidate");
+        const double t = r.now; r.spike(10.0);
+        check(r.admitted == 1 && r.t_cand - t < 2500.0, "... a 10 s spike right after them: reported within 2.5 s (the run starts again each second)"); }
     {   Run r; r.frames(45, 11.1, 20.0, true, false, true, 12.0);
         check(r.cand == 0, "a baseline of 12 ms: 20 ms spans are below max(3 x 12, 30)"); }
     {   Run r; r.spike(3.0); r.frames(300, 11.1, 6.0); r.spike(3.0); r.frames(300, 11.1, 6.0);

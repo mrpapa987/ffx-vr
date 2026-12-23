@@ -339,9 +339,12 @@ private:
 // one compact line, the 600-frame ring, one PDH snapshot. Diagnostics only: nothing is switched off.
 //   A hot frame: a span over max(3 x the view's learnt baseline, 30 ms) (without a learnt baseline: over 50 ms); a frame
 //   whose span was not read counts as hot when it took over 40 ms. Only in a battle, with the headset session running, outside
-//   the guard's excluded frames (a transition window, a load phase, slow motion, a session not FOCUSED) and not after a
-//   Present gap over 250 ms (a stall or a load hitch). A run starts at a hot frame and ends after 400 ms of other frames in a
-//   row; 1 s into a run with hot frames covering 60 % of its time (and at least 5 of them) it is a candidate. The caller
+//   the caller's excluded frames (native: a transition window, slow motion, the eye-2 test; unlike the guard, a load phase
+//   and a session not FOCUSED do not stop it) and not after a Present gap over 250 ms (a stall or a load hitch). A run starts
+//   at a hot frame and ends after 400 ms of other frames in a row; 1 s into a run with hot frames covering 60 % of its time
+//   (and at least 5 of them) it is a candidate. A run that is 1 s old without being one starts again at its next hot frame
+//   (review: otherwise sparse hot frames, one every < 400 ms, keep a run alive whose fraction a real spike can never lift
+//   to 60 % in time). The caller
 //   answers admit(): at most 4 reports a session, 15 s apart, each key (magic id, acting actor, command) once a session, none
 //   while the guard's own episode runs. A refused candidate waits quietly for its spike to pass. A reported spike ends after
 //   2 s without a hot frame (or 60 s), with one END; the ring is dumped 5 s after the trigger or at the end if sooner.
@@ -396,6 +399,7 @@ public:
                 if (!h && (!eligible || cool_ms >= c.cool_reset)) { st = SPS_WATCH; break; }
                 const double len = in.now - t0;
                 if (len >= c.need && hot_n >= c.min_hot && hot_ms >= c.frac * len) ev |= SPK_CAND;
+                else if (len >= c.need && h) { start(in.now); add(in, true); }   // (review) a fresh 1 s window from this hot frame
             } break;
             case SPS_SPIKE:
             case SPS_QUIET: {
