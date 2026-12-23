@@ -3635,6 +3635,7 @@ extern "C" __declspec(dllexport) void ffxvr_on_rendertargets(unsigned n, void* c
         }
         else if (t && t == g_backbuffer) { g_backbuffer_seen_this_frame = true; g_bb_w = d.Width; g_bb_h = d.Height; g_bb_fmt = d.Format; }
     }
+    if (g_ph_live && !g_overlay_phase && g_cur_rtv0_tex != nullptr && g_cur_rtv0_tex == g_backbuffer) ph_stamp(pgpu::M_BB);   // perf-pass: the game's first bind of its backbuffer (not Fahrenheit's ImGui in the overlay phase)
     g_cur_rtv_n = n < 4 ? n : 4;
     for (UINT i = 0; i < 4; ++i) g_cur_rtv[i] = (i < g_cur_rtv_n && rtvs) ? static_cast<ID3D11RenderTargetView*>(rtvs[i]) : nullptr;
     g_cur_dsv = static_cast<ID3D11DepthStencilView*>(dsv);
@@ -11052,6 +11053,7 @@ extern "C" __declspec(dllexport) void ffxvr_on_resolve(void* dst_res, unsigned d
     g_resolves++;
     ID3D11Texture2D* dst = nullptr; static_cast<ID3D11Resource*>(dst_res)->QueryInterface(__uuidof(ID3D11Texture2D), reinterpret_cast<void**>(&dst));
     ID3D11Texture2D* src = nullptr; static_cast<ID3D11Resource*>(src_res)->QueryInterface(__uuidof(ID3D11Texture2D), reinterpret_cast<void**>(&src));
+    if (g_ph_live && !g_overlay_phase && dst != nullptr && dst == g_backbuffer) ph_stamp(pgpu::M_BB);   // perf-pass: a resolve into the backbuffer, likewise
     if (dst && src && !g_stereo) {
         // flat mode: the scene target (most draws so far this frame, with depth) resolved -> the UI follows
         if (src == g_flat_scene_tex && g_flat_scene_draws >= 20) {
@@ -11162,6 +11164,7 @@ extern "C" __declspec(dllexport) int ffxvr_on_copy(void* dst_res, unsigned dst_s
     if (dst) dst->Release();
     if (src) src->Release();
     if (dst == nullptr || src == nullptr) return 0;
+    if (g_ph_live && !g_overlay_phase && dst == g_backbuffer) ph_stamp(pgpu::M_BB);   // perf-pass: a copy into the backbuffer is its first write too
     if (g_odst_on) g_odst_trk.write(dst);   // od-sword2 round 5: written this frame (a picture the game takes now is not a stale one)
 
     if (g_frame_live) {

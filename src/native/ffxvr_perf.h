@@ -23,6 +23,8 @@ enum Mark : int {
     M_UI,          // the UI pass opens (ui_pass_begin, before its two eye-image copies)
     M_PRESENT,     // our Present hook, before xr_tick (the GPU span's end)
     M_OURS,        // right before the fresh frame's xrEndFrame: after our eye copies, UI panel, ImGui layer, plates (XrHost::before_end)
+    M_BB,          // perf-pass: the game's first write of its own backbuffer this frame (a bind as a render target, a copy or a resolve
+                   // into it; not Fahrenheit's ImGui draws in the overlay phase). Its place among SCENE / POST / UI is not assumed.
     M_N
 };
 enum Phase : int {
@@ -33,6 +35,9 @@ enum Phase : int {
     P_OURS,        // M_PRESENT -> M_OURS: the mod's work after Present
     P_FRAME,       // M_START -> M_OURS (M_PRESENT when the frame has no xrEndFrame of ours: flat, no open frame)
     P_GAP,         // the previous frame's end -> this frame's M_START: the runtime's own work in its calls, Fahrenheit's ImGui, idle
+    P_BB,          // perf-pass: M_BB -> M_PRESENT: from the game's first backbuffer write to Present. A GPU-side wait for the backbuffer
+                   // (the desktop compositor still holding it) lands here; so does whatever the game draws after that write (the
+                   // first-clear-to-M_BB part is P_FRAME - P_OURS - P_BB). Overlaps the phases above: not part of their sum.
     P_N
 };
 constexpr int k_ring = 4;
@@ -70,6 +75,9 @@ inline unsigned phases(const Stamps& s, double freq, double out[P_N], bool* unor
     if (s.have & (1u << M_OURS)) {
         if (s.t[M_OURS] >= s.t[M_PRESENT]) keep |= 1u << M_OURS; else if (unordered) *unordered = true;
     }
+    if (s.have & (1u << M_BB)) {   // perf-pass: anywhere from START to PRESENT
+        if (s.t[M_BB] >= s.t[M_START] && s.t[M_BB] <= s.t[M_PRESENT]) keep |= 1u << M_BB; else if (unordered) *unordered = true;
+    }
     auto k = [&](int m) { return (keep & (1u << m)) != 0; };
     unsigned v = 0;
     auto put = [&](int p, int a, int b) { const double ms = ticks_ms(s.t[a], s.t[b], freq); if (ms <= k_far_ms) { out[p] = ms; v |= 1u << p; } };
@@ -79,6 +87,7 @@ inline unsigned phases(const Stamps& s, double freq, double out[P_N], bool* unor
     if (k(M_UI)) put(P_UI, M_UI, M_PRESENT);
     if (k(M_OURS)) put(P_OURS, M_PRESENT, M_OURS);
     put(P_FRAME, M_START, k(M_OURS) ? M_OURS : M_PRESENT);
+    if (k(M_BB)) put(P_BB, M_BB, M_PRESENT);
     return v;
 }
 /// The frame's end for the next frame's gap: M_OURS when kept, else M_PRESENT (call only for a frame phases() accepted).
@@ -130,7 +139,7 @@ inline size_t acc_text(char* b, size_t cap, size_t len, const Acc& a, uint32_t f
 inline size_t window_text(char* b, size_t cap, const Window& w, double secs) {
     if (b == nullptr || cap == 0) return 0;
     b[0] = 0;
-    size_t n = addf(b, cap, 0, " | gpu phases (timestamps, diag_verbose; %.0f s, %u frames read; both eyes in every phase: eye 2 is re-issued draw by draw, its own cost is the Developer eye-2 test's), avg/max ms:", secs, w.frames);
+    size_t n = addf(b, cap, 0, " | gpu phases (timestamps, with diag_verbose or the hitch watch; %.0f s, %u frames read; both eyes in every phase: eye 2 is re-issued draw by draw, its own cost is the Developer eye-2 test's), avg/max ms:", secs, w.frames);
     static const char* const label[P_N] = {
         " shadows+pre (first clear to the scene target's first bind with depth) ",
         " | scene (to its first MSAA resolve, both eyes' resolves in) ",
@@ -138,7 +147,8 @@ inline size_t window_text(char* b, size_t cap, const Window& w, double secs) {
         " | ui (UI pass to Present: the UI, uidepth, the copy to the backbuffer) ",
         " | ours after Present (eye copies, UI panel, ImGui layer, plates, to our xrEndFrame) ",
         " | frame (first clear to our xrEndFrame, or to Present without one) ",
-        " | between frames (our xrEndFrame to the next first clear: the runtime's calls, ImGui, idle) " };
+        " | between frames (our xrEndFrame to the next first clear: the runtime's calls, ImGui, idle) ",
+        " | backbuffer to Present (the game's first write of its backbuffer to Present: a wait for the backbuffer lands here; inside the phases above) " };
     for (int p = 0; p < P_N; ++p) { n = addf(b, cap, n, "%s", label[p]); n = acc_text(b, cap, n, w.ph[p], w.frames); }
     n = addf(b, cap, n, " | not ready %u, disjoint %u, incomplete %u, out of order %u", w.not_ready, w.disjoint, w.incomplete, w.unordered);
     return n;
@@ -211,7 +221,7 @@ struct E2Test {
         bool any = false;
         for (int p = 0; p < P_N; ++p) if (ph[OFF][p].n > 0) any = true;
         if (any) {
-            static const char* const nm[P_N] = { "shadows+pre", "scene", "post", "ui", "ours after Present", "frame", "between frames" };
+            static const char* const nm[P_N] = { "shadows+pre", "scene", "post", "ui", "ours after Present", "frame", "between frames", "backbuffer to Present" };
             n = addf(text, sizeof(text), n, "; phases with -> without eye 2 (avg ms):");
             for (int p = 0; p < P_N; ++p) {
                 Acc w = ph[PRE][p]; w.merge(ph[POST][p]);
