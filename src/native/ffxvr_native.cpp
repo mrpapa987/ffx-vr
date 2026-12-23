@@ -8851,7 +8851,7 @@ static void hw_begin(LONGLONG q2) {
     g_hw_rec = g_hw_thr_ms > 0;
     if (!g_hw_rec) return;
     g_hw_fr.reset(); g_hw_diag_n = 0; g_hw_diag_q = 0; g_hw_gpu_end = -1; g_hw_waiters = -1; g_hw_fresh = false; g_hw_skipped = 0;
-    g_hw_fr.mark(q2, "tick: lazy inits, hands pack, cut, bt, dream, turn", -1);
+    g_hw_fr.mark(q2, "tick: lazy inits (uidepth, hands, copy and panel passes), hands pack", -1);
 }
 static void hw_mark(const char* name) { if (g_hw_rec) g_hw_fr.mark(cpu_q(), name, -1); }
 /// XrHost::mark (ffxvr_xr.cpp stage(): the step about to start; sc = the swapchain, -1 none). Extras outside xr_tick are not recorded.

@@ -69,7 +69,7 @@ constexpr double k_mspt = 1.0 / 10000.0;
 
 static F owner_frame(double end_ms) {   // the owner's usual hitch: xrEndFrame waits for the GPU
     F x;
-    x.step("tick: lazy inits, hands pack, cut, bt, dream, turn", 0.05).step("tick: lowres, cut, bt, dream, turn", 0.1)
+    x.step("tick: lazy inits (uidepth, hands, copy and panel passes), hands pack", 0.05).step("tick: lowres, cut, bt, dream, turn", 0.1)
      .step("tick: eye sources (ImGui copy, save screen, markers, backbuffer copy)", 0.4).step("tick: uidepth, relief, pin", 0.2)
      .step("poll events", 0.02).step("acquire eye 0", 0.05, 0).step("wait image eye 0", 0.1, 0).step("copy eye 0", 0.3, 0).step("release image", 0.05, 0)
      .step("acquire eye 1", 0.05, 1).step("wait image eye 1", 0.1, 1).step("copy eye 1", 0.3, 1).step("release image", 0.05, 1)
