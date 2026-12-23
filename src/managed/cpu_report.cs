@@ -21,13 +21,21 @@ namespace FFXVR;
 //     the three settings also go alone (ffxvr_cpu_report(v, -3), review SF1) right after the native loads, before any frame
 //     reads, and on every frame whose report is not sent (render_imgui faulted or begin_frame did not run), so the switch
 //     never waits on a frame finishing.
+// perf-pass: a fourth setting rides after them (native reads v[M_N + 3], or v[3] of the settings alone; same export, no ABI
+// change):
+//   hitch_ms (ini, default 25, 0..250; Developer > Logging & status): the hitch watch's threshold. A frame whose "xr rest" (the
+//     cpu: line's: xr_tick without our xrWaitFrame) is over it, or whose xrWaitFrame is over a display period plus it, gets a
+//     hitch: line (at most one a second: the longest step, the GPU at End's return, the GPU split at the game's backbuffer
+//     write) and is counted by cause on the cpu: line; a run of them is bracketed by hitch: episode lines. 0 = off (then the
+//     GPU phase timers run only with diag_verbose, as before). Always on in the Release logging profile, like perf: and cpu:.
 public sealed unsafe partial class FFXVRModule {
 
     private delegate* unmanaged[Cdecl]<float*, int, void> _fn_cpu_report;   // ABI 38
 
-    private const int k_cpu_n = 15, k_cpu_settings = 3;   // the timings, then timer_fix, limiter_probe and fast_reads
+    private const int k_cpu_n = 15, k_cpu_settings = 4;   // the timings, then timer_fix, limiter_probe, fast_reads and hitch_ms
     private bool _timer_fix = false, _limiter_probe = true;   // ini timer_fix (default 0), limiter_probe (default 1) (grid-timer)
     private bool _fast_reads = true;                          // ini fast_reads (default 1) (vq-lean)
+    private int _hitch_ms = 25;                               // ini hitch_ms (default 25 ms, 0 = off) (perf-pass: the hitch watch)
     // the frame's stamps (render thread)
     private long _cpu_t_top, _cpu_t_bf0, _cpu_t_bf1, _cpu_t_win0, _cpu_t_win1, _cpu_t_push0, _cpu_t_push1, _cpu_t_end;
     // accumulated inside push_all (a section can run more than once a frame: body_hide_push has three call sites)
@@ -48,11 +56,12 @@ public sealed unsafe partial class FFXVRModule {
     }
 
     /// <summary>vq-lean (review SF1): timer_fix, limiter_probe and fast_reads alone (n = -3: no timings; natives before vq-lean
-    /// ignore n &lt;= 0). From init right after load_native, and from cpu_frame_report when the frame's report is not sent.</summary>
+    /// ignore n &lt;= 0). From init right after load_native, and from cpu_frame_report when the frame's report is not sent.
+    /// perf-pass: hitch_ms fourth (n = -4; a native before perf-pass reads the first three).</summary>
     private void cpu_settings_push() {
         if (_fn_cpu_report == null) return;
         float* v = stackalloc float[k_cpu_settings];
-        v[0] = _timer_fix ? 1f : 0f; v[1] = _limiter_probe ? 1f : 0f; v[2] = _fast_reads ? 1f : 0f;
+        v[0] = _timer_fix ? 1f : 0f; v[1] = _limiter_probe ? 1f : 0f; v[2] = _fast_reads ? 1f : 0f; v[3] = _hitch_ms;
         _fn_cpu_report(v, -k_cpu_settings);
     }
 
@@ -81,14 +90,18 @@ public sealed unsafe partial class FFXVRModule {
         _cpu_gc0 = g0; _cpu_gc1 = g1; _cpu_gc2 = g2;
         v[15] = _timer_fix ? 1f : 0f; v[16] = _limiter_probe ? 1f : 0f;   // grid-timer: native acts on a change only
         v[17] = _fast_reads ? 1f : 0f;                                     // vq-lean: applies from the next read
+        v[18] = _hitch_ms;                                                 // perf-pass: the hitch watch's threshold (ms, 0 = off)
         _fn_cpu_report(v, k_cpu_n + k_cpu_settings);
     }
 
-    /// <summary>Developer > Logging & status: the two grid-timer settings and fast_reads; their numbers are on the cpu: line.</summary>
+    private const string k_hitch_tip = "The hitch watch: a frame whose submit to the headset (xr_tick without the wait for the next frame) takes longer than this gets one hitch: line in ffxvr_diag.log, at most one a second, with the step that took the time (usually xrEndFrame waiting for the GPU), whether the GPU was still busy then, and where the GPU's time went (before or after the game's write of its own picture). The cpu: line counts them by cause, and a run of them (20 in 2 s) is bracketed by hitch: episode lines. Costs about a microsecond a frame; nothing is written in normal play. 0 = off. Default 25 ms.";
+    /// <summary>Developer > Logging & status: the two grid-timer settings and fast_reads; their numbers are on the cpu: line.
+    /// perf-pass: the hitch watch's threshold (hitch_ms).</summary>
     private void timer_debug_ui() {
         ImGui.Checkbox("1 ms timer, no Windows timer throttling (timer_fix)##tfix", ref _timer_fix); ui_same(ui_w_check("time the game's frame limiter (limiter_probe)##lprobe"));
         ImGui.Checkbox("time the game's frame limiter (limiter_probe)##lprobe", ref _limiter_probe); ui_same(ui_w_check("fast guarded reads (fast_reads)##freads"));
         ImGui.Checkbox("fast guarded reads (fast_reads)##freads", ref _fast_reads);
         ui_same_note("(cpu: line in ffxvr_diag.log)");
+        ui_slider_int("hitch_ms", "hitch watch: log frames slower than (hitch_ms)##hitchms", ref _hitch_ms, 0, 250, "%d ms (0 = off)", UiTag.None, k_hitch_tip, 160f);
     }
 }
