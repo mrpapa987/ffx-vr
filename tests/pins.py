@@ -1286,9 +1286,9 @@ check('D: check-setup gives RivaTuner\'s Detours setting and Special K\'s crash-
       and r"'HKCU:\Software\Microsoft\Windows NT\CurrentVersion\AppCompatFlags\Layers'" in cs
       and r"'HKLM:\SOFTWARE\Microsoft\Windows NT\CurrentVersion\AppCompatFlags\Layers'" in cs
       and "-match '(?i)\\bRUNASADMIN\\b'" in cs and "Add-CsResult FAIL 'Run as admin'" in cs and "(Join-Path $fh 'bin\\fhstage0.exe')" in cs)
-miss = [f'{rel}: {s}' for rel in ('docs/setup.md', 'README.md', 'packaging/README-zip.md')
+miss = [f'{rel}: {s}' for rel in ('docs/setup.md', 'packaging/README-zip.md')
         for s in ('Use Microsoft Detours API hooking', 'UseCrashHandler', 'Run this program as an administrator') if s not in read(rel)]
-check('D: setup.md, README.md and the zip\'s README give the same three pieces of advice', not miss, '; '.join(miss) or 'ok')
+check('D: setup.md and the zip\'s README give the same three pieces of advice (the main README leaves it to them)', not miss, '; '.join(miss) or 'ok')
 
 # ---- E. a zip Fahrenheit's mod manager installs (guide-distribution: {MOD_ID}.zip with one {MOD_ID} folder; the manager
 # unzips, takes the top folder, reads its *.manifest.json and copies it to mods\<Id>: its src/modmgr/src/manager.cs)

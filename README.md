@@ -25,30 +25,41 @@ Each part of the game gets the viewpoint that suits it, instead of one VR camera
 
 The VR controllers act as the gamepad (with rumble), the stick turns smoothly at the headset's
 refresh rate, and the game's own battle cursors are drawn in 3D over their targets.
-Your hands are drawn at the controllers in first person (VR hands, on by default), and in Djose's Cloister of Trials
-you take and place the spheres with them.
+Your hands are drawn at the controllers in first person (VR hands, on by default). Taking and placing the Cloister of
+Trials spheres with your hands is in progress: so far it is tested only in Djose's cloister (the other cloisters use the
+A button, as in the flat game).
 In a first-person battle the character you look through holds his own weapon in your right hand (F8 > Battle >
 Weapons, on by default).
 Overdrives can be played with gestures (F8 > Overdrives): Lulu's Fury by drawing circles, Auron's Bushido by cutting
 targets with a blade in each hand ("strike the targets", on by default), and Tidus's Swordplay by swinging (off by
 default); with those gestures on and the weapon in your hand, Tidus and Auron keep their real sword through the
-overdrive. An optional download, `ffxvr-target-art-<version>.zip` (AI-generated art), turns the targets into textured
-medallions.
+overdrive.
 
-### Extras (optional)
+### Optional features
 
-The release zip's README ([packaging/README-zip.md](packaging/README-zip.md), section 6) says what each does, what it
-needs (also listed under [Requirements](#requirements)), how, and how to undo it. The first two have a double-click
-launcher in the zip.
+These take a little tinkering, but they are worth trying for the small effort. The release zip's README
+([packaging/README-zip.md](packaging/README-zip.md), section 6) has the steps for each, and how to undo it.
 
-- **Your own hands**: drag a character model `.obj` you own onto `Make my hands.cmd` (see
-  [VR hands and your own hands](#vr-hands-and-your-own-hands)); the pack stays private.
-- **3D movies**: `Make 3D movies.cmd` makes depth for the game's movies on your PC, from your copy (an NVIDIA GPU,
-  Python and ffmpeg; about 40 minutes, once); then F8 > Movies > "Movies in 3D". The depth stays private, in `<game>\fahrenheit\state\global\ffxvr\fmvdepth\`
+- **Your own hands.** Drag a character model `.obj` you own onto `Make my hands.cmd`, and the hands in the headset
+  become that character's (see [VR hands and your own hands](#vr-hands-and-your-own-hands)). You need **Python 3** (3.8
+  or newer) with **numpy**; the tool says how to install them. The pack stays private, on your PC.
+- **3D movies.** `Make 3D movies.cmd` makes depth for the game's pre-rendered movies on your PC, from your copy (about 40
+  minutes, once); then turn on F8 > Movies > "Movies in 3D". You need an **NVIDIA GPU with 8 GB** of video memory or
+  more and a current driver, **Python 3.10 to 3.13** and **ffmpeg** (`winget install Gyan.FFmpeg`); the tool says how to
+  install them. Its first run downloads about 3 GB into `%LOCALAPPDATA%\ffxvr\`, and it needs about 6.5 GB of disk in
+  all. The depth stays private, in `<game>\fahrenheit\state\global\ffxvr\fmvdepth\`
   ([docs/setup.md](docs/setup.md), "FMV depth").
-- **The target and overdrive art**: the optional `ffxvr-target-art-<version>.zip`.
-- **Your existing saves** (`tools\import-steam-saves.ps1`), **a lighter resolution** (`tools\game-settings.ps1 -Profile vr`)
-  and the **HD texture pack** (not recommended).
+- **The target and overdrive art.** A separate download, `ffxvr-target-art-<version>.zip` (AI-generated art), turns the
+  Bushido targets and the overdrive bar into textured art. Extract it over the release folder and run `Install.cmd`
+  again.
+- **The [Re-Remastered](https://www.nexusmods.com/finalfantasyxx2hdremaster/mods/244) HD texture pack.** Sharper
+  textures for the whole game. It is heavy: it caused performance problems in VR on the developer's RTX 3080 Ti, so try
+  it only with a stronger GPU, after everything else works. It needs [7-Zip](https://www.7-zip.org/) and a lot of disk:
+  the Medium (2.5x) pack is about 18 GB of loose files once installed (`-Compress` roughly halves that), on top of the
+  downloaded archive.
+
+The zip's README also covers bringing in **your existing saves** (`tools\import-steam-saves.ps1`) and **a lighter
+resolution** (`tools\game-settings.ps1 -Profile vr`).
 
 ![The controllers: what every button does](docs/img/controls.png)
 
@@ -91,21 +102,8 @@ The release zip holds FFX VR ready-built: nothing is compiled on your PC.
   rows; its settings stay in `fps60.ini`. Tested with FFX-60fps 0.13 and `CFG-MENU=0` on the developer's setup (thanks
   to the tester on [issue #3](https://github.com/mrpapa987/ffx-vr/issues/3), whose finding led to the cause).
   `Check setup.cmd` checks the line. Details: the zip's README, section 3.
-- Optional extras, each with needs of its own (the zip's README, [packaging/README-zip.md](packaging/README-zip.md),
-  section 6, has the details):
-  - **Your own hands** (`Make my hands.cmd`): a character model you own, as a Wavefront `.obj`, and **Python 3** (3.8 or
-    newer) with **numpy**. Neither is installed for you; the tool says how (`winget install Python.Python.3.12`, and the
-    pip command for numpy).
-  - **3D movies** (`Make 3D movies.cmd`): an **NVIDIA GPU with 8 GB** of video memory or more and a current driver,
-    **Python 3.10 to 3.13** and **ffmpeg** (`winget install Gyan.FFmpeg`), which you install yourself (the tool says how),
-    and about 6.5 GB of disk. Its first run downloads about 3 GB (PyTorch, the depth model's code and weights) into an
-    environment of its own under `%LOCALAPPDATA%\ffxvr\`.
-  - **The target and overdrive art**: the separate `ffxvr-target-art-<version>.zip`; nothing else.
-  - **The [Re-Remastered](https://www.nexusmods.com/finalfantasyxx2hdremaster/mods/244) HD texture pack**: **not
-    recommended without hardware stronger than an RTX 3080 Ti** (it caused performance problems in VR on the developer's
-    PC). It needs [7-Zip](https://www.7-zip.org/) and a lot of disk: the Medium (2.5x) pack is about 18 GB of loose files
-    once installed (the installer's `-Compress` roughly halves that), on top of the downloaded archive. Get everything
-    else working first.
+- Optional features (your own hands, 3D movies, the target art, the HD texture pack) have needs of their own: see
+  [Optional features](#optional-features).
 - **Not needed to play:** the .NET SDK, Visual Studio or its Build Tools, git, or anything else in the list below.
 
 ### To build from source (developers)
@@ -305,48 +303,6 @@ alone if another mod changed them; the import and vtable slots are chained (what
 written, and the setting that turns it off (the culling ones: F8 > View > Graphics & performance, `cull_dist` and
 `cull_scene`; the overdrive ones: F8 > Overdrives, the "Hide the game's ..." boxes). To run without any of them, take
 `ffxvr` out of `fahrenheit\mods\loadorder`. None of them is a place Fahrenheit 1.0.0 hooks itself.
-
-## Other tools: RivaTuner, Special K, administrator
-
-These follow Fahrenheit's compatibility guide (`Check setup.cmd` checks the first and the last):
-
-- **RivaTuner Statistics Server (RTSS, also MSI Afterburner's overlay):** turn on *Setup > General > Compatibility
-  properties > "Use Microsoft Detours API hooking"*. Without it Fahrenheit's screens (F7, the save and load screen) and
-  FFX VR's F8 window do not show.
-- **Special K:** turn its crash handler (`UseCrashHandler`) off for the game. Fahrenheit may still write crash logs for
-  errors that are not crashes while it runs: say so in a bug report. Use mainline Special K, not the old UnX.
-- **Never run the game or Fahrenheit as administrator** (it does not work). If `FFX.exe` shows a small shield, untick
-  *Properties > Compatibility > "Run this program as an administrator"*.
-
-## Known issues
-
-- **Stick turning can still ghost** (a faint double image while turning with the right stick). Turning
-  your head is clean. "Extra-smooth stick turning (headset rate)" in F8 > Controls (on by default) helps a
-  lot; a full fix is planned.
-- **The heat haze over fires and torches is off in the headset**: it showed a wrong patch of the scene
-  in one eye. The fire itself is drawn.
-- **The dream-sequence filter** (the sepia, grainy look of some story scenes) is hidden in the headset
-  by default; this is barely tested.
-- Some scene changes can show a frozen picture for a moment while the game loads (the headset keeps the
-  last frame, head-tracked, rather than going black).
-- If the monitor is off when the game starts, the game may render at a low resolution; the overlay says
-  so. Keep the monitor on, or see "When something goes wrong" in the zip's README.
-- Blitzball uses a stereo screen rather than a full VR view. Pre-rendered movies are flat.
-- **The sphere grab works in Djose's cloister only so far.** The Destruction Sphere there, and every other Cloister of
-  Trials, use the A button as in the flat game. The game's prompts are answered for you only when the game runs in
-  English; in another language the grip presses A once and the prompt shows as usual.
-- **Each character's weapon grip is a first guess**: some weapons may sit oddly in your hand (F8 > Battle > Weapons).
-- **Spells and overdrives with their own staging are seen from where you stand**, not from the game's camera, so some
-  effects are seen from the side or from behind. Holy is the only spell looked at so far with F8 > Battle >
-  "Characters a spell draws by itself:" on "in 3D"; if another spell, overdrive or aeon attack looks wrong, pick "on the
-  menu panel, as before" there and send the log. "Aim spell effects at your eyes" is experimental and off.
-- **The Re-Remastered HD texture pack** caused performance problems on the developer's RTX 3080 Ti and needs a lot of
-  disk space (see Requirements): not recommended without stronger hardware.
-- **FFX-60fps:** with its CFG-MENU row on (its default), the game closes at startup under Fahrenheit. Set `CFG-MENU=0`
-  under `[rows]` in `fps60.ini` (see Requirements); FFX-60fps's own Config-page rows are then not there.
-- The developer tests on one setup: Virtual Desktop (VDXR), a Quest 3, one PC (RTX 3080 Ti). A tester has confirmed the
-  Steam Frame on SteamVR; the rest of SteamVR is untested.
-- What is new and not tried yet: see the known issues of 0.2.0-alpha.1 in the [CHANGELOG](CHANGELOG.md).
 
 ## VR hands and your own hands
 
