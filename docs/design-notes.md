@@ -4872,6 +4872,96 @@ SF1-SF3, N1-N4, N6-N8) and review 2 (od-guard-review2.md: SF1, SF2, N1-N4).
 - **Not verified here** (container only): MSVC build, the PDH counter names on the owner's driver, the restart under
   VDXR mid-battle, whether the census frame's hitch is noticeable.
 
+## Battle GPU spikes during spells: the spike watch (branch `spell-spike`, 23 Dec 2026; no ABI change)
+
+- **What happened.** In battles, during some spells and attacks, the GPU span went from ~6 ms to 60-80 ms (peaks ~190)
+  for 10-20 s, the game fell to 12-15 fps and Virtual Desktop's stream sometimes fell so far behind that it had to be
+  switched to desktop mode and back. Three cases on 23 Dec: Iron Giant, msaa 8x, after magic_0084.dll ended, during
+  Auron's Attack (draws 299 -> 461 while eye-2 draws stayed ~220; xrEndFrame 30-74 ms); msaa 2x, 4 s after
+  magic_0088.dll unloaded (span 67.9 ms avg over 30 s, canary over 2 ms in 6 frames, the extras' xrEndFrame 30 ms, a
+  fresh frame's 85 ms); a smaller one at msaa 8x. Settings: cull_dist=1, cull_scene=1, first person, FFX-60fps 0.13 at
+  fps=90. The guard never triggered, so there was no census.
+- **Why the guard missed them** (proven for spikes whose spans swing around the threshold: tests/slow/spike_test.cpp,
+  `test_guard_misses`). Its trigger wants 120 slow frames (span over max(3 x baseline, 33) *and* xrEndFrame over 20 ms)
+  with at most 6 other frames in the whole run (`watch()`: `miss` is never reset by a slow frame), and it excludes a load
+  phase and a session that is not FOCUSED. A 10-20 s spike at 12-15 fps is 120-300 frames; a few dozen frames under
+  33 ms or with a short xrEndFrame end every run. Whether the owner's frames were excluded instead (a battle load phase
+  left open, VDXR reporting VISIBLE while the stream lagged) is not known: the ring now says (`u`, `l`). The guard is
+  left as it is: its steps (switching our work off) and its session restart are the wrong answer to a spike that
+  passes by itself, and its long-state rules are reviewed and tested.
+- **The spike watch** (`slow::Spike` in ffxvr_slow.h, pure, tested; the glue `spike_frame` before `slow_frame`).
+  Diagnostics only: nothing is switched off. A hot frame: span over max(3 x the view's learnt baseline, 30 ms), 50 ms
+  without a learnt baseline; a frame whose span was not read is hot when it took over 40 ms. Only in a battle
+  (battle_state > 0), with the headset session running, outside a battle transition window, slow motion and the eye-2
+  test, and not across a Present gap over 250 ms. A load phase and a session that is not FOCUSED do *not* stop it (they
+  are on its line): either may be what kept the guard blind. The span's own exclusion is tracked per query slot as for
+  the guard (`g_gpuq_sexcl`). A run starts at a hot frame and ends after 400 ms of other frames in a row; 1 s into it,
+  with hot frames covering 60 % of its time and at least 5 of them, it is a candidate. Admitted: at most 4 a session,
+  15 s apart, each key (magic id, acting actor, last parsed command) once a session, none while the guard's own episode
+  runs (a refused one waits quietly for its spike to pass; with a diagnostic key on it gets one line). Then:
+  1. one `slow: spike N of at most 4 ...` line: how long and how hot; span avg / max, frame avg, xrEndFrame; per frame
+     in the spike and (in brackets) in the 5 s before it: draws, eye-2 draws, the last UI pass's draws, hidden draws,
+     the game's resolves and those of the scene target, copies mirrored onto a twin, scene draws without an eye image,
+     eye-2 begin failures, twins created; twins, constant buffers, VRAM use / budget, private bytes; battle_state, map,
+     the magic id in play, the magic_*.dll files loaded now (and the last unloaded, with its time), the command
+     (the battle research log's last `cmd:` with diag_battle=1, else the game's acting actor 0x112C9E0 and last parsed
+     command 0x112C8D8); msaa, the view, both cull settings as applied, stick extras per second and sr_skip_busy, focus,
+     load phase, the guard's state;
+  2. a frame census of the next frame (ffxvr_frame_auto.log; 2 a session, 3 with a diagnostic key on; its own budget,
+     the guard's 2 are untouched);
+  3. one PDH snapshot about 1 s later (`slow: spike: GPU engines (PDH ...)`: the top 5 processes by 3D and by
+     VideoEncode; the guard's thread, one sample with `g_pdh_once`);
+  4. the 600-frame ring 5 s after the trigger, or at the spike's end if sooner (2 a session, 4 with a diagnostic key
+     on), so it holds the onset and the slow frames;
+  5. `slow: spike over: hot for N s ...` after 2 s without a hot frame (or 60 s: from there the guard's business).
+  It runs with slow_guard=1 (the default), so in the Release logging profile too: about four lines and one dump per
+  spike, nothing in normal play. Per Present it costs a few stores into the ring and a few compares; the game reads
+  (two guarded bytes), the VRAM query and the line happen only at an admitted candidate.
+- **The ring's new columns** (both dumps, the guard's too): `r` the game's resolves / of the scene target, `n` scene
+  draws without an eye image, `t` twins created, `c` copies mirrored onto a twin, `b` eye-2 begin failures, `u` the last
+  UI pass's draws, `h` draws hidden by the body hide, `m` the magic id; flags `u` session not FOCUSED, `l` load phase.
+  The magic id comes from managed's every-frame push (`ffxvr_late3d_set`, 0xC64CA0 in a battle). The magic_*.dll table
+  is kept in `dll_drain` before the line budget, so it is right even when dll: lines are capped.
+- **What the code says about the cause** (read, not measured):
+  - *Ruled out*: a synchronous readback or flush on the render thread in normal play. Every GPU query and readback is
+    read with DONOTFLUSH / DO_NOT_WAIT (the span ring, the canary, the phase timers, ui_depth, the cursor atlas); the
+    blocking Maps are developer tools only (dump_dds, dump_bmp, readback_diff). Nothing calls Flush.
+  - *Ruled out*: FFX-60fps's render-only passes multiplying our per-draw work inside a frame. Each pass is a whole
+    Sg_MainLoop invocation, one Present; our work is per draw and per Present, so it scales with what each pass draws,
+    not with N.
+  - *Ruled out*: Fahrenheit 1.0.0's FhMagicCallbackModule as a per-frame cost: it hooks onMagicDLLLoaded (0x5DB110) and
+    MagicFile_Unload (0x5DA960) and chains through; only when Fahrenheit's stage 0 does not report DLL loads (a developer
+    switch we never use: never advise it) does it put the module in its own cache. Once per load / unload either way. (An opportunity, not built: those two hooks through Fahrenheit would give the magic id and its
+    module base at the moment of the load, instead of LdrRegisterDllNotification plus polling 0xC64CA0, and
+    FhCallLocation in a magic module would let us hook inside a magic DLL safely, evicted at its unload.)
+  - *Fact*: the 160 extra draws were not re-issued for eye 2. A draw counts in `draws` but not in `eye2` when it is a UI
+    pass draw (drawn into the game's target and once more into the UI texture), an ImGui draw, an overlay-phase draw,
+    a hidden draw (body hide, haze 0, the history blend 2), or a draw whose eye-2 begin failed (no twin of its target).
+    Which it was is now in the `u`, `h`, `b` columns and the census.
+  - *Fact*: our per-draw GPU work is one re-issue per eye-2 draw (plus the hands' split passes); a resolve or copy of a
+    twinned target is mirrored once (`ffxvr_on_resolve`, `ffxvr_on_copy`), and a copy from a twinned source into a new
+    plain texture creates a twin of the destination. An effect that resolves or copies the scene per sprite (a
+    distortion or refraction effect) would double a cost that scales with its sprite count; `r`, `c` and `t` show it.
+  - *Suspected (medium)*: the stick-reprojection extras as an amplifier. With sr_skip_busy=1 (this build's default: log
+    only) an extra is sent while the GPU is still busy, and VDXR's xrEndFrame then blocks the render thread until the
+    queue drains, holding the game's render lock (sr_extra_inner). The owner's line has the extras' End at 30 ms against
+    their usual ~1 ms. They do not start a spike, but they can stretch one and add frames for Virtual Desktop to take.
+    The sr: line's busy-GPU gate part has the numbers; sr_skip_busy=2 is the existing switch to test.
+  - *Suspected (medium)*: the cull patches feeding effects. 0x663CC0 is the test of both scene node lists (geometry and
+    effects); 0x663A30 also serves the third list (dynamic objects, tested against the second camera at renderer+0x654),
+    the "anything visible?" aggregate that guards expensive work, and the traversal at 0x9F3275 (lights or particles):
+    with cull_scene=1 every effect node and particle system is submitted wherever it is. That can add draws and overdraw
+    exactly in effects, and a spell that uses the second camera draws every list-3 object into it. Not proven; the A/B
+    test is the setting itself, live (F8 > View > Graphics & performance, "Draw the whole scene").
+  - *Suspected (medium)*: more particles at 90 fps. FFX-60fps's FX-013 gives the draw-packet pools 4x the stock size above
+    60 fps (FX-011's own note: effects make more draw packets at higher rates), so an effect can draw far more sprites than
+    in the stock game; blended particles at 2560x1440 with MSAA are fill-bound, and eye 2 doubles what is re-issued.
+    FX-011's `peak draw packets per invocation (of N)` lines in FFX-60fps's log show it (stock pools hold 2052).
+  - *Not excluded*: another process (the Virtual Desktop streamer / encoder) taking the GPU; the PDH snapshot and the
+    canary (over 2 ms in 6 frames of the msaa 2x case) speak to it.
+  - No fix is built: none of these is proven, and the settings above are already the switches for the tests.
+- **Not verified here** (container only): the MSVC build, the census and PDH snapshot mid-spike on the owner's PC.
+
 ## NPCs vanishing in first-person cutscenes (4 Nov 2026)
 
 - **What the owner saw.** In first person a nearby NPC sometimes vanished during an in-game cutscene: Auron in Luca
