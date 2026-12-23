@@ -331,4 +331,118 @@ private:
     }
 };
 
+// ---- the spike watch (spell-spike, 23 Dec 2026) ---------------------------------------------------------------------------
+// In battles, during some spells and attacks, the GPU span jumped from ~6 to 60-80 ms (peaks ~190) for 10-20 s and the guard
+// above never triggered: it wants 120 slow frames with at most 6 others in the whole run, and xrEndFrame over 20 ms in each
+// (a spike whose frames swing around the threshold resets the run long before). The guard's steps and its restart are the
+// wrong answer to a spike that passes by itself, so it is left as it is; this watch only takes the evidence: a frame census,
+// one compact line, the 600-frame ring, one PDH snapshot. Diagnostics only: nothing is switched off.
+//   A hot frame: a span over max(3 x the view's learnt baseline, 30 ms) (without a learnt baseline: over 50 ms); a frame
+//   whose span was not read counts as hot when it took over 40 ms. Only in a battle, with the headset session running, outside
+//   the guard's excluded frames (a transition window, a load phase, slow motion, a session not FOCUSED) and not after a
+//   Present gap over 250 ms (a stall or a load hitch). A run starts at a hot frame and ends after 400 ms of other frames in a
+//   row; 1 s into a run with hot frames covering 60 % of its time (and at least 5 of them) it is a candidate. The caller
+//   answers admit(): at most 4 reports a session, 15 s apart, each key (magic id, acting actor, command) once a session, none
+//   while the guard's own episode runs. A refused candidate waits quietly for its spike to pass. A reported spike ends after
+//   2 s without a hot frame (or 60 s), with one END; the ring is dumped 5 s after the trigger or at the end if sooner.
+struct SpikeCfg {
+    double floor = 30.0, mult = 3.0, unlearnt = 50.0, frame_hot = 40.0, gap = 250.0;
+    double need = 1000.0, frac = 0.6; int min_hot = 5; double cool_reset = 400.0;
+    double end_quiet = 2000.0, max_len = 60000.0, dump_after = 5000.0;
+    double report_gap = 15000.0; int per_session = 4;
+};
+struct SpikeIn {
+    double now = 0, frame_ms = 0;
+    bool   span_ok = false; double span = 0;   // the span read at this Present (not an excluded frame's)
+    double base = 0; bool learnt = false;      // the span's view's baseline (Guard::base / learnt)
+    bool   battle = false, excluded = false, running = false;
+};
+enum SpikeEv { SP_CAND = 1, SP_DUMP = 2, SP_END = 4 };
+enum SpikeSt { SS_WATCH = 0, SS_RUN, SS_SPIKE, SS_QUIET };
+enum SpikeWhy { SW_OK = 0, SW_SESSION, SW_GAP, SW_KEY, SW_GUARD };
+constexpr int k_spike_keys = 8;
+
+class Spike {
+public:
+    SpikeCfg c;
+    SpikeSt  st = SS_WATCH;
+    // the run (from its first hot frame): its frames, hot frames by kind, the measured spans, the frame times
+    double t0 = 0, t_last_hot = 0, t_trig = 0, t_end = 0, cool_ms = 0, hot_ms = 0;
+    int    frames = 0, hot_n = 0, hot_span = 0, hot_frame = 0, span_n = 0;
+    double span_sum = 0, span_max = 0, frame_sum = 0;
+    bool   dumped = false, ended_long = false;
+    int    reports = 0, refused = 0; double last_report = -1e300;
+    uint64_t keys[k_spike_keys] = {}; int n_keys = 0;
+
+    bool is_hot(const SpikeIn& in) const {
+        if (in.span_ok) {
+            double thr = in.learnt ? c.mult * in.base : c.unlearnt;
+            if (in.learnt && thr < c.floor) thr = c.floor;
+            return in.span > thr;
+        }
+        return in.frame_ms > c.frame_hot;
+    }
+    /// One Present. Returns SpikeEv bits. After SP_CAND the caller must call admit() on the same Present.
+    int tick(const SpikeIn& in) {
+        const bool eligible = in.running && in.battle && !in.excluded && in.frame_ms <= c.gap;
+        const bool h = eligible && is_hot(in);
+        int ev = 0;
+        switch (st) {
+            case SS_WATCH:
+                if (h) { start(in.now); add(in, true); }
+                break;
+            case SS_RUN: {
+                add(in, h);
+                if (!h && (!eligible || cool_ms >= c.cool_reset)) { st = SS_WATCH; break; }
+                const double len = in.now - t0;
+                if (len >= c.need && hot_n >= c.min_hot && hot_ms >= c.frac * len) ev |= SP_CAND;
+            } break;
+            case SS_SPIKE:
+            case SS_QUIET: {
+                add(in, h);
+                if (st == SS_SPIKE && !dumped && in.now - t_trig >= c.dump_after) { dumped = true; ev |= SP_DUMP; }
+                const bool long_ = in.now - t0 >= c.max_len;
+                if (in.now - t_last_hot >= c.end_quiet || long_ || !in.running) {
+                    if (st == SS_SPIKE) { if (!dumped) { dumped = true; ev |= SP_DUMP; } ev |= SP_END; ended_long = long_; t_end = in.now; }
+                    st = SS_WATCH;
+                }
+            } break;
+        }
+        return ev;
+    }
+    /// The candidate's verdict (key 0: not known, never matched). guard: the guard's own episode is under way.
+    int admit(uint64_t key, double now, bool guard) {
+        int why = SW_OK;
+        if (guard) why = SW_GUARD;
+        else if (reports >= c.per_session) why = SW_SESSION;
+        else if (now - last_report < c.report_gap) why = SW_GAP;
+        else if (key != 0) { for (int i = 0; i < n_keys; ++i) if (keys[i] == key) { why = SW_KEY; break; } }
+        if (why != SW_OK) { st = SS_QUIET; refused++; return why; }
+        st = SS_SPIKE; t_trig = now; reports++; last_report = now; dumped = false; ended_long = false;
+        if (key != 0) { if (n_keys < k_spike_keys) keys[n_keys++] = key; else { for (int i = 1; i < k_spike_keys; ++i) keys[i - 1] = keys[i]; keys[k_spike_keys - 1] = key; } }
+        return SW_OK;
+    }
+    double span_avg() const { return span_n ? span_sum / span_n : 0.0; }
+    double frame_avg() const { return frames ? frame_sum / frames : 0.0; }
+    /// The run's length to its last hot frame (the END line's duration).
+    double hot_len() const { return t_last_hot - t0; }
+
+private:
+    void start(double now) {
+        st = SS_RUN; t0 = now; t_last_hot = now; cool_ms = hot_ms = 0; frames = hot_n = hot_span = hot_frame = span_n = 0;
+        span_sum = span_max = frame_sum = 0;
+    }
+    void add(const SpikeIn& in, bool h) {
+        frames++;
+        const double fm = in.frame_ms > 0 && in.frame_ms <= c.gap ? in.frame_ms : 0.0;
+        frame_sum += fm;
+        if (in.span_ok) { span_n++; span_sum += in.span; if (in.span > span_max) span_max = in.span; }
+        if (h) {
+            hot_n++; if (in.span_ok) hot_span++; else hot_frame++;
+            hot_ms += fm; cool_ms = 0; t_last_hot = in.now;
+        }
+        else cool_ms += in.frame_ms > 0 ? in.frame_ms : 0.0;
+    }
+};
+
 }  // namespace slow
