@@ -20,10 +20,11 @@ namespace FFXVR;
 //   Why not write the byte: FFX-60fps sets it before every main-loop pass (1 on a logic pass, 0 on a draw-only pass; its
 //   pacing.cpp), so a written value would be overwritten at once, or would turn draw-only passes into logic passes. An
 //   answer of 0 is passed through, so FFX-60fps' pattern of passes stays as it is.
-//   The detour is inserted late, on the render thread (never at module init): FFX-60fps checks the getter's bytes when it
-//   starts (a required signature), and by then it has long done so. perf-pass: at our first ImGui frame when the settings
-//   want the feature at launch (module.cs install_boot_detours; the insertion's ~45 ms pause falls in the boot logos), else
-//   the first time the feature is wanted in a cloister.
+//   The detour is inserted late, on the render thread, the first time the feature is wanted in a cloister (never at module
+//   init): FFX-60fps checks the getter's bytes when it starts (a required signature), and by then it has long done so.
+//   perf-pass: deliberately NOT among the detours at boot (module.cs install_boot_detours): a required FFX-60fps signature
+//   is the one place where a jump before a late scan would turn all of FFX-60fps off, and this insertion's ~45 ms falls on a
+//   cloister's map load anyway.
 // ini: sphere_fast 0/1 (default 1), sphere_fast_factor 1..12 (default 6; 1 = off), sphere_carry_seq 0/1 (default 1). Hands tab.
 public sealed unsafe partial class FFXVRModule {
 

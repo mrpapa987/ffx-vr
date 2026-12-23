@@ -742,14 +742,16 @@ public sealed unsafe partial class FFXVRModule : FhModule {   // partial: the bu
     /// pause the player saw, here nobody does. Each is gated by its own setting exactly as its lazy trigger is gated (the
     /// trigger's situation, a VR battle or a cloister, cannot hold at boot and is left out), and each install brackets itself
     /// (diag7_insert_begin / _end, B7-1) and logs its own line. The lazy triggers stay, for a setting switched on later.
-    /// Why this moment is safe: FFX-60fps' start-up signature scan (pppRunPart is MAG-006's signature, the exec-frames getter
-    /// a required one) ran seconds earlier, from its init thread at the process start; FFX-60fps hooks pppRunPart on the game
-    /// thread 10 s or more later, over Fahrenheit's jump (MinHook chains over it), so its MAG-006 runs first and sees the game's
-    /// own return addresses; Fahrenheit's commit is done (the D3D detours above are late insertions too). Not here: the
-    /// MsCopyCameraMatrix counting detour (fxcc_install), research only, inserted with the battle research log as before.
-    /// The detours do nothing outside their feature: msSetChrVisibleReq and MsParseCommand are battle functions, pppRunPart
-    /// passes straight through while fx_face_eyes does not re-aim, the exec-frames getter returns the game's answer unless a
-    /// fast sphere sequence of ours runs.</summary>
+    /// Why this moment is safe: FFX-60fps' start-up signature scan (pppRunPart is MAG-006's signature) ran seconds earlier,
+    /// from its init thread at the process start; FFX-60fps hooks pppRunPart on the game thread 10 s or more later, over
+    /// Fahrenheit's jump (MinHook chains over it), so its MAG-006 runs first and sees the game's own return addresses;
+    /// Fahrenheit's commit is done (the D3D detours above are late insertions too). Not here: the MsCopyCameraMatrix counting
+    /// detour (fxcc_install), research only, inserted with the battle research log as before; and the exec-frames getter
+    /// (sfast_install, perf-pass review): it is one of FFX-60fps' REQUIRED signatures, so a jump there before a scan that ran
+    /// late (a slow start, a future FFX-60fps that verifies at its first game-thread pass, as it already hooks there) would
+    /// make FFX-60fps install nothing at all; the timing is not checked in code, and its lazy insertion falls on a cloister's
+    /// map load, where nobody sees ~45 ms. The detours do nothing outside their feature: msSetChrVisibleReq and MsParseCommand
+    /// are battle functions, pppRunPart passes straight through while fx_face_eyes does not re-aim.</summary>
     private void install_boot_detours() {
         if (!_native_ready) return;
         long t0 = System.Diagnostics.Stopwatch.GetTimestamp();
@@ -762,10 +764,10 @@ public sealed unsafe partial class FFXVRModule : FhModule {   // partial: the bu
         one("msSetChrVisibleReq (battle_cam_hide 0)", _bch_hook == 0 && _battle_cam_hide == 0, bch_install);
         one("pppRunPart (fx_face_eyes 1)", _fxf_hook == 0 && _fx_face_eyes, fxf_install);
         one("MsParseCommand (diag_battle 1)", _bv_hook == 0 && _diag_battle, bv_install);
-        one("the exec-frames getter (sphere_fast 1, sphere_hands 1, vr_hands 1)", _sfast_hook == 0 && _sphere_fast && _sphere_fast_factor > 1 && _sphere_hands && _vr_hands, sfast_install);
+        // not the exec-frames getter (sfast_install): an FFX-60fps required signature, kept at its lazy insertion (see above)
         double ms = (System.Diagnostics.Stopwatch.GetTimestamp() - t0) * 1000.0 / System.Diagnostics.Stopwatch.Frequency;
         string line = done.Count == 0 ? "detours at boot: none wanted by the settings (each goes in at its first use if switched on later)"
-                                      : I($"detours at boot: {done.Count} tried in {ms:F0} ms, at our first ImGui frame instead of the first battle or cloister: {string.Join("; ", done)} (each one's own line says whether it went in)");
+                                      : I($"detours at boot: {done.Count} tried in {ms:F0} ms, at our first ImGui frame instead of the first battle: {string.Join("; ", done)} (each one's own line says whether it went in)");
         _logger.Info(line); d7_log(line);
     }
 

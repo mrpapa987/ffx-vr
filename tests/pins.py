@@ -1797,10 +1797,10 @@ check('the cpu: line carries the hitch counts by cause; the perf: line labels it
 tih = mod_cs[mod_cs.find('private void try_install_hooks() {'):mod_cs.find('private void install_draw_detours() {')]
 ibd = mod_cs[mod_cs.find('private void install_boot_detours() {'):mod_cs.find('private void install_draw_detours() {')]
 bv2_cs, bv_cs, sf_cs = read('src/managed/battle_vis2.cs'), read('src/managed/battle_vis.cs'), read('src/managed/sphere_fast.cs')
-check('the detours at boot: right after install_draw_detours at our first ImGui frame, each gated by its setting; fxcc (research only) is not among them; the lazy triggers stay',
+check('the detours at boot: right after install_draw_detours at our first ImGui frame, each gated by its setting; fxcc (research only) and the exec-frames getter (a required FFX-60fps signature: review) are not among them; the lazy triggers stay',
       re.search(r'try \{ install_draw_detours\(\); \}\s*catch \(Exception e\) \{[^\n]*\}\s*install_boot_detours\(\);', tih) is not None
       and '_bch_hook == 0 && _battle_cam_hide == 0, bch_install' in ibd and '_fxf_hook == 0 && _fx_face_eyes, fxf_install' in ibd
-      and '_bv_hook == 0 && _diag_battle, bv_install' in ibd and '_sfast_hook == 0 && _sphere_fast && _sphere_fast_factor > 1 && _sphere_hands && _vr_hands, sfast_install' in ibd
+      and '_bv_hook == 0 && _diag_battle, bv_install' in ibd and 'sfast_install);' not in ibd and 'sfast_install()' not in ibd
       and 'fxcc_install' not in ibd
       and 'if (state == 2 && _bch_hook == 0 && _native_ready) bch_install();' in bv2_cs and 'if (fx && _fxf_hook == 0 && _native_ready) fxf_install();' in bv2_cs
       and 'if (fx && _diag_battle && _fxf_hook == 1 && _fxcc_hook == 0 && _native_ready) fxcc_install();' in bv2_cs

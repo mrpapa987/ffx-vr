@@ -4973,7 +4973,8 @@ holds the game's Phyre lock, so the game's main loop waits too (main-loop max = 
 by window). The perf: line hid them (its maxima were the last 60 frames'). What makes the GPU take that long is not known
 (another process such as Virtual Desktop's encoder, the desktop compositor holding the backbuffer, or a heavy pass). One pause
 was ours: the first battle's 90-130 ms, the late MinHook insertions of two or three game detours (~44 ms each). This pass
-measures the first and removes the second; it changes nothing the player sees except that pause.
+measures the first and removes the second; it changes nothing the player sees except that pause, and, with `fx_face_eyes=1`,
+the pace of some effects FFX-60fps leaves to the game (B-2, the hook order).
 
 **A. The hitch watch** (`ffxvr_hitch.h`, pure; the glue "the hitch watch" before `perf_tick`; `tests/hitch/hitch_test.cpp`).
 - *Stamps.* Every Present with `hitch_ms > 0`: `hw_begin` (in `ffxvr_begin_frame`, before `xr_tick`) starts a frame of QPC
@@ -5049,24 +5050,35 @@ late:
   the render thread writes Fahrenheit's chain table), not a *when*.
 The new rule: **a game-function detour whose setting is on at launch is inserted at our first ImGui frame, right after the
 D3D detours** (`install_boot_detours`, module.cs), each bracketed as before, each gated by its own setting exactly as its
-lazy trigger (msSetChrVisibleReq: battle_cam_hide 0; pppRunPart: fx_face_eyes 1; MsParseCommand: diag_battle 1; the
-exec-frames getter: sphere_fast 1 with a factor over 1, sphere_hands 1, vr_hands 1), with one `detours at boot:` line. The lazy
-triggers stay, for a setting switched on later in the session. Not moved: the MsCopyCameraMatrix counting detour (`fxcc_install`,
-research only, with the battle research log). Why the first ImGui frame is safe on all four counts:
+lazy trigger (msSetChrVisibleReq: battle_cam_hide 0; pppRunPart: fx_face_eyes 1; MsParseCommand: diag_battle 1), with one
+`detours at boot:` line. The lazy triggers stay, for a setting switched on later in the session. Not moved: the
+MsCopyCameraMatrix counting detour (`fxcc_install`, research only, with the battle research log), and the exec-frames getter
+(`sfast_install`, review of perf-pass): it is a *required* FFX-60fps signature, so a jump there before a scan that ran late
+would make FFX-60fps install nothing at all (the game at its own 30 fps). FFX-60fps 0.5 and 0.13 scan from their init thread
+seconds before our first ImGui frame, but nothing in our code checks it, and FFX-60fps already defers its own hooks to its
+first game-thread pass (10-16 s after start, after our first ImGui frame): a version that verified there too would lose
+everything. Its lazy insertion falls on a cloister's map load, where ~45 ms is not seen, so it stays lazy. pppRunPart's
+worst case in the same event is milder (MAG-006 alone off, logged by FFX-60fps), and its gain is the first battle's pause.
+Why the first ImGui frame is safe on all four counts:
 - it is after Fahrenheit's commit (the D3D detours are late insertions too): each insertion stands alone; a refused one only
   turns its feature off, as before;
-- FFX-60fps' scan runs from its init thread at the process start, before the game creates its window; the logs show it 4-5 s
+- FFX-60fps' scan runs from its init thread at the process start, before the game creates its window; the logs show it 3-5 s
   before our first ImGui frame in all four sessions with FFX-60fps;
 - FFX-60fps hooks pppRunPart on the game thread 10-16 s later, over Fahrenheit's jump (its MinHook chains over another hook,
   its entry_hook.cpp says so). Its MAG-006 then runs first and sees the game's own return addresses: before, our detour came
   first and every EXE caller reached MAG-006 through a .NET stub, so it took every one for a DLL caller and paused it on
   render-only passes (the "EXE callers passed: 0" in every fps60 log). Order now: FFX-60fps, then ours, then the game.
+  **Player-visible with `fx_face_eyes=1`** (the owner's setting): after the first battle, every session until now paused
+  *every* particle program step on FFX-60fps' render-only passes, EXE callers included. Now FFX-60fps' own rule applies
+  from boot, as for anyone with `fx_face_eyes=0`: DLL callers and its listed EXE call sites (MAG-026, MAG-029, UI-SPH-002)
+  are paused, the other EXE callers step on every pass (FFX-60fps leaves them alone because pausing them crashed). Effects
+  stepped from those other EXE call sites can run faster at 90 fps than they did after the first battle before; that is
+  FFX-60fps' behaviour, not ours, and fps60.log's "MAG-006 diag: EXE callers" lines name the call sites.
 - nobody sees ~45 ms per insertion during the boot logos (that frame already pays ~15 x 45 ms for the D3D detours).
 What it costs: the detours run for the whole session from boot, not from the first battle. Outside their feature they do
-nothing (battle functions; pppRunPart passes straight through while `_fxf_live` is 0; the getter returns the game's answer
-unless a fast sphere sequence of ours runs), but each call is a managed transition on the main thread: the exec-frames
-getter's few calls a pass and pppRunPart's per effect part (hundreds a second in a spell), well under 1 ms a second. A
-session that never reaches a battle or a cloister now pays the insertion at boot (~45 ms each, unseen).
+nothing (battle functions; pppRunPart passes straight through while `_fxf_live` is 0), but each call is a managed transition
+on the main thread: pppRunPart's per effect part (hundreds a second in a spell), well under 1 ms a second. A session that
+never reaches a battle now pays the insertion at boot (~45 ms each, unseen).
 
 **D. Per-frame strings.** weapon_hands.cs (every frame of a first-person battle: a ~250-character note with seven boxed
 values) and carry.cs (every frame of a carry, and the actor's name) now keep the values and format the note only when F8 >
@@ -5082,7 +5094,7 @@ the render lock around xrEndFrame.
 GPU span about as long (that is R1: End waits for the GPU); their "from it to Present" against "to the game's first
 backbuffer write" says compositor wait (most after the write) or draw work (most before it). `still busy` with a long End
 says the runtime itself. A freeze is bracketed by `hitch: episode` lines. `detours at boot:` in the first seconds of the
-log, the `vis:` / `fx:` / `sph:` insertion lines next to it, the first battle's cpu: window with push_all rest max under 5 ms,
+log, the `vis:` / `fx:` insertion lines next to it (`sph:` stays at the first cloister), the first battle's cpu: window with push_all rest max under 5 ms,
 and fps60.log's "MAG-006 diag: EXE callers" lines (with fx_face_eyes on).
 
 **Tests.** `tests/hitch/hitch_test.cpp` (run.sh step 5): the trigger (thresholds, the period rule, off), the step classes, the
@@ -7094,9 +7106,9 @@ queued at module init. It is inserted late, on the render thread (bracketed like
 time the feature is wanted: in a cloister with a socket table, first person, VR hands and `sphere_fast` on. FFX-60fps scans
 within moments of the game's start. Before inserting, the function's opcode bytes are checked (`cmp byte [abs], 0; push esi;
 movsx esi, byte [abs]` ... `movsx esi, byte [abs]`) and its third operand must be the exec-frames byte's address; anything
-else is left alone and the F8 line says so. (perf-pass, 23 Dec 2026: with the settings on at launch it now goes in at our
-first ImGui frame instead, rule B-2 of "The hitch watch, whole-window perf: maxima and the first battle's pause"; the lazy
-insertion stays for a setting switched on later.) FFX-60fps' two rows that compare call targets with the getter's address
+else is left alone and the F8 line says so. (perf-pass, 23 Dec 2026: deliberately not among the detours that now go in at
+our first ImGui frame, rule B-2 of "The hitch watch, whole-window perf: maxima and the first battle's pause": a required
+FFX-60fps signature is where a jump before a late scan would turn all of FFX-60fps off.) FFX-60fps' two rows that compare call targets with the getter's address
 (LOOP-005, MAG-008) are unaffected: the address does not change. Its developer hot reload would re-scan and refuse; players
 do not have it.
 
