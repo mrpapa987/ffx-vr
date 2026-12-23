@@ -6555,6 +6555,7 @@ static double g_acc_gpu = 0, g_acc_gpu_max = 0; static int g_acc_gpu_n = 0;
 static double g_gpu_last_ms = 0; static bool g_gpu_last_ok = false;
 static uint8_t g_gpuq_mode[k_gpuq_ring] = {}; static uint8_t g_gpu_last_mode = 0;   // (review N8) the view of each slot's frame
 static bool g_gpuq_excl[k_gpuq_ring] = {}; static bool g_gpu_last_excl = false;     // (review 2 N2) ... and whether it was excluded
+static bool g_gpuq_sexcl[k_gpuq_ring] = {}; static bool g_gpu_last_sexcl = false;   // spell-spike: ... excluded for the spike watch (a transition window, slow motion, the eye-2 test)
 static uint8_t g_gpuq_tag[k_gpuq_ring] = {};                                        // perf-gpu: ... and the eye-2 test's tag of its frame
 // od-guard (e), the GPU canary: two timestamps back to back at the very start of the Present hook, in the same disjoint
 // query as the span, read with it (non-blocking, k_gpuq_ring - 1 frames late). WEAK evidence, a raw number (review SF3):
@@ -6611,7 +6612,7 @@ static void gpu_timing_tick() {
         if (dj_ok && g_ctx->GetData(g_gpuq_t0[next], &t0, sizeof(t0), D3D11_ASYNC_GETDATA_DONOTFLUSH) == S_OK && g_ctx->GetData(g_gpuq_t1[next], &t1, sizeof(t1), D3D11_ASYNC_GETDATA_DONOTFLUSH) == S_OK && t1 >= t0) {
             const double ms = (double)(t1 - t0) * 1000.0 / (double)dj.Frequency;
             g_acc_gpu += ms; if (ms > g_acc_gpu_max) g_acc_gpu_max = ms; g_acc_gpu_n++;
-            g_gpu_last_ms = ms; g_gpu_last_ok = true; g_gpu_last_mode = g_gpuq_mode[next]; g_gpu_last_excl = g_gpuq_excl[next];
+            g_gpu_last_ms = ms; g_gpu_last_ok = true; g_gpu_last_mode = g_gpuq_mode[next]; g_gpu_last_excl = g_gpuq_excl[next]; g_gpu_last_sexcl = g_gpuq_sexcl[next];
             g_pt.add_span(g_gpuq_tag[next], ms);   // perf-gpu: the eye-2 test's windows
         }
         UINT64 c0 = 0, c1 = 0;
@@ -6663,21 +6664,32 @@ struct SlowFr { double t; uint32_t frame; float fm, gpu, can, wait, end; uint16_
 static_assert(sizeof(void*) != 4 || sizeof(SlowFr) == 48, "SlowFr: the two overdrive bytes fit the padding");
 constexpr int k_slow_ring = 600;
 static SlowFr g_slow_ring[k_slow_ring]; static uint32_t g_slow_ring_n = 0;
-static char g_slow_dump[k_slow_ring * 84 + 640]; static bool g_slow_dump_pending = false; static int g_slow_dump_tries = 0;
+// spell-spike: per frame, beside g_slow_ring (the same index): the game's resolves (all, and of the scene target), the scene-pass
+// draws without an eye image, the twins created, eye 2's begin failures, the magic file id in play (-1 none; managed's push),
+// the last UI pass's draws, the draws hidden by the body hide.
+struct SlowFr2 { uint16_t res, ni; uint8_t sres, tw, bf, pad; int16_t mg; uint16_t ui, hid; };
+static SlowFr2 g_slow_ring2[k_slow_ring];
+static char g_slow_dump[k_slow_ring * 128 + 1024]; static bool g_slow_dump_pending = false; static int g_slow_dump_tries = 0;
 static const char k_slow_mode_ch[4] = { 'F', '3', 'S', 's' };   // flat (no headset), 3D, the mono screen, the stereo screen
 
-static void slow_dump_build() {
+static void slow_dump_build(const char* why = nullptr) {
     const uint32_t n = g_slow_ring_n < (uint32_t)k_slow_ring ? g_slow_ring_n : (uint32_t)k_slow_ring;
-    size_t len = (size_t)snprintf(g_slow_dump, sizeof(g_slow_dump), "slow: the last %u frames, oldest first: frame | t s (QPC) | frame ms | gpu span ms and the view of the frame it timed (5 frames earlier) | canary ms | xr wait ms | xr end ms | draws | eye2 draws | view (F flat, 3 3D, S screen, s stereo screen) | battle_state | overdrive minigame (- none; T Tidus, A Auron, L Lulu, W Wakka, its state word, / the shared timer: 0 off, 1 armed, 2 running) | x = excluded (transition window, load phase, session not focused)", n);
-    for (uint32_t k = 0; k < n && len + 96 < sizeof(g_slow_dump); ++k) {
-        const SlowFr& r = g_slow_ring[(g_slow_ring_n - n + k) % k_slow_ring];
+    size_t len = (size_t)snprintf(g_slow_dump, sizeof(g_slow_dump), "slow: the last %u frames%s%s, oldest first: frame | t s (QPC) | frame ms | gpu span ms and the view of the frame it timed (5 frames earlier) | canary ms | xr wait ms | xr end ms | draws | eye2 draws | view (F flat, 3 3D, S screen, s stereo screen) | battle_state | overdrive minigame (- none; T Tidus, A Auron, L Lulu, W Wakka, its state word, / the shared timer: 0 off, 1 armed, 2 running) | "
+                                  "r: the game's resolves / of the scene target, n: scene-pass draws without an eye image, t: twins created, b: eye-2 begin failures, u: the last UI pass's draws, h: draws hidden (body hide), m: magic id (- none) | x = excluded by the guard (transition window, load phase, session not focused), u = session not FOCUSED, l = a load phase open",
+                                  n, why ? " " : "", why ? why : "");
+    for (uint32_t k = 0; k < n && len + 128 < sizeof(g_slow_dump); ++k) {
+        const uint32_t ix = (g_slow_ring_n - n + k) % k_slow_ring;
+        const SlowFr& r = g_slow_ring[ix]; const SlowFr2& r2 = g_slow_ring2[ix];
         char g[16] = "-", c[16] = "-";
         if (r.flags & 1) snprintf(g, sizeof(g), "%.1f%c", r.gpu, k_slow_mode_ch[r.gmode & 3]);
         if (r.flags & 2) snprintf(c, sizeof(c), "%.2f", r.can);
         char o[16] = "-";
         if (r.od != 0) snprintf(o, sizeof(o), "%c%u/%u", od::ring_who(r.od), (unsigned)(r.od & 31), (unsigned)r.odt);
-        len += (size_t)snprintf(g_slow_dump + len, sizeof(g_slow_dump) - len, "\n  %u %.3f %.1f %s %s %.1f %.1f %u %u %c %d %s%s",
-                                r.frame, r.t / 1000.0, r.fm, g, c, r.wait, r.end, r.draws, r.e2, k_slow_mode_ch[r.mode & 3], r.bst, o, (r.flags & 4) ? " x" : "");
+        char m[8] = "-"; if (r2.mg >= 0) snprintf(m, sizeof(m), "%d", (int)r2.mg);
+        len += (size_t)snprintf(g_slow_dump + len, sizeof(g_slow_dump) - len, "\n  %u %.3f %.1f %s %s %.1f %.1f %u %u %c %d %s r%u/%u n%u t%u b%u u%u h%u m%s%s%s%s",
+                                r.frame, r.t / 1000.0, r.fm, g, c, r.wait, r.end, r.draws, r.e2, k_slow_mode_ch[r.mode & 3], r.bst, o,
+                                (unsigned)r2.res, (unsigned)r2.sres, (unsigned)r2.ni, (unsigned)r2.tw, (unsigned)r2.bf, (unsigned)r2.ui, (unsigned)r2.hid, m,
+                                (r.flags & 4) ? " x" : "", (r.flags & 8) ? " u" : "", (r.flags & 16) ? " l" : "");
     }
     g_slow_dump_pending = true; g_slow_dump_tries = 0;
 }
@@ -8236,6 +8248,45 @@ static bool dll_is_magic(const wchar_t* n) {
     for (int i = 0; p[i]; ++i) { wchar_t c = n[i]; if (c >= L'A' && c <= L'Z') c = (wchar_t)(c + 32); if (c != p[i]) return false; }
     return true;
 }
+// spell-spike: the magic_*.dll files loaded now (the dll: ring's events, kept whatever the line budget) and the last one
+// unloaded, for the spike watch's slow: line. Render thread only (dll_drain and the line).
+struct MagicDll { wchar_t name[24]; SYSTEMTIME st; uint32_t frame; };
+constexpr int k_magic_dll_max = 4;
+static MagicDll g_mdll[k_magic_dll_max]; static int g_mdll_n = 0; static MagicDll g_mdll_unl = {}; static bool g_mdll_unl_ok = false;
+static void mdll_note(const DllEv& e) {
+    MagicDll m = {}; wcsncpy_s(m.name, e.name, _TRUNCATE); m.st = e.st; m.frame = e.frame;
+    int at = -1; for (int i = 0; i < g_mdll_n; ++i) if (_wcsicmp(g_mdll[i].name, m.name) == 0) { at = i; break; }
+    if (e.loaded) {
+        if (at >= 0) { g_mdll[at] = m; return; }
+        if (g_mdll_n == k_magic_dll_max) { for (int i = 1; i < k_magic_dll_max; ++i) g_mdll[i - 1] = g_mdll[i]; g_mdll_n--; }   // the oldest goes
+        g_mdll[g_mdll_n++] = m;
+    }
+    else {
+        if (at >= 0) { for (int i = at + 1; i < g_mdll_n; ++i) g_mdll[i - 1] = g_mdll[i]; g_mdll_n--; }
+        g_mdll_unl = m; g_mdll_unl_ok = true;
+    }
+}
+/// Appends to a fixed buffer (len stays below n; a full buffer just stops growing).
+static void spk_add(char* out, size_t n, size_t& len, const char* fmt, ...) {
+    if (len + 1 >= n) return;
+    va_list ap; va_start(ap, fmt);
+    const int k = vsnprintf(out + len, n - len, fmt, ap);
+    va_end(ap);
+    if (k > 0) len = len + static_cast<size_t>(k) < n ? len + static_cast<size_t>(k) : n - 1;
+}
+/// "magic_0086.dll (loaded 23:52:02.964, frame N)" for each loaded one, then the last unloaded one.
+static void mdll_text(char* out, size_t n) {
+    size_t len = 0; out[0] = 0;
+    if (g_mdll_n == 0) spk_add(out, n, len, "none loaded");
+    for (int i = 0; i < g_mdll_n; ++i) {
+        const MagicDll& m = g_mdll[i];
+        spk_add(out, n, len, "%s%ls (loaded %02u:%02u:%02u.%03u, frame %u)", i ? ", " : "", m.name, m.st.wHour, m.st.wMinute, m.st.wSecond, m.st.wMilliseconds, m.frame);
+    }
+    if (g_mdll_unl_ok) {
+        const MagicDll& m = g_mdll_unl;
+        spk_add(out, n, len, "; last unloaded %ls (%02u:%02u:%02u.%03u, frame %u, %u frames ago)", m.name, m.st.wHour, m.st.wMinute, m.st.wSecond, m.st.wMilliseconds, m.frame, g_frames - m.frame);
+    }
+}
 /// Render thread, every Present: at most 16 queued events a frame.
 static void dll_drain() {
     const LONG w = g_dll_w;
@@ -8243,6 +8294,7 @@ static void dll_drain() {
         const DllEv e = g_dll_ring[g_dll_r & (k_dll_ring - 1)];
         InterlockedIncrement(&g_dll_r);
         const bool magic = dll_is_magic(e.name);
+        if (magic) mdll_note(e);   // spell-spike: before the line budget
         if (magic ? g_dll_magic >= k_dll_magic_max : g_dll_logged >= (diag_profile_on() ? k_dll_log_max : k_dll_log_release)) { g_dll_capped++; continue; }
         if (magic) g_dll_magic++; else g_dll_logged++;
         diag("dll: %s %ls at %02u:%02u:%02u.%03u (frame %u, thread %lu; base 0x%08X, %u KB) | battle_state %ld, GPU-slow episode %s",
@@ -8264,6 +8316,7 @@ typedef PDH_STATUS (WINAPI* PdhCollectQueryDataFn)(PDH_HQUERY);
 typedef PDH_STATUS (WINAPI* PdhGetFormattedCounterArrayWFn)(PDH_HCOUNTER, DWORD, LPDWORD, LPDWORD, PPDH_FMT_COUNTERVALUE_ITEM_W);
 typedef PDH_STATUS (WINAPI* PdhCloseQueryFn)(PDH_HQUERY);
 static HANDLE g_pdh_thread = nullptr, g_pdh_kick = nullptr, g_pdh_stop = nullptr; static bool g_pdh_failed = false;
+static volatile LONG g_pdh_once = 0;   // spell-spike: one snapshot (1 s after the kick) for the spike watch, outside an episode
 static void pdh_proc_name(DWORD pid, char* out, size_t n) {
     snprintf(out, n, "pid %lu", (unsigned long)pid);
     HANDLE h = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, FALSE, pid);
@@ -8294,7 +8347,8 @@ static DWORD WINAPI pdh_thread(LPVOID) {
     for (;;) {
         if (WaitForMultipleObjects(2, ev, FALSE, INFINITE) != WAIT_OBJECT_0 + 1) break;   // the stop event (or a failure): out
         col(q);   // the first sample of this episode (a rate counter needs two)
-        while (g_slow_active) {
+        bool once = InterlockedExchange(&g_pdh_once, 0) != 0;   // spell-spike: one sample for a spike (also with no episode)
+        while (g_slow_active || once) {
             if (WaitForSingleObject(g_pdh_stop, 1000) == WAIT_OBJECT_0) { cl(q); return 0; }
             if (col(q) != 0) break;
             DWORD size = 0, count = 0;
@@ -8318,7 +8372,7 @@ static DWORD WINAPI pdh_thread(LPVOID) {
                     if (k == na) { if (na == 64) continue; a[na++] = { pid, 0.0, 0.0 }; }
                     (d3 ? a[k].d3 : a[k].enc) += it[i].FmtValue.doubleValue;
                 }
-                char line[1024]; size_t len = (size_t)snprintf(line, sizeof(line), "slow: GPU engines (PDH, %u instances): 3D:", (unsigned)count);
+                char line[1024]; size_t len = (size_t)snprintf(line, sizeof(line), "slow: %sGPU engines (PDH, %u instances): 3D:", once ? "spike: " : "", (unsigned)count);
                 for (int pass = 0; pass < 2; ++pass) {
                     if (pass == 1) len += (size_t)snprintf(line + len, sizeof(line) - len, " | VideoEncode:");
                     bool used[64] = {}; int shown = 0;
@@ -8334,6 +8388,7 @@ static DWORD WINAPI pdh_thread(LPVOID) {
                 }
                 if (WaitForSingleObject(g_pdh_stop, 0) != WAIT_OBJECT_0) diag("%s", line);   // nothing after the stop (N6)
             }
+            if (once) { once = false; if (!g_slow_active) break; }   // spell-spike: the one sample taken
             if (WaitForSingleObject(g_pdh_stop, 4000) == WAIT_OBJECT_0) { cl(q); return 0; }   // every 5 s while the episode lasts
         }
     }
@@ -8355,6 +8410,8 @@ static void pdh_kick() {
     }
     SetEvent(g_pdh_kick);
 }
+/// spell-spike: one snapshot, about 1 s from now (the thread is started here the first time, as for an episode).
+static void pdh_kick_once() { InterlockedExchange(&g_pdh_once, 1); pdh_kick(); }
 /// ffxvr_shutdown: the thread stops at its next wait. It waits between samples, so it is out at once unless a sample is being
 /// taken (PdhCollectQueryData on the GPU Engine counters can take some hundreds of ms): up to 1.5 s, then the handles are
 /// closed; a thread still sampling then is left to the process exit (it writes nothing after the stop: it checks first).
@@ -8495,6 +8552,124 @@ static void slow_event(const slow::Out& o, double now) {
         default: break;
     }
 }
+// ---------------------------------------------------------------- the spike watch (spell-spike, 23 Dec 2026)
+// In battles, during some spells and attacks, the GPU span went from ~6 to 60-80 ms (peaks ~190) for 10-20 s (12-15 fps, Virtual
+// Desktop's stream falling behind) and the guard above never triggered (its run allows 6 other frames in all; ffxvr_slow.h
+// "the spike watch"). This watch (slow::Spike) takes the evidence of such a spike and changes nothing: 1 s into it, one slow:
+// line (the hot frames, the frames before, the magic DLLs and command, the counters, the settings), a frame census of the next
+// frame (ffxvr_frame_auto.log), one PDH snapshot of the GPU engines a second later, the 600-frame ring 5 s after the trigger
+// (or at the spike's end) and one line at its end. At most 4 a session, 15 s apart, each (magic id, actor, command) once,
+// none while the guard's own episode runs; censuses and dumps have budgets of their own. With slow_guard=1 (the default),
+// in the Release logging profile too. Render thread only.
+static slow::Spike g_spike;
+static uint32_t g_spike_census_n = 0, g_spike_dumps = 0;
+static uint32_t spike_census_max() { return diag_profile_on() ? 3u : 2u; }
+static uint32_t spike_dumps_max() { return diag_profile_on() ? 4u : 2u; }
+static uint32_t g_spk_res_prev = 0, g_spk_tw_prev = 0, g_spk_bf_prev = 0, g_spk_ni_prev = 0, g_spk_hid_prev = 0;   // the counters at the last Present
+static int g_spike_magic = -1, g_spike_actor = -1, g_spike_cmd = -1;   // the reported spike's key parts (for its end line)
+static void cull_state(int* dist, int* scene);   // the cull patches as applied (defined with the code patches)
+/// The acting actor and the command: the battle research log's last cmd: (diag_battle=1), else the game's own words
+/// (g_BtlCommandActor 0x112C9E0, u8, 0xFF none; the last parsed command 0x112C8D8, u16). Read once, at a candidate.
+static void spike_cmd(uintptr_t base, int* actor, int* cmd, char* text, size_t n) {
+    *actor = -1; *cmd = -1; text[0] = 0;
+    if (g_bv.active && g_bv.act_on) {
+        *actor = g_bv.act_actor; *cmd = g_bv.act_id;
+        snprintf(text, n, "command: cmd: #%d, actor %d, '%s' (0x%04X), %u frames ago", g_bv.act_seq, g_bv.act_actor, g_bv.act_name, (unsigned)g_bv.act_id, g_frames - g_bv.act_frame);
+        return;
+    }
+    uint8_t a = 0xFF; uint16_t c = 0;
+    const bool ok_a = wd_read(base + 0xD2C9E0, &a, 1), ok_c = wd_read(base + 0xD2C8D8, &c, 2);
+    if (ok_a && a != 0xFF) *actor = a;
+    if (ok_c) *cmd = c;
+    char as[16], cs[16];
+    if (!ok_a) snprintf(as, sizeof(as), "not read"); else if (a == 0xFF) snprintf(as, sizeof(as), "none"); else snprintf(as, sizeof(as), "%u", (unsigned)a);
+    if (!ok_c) snprintf(cs, sizeof(cs), "not read"); else snprintf(cs, sizeof(cs), "0x%04X", (unsigned)c);
+    snprintf(text, n, "command: acting actor %s, last parsed command %s (the game's words; names with diag_battle=1)", as, cs);
+}
+/// Averages per frame over the ring frames with t in [t_lo, t_hi): draws, eye2, game resolves, scene resolves, no-image draws,
+/// twins created (a sum), eye-2 begin failures; and how many frames.
+struct SpkAvg { double draws = 0, e2 = 0, res = 0, sres = 0, ni = 0, bf = 0, ui = 0, hid = 0; uint32_t tw = 0; int n = 0; };
+static SpkAvg spike_avg(double t_lo, double t_hi) {
+    SpkAvg a;
+    const uint32_t n = g_slow_ring_n < (uint32_t)k_slow_ring ? g_slow_ring_n : (uint32_t)k_slow_ring;
+    for (uint32_t k = 0; k < n; ++k) {
+        const uint32_t ix = (g_slow_ring_n - 1 - k) % k_slow_ring;
+        const SlowFr& r = g_slow_ring[ix];
+        if (r.t < t_lo) break;
+        if (r.t >= t_hi) continue;
+        const SlowFr2& r2 = g_slow_ring2[ix];
+        a.n++; a.draws += r.draws; a.e2 += r.e2; a.res += r2.res; a.sres += r2.sres; a.ni += r2.ni; a.bf += r2.bf; a.ui += r2.ui; a.hid += r2.hid; a.tw += r2.tw;
+    }
+    if (a.n) { a.draws /= a.n; a.e2 /= a.n; a.res /= a.n; a.sres /= a.n; a.ni /= a.n; a.bf /= a.n; a.ui /= a.n; a.hid /= a.n; }
+    return a;
+}
+static const char* spike_why_text(int w) {
+    switch (w) { case slow::SW_SESSION: return "the session's reports are used up"; case slow::SW_GAP: return "less than 15 s after the last report";
+                 case slow::SW_KEY: return "this magic / actor / command was reported already"; case slow::SW_GUARD: return "the guard's episode is under way"; default: return ""; }
+}
+/// Every Present, from slow_frame after the guard's tick. span_ok: a span was read and its frame was not in a transition
+/// window, slow motion or the eye-2 test; screen: the span's frame went to the mono screen.
+static void spike_frame(uintptr_t base, double now, double fm, double end_ms, bool span_ok, bool screen, LONG bst, uint8_t mode, bool sp_excl, bool focused, bool load_phase, bool running) {
+    slow::SpikeIn si;
+    si.now = now; si.frame_ms = fm; si.span_ok = span_ok; si.span = g_gpu_last_ms;
+    si.base = g_slow.base[screen ? 1 : 0]; si.learnt = g_slow.learnt[screen ? 1 : 0];
+    si.battle = bst > 0; si.excluded = sp_excl; si.running = running;
+    const int ev = g_slow_on ? g_spike.tick(si) : 0;
+    if (ev & slow::SP_CAND) {
+        int actor = -1, cmd = -1; char ctext[200]; spike_cmd(base, &actor, &cmd, ctext, sizeof(ctext));
+        const int magic = g_l3d.battle_live(g_frames) ? static_cast<int>(g_l3d.magic) : -1;
+        const uint64_t key = (static_cast<uint64_t>(static_cast<uint32_t>(magic) & 0xFFFFu) << 32) | (static_cast<uint64_t>(static_cast<uint32_t>(actor) & 0xFFu) << 24)
+                           | (static_cast<uint64_t>(static_cast<uint32_t>(cmd) & 0xFFFFu) << 8) | 1u;   // | 1: never 0 (0 = not known)
+        const int why = g_spike.admit(key, now, g_slow.active());
+        if (why == slow::SW_OK) {
+            g_spike_magic = magic; g_spike_actor = actor; g_spike_cmd = cmd;
+            const slow::Spike& k = g_spike;
+            const double len = now - k.t0;
+            const SpkAvg in = spike_avg(k.t0, now + 1.0), pre = spike_avg(k.t0 - 5000.0, k.t0);
+            char mg[400]; mdll_text(mg, sizeof(mg));
+            char map[16] = ""; read_map_name(map, sizeof(map));
+            int cd = -1, cs = -1; cull_state(&cd, &cs);
+            uint32_t bufs = 0; { std::lock_guard<std::mutex> lock(g_mutex); bufs = static_cast<uint32_t>(g_buffers.size()); }
+            unsigned long long vram = 0, vbud = 0;
+            if (g_adapter3) { DXGI_QUERY_VIDEO_MEMORY_INFO vi = {}; if (SUCCEEDED(g_adapter3->QueryVideoMemoryInfo(0, DXGI_MEMORY_SEGMENT_GROUP_LOCAL, &vi))) { vram = vi.CurrentUsage >> 20; vbud = vi.Budget >> 20; } }
+            PROCESS_MEMORY_COUNTERS_EX pm = {}; pm.cb = sizeof(pm); unsigned long long priv = 0;
+            if (GetProcessMemoryInfo(GetCurrentProcess(), reinterpret_cast<PROCESS_MEMORY_COUNTERS*>(&pm), sizeof(pm))) priv = pm.PrivateUsage >> 20;
+            char census[112];
+            if (g_spike_census_n >= spike_census_max()) snprintf(census, sizeof(census), "no frame census (%u a session already)", spike_census_max());
+            else if (frame_arm_auto("the spike watch: a short GPU spike in a battle")) { g_spike_census_n++; snprintf(census, sizeof(census), "frame census of the next frame armed (ffxvr_frame_auto.log, %u of %u)", g_spike_census_n, spike_census_max()); }
+            else snprintf(census, sizeof(census), "no frame census (another automatic one is waiting)");
+            const bool dump = g_spike_dumps < spike_dumps_max();
+            const double thr = si.learnt ? (3.0 * si.base > 30.0 ? 3.0 * si.base : 30.0) : 50.0;
+            static const char* const k_view[4] = { "seat", "first person", "diorama", "third person" };
+            char mbuf[24]; if (magic >= 0) snprintf(mbuf, sizeof(mbuf), "%d (0x%04X)", magic, (unsigned)magic); else snprintf(mbuf, sizeof(mbuf), "none");
+            char line[2048]; size_t l = 0;
+            spk_add(line, sizeof(line), l, "slow: spike %d of at most %d a session in a battle: hot for %.1f s (%d of %d frames hot: %d by the gpu span over %.1f ms (%s %.1f ms), %d by a frame over 40 ms with no span read) | "
+                    "gpu span avg %.1f ms max %.0f, frame avg %.1f ms, xrEndFrame now %.1f ms | per frame in the spike (in the 5 s before): draws %.0f (%.0f), eye2 %.0f (%.0f), "
+                    "UI-pass draws %.0f (%.0f), hidden %.0f (%.0f), the game's resolves %.1f (%.1f), of the scene target %.1f (%.1f), scene draws without an eye image %.0f (%.0f), eye-2 begin failures %.1f (%.1f), twins created %u (%u) | ",
+                    k.reports, k.c.per_session, len / 1000.0, k.hot_n, k.frames, k.hot_span, thr, si.learnt ? "3 x the learnt baseline, at least 30:" : "no learnt baseline: fixed", si.learnt ? si.base : 50.0, k.hot_frame,
+                    k.span_avg(), k.span_max, k.frame_avg(), end_ms, in.draws, pre.draws, in.e2, pre.e2, in.ui, pre.ui, in.hid, pre.hid, in.res, pre.res, in.sres, pre.sres, in.ni, pre.ni, in.bf, pre.bf, in.tw, pre.tw);
+            spk_add(line, sizeof(line), l, "twins %u, constant buffers %u, vram %llu / %llu MB, private %llu MB | battle_state %ld, map '%s', magic id %s, magic DLLs: %s, %s | ",
+                    static_cast<unsigned>(g_twins.size()), bufs, vram, vbud, priv, static_cast<long>(bst), map, mbuf, mg, ctext);
+            spk_add(line, sizeof(line), l, "msaa %ux (msaa=%d), view %c %s, cull_dist %d, cull_scene %d, stick extras %.0f/s over the last 10 s (sr_skip_busy=%d), session %s, load phase %s, the guard %s | %s; %s; a PDH snapshot of the GPU engines follows",
+                    g_msaa_last_n, g_msaa_override, k_slow_mode_ch[mode & 3], (g_fp_mode >= 0 && g_fp_mode <= 3) ? k_view[g_fp_mode] : "?", cd, cs, g_sr_rate_extras, g_srb_mode,
+                    focused ? "FOCUSED" : "not FOCUSED", load_phase ? "open" : "none", g_slow.active() ? "in an episode" : "watching",
+                    census, dump ? "the last 600 frames follow in 5 s (or at the spike's end)" : "no frame dump (the session's spike dumps are used up)");
+            diag("%s", line);
+            if (dump) g_spike_dumps++; else g_spike.dumped = true;   // no SP_DUMP then
+            pdh_kick_once();
+        }
+        else if (diag_profile_on()) diag("slow: spike in a battle (hot %d of %d frames, gpu span avg %.1f ms): not reported (%s)", g_spike.hot_n, g_spike.frames, g_spike.span_avg(), spike_why_text(why));
+    }
+    if (ev & slow::SP_DUMP) slow_dump_build("(the spike watch)");
+    if (ev & slow::SP_END) {
+        const slow::Spike& k = g_spike;
+        char mg[400]; mdll_text(mg, sizeof(mg));
+        diag("slow: spike over: hot for %.1f s%s (hot frames %d of %d, gpu span avg %.1f ms max %.0f, frame avg %.1f ms) | at its report: magic id %d, acting actor %d, command 0x%X | magic DLLs now: %s | battle_state %ld",
+             k.hot_len() / 1000.0, k.ended_long ? " and still hot at 60 s (the guard's business from here)" : "", k.hot_n, k.frames, k.span_avg(), k.span_max, k.frame_avg(),
+             g_spike_magic, g_spike_actor, static_cast<unsigned>(g_spike_cmd < 0 ? 0 : g_spike_cmd), mg, static_cast<long>(bst));
+    }
+}
+
 /// perf_tick, every Present (render thread): the ring, the DLL lines, the baseline census, the guard.
 static void slow_frame(double fm, double wait_ms, double end_ms) {
     static uintptr_t base = 0; if (base == 0) base = reinterpret_cast<uintptr_t>(GetModuleHandleW(nullptr));
@@ -8507,17 +8682,34 @@ static void slow_frame(double fm, double wait_ms, double end_ms) {
     // not counted: a battle transition window, a load phase, the pick tool's slow motion, and a session that is not FOCUSED
     // (VISIBLE: the Quest or Virtual Desktop menu is over the game and the runtime throttles it by design; the 10-26 case)
     const bool focused = g_xr_want && xr_running() && xr_focused();
-    const bool excluded = g_bt_phase != BT_IDLE || pf_phase_live() || g_slowmo_ms > 0 || (g_xr_want && xr_running() && !focused) || g_pt.active();   // (perf-gpu: nor the eye-2 test)
+    const bool load_phase = pf_phase_live(), unfocused = g_xr_want && xr_running() && !focused;
+    const bool excluded = g_bt_phase != BT_IDLE || load_phase || g_slowmo_ms > 0 || unfocused || g_pt.active();   // (perf-gpu: nor the eye-2 test)
+    // spell-spike: the spike watch leaves out only what is ours (a transition window, slow motion, the eye-2 test): a load
+    // phase left open or a session that is not FOCUSED is noted on its line instead (either could have kept the guard blind)
+    const bool sp_excl = g_bt_phase != BT_IDLE || g_slowmo_ms > 0 || g_pt.active();
     if (g_gpuq_cur >= 0) {   // (N8) the view of the frame the slot just begun will time; (review 2 N2) excluded at its start or its end
         g_gpuq_mode[g_gpuq_cur] = mode; g_gpuq_excl[g_gpuq_cur] = excluded;
         g_gpuq_excl[(g_gpuq_cur + k_gpuq_ring - 1) % k_gpuq_ring] |= excluded;
+        g_gpuq_sexcl[g_gpuq_cur] = sp_excl; g_gpuq_sexcl[(g_gpuq_cur + k_gpuq_ring - 1) % k_gpuq_ring] |= sp_excl;
     }
     {
-        SlowFr& r = g_slow_ring[g_slow_ring_n % k_slow_ring]; g_slow_ring_n++;
+        const uint32_t ix = g_slow_ring_n % k_slow_ring;
+        SlowFr& r = g_slow_ring[ix]; g_slow_ring_n++;
         r.t = now; r.frame = g_frames; r.fm = (float)fm; r.gpu = (float)g_gpu_last_ms; r.can = (float)g_can_last_ms; r.wait = (float)wait_ms; r.end = (float)end_ms;
         r.draws = (uint16_t)(g_draw_in_frame > 0xFFFF ? 0xFFFF : g_draw_in_frame); r.e2 = (uint16_t)(g_eye2_draws > 0xFFFF ? 0xFFFF : g_eye2_draws);
-        r.mode = mode; r.gmode = g_gpu_last_mode; r.bst = (int16_t)bst; r.flags = (uint8_t)((g_gpu_last_ok ? 1 : 0) | (g_can_last_ok ? 2 : 0) | (excluded ? 4 : 0));
+        r.mode = mode; r.gmode = g_gpu_last_mode; r.bst = (int16_t)bst;
+        r.flags = (uint8_t)((g_gpu_last_ok ? 1 : 0) | (g_can_last_ok ? 2 : 0) | (excluded ? 4 : 0) | (unfocused ? 8 : 0) | (load_phase ? 16 : 0));
         r.od = od::ring_code(g_od); r.odt = (uint8_t)(g_od.timer_ok ? (g_od.timer < 0 ? 255 : g_od.timer > 254 ? 254 : g_od.timer) : 0);
+        // spell-spike: this frame's counts (differences of the running counters since the last Present; render thread)
+        SlowFr2& r2 = g_slow_ring2[ix];
+        const uint32_t dres = g_resolves - g_spk_res_prev, dtw = g_twin_count - g_spk_tw_prev, dbf = g_e2_begin_fail - g_spk_bf_prev, dni = g_noimg_draws - g_spk_ni_prev;
+        const uint32_t dhid = g_fp_hidden_draws - g_spk_hid_prev;
+        g_spk_res_prev = g_resolves; g_spk_tw_prev = g_twin_count; g_spk_bf_prev = g_e2_begin_fail; g_spk_ni_prev = g_noimg_draws; g_spk_hid_prev = g_fp_hidden_draws;
+        r2.ui = (uint16_t)(g_ui_draws_report > 0xFFFF ? 0xFFFF : g_ui_draws_report); r2.hid = (uint16_t)(dhid > 0xFFFF ? 0xFFFF : dhid);
+        r2.res = (uint16_t)(dres > 0xFFFF ? 0xFFFF : dres); r2.ni = (uint16_t)(dni > 0xFFFF ? 0xFFFF : dni);
+        r2.sres = (uint8_t)(g_ui_resolves_frame > 255 ? 255 : g_ui_resolves_frame); r2.tw = (uint8_t)(dtw > 255 ? 255 : dtw); r2.bf = (uint8_t)(dbf > 255 ? 255 : dbf); r2.pad = 0;
+        const int32_t mg = g_l3d.battle_live(g_frames) ? g_l3d.magic : -1;
+        r2.mg = (int16_t)(mg < -1 ? -1 : mg > 0x7FFF ? 0x7FFF : mg);
     }
     if (g_dll_w != g_dll_r || g_dll_dropped) dll_drain();
     if (g_slow_on && diag_profile_on() && !g_slow_bcensus_done && (bst == 1 || bst == 2) && mode != 0 && g_bt_phase == BT_IDLE && xr_running()) {   // (d) a baseline for a slow census (slow_guard=1 and a diagnostic key on: SF2)
@@ -8536,12 +8728,13 @@ static void slow_frame(double fm, double wait_ms, double end_ms) {
     InterlockedExchange(&g_slow_active, g_slow.active() ? 1 : 0);
     for (int i = 0; i < n; ++i) slow_event(out[i], now);
     if (g_slow.off != g_slow_applied) slow_apply();
+    spike_frame(base, now, fm, end_ms, g_gpu_last_ok && !g_gpu_last_sexcl, g_gpu_last_mode == 2, bst, mode, sp_excl, focused, load_phase, in.running);   // spell-spike
     if (g_slow_dump_pending) {   // one append; the render thread never waits for the log, so a busy log is tried again next Present
         if (diag_try(g_slow_dump) || ++g_slow_dump_tries > 120) g_slow_dump_pending = false;
     }
 }
 /// The F8 line (managed, render thread): the state, the baselines, the last trigger and what fixed it.
-static char g_slow_text[320];
+static char g_slow_text[400];
 static void slow_text_add(size_t& len, const char* fmt, ...) {
     if (len + 1 >= sizeof(g_slow_text)) return;
     va_list ap; va_start(ap, fmt);
@@ -8573,6 +8766,7 @@ static const char* slow_status_text() {
     slow_text_add(len, " | baseline 3D %s, screen %s", b3, bs);
     for (int i = 0; i < IT_N; ++i) if ((g.latched >> i) & 1u) slow_text_add(len, " | %s kept off", item_name(i));
     if (g.restart_failed) slow_text_add(len, " | restarts off for this session (a restart did not help)");
+    if (g_spike.reports || g_spike.refused) slow_text_add(len, " | battle spikes: %d reported, %d not (limits)", g_spike.reports, g_spike.refused);   // spell-spike
     if (g.episodes == 0) { slow_text_add(len, " | never triggered"); return g_slow_text; }
     char fix[64];
     if (!g.last_ended) snprintf(fix, sizeof(fix), "under way");
@@ -16124,6 +16318,12 @@ extern "C" __declspec(dllexport) int ffxvr_cull_dist_get() { return (g_patches[k
 static const int k_set_scene[] = { k_patch_scene_frustum, k_patch_bounds };
 extern "C" __declspec(dllexport) int ffxvr_cull_scene_set(int keep_all) { return patch_set_apply(k_set_scene, 2, keep_all != 0); }
 extern "C" __declspec(dllexport) int ffxvr_cull_scene_get() { return (g_patches[k_patch_scene_frustum].on && g_patches[k_patch_bounds].on) ? 1 : 0; }
+/// spell-spike: the cull patches as applied, for the spike watch's line: 1 both of the setting's patches on, 0 both off, 2 mixed.
+static void cull_state(int* dist, int* scene) {
+    const int d = (g_patches[k_patch_dist_a].on ? 1 : 0) + (g_patches[k_patch_dist_b].on ? 1 : 0) + (g_patches[k_patch_chr_frustum].on ? 1 : 0);
+    const int sc = (g_patches[k_patch_scene_frustum].on ? 1 : 0) + (g_patches[k_patch_bounds].on ? 1 : 0);
+    *dist = d == 3 ? 1 : d == 0 ? 0 : 2; *scene = sc == 2 ? 1 : sc == 0 ? 0 : 2;
+}
 // ---------------------------------------------------------------- the ShadowManager's grad-mesh pool (branch chocobo, ABI 35)
 // The Calm Lands crash of 3 Nov 2026 (design-notes "Headset round 1 of chocobo", corrected by chocobo-review2.md):
 // ShadowManager::Render (0x6C9E50, main thread) is a per-render scratch allocator. Each render it flips the buffer half
