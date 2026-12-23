@@ -611,6 +611,7 @@ ID3D11Texture2D* g_snap_game = nullptr;         // the game's own scene texture 
 ID3D11Texture2D* g_prev_e2_target = nullptr; uint32_t g_prev_e2_run = 0;
 ID3D11ShaderResourceView* g_snap_game_srv = nullptr;   // eye 1's copy, for the preview
 uint32_t g_resolves = 0, g_resolves_mirrored = 0, g_omrt_uav_calls = 0;
+uint32_t g_copies_mirrored = 0;   // spell-spike: the game's copies mirrored onto a twin (ffxvr_on_copy), for the slow ring
 uint32_t g_snap_by = 0;                               // what triggered the last snapshot: 1 SRV bind, 2 copy/resolve, 3 clear
 uint32_t g_snap_frame = 0;                            // frame the snapshot was taken in
 // Scene snapshots cost two full-resolution copies per stereo frame, so they are taken only on demand: the eye-2
@@ -6666,8 +6667,8 @@ constexpr int k_slow_ring = 600;
 static SlowFr g_slow_ring[k_slow_ring]; static uint32_t g_slow_ring_n = 0;
 // spell-spike: per frame, beside g_slow_ring (the same index): the game's resolves (all, and of the scene target), the scene-pass
 // draws without an eye image, the twins created, eye 2's begin failures, the magic file id in play (-1 none; managed's push),
-// the last UI pass's draws, the draws hidden by the body hide.
-struct SlowFr2 { uint16_t res, ni; uint8_t sres, tw, bf, pad; int16_t mg; uint16_t ui, hid; };
+// the last UI pass's draws, the draws hidden by the body hide, the game's copies mirrored onto a twin.
+struct SlowFr2 { uint16_t res, ni; uint8_t sres, tw, bf, cp; int16_t mg; uint16_t ui, hid; };
 static SlowFr2 g_slow_ring2[k_slow_ring];
 static char g_slow_dump[k_slow_ring * 128 + 1024]; static bool g_slow_dump_pending = false; static int g_slow_dump_tries = 0;
 static const char k_slow_mode_ch[4] = { 'F', '3', 'S', 's' };   // flat (no headset), 3D, the mono screen, the stereo screen
@@ -6675,9 +6676,9 @@ static const char k_slow_mode_ch[4] = { 'F', '3', 'S', 's' };   // flat (no head
 static void slow_dump_build(const char* why = nullptr) {
     const uint32_t n = g_slow_ring_n < (uint32_t)k_slow_ring ? g_slow_ring_n : (uint32_t)k_slow_ring;
     size_t len = (size_t)snprintf(g_slow_dump, sizeof(g_slow_dump), "slow: the last %u frames%s%s, oldest first: frame | t s (QPC) | frame ms | gpu span ms and the view of the frame it timed (5 frames earlier) | canary ms | xr wait ms | xr end ms | draws | eye2 draws | view (F flat, 3 3D, S screen, s stereo screen) | battle_state | overdrive minigame (- none; T Tidus, A Auron, L Lulu, W Wakka, its state word, / the shared timer: 0 off, 1 armed, 2 running) | "
-                                  "r: the game's resolves / of the scene target, n: scene-pass draws without an eye image, t: twins created, b: eye-2 begin failures, u: the last UI pass's draws, h: draws hidden (body hide), m: magic id (- none) | x = excluded by the guard (transition window, load phase, session not focused), u = session not FOCUSED, l = a load phase open",
+                                  "r: the game's resolves / of the scene target, n: scene-pass draws without an eye image, t: twins created, c: copies mirrored onto a twin, b: eye-2 begin failures, u: the last UI pass's draws, h: draws hidden (body hide), m: magic id (- none) | x = excluded by the guard (transition window, load phase, session not focused), u = session not FOCUSED, l = a load phase open",
                                   n, why ? " " : "", why ? why : "");
-    for (uint32_t k = 0; k < n && len + 128 < sizeof(g_slow_dump); ++k) {
+    for (uint32_t k = 0; k < n && len + 160 < sizeof(g_slow_dump); ++k) {
         const uint32_t ix = (g_slow_ring_n - n + k) % k_slow_ring;
         const SlowFr& r = g_slow_ring[ix]; const SlowFr2& r2 = g_slow_ring2[ix];
         char g[16] = "-", c[16] = "-";
@@ -6686,9 +6687,9 @@ static void slow_dump_build(const char* why = nullptr) {
         char o[16] = "-";
         if (r.od != 0) snprintf(o, sizeof(o), "%c%u/%u", od::ring_who(r.od), (unsigned)(r.od & 31), (unsigned)r.odt);
         char m[8] = "-"; if (r2.mg >= 0) snprintf(m, sizeof(m), "%d", (int)r2.mg);
-        len += (size_t)snprintf(g_slow_dump + len, sizeof(g_slow_dump) - len, "\n  %u %.3f %.1f %s %s %.1f %.1f %u %u %c %d %s r%u/%u n%u t%u b%u u%u h%u m%s%s%s%s",
+        len += (size_t)snprintf(g_slow_dump + len, sizeof(g_slow_dump) - len, "\n  %u %.3f %.1f %s %s %.1f %.1f %u %u %c %d %s r%u/%u n%u t%u c%u b%u u%u h%u m%s%s%s%s",
                                 r.frame, r.t / 1000.0, r.fm, g, c, r.wait, r.end, r.draws, r.e2, k_slow_mode_ch[r.mode & 3], r.bst, o,
-                                (unsigned)r2.res, (unsigned)r2.sres, (unsigned)r2.ni, (unsigned)r2.tw, (unsigned)r2.bf, (unsigned)r2.ui, (unsigned)r2.hid, m,
+                                (unsigned)r2.res, (unsigned)r2.sres, (unsigned)r2.ni, (unsigned)r2.tw, (unsigned)r2.cp, (unsigned)r2.bf, (unsigned)r2.ui, (unsigned)r2.hid, m,
                                 (r.flags & 4) ? " x" : "", (r.flags & 8) ? " u" : "", (r.flags & 16) ? " l" : "");
     }
     g_slow_dump_pending = true; g_slow_dump_tries = 0;
@@ -8565,7 +8566,7 @@ static slow::Spike g_spike;
 static uint32_t g_spike_census_n = 0, g_spike_dumps = 0;
 static uint32_t spike_census_max() { return diag_profile_on() ? 3u : 2u; }
 static uint32_t spike_dumps_max() { return diag_profile_on() ? 4u : 2u; }
-static uint32_t g_spk_res_prev = 0, g_spk_tw_prev = 0, g_spk_bf_prev = 0, g_spk_ni_prev = 0, g_spk_hid_prev = 0;   // the counters at the last Present
+static uint32_t g_spk_res_prev = 0, g_spk_tw_prev = 0, g_spk_bf_prev = 0, g_spk_ni_prev = 0, g_spk_hid_prev = 0, g_spk_cp_prev = 0;   // the counters at the last Present
 static int g_spike_magic = -1, g_spike_actor = -1, g_spike_cmd = -1;   // the reported spike's key parts (for its end line)
 static void cull_state(int* dist, int* scene);   // the cull patches as applied (defined with the code patches)
 /// The acting actor and the command: the battle research log's last cmd: (diag_battle=1), else the game's own words
@@ -8588,7 +8589,7 @@ static void spike_cmd(uintptr_t base, int* actor, int* cmd, char* text, size_t n
 }
 /// Averages per frame over the ring frames with t in [t_lo, t_hi): draws, eye2, game resolves, scene resolves, no-image draws,
 /// twins created (a sum), eye-2 begin failures; and how many frames.
-struct SpkAvg { double draws = 0, e2 = 0, res = 0, sres = 0, ni = 0, bf = 0, ui = 0, hid = 0; uint32_t tw = 0; int n = 0; };
+struct SpkAvg { double draws = 0, e2 = 0, res = 0, sres = 0, ni = 0, bf = 0, ui = 0, hid = 0, cp = 0; uint32_t tw = 0; int n = 0; };
 static SpkAvg spike_avg(double t_lo, double t_hi) {
     SpkAvg a;
     const uint32_t n = g_slow_ring_n < (uint32_t)k_slow_ring ? g_slow_ring_n : (uint32_t)k_slow_ring;
@@ -8598,9 +8599,9 @@ static SpkAvg spike_avg(double t_lo, double t_hi) {
         if (r.t < t_lo) break;
         if (r.t >= t_hi) continue;
         const SlowFr2& r2 = g_slow_ring2[ix];
-        a.n++; a.draws += r.draws; a.e2 += r.e2; a.res += r2.res; a.sres += r2.sres; a.ni += r2.ni; a.bf += r2.bf; a.ui += r2.ui; a.hid += r2.hid; a.tw += r2.tw;
+        a.n++; a.draws += r.draws; a.e2 += r.e2; a.res += r2.res; a.sres += r2.sres; a.ni += r2.ni; a.bf += r2.bf; a.ui += r2.ui; a.hid += r2.hid; a.cp += r2.cp; a.tw += r2.tw;
     }
-    if (a.n) { a.draws /= a.n; a.e2 /= a.n; a.res /= a.n; a.sres /= a.n; a.ni /= a.n; a.bf /= a.n; a.ui /= a.n; a.hid /= a.n; }
+    if (a.n) { a.draws /= a.n; a.e2 /= a.n; a.res /= a.n; a.sres /= a.n; a.ni /= a.n; a.bf /= a.n; a.ui /= a.n; a.hid /= a.n; a.cp /= a.n; }
     return a;
 }
 static const char* spike_why_text(int w) {
@@ -8645,9 +8646,9 @@ static void spike_frame(uintptr_t base, double now, double fm, double end_ms, bo
             char line[2048]; size_t l = 0;
             spk_add(line, sizeof(line), l, "slow: spike %d of at most %d a session in a battle: hot for %.1f s (%d of %d frames hot: %d by the gpu span over %.1f ms (%s %.1f ms), %d by a frame over 40 ms with no span read) | "
                     "gpu span avg %.1f ms max %.0f, frame avg %.1f ms, xrEndFrame now %.1f ms | per frame in the spike (in the 5 s before): draws %.0f (%.0f), eye2 %.0f (%.0f), "
-                    "UI-pass draws %.0f (%.0f), hidden %.0f (%.0f), the game's resolves %.1f (%.1f), of the scene target %.1f (%.1f), scene draws without an eye image %.0f (%.0f), eye-2 begin failures %.1f (%.1f), twins created %u (%u) | ",
+                    "UI-pass draws %.0f (%.0f), hidden %.0f (%.0f), the game's resolves %.1f (%.1f), of the scene target %.1f (%.1f), copies mirrored %.1f (%.1f), scene draws without an eye image %.0f (%.0f), eye-2 begin failures %.1f (%.1f), twins created %u (%u) | ",
                     k.reports, k.c.per_session, len / 1000.0, k.hot_n, k.frames, k.hot_span, thr, si.learnt ? "3 x the learnt baseline, at least 30:" : "no learnt baseline: fixed", si.learnt ? si.base : 50.0, k.hot_frame,
-                    k.span_avg(), k.span_max, k.frame_avg(), end_ms, in.draws, pre.draws, in.e2, pre.e2, in.ui, pre.ui, in.hid, pre.hid, in.res, pre.res, in.sres, pre.sres, in.ni, pre.ni, in.bf, pre.bf, in.tw, pre.tw);
+                    k.span_avg(), k.span_max, k.frame_avg(), end_ms, in.draws, pre.draws, in.e2, pre.e2, in.ui, pre.ui, in.hid, pre.hid, in.res, pre.res, in.sres, pre.sres, in.cp, pre.cp, in.ni, pre.ni, in.bf, pre.bf, in.tw, pre.tw);
             spk_add(line, sizeof(line), l, "twins %u, constant buffers %u, vram %llu / %llu MB, private %llu MB | battle_state %ld, map '%s', magic id %s, magic DLLs: %s, %s | ",
                     static_cast<unsigned>(g_twins.size()), bufs, vram, vbud, priv, static_cast<long>(bst), map, mbuf, mg, ctext);
             spk_add(line, sizeof(line), l, "msaa %ux (msaa=%d), view %c %s, cull_dist %d, cull_scene %d, stick extras %.0f/s over the last 10 s (sr_skip_busy=%d), session %s, load phase %s, the guard %s | %s; %s; a PDH snapshot of the GPU engines follows",
@@ -8703,11 +8704,11 @@ static void slow_frame(double fm, double wait_ms, double end_ms) {
         // spell-spike: this frame's counts (differences of the running counters since the last Present; render thread)
         SlowFr2& r2 = g_slow_ring2[ix];
         const uint32_t dres = g_resolves - g_spk_res_prev, dtw = g_twin_count - g_spk_tw_prev, dbf = g_e2_begin_fail - g_spk_bf_prev, dni = g_noimg_draws - g_spk_ni_prev;
-        const uint32_t dhid = g_fp_hidden_draws - g_spk_hid_prev;
-        g_spk_res_prev = g_resolves; g_spk_tw_prev = g_twin_count; g_spk_bf_prev = g_e2_begin_fail; g_spk_ni_prev = g_noimg_draws; g_spk_hid_prev = g_fp_hidden_draws;
+        const uint32_t dhid = g_fp_hidden_draws - g_spk_hid_prev, dcp = g_copies_mirrored - g_spk_cp_prev;
+        g_spk_res_prev = g_resolves; g_spk_tw_prev = g_twin_count; g_spk_bf_prev = g_e2_begin_fail; g_spk_ni_prev = g_noimg_draws; g_spk_hid_prev = g_fp_hidden_draws; g_spk_cp_prev = g_copies_mirrored;
         r2.ui = (uint16_t)(g_ui_draws_report > 0xFFFF ? 0xFFFF : g_ui_draws_report); r2.hid = (uint16_t)(dhid > 0xFFFF ? 0xFFFF : dhid);
         r2.res = (uint16_t)(dres > 0xFFFF ? 0xFFFF : dres); r2.ni = (uint16_t)(dni > 0xFFFF ? 0xFFFF : dni);
-        r2.sres = (uint8_t)(g_ui_resolves_frame > 255 ? 255 : g_ui_resolves_frame); r2.tw = (uint8_t)(dtw > 255 ? 255 : dtw); r2.bf = (uint8_t)(dbf > 255 ? 255 : dbf); r2.pad = 0;
+        r2.sres = (uint8_t)(g_ui_resolves_frame > 255 ? 255 : g_ui_resolves_frame); r2.tw = (uint8_t)(dtw > 255 ? 255 : dtw); r2.bf = (uint8_t)(dbf > 255 ? 255 : dbf); r2.cp = (uint8_t)(dcp > 255 ? 255 : dcp);
         const int32_t mg = g_l3d.battle_live(g_frames) ? g_l3d.magic : -1;
         r2.mg = (int16_t)(mg < -1 ? -1 : mg > 0x7FFF ? 0x7FFF : mg);
     }
@@ -11193,6 +11194,7 @@ extern "C" __declspec(dllexport) int ffxvr_on_copy(void* dst_res, unsigned dst_s
     if (whole) g_ctx->CopyResource(td->tex, from);
     else       g_ctx->CopySubresourceRegion(td->tex, dst_sub, x, y, z, from, src_sub, static_cast<const D3D11_BOX*>(box));
     g_in_eye2 = false;
+    g_copies_mirrored++;
     return 1;
 }
 
