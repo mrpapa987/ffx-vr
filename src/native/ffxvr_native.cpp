@@ -58,6 +58,7 @@
 #include "ffxvr_late3d.h"   // late3d: a late 3D layer (Holy's target drawn after the post-processing) is not the UI pass (pure logic)
 #include "ffxvr_dioanchor.h" // dio-anchor: the battle diorama's view at a battle's start and end (pure logic)
 #include "ffxvr_perf.h"     // perf-gpu: the GPU phase timers, the eye-2 test, the busy-GPU gate's counts (pure logic)
+#include "ffxvr_hitch.h"    // perf-pass: the hitch watch: a slow frame's longest step, its GPU split, the line's rate, episodes (pure logic)
 #include "ffxvr_grabpan.h"  // grab-pan: the gain on the grab's pan, gest_pan_gain / gest_pan_accel (pure logic)
 #include "ffxvr_resfix.h"   // res-fix: the game's Esc-menu resolution label and the video page's apply, safe for an unlisted Resolution (pure; ABI 77)
 #include "ffxvr_xipad.h"    // xipad: the game's slot-0 XInput pad object added when it has none, so the Quest controllers work at startup (pure; ABI 78)
@@ -138,7 +139,14 @@ static uint32_t g_plain_srvs_count();
 
 static void gpu_timing_start_span();   // GPU-time span starts at the game's first clear (defined with perf_tick)
 static void ph_stamp(int m);           // perf-gpu: a GPU phase marker (pgpu::Mark; defined before the GPU span's ring)
-static bool g_ph_live = false;         // perf-gpu: the phase timers time the frame being rendered (diag_verbose; ph_tick)
+static bool g_ph_live = false;         // perf-gpu: the phase timers time the frame being rendered (diag_verbose or the hitch watch; ph_tick)
+// perf-pass: the hitch watch (ffxvr_hitch.h; the glue is the block "the hitch watch", before perf_tick). Render thread.
+static volatile LONG g_hw_thr_ms = 25;  // ini hitch_ms (managed, with ffxvr_cpu_report's settings): a frame whose xr rest is over it is a hitch; 0 = off
+static bool g_hw_rec = false;           // this Present's xr_tick and sfast_frame are being stamped (hw_begin .. hw_end)
+static uint32_t g_hw_diag_n = 0; static LONGLONG g_hw_diag_q = 0;   // ffxvr_diag.log lines the render thread wrote while stamping, their QPC time
+static void hw_mark(const char* name);  // a stamp at a fixed point of xr_tick (the step that starts there)
+static void hw_gpu_span(int slot, bool ok, double ms, bool can_ok, double can_ms);   // the span ring's read of a slot (gpu_timing_tick)
+static void hw_gpu_phases(int slot, const double* v, unsigned mask);                 // the phase ring's read of a slot (ph_read)
 static void dll_notify_install();      // od-guard (b): the DLL load notification (defined with the slow guard)
 static void rt_log_create(const D3D11_TEXTURE2D_DESC* d, const void* ra);   // od-guard (f): the render-target log (likewise)
 static void gpu_timing_end_span();     // ... and closes at Present, before the runtime wait
@@ -6237,6 +6245,7 @@ static inline double cpu_ms(LONGLONG d) { return g_qpf.QuadPart ? static_cast<do
 static void gt_render_frame();
 static void gt_settings(bool timer_fix, bool probe);
 static void gt_line_part(char* out, size_t n);
+static void hw_line_part(char* out, size_t n);   // perf-pass: the hitch watch's counts (defined with it, before perf_tick)
 /// Top of ffxvr_begin_frame (render thread): the frame just ended goes into the window (its reads ran from the last Present
 /// to this one: push_all, the draws), and the per-frame counters start again.
 static void cpu_frame_roll() {
@@ -6289,12 +6298,20 @@ static void cpu_frame_end(LONGLONG q0, LONGLONG q1, LONGLONG q2, LONGLONG q3, LO
 /// (managed sends it right after the native loads, before any frame, and on a frame that does not finish). fast_reads is
 /// applied at once; the grid-timer pair only on the render thread (else with the next report). Natives before vq-lean
 /// return at n <= 0, so they ignore it.
+/// perf-pass (same export, no ABI change, as vq-lean's fast_reads): a fourth setting after them, ini hitch_ms (ms, 0 = the
+/// hitch watch off; v[M_N + 3], or v[3] of the settings alone). Not sent (an older managed): the native default, 25. Applied at
+/// once (the watch reads it at the next Present).
+static void hw_thr_set(float v) {
+    const LONG ms = !std::isfinite(v) || v <= 0.f ? 0 : v >= 1000.f ? 1000 : static_cast<LONG>(v + 0.5f);
+    if (g_hw_thr_ms != ms) InterlockedExchange(&g_hw_thr_ms, ms);
+}
 extern "C" __declspec(dllexport) void ffxvr_cpu_report(const float* v, int n) {
     using namespace cpu_line;
     if (v == nullptr || n == 0) return;
     if (n < 0) {
         const int k = -n;
         if (k > 2) InterlockedExchange(&g_fast_reads, v[2] != 0.f ? 1 : 0);
+        if (k > 3) hw_thr_set(v[3]);   // perf-pass: ini hitch_ms
         if (k > 1 && g_render_tid != 0 && GetCurrentThreadId() == g_render_tid) gt_settings(v[0] != 0.f, v[1] != 0.f);
         return;
     }
@@ -6304,6 +6321,7 @@ extern "C" __declspec(dllexport) void ffxvr_cpu_report(const float* v, int n) {
     if (k > M_HANDS) g_cpu_man[M_REST].add(static_cast<double>(v[M_PUSH]) - v[M_PLAYER] - v[M_HANDS]);
     if (n > M_N + 1) gt_settings(v[M_N] != 0.f, v[M_N + 1] != 0.f);   // grid-timer: applied on a change only
     if (n > M_N + 2) InterlockedExchange(&g_fast_reads, v[M_N + 2] != 0.f ? 1 : 0);   // vq-lean: ini fast_reads (an older managed sends none: off)
+    if (n > M_N + 3) hw_thr_set(v[M_N + 3]);   // perf-pass: ini hitch_ms (an older managed sends none: the default 25 stays)
     g_cpu_hook_end_q = cpu_q(); g_cpu_gap_armed = true;
 }
 /// lean2: the site table's top four by time, per frame of the window, then a new table. A return address in this DLL is named
@@ -6383,10 +6401,12 @@ static void cpu_log_line() {
     cpu_sites_part(sites, sizeof(sites), g_cpu_frames);
     char ot[400];      // lean2: the other threads' guarded reads
     cpu_other_part(ot, sizeof(ot), secs);
-    diag("cpu: %.0f s, %u frames, avg/max ms | begin_frame %.2f/%.1f (head %.2f/%.1f, pre %.2f/%.1f, xr wait %.2f/%.1f, xr rest %.2f/%.1f, perf %.2f/%.1f, slow %.2f/%.1f, tail %.2f/%.1f) | managed %s | safe_read %.0f/%.0f a frame, VirtualQuery %.0f/%.0f (cache hits %.0f/%.0f), range_readable %.3f/%.2f ms%s%s%s | after our hook to the ring wait %s%s",
+    char hw[900];      // perf-pass: the hitch watch's counts by cause
+    hw_line_part(hw, sizeof(hw));
+    diag("cpu: %.0f s, %u frames, avg/max ms | begin_frame %.2f/%.1f (head %.2f/%.1f, pre %.2f/%.1f, xr wait %.2f/%.1f, xr rest %.2f/%.1f, perf %.2f/%.1f, slow %.2f/%.1f, tail %.2f/%.1f) | managed %s | safe_read %.0f/%.0f a frame, VirtualQuery %.0f/%.0f (cache hits %.0f/%.0f), range_readable %.3f/%.2f ms%s%s%s | after our hook to the ring wait %s%s%s",
          secs, g_cpu_frames, N[N_ALL].avg(), N[N_ALL].mx, N[N_HEAD].avg(), N[N_HEAD].mx, N[N_PRE].avg(), N[N_PRE].mx, N[N_XWAIT].avg(), N[N_XWAIT].mx, N[N_XREST].avg(), N[N_XREST].mx,
          N[N_PERF].avg(), N[N_PERF].mx, N[N_SLOW].avg(), N[N_SLOW].mx, N[N_TAIL].avg(), N[N_TAIL].mx, man,
-         g_cpu_srn.avg(), g_cpu_srn.mx, g_cpu_vqn.avg(), g_cpu_vqn.mx, g_cpu_hitn.avg(), g_cpu_hitn.mx, g_cpu_rrms.avg(), g_cpu_rrms.mx, fr, sites, ot, gap, gt);
+         g_cpu_srn.avg(), g_cpu_srn.mx, g_cpu_vqn.avg(), g_cpu_vqn.mx, g_cpu_hitn.avg(), g_cpu_hitn.mx, g_cpu_rrms.avg(), g_cpu_rrms.mx, fr, sites, ot, gap, gt, hw);
     for (auto& a : g_cpu_nat) a = cpu::Acc{};
     for (auto& a : g_cpu_man) a = cpu::Acc{};
     g_cpu_srn = g_cpu_vqn = g_cpu_hitn = g_cpu_rrms = g_cpu_gap = g_cpu_late = g_cpu_cpyn = g_cpu_cpyms = g_cpu_prbn = g_cpu_bign = g_cpu_bigms = cpu::Acc{};
@@ -6413,6 +6433,7 @@ static unsigned g_ph_have[pgpu::k_ring] = {};                  // the markers st
 static bool g_ph_closed[pgpu::k_ring] = {};                    // the slot holds a closed frame (its disjoint ended) not read yet
 static uint8_t g_ph_tag[pgpu::k_ring] = {};                    // the eye-2 test's tag of each slot's frame
 static int g_ph_cur = -1;                                      // the slot of the frame being rendered
+static uint32_t g_ph_seq[pgpu::k_ring] = {}; static uint32_t g_ph_seq_n = 0;   // perf-pass: each slot's frame, numbered at its opening (the hitch watch matches its read)
 static pgpu::Window g_ph_win; static ULONGLONG g_ph_win_t0 = 0; // the perf: line's window
 static uint64_t g_ph_prev_end = 0; static bool g_ph_prev_ok = false;   // the last frame read: its end (the next frame's gap)
 static pgpu::E2Test g_pt;                                      // the eye-2 test
@@ -6433,34 +6454,43 @@ static void ph_stamp(int m) {
     g_ph_have[g_ph_cur] |= bit;
     g_ctx->End(g_ph_ts[g_ph_cur][m]);
 }
-/// A closed slot's results (k_ring - 1 frames old): read without a flush or a wait; not ready = the frame is skipped.
-static void ph_read(int s) {
+/// A closed slot's results (k_ring - 1 frames old): read without a flush or a wait; not ready = the frame is skipped (0).
+static unsigned ph_read_slot(int s, double v[pgpu::P_N]) {
     D3D11_QUERY_DATA_TIMESTAMP_DISJOINT dj = {};
-    if (g_ctx->GetData(g_ph_dj[s], &dj, sizeof(dj), D3D11_ASYNC_GETDATA_DONOTFLUSH) != S_OK) { g_ph_win.not_ready++; g_ph_prev_ok = false; return; }
-    if (dj.Disjoint || dj.Frequency == 0) { g_ph_win.disjoint++; g_ph_prev_ok = false; return; }
+    if (g_ctx->GetData(g_ph_dj[s], &dj, sizeof(dj), D3D11_ASYNC_GETDATA_DONOTFLUSH) != S_OK) { g_ph_win.not_ready++; g_ph_prev_ok = false; return 0; }
+    if (dj.Disjoint || dj.Frequency == 0) { g_ph_win.disjoint++; g_ph_prev_ok = false; return 0; }
     pgpu::Stamps st;
     for (int m = 0; m < pgpu::M_N; ++m) {
         if (!(g_ph_have[s] & (1u << m))) continue;
-        UINT64 v = 0;
-        if (g_ctx->GetData(g_ph_ts[s][m], &v, sizeof(v), D3D11_ASYNC_GETDATA_DONOTFLUSH) != S_OK) { g_ph_win.not_ready++; g_ph_prev_ok = false; return; }
-        st.t[m] = v; st.have |= 1u << m;
+        UINT64 t = 0;
+        if (g_ctx->GetData(g_ph_ts[s][m], &t, sizeof(t), D3D11_ASYNC_GETDATA_DONOTFLUSH) != S_OK) { g_ph_win.not_ready++; g_ph_prev_ok = false; return 0; }
+        st.t[m] = t; st.have |= 1u << m;
     }
     const double freq = static_cast<double>(dj.Frequency);
-    double v[pgpu::P_N]; bool unordered = false;
+    bool unordered = false;
     unsigned mask = pgpu::phases(st, freq, v, &unordered);
     if (unordered) g_ph_win.unordered++;
-    if (mask == 0) { g_ph_win.incomplete++; g_ph_prev_ok = false; return; }
+    if (mask == 0) { g_ph_win.incomplete++; g_ph_prev_ok = false; return 0; }
     const double gap = pgpu::gap_ms(g_ph_prev_ok, g_ph_prev_end, st, freq);
     if (gap >= 0.0) { v[pgpu::P_GAP] = gap; mask |= 1u << pgpu::P_GAP; }
     g_ph_prev_end = pgpu::frame_end(st); g_ph_prev_ok = true;
     g_ph_win.add(v, mask);
     g_pt.add_phases(g_ph_tag[s], v, mask);
+    return mask;
+}
+static void ph_read(int s) {
+    double v[pgpu::P_N] = {};
+    const unsigned mask = ph_read_slot(s, v);
+    hw_gpu_phases(s, v, mask);   // perf-pass: a hitch frame's phases (mask 0: not read)
 }
 /// perf_tick, every Present after xr_tick (so after the frame's last marker): closes the frame just timed, reads the slot about
-/// to be reused, opens the next frame's. The queries are made the first time diag_verbose is on; off, nothing is issued.
+/// to be reused, opens the next frame's. The queries are made the first time diag_verbose or the hitch watch is on; with both
+/// off, nothing is issued. perf-pass: on with the hitch watch (hitch_ms > 0, the default), so in the Release profile too: per
+/// frame 7 timestamps and a disjoint query issued, and their reads 3 frames later without a flush (a few microseconds of
+/// render-thread CPU, nothing measurable on the GPU); the perf: line carries their window.
 static void ph_tick() {
     if (g_ph_live) { g_ctx->End(g_ph_dj[g_ph_cur]); g_ph_closed[g_ph_cur] = true; }
-    const bool want = g_log_verbose != 0 && !g_ph_failed && g_device != nullptr && g_ctx != nullptr;
+    const bool want = (g_log_verbose != 0 || g_hw_thr_ms > 0) && !g_ph_failed && g_device != nullptr && g_ctx != nullptr;
     if (!want) {
         if (g_ph_live) { g_ph_live = false; g_ph_cur = -1; g_ph_prev_ok = false; for (bool& c : g_ph_closed) c = false; }
         return;
@@ -6483,7 +6513,7 @@ static void ph_tick() {
     }
     const int next = (g_ph_cur + 1) % pgpu::k_ring;
     if (g_ph_closed[next]) ph_read(next);
-    g_ph_closed[next] = false; g_ph_have[next] = 0; g_ph_tag[next] = g_pt_tag_next;
+    g_ph_closed[next] = false; g_ph_have[next] = 0; g_ph_tag[next] = g_pt_tag_next; g_ph_seq[next] = ++g_ph_seq_n;
     g_ph_cur = next; g_ph_live = true;
     g_ctx->Begin(g_ph_dj[next]);
     if (g_ph_win_t0 == 0) g_ph_win_t0 = GetTickCount64();
@@ -6499,7 +6529,7 @@ static void ph_line_part(char* buf, size_t n) {
 /// (render thread, inside xr_tick). The phases' last marker; the gate's event (sr_skip_busy 1 / 2).
 static void perf_before_end() {
     ph_stamp(pgpu::M_OURS);
-    if (g_srb_mode == 0 || g_srb_failed || g_device == nullptr || g_ctx == nullptr) return;
+    if ((g_srb_mode == 0 && g_hw_thr_ms <= 0) || g_srb_failed || g_device == nullptr || g_ctx == nullptr) return;   // perf-pass: the hitch watch reads it after End (hw_after_end); srb_busy still answers -1 with the gate off
     if (g_srb_q == nullptr) {
         D3D11_QUERY_DESC d = { D3D11_QUERY_EVENT, 0 };
         if (FAILED(g_device->CreateQuery(&d, &g_srb_q)) || g_srb_q == nullptr) { g_srb_q = nullptr; g_srb_failed = true; diag("sr: the busy-GPU gate is off for this session (CreateQuery failed)"); return; }
@@ -6552,6 +6582,7 @@ static void pt_count_scene() {
 constexpr int k_gpuq_ring = 6;
 static ID3D11Query* g_gpuq_disjoint[k_gpuq_ring] = {}; static ID3D11Query* g_gpuq_t0[k_gpuq_ring] = {}; static ID3D11Query* g_gpuq_t1[k_gpuq_ring] = {};
 static int g_gpuq_cur = -1; static uint32_t g_gpuq_frames = 0; static bool g_gpuq_failed = false;
+static uint32_t g_gpuq_seq[k_gpuq_ring] = {}; static uint32_t g_gpuq_seq_n = 0;   // perf-pass: each slot's frame, numbered at its opening (the hitch watch matches its read)
 static double g_acc_gpu = 0, g_acc_gpu_max = 0; static int g_acc_gpu_n = 0;
 // od-guard: the span read at this Present (g_gpu_last_ok: one was read; it is k_gpuq_ring - 1 frames old), for the slow guard.
 static double g_gpu_last_ms = 0; static bool g_gpu_last_ok = false;
@@ -6608,12 +6639,14 @@ static void gpu_timing_tick() {
     // Read the slot that is about to be reused (k_gpuq_ring - 1 frames old).
     const int next = (g_gpuq_cur + 1) % k_gpuq_ring;
     g_gpu_last_ok = false; g_can_last_ok = false;
+    bool hw_sok = false, hw_cok = false; double hw_sms = 0.0, hw_cms = 0.0;   // perf-pass: this slot's read, for a hitch frame waiting on it
     if (g_gpuq_frames > (uint32_t)k_gpuq_ring) {
         D3D11_QUERY_DATA_TIMESTAMP_DISJOINT dj = {}; UINT64 t0 = 0, t1 = 0;
         const bool dj_ok = g_ctx->GetData(g_gpuq_disjoint[next], &dj, sizeof(dj), D3D11_ASYNC_GETDATA_DONOTFLUSH) == S_OK && !dj.Disjoint && dj.Frequency;
         if (dj_ok && g_ctx->GetData(g_gpuq_t0[next], &t0, sizeof(t0), D3D11_ASYNC_GETDATA_DONOTFLUSH) == S_OK && g_ctx->GetData(g_gpuq_t1[next], &t1, sizeof(t1), D3D11_ASYNC_GETDATA_DONOTFLUSH) == S_OK && t1 >= t0) {
             const double ms = (double)(t1 - t0) * 1000.0 / (double)dj.Frequency;
             g_acc_gpu += ms; if (ms > g_acc_gpu_max) g_acc_gpu_max = ms; g_acc_gpu_n++;
+            hw_sok = true; hw_sms = ms;   // perf-pass
             g_gpu_last_ms = ms; g_gpu_last_ok = true; g_gpu_last_mode = g_gpuq_mode[next]; g_gpu_last_excl = g_gpuq_excl[next]; g_gpu_last_sexcl = g_gpuq_sexcl[next];
             g_pt.add_span(g_gpuq_tag[next], ms);   // perf-gpu: the eye-2 test's windows
         }
@@ -6622,11 +6655,14 @@ static void gpu_timing_tick() {
             g_ctx->GetData(g_gpuq_c1[next], &c1, sizeof(c1), D3D11_ASYNC_GETDATA_DONOTFLUSH) == S_OK && c1 >= c0) {
             const double ms = (double)(c1 - c0) * 1000.0 / (double)dj.Frequency;
             g_acc_can += ms; if (ms > g_acc_can_max) g_acc_can_max = ms; g_acc_can_n++; if (ms > k_can_far_ms) g_acc_can_over++;
+            hw_cok = true; hw_cms = ms;   // perf-pass
             g_can_last_ms = ms; g_can_last_ok = true;
         }
     }
+    hw_gpu_span(next, hw_sok, hw_sms, hw_cok, hw_cms);   // perf-pass: before the slot is reused
     g_gpuq_c_set[next] = false;   // the slot is reused from here: its canary is stamped at the next Present hook's start
     g_gpuq_cur = next; g_gpuq_tag[next] = g_pt_tag_next;   // (perf-gpu: the tag of the frame this slot will time)
+    g_gpuq_seq[next] = ++g_gpuq_seq_n;
     g_ctx->Begin(g_gpuq_disjoint[g_gpuq_cur]); g_gpuq_t0_pending = true;
 }
 // ---------------------------------------------------------------- the slow-GPU guard and its diagnostics (od-guard, 3 Nov 2026)
@@ -8737,7 +8773,8 @@ static void slow_frame(double fm, double wait_ms, double end_ms) {
     }
 }
 /// The F8 line (managed, render thread): the state, the baselines, the last trigger and what fixed it.
-static char g_slow_text[400];
+static char g_slow_text[520];
+static const char* hw_status_text();   // perf-pass: the hitch watch's part (defined with it, below)
 static void slow_text_add(size_t& len, const char* fmt, ...) {
     if (len + 1 >= sizeof(g_slow_text)) return;
     va_list ap; va_start(ap, fmt);
@@ -8770,7 +8807,7 @@ static const char* slow_status_text() {
     for (int i = 0; i < IT_N; ++i) if ((g.latched >> i) & 1u) slow_text_add(len, " | %s kept off", item_name(i));
     if (g.restart_failed) slow_text_add(len, " | restarts off for this session (a restart did not help)");
     if (g_spike.reports || g_spike.refused) slow_text_add(len, " | battle spikes: %d reported, %d not (limits)", g_spike.reports, g_spike.refused);   // spell-spike
-    if (g.episodes == 0) { slow_text_add(len, " | never triggered"); return g_slow_text; }
+    if (g.episodes == 0) { slow_text_add(len, " | never triggered | %s", hw_status_text()); return g_slow_text; }   // perf-pass: the hitch watch's session counts last
     char fix[64];
     if (!g.last_ended) snprintf(fix, sizeof(fix), "under way");
     else if (g.last_fix == FIX_RESTART) snprintf(fix, sizeof(fix), "fast after the session restart");
@@ -8783,7 +8820,120 @@ static const char* slow_status_text() {
     slow_text_add(len, " | last %02u:%02u:%02u, %s: gpu %.0f ms (base %.0f), end %.0f ms -> %s | episodes %d, restarts %d",
                   g_slow_onset_st.wHour, g_slow_onset_st.wMinute, g_slow_onset_st.wSecond, g.last_screen ? "screen" : "3D", g.last_span, g.last_base, g.last_end, fix,
                   g.episodes, g.restarts);
+    slow_text_add(len, " | %s", hw_status_text());   // perf-pass
     return g_slow_text;
+}
+
+// ---------------------------------------------------------------- the hitch watch (perf-pass, 23 Dec 2026; design-notes "The hitch watch,
+// whole-window perf: maxima and the first battle's pause"; the rules in ffxvr_hitch.h, tested by tests/hitch/hitch_test.cpp)
+// Render thread only. Every Present with hitch_ms > 0 (the default, so the Release profile too): hw_begin (ffxvr_begin_frame,
+// before xr_tick) starts a frame of stamps; hw_mark at fixed points of xr_tick and hw_stage (XrHost::mark, from ffxvr_xr.cpp's
+// stage(), before every OpenXR call) add the step that starts there; hw_after_end (XrHost::after_end) stamps xrEndFrame's return
+// and samples the GPU (the busy-GPU gate's event query, issued right before End) and the game's render lock; hw_end (after
+// sfast_frame) decides. A hitch is kept as an event (no I/O, no allocation); its GPU span and phases are attached when the rings
+// read its slots (3-5 Presents later); hw_tick (perf_tick) writes at most one line a second, never on a hitch frame, through
+// diag_try (never waits for the log). Cost when nothing happens: ~25-45 QPC reads and stores a frame (about 1-2 us).
+static hitch::Frame g_hw_fr;                       // this Present's stamps
+static hitch::Watch g_hw;                          // the events, the counts, the episode
+static int g_hw_gpu_end = -1, g_hw_waiters = -1;   // at the fresh frame's End return: the GPU (-1 / 0 done / 1 busy), the render lock's waiters
+static double g_hw_period_ms = 0.0;                // the runtime's display period (xr_tick, from xr_frame's out)
+static bool g_hw_fresh = false; static uint32_t g_hw_skipped = 0;   // xr_frame's out: a fresh base layer; slots skipped before this begin
+static bool g_hw_hitch_now = false;                // this Present was a hitch frame: hw_tick writes nothing on it
+static char g_hw_text[1800]; static bool g_hw_text_pending = false; static int g_hw_text_tries = 0;   // the event line, kept while the log is busy
+static char g_hw_ep_text[1600]; static bool g_hw_ep_pending = false;                                // episode lines (one or two), likewise
+static int ril_waiters_now();                      // the game's render lock: its waiter count, -1 when not readable (load lock build, below)
+static void hw_begin(LONGLONG q2) {
+    g_hw_hitch_now = false;
+    g_hw_rec = g_hw_thr_ms > 0;
+    if (!g_hw_rec) return;
+    g_hw_fr.reset(); g_hw_diag_n = 0; g_hw_diag_q = 0; g_hw_gpu_end = -1; g_hw_waiters = -1; g_hw_fresh = false; g_hw_skipped = 0;
+    g_hw_fr.mark(q2, "tick: lazy inits, hands pack, cut, bt, dream, turn", -1);
+}
+static void hw_mark(const char* name) { if (g_hw_rec) g_hw_fr.mark(cpu_q(), name, -1); }
+/// XrHost::mark (ffxvr_xr.cpp stage(): the step about to start; sc = the swapchain, -1 none). Extras outside xr_tick are not recorded.
+static void hw_stage(const char* name, int sc) { if (g_hw_rec && GetCurrentThreadId() == g_render_tid) g_hw_fr.mark(cpu_q(), name, sc); }
+/// XrHost::after_end: right after the fresh frame's xrEndFrame returned (inside xr_tick).
+static void hw_after_end() {
+    if (!g_hw_rec || GetCurrentThreadId() != g_render_tid) return;
+    g_hw_fr.mark(cpu_q(), "after xrEndFrame", -1);
+    g_hw_gpu_end = -1;
+    if (g_srb_q != nullptr && g_srb_issued && g_ctx != nullptr) {   // issued by perf_before_end right before this End
+        BOOL done = FALSE;
+        const HRESULT hr = g_ctx->GetData(g_srb_q, &done, sizeof(done), D3D11_ASYNC_GETDATA_DONOTFLUSH);
+        g_hw_gpu_end = hr == S_OK ? (done ? 0 : 1) : hr == S_FALSE ? 1 : -1;
+    }
+    g_hw_waiters = ril_waiters_now();
+}
+/// After sfast_frame (ffxvr_begin_frame): the trigger; a hitch becomes an event.
+static void hw_end(LONGLONG q2, LONGLONG q3, LONGLONG wait) {
+    if (!g_hw_rec) return;
+    g_hw_rec = false;
+    g_hw_fr.mark(q3, "end", -1);
+    const double thr = static_cast<double>(g_hw_thr_ms);
+    const double rest = cpu_ms((q3 - q2) - wait), wms = cpu_ms(wait);
+    g_hw.frame(g_hw_waiters > 0);
+    const int kind = hitch::trigger(rest, wms, g_hw_period_ms, thr);
+    if (kind == 0) return;
+    g_hw_hitch_now = true;
+    hitch::Event e;
+    e.frame = g_frames; e.t = static_cast<double>(GetTickCount64());
+    SYSTEMTIME st; GetLocalTime(&st); e.hh = st.wHour; e.mi = st.wMinute; e.ss = st.wSecond; e.ms = st.wMilliseconds;
+    e.rest = static_cast<float>(rest); e.wait = static_cast<float>(wms); e.period = static_cast<float>(g_hw_period_ms); e.thr = static_cast<float>(thr); e.kind = kind;
+    e.gpu_end = g_hw_gpu_end; e.waiters = g_hw_waiters;
+    e.bst = static_cast<int>(g_slow_bst); e.magic = g_l3d.battle_live(g_frames) ? static_cast<int>(g_l3d.magic) : -1;
+    e.draws = g_draw_in_frame > 0 ? static_cast<uint32_t>(g_draw_in_frame) : 0u; e.eye2 = g_eye2_draws;
+    e.sr = g_sr_mode; e.fresh = g_hw_fresh; e.skipped = g_hw_skipped;
+    e.diag_n = g_hw_diag_n; e.diag_ms = static_cast<float>(cpu_ms(g_hw_diag_q));
+    hitch::classify(e, g_hw_fr, g_qpf.QuadPart ? 1000.0 / static_cast<double>(g_qpf.QuadPart) : 0.0);
+    if (!g_gpuq_failed && g_gpuq_cur >= 0) { e.span_slot = g_gpuq_cur; e.span_seq = g_gpuq_seq[g_gpuq_cur]; e.span_done = false; }
+    if (g_ph_live && g_ph_cur >= 0) { e.ph_slot = g_ph_cur; e.ph_seq = g_ph_seq[g_ph_cur]; e.ph_done = false; }
+    if (g_hw.add(e) == hitch::EP_START) {   // formatted now (no I/O), written by hw_tick
+        char t[800]; hitch::episode_start_text(t, sizeof(t), g_hw.ep, thr);
+        const size_t have = strlen(g_hw_ep_text);
+        snprintf(g_hw_ep_text + have, sizeof(g_hw_ep_text) - have, "%s%s", have ? "\n" : "", t);
+        g_hw_ep_pending = true;
+    }
+}
+static void hw_gpu_span(int slot, bool ok, double ms, bool can_ok, double can_ms) { g_hw.gpu_span(slot, g_gpuq_seq[slot], ok, ms, can_ok, can_ms); }
+static void hw_gpu_phases(int slot, const double* v, unsigned mask) { g_hw.gpu_phases(slot, g_ph_seq[slot], v, mask); }
+/// perf_tick, every Present (after both rings were read): ages, the episode's end, the lines.
+static void hw_tick() {
+    const double now = static_cast<double>(GetTickCount64());
+    if (g_hw.tick(now) == hitch::EP_END) {
+        char t[800]; hitch::episode_end_text(t, sizeof(t), g_hw.ep, static_cast<double>(g_hw_thr_ms), now);
+        const size_t have = strlen(g_hw_ep_text);
+        snprintf(g_hw_ep_text + have, sizeof(g_hw_ep_text) - have, "%s%s", have ? "\n" : "", t);
+        g_hw_ep_pending = true;
+    }
+    if (g_hw_hitch_now) return;   // never on the hitch frame itself
+    if (g_hw_ep_pending && diag_try(g_hw_ep_text)) { g_hw_ep_pending = false; g_hw_ep_text[0] = 0; }
+    if (g_hw_text_pending) {      // the last line, the log busy then
+        if (diag_try(g_hw_text) || ++g_hw_text_tries > 120) g_hw_text_pending = false;
+        return;
+    }
+    if (g_hw.cap_line_due()) {
+        snprintf(g_hw_text, sizeof(g_hw_text), "hitch: %u lines this session: no more hitch: lines (the cpu: line keeps counting the hitches)", g_hw.lines);
+        g_hw_text_pending = true; g_hw_text_tries = 0;
+        return;
+    }
+    const int i = g_hw.due(now);
+    if (i < 0) return;
+    hitch::event_text(g_hw_text, sizeof(g_hw_text), g_hw.pend[i], g_hw.skipped, g_hw.skipped_max);
+    g_hw.written(i, now);
+    g_hw_text_pending = !diag_try(g_hw_text); g_hw_text_tries = 0;
+}
+/// F8 > Developer > Logging & status, on the slow guard's line (slow_status_text).
+static const char* hw_status_text() {
+    static char t[128];
+    if (g_hw_thr_ms <= 0) snprintf(t, sizeof(t), "hitch watch off (hitch_ms=0)");
+    else snprintf(t, sizeof(t), "hitches over %ld ms this session: %u (worst %.0f ms), episodes %u%s", static_cast<long>(g_hw_thr_ms), g_hw.sess_n,
+                  static_cast<double>(g_hw.sess_max), g_hw.ep.total, g_hw.ep.on ? " (one under way)" : "");
+    return t;
+}
+/// The cpu: line's part (cpu_log_line), then a new window.
+static void hw_line_part(char* out, size_t n) {
+    hitch::window_text(out, n, g_hw.win, static_cast<double>(g_hw_thr_ms), g_hw);
+    g_hw.win_reset();
 }
 
 static void perf_tick() {
@@ -8801,6 +8951,7 @@ static void perf_tick() {
     gpu_timing_tick();
     ph_tick();                      // perf-gpu: the GPU phase timers (diag_verbose only; after xr_tick's last marker)
     { const LONGLONG cs0 = cpu_q(); slow_frame(fm, w, e); g_cpu_slow_acc += cpu_q() - cs0; }   // od-guard: the frame ring, the DLL lines, the slow-GPU guard (every Present, before the 60-frame return); cpu-lean: timed
+    hw_tick();                      // perf-pass: the hitch watch's GPU results are in (gpu_timing_tick, ph_tick): ages, the episode's end, at most one line
     if (g_acc_n < 60) return;
     g_perf.frame_ms = g_acc_frame / g_acc_n; g_perf.xr_ms = g_acc_xr / g_acc_n; g_perf.frame_max_ms = g_acc_max;
     g_perf.wait_ms = g_acc_wait / g_acc_n; g_perf.end_ms = g_acc_end / g_acc_n; g_perf.e2_ms = g_acc_e2 / g_acc_n;
@@ -8832,7 +8983,7 @@ static void perf_tick() {
         char lc_extra[96] = "";   // shadow camera: only what is not zero
         if (g_lc_tilted_total || g_lc_self_hidden_report)
             snprintf(lc_extra, sizeof(lc_extra), ", not straight down %u this session, own shadow hidden %u", g_lc_tilted_total, g_lc_self_hidden_report);
-        char ph[1600]; ph_line_part(ph, sizeof(ph));   // perf-gpu: the GPU phases over this line's window (empty with diag_verbose off)
+        char ph[2048]; ph_line_part(ph, sizeof(ph));   // perf-gpu: the GPU phases over this line's window (empty with the timers off: diag_verbose 0 and hitch_ms 0)
         diag("perf: frame %.1f ms (max %.0f; gpu %.1f max %.0f; canary %.2f max %.1f, over 2 ms %u; xr %.1f = wait %.1f + end %.1f; eye2 re-issue %.1f) | twins %u (srvs %u, swept %u) buffers %u (pruned %u) | private %llu MB, vram %llu / %llu MB | draws %u eye2 %u (same-input %u, upper bound) hidden %u hist %u | light cams %u (%s)%s | ui verts read %u, truncated %u, start!=0 %u (not read %u), base!=0 %u, skip overflow %u | sr extras %.0f/s%s",
              g_perf.frame_ms, g_perf.frame_max_ms, g_perf.gpu_ms, g_perf.gpu_max_ms, g_perf.can_ms, g_perf.can_max_ms, g_perf.can_over, g_perf.xr_ms, g_perf.wait_ms, g_perf.end_ms, g_perf.e2_ms, g_perf.twins, g_perf.twin_srvs, g_twins_swept, g_perf.buffers, g_buffers_pruned,
              (unsigned long long)g_perf.private_mb, (unsigned long long)g_perf.vram_mb, (unsigned long long)g_perf.vram_budget_mb, g_draw_in_frame_last, g_eye2_draws_report, g_e2_same_inputs_report, g_fp_hidden_draws, g_hist_draws,
@@ -8908,9 +9059,12 @@ extern "C" __declspec(dllexport) void ffxvr_begin_frame() {
     ph_stamp(pgpu::M_PRESENT);      // perf-gpu: the phases' Present marker (the span's end)
     gpu_timing_end_span();          // GPU span of the frame just finished, closed before the runtime wait
     const LONGLONG cq2 = cpu_q(); g_cpu_wait_acc = 0;
+    hw_begin(cq2);                  // perf-pass: the hitch watch stamps xr_tick's steps from here (nothing with hitch_ms=0)
     xr_tick();                      // submit the frame just finished, locate the head for the next one
+    hw_mark("sfast_frame");
     sfast_frame();                  // the fast sphere sequence: this frame's multiplier (every Present, whatever the headset does: after xr_tick's sph_tick)
     const LONGLONG cq3 = cpu_q(), cwait = g_cpu_wait_acc;
+    hw_end(cq2, cq3, cwait);        // perf-pass: xr rest (cq3 - cq2 - wait) over hitch_ms: an event (written later, never on this frame)
     {   // cursor stage C2: skip the game's cursors only while the headset shows our markers (a 3D frame with the UI pass, markers in 3D)
         // C2-8: sticky on the UI pass. A 3D frame without the pass un-skips only after k_c2_nopass of them in a row, so the first 3D
         // frame after headset start or after a screen frame (no pass yet) is skipped too; if the pass never comes the cursors return.
@@ -10466,7 +10620,7 @@ static void diag_put_lines(FILE* f, const char* text, const char* stamp) {
         if (*p == 0) return;
     }
 }
-static void diag_va(const char* fmt, va_list ap) {
+static void diag_va_inner(const char* fmt, va_list ap) {
     FILE* f = diag_open();
     if (f == nullptr) return;
     // (review N7) formatted first, so a line with embedded newlines (a managed exception text) is stamped on every line
@@ -10478,6 +10632,14 @@ static void diag_va(const char* fmt, va_list ap) {
     else if (n > 0) { std::vector<char> big(static_cast<size_t>(n) + 1); vsnprintf(big.data(), big.size(), fmt, ap2); diag_put_lines(f, big.data(), stamp); }
     va_end(ap2);
     diag_close(f);
+}
+static void diag_va(const char* fmt, va_list ap) {
+    // perf-pass: a line the render thread writes while the hitch watch stamps xr_tick is counted with its time (open, write,
+    // close: a slow log names itself on the hitch: line)
+    const bool hw = g_hw_rec && GetCurrentThreadId() == g_render_tid;
+    const LONGLONG hq0 = hw ? cpu_q() : 0;
+    diag_va_inner(fmt, ap);
+    if (hw) { g_hw_diag_n++; g_hw_diag_q += cpu_q() - hq0; }
 }
 /// Appends a line to ffxvr_diag.log (the heartbeat rewrites ffxvr_native.log
 /// every second, so anything appended there is lost).
@@ -10492,7 +10654,7 @@ static void diagv(const char* fmt, ...) {
 /// diag's append for a whole batch of lines (BT-4): returns false instead of losing the text when the log is open
 /// elsewhere and this is the render thread (which never waits), so the caller keeps it and tries again. A line the
 /// session cap drops counts as written (true): nothing would ever take it.
-static bool diag_try(const char* text) {
+static bool diag_try_inner(const char* text) {
     bool drop = false;
     FILE* f = diag_open_ex(&drop);
     if (f == nullptr) return drop;
@@ -10501,6 +10663,13 @@ static bool diag_try(const char* text) {
     diag_put_lines(f, text, stamp);
     diag_close(f);
     return true;
+}
+static bool diag_try(const char* text) {
+    const bool hw = g_hw_rec && GetCurrentThreadId() == g_render_tid;   // perf-pass: counted as diag_va's lines are
+    const LONGLONG hq0 = hw ? cpu_q() : 0;
+    const bool r = diag_try_inner(text);
+    if (hw) { g_hw_diag_n++; g_hw_diag_q += cpu_q() - hq0; }
+    return r;
 }
 // crash-1440: the last words. DEVELOPER ONLY since 0.2.0-alpha.1: the handlers below (crash_hooks_install) are installed only
 // with diag_crash_lastwords=1 (g_crash_lw); in a player's install none is (Fahrenheit's error-reporting guide: no exception
@@ -16638,7 +16807,8 @@ extern "C" __declspec(dllexport) int ffxvr_xr_set(int on, float scale, int rotat
     if (g_xr_want) return 1;
     if (!g_cam_valid || g_backbuffer == nullptr) return 0;   // not until the game has rendered a 3D frame (the intro is not safe); waiting is not a failure
     const ULONGLONG now = GetTickCount64(); if (now < g_xr_retry_at) return 0;   // backing off: nothing loaded, nothing logged
-    XrHost h = { g_device, g_ctx, g_dir, xr_diag, ffxvr_copy_pass, lr_wait_begin, lr_wait_end, sr_extra_wait_begin, sr_extra_wait_end, sr_extra_abort, vpanel_copy_crop, perf_before_end };
+    XrHost h = { g_device, g_ctx, g_dir, xr_diag, ffxvr_copy_pass, lr_wait_begin, lr_wait_end, sr_extra_wait_begin, sr_extra_wait_end, sr_extra_abort, vpanel_copy_crop, perf_before_end,
+                 hw_stage, hw_after_end };   // perf-pass: the hitch watch's stamps
     g_xr_quiet = g_xr_fails >= 2;   // the first two failed attempts log in full
     if (!g_xr_quiet) xr_start_note();   // crash-1440: the display state, written before the loader is touched
     g_xr_in_start = true; g_xr_want = xr_start(h); g_xr_in_start = false; g_xr_quiet = false;
@@ -19517,6 +19687,7 @@ static void xr_tick() {
     hands_pack_tick();                                    // VR hands v2 (S2): start a pack load, or upload a finished one (at Present, vr_hands=1 only)
     if (!g_copy_tried) copy_pass_init();         // SU-8 backstop: never inside xr_frame's submit
     if (!g_vp_pass_tried) vpanel_pass_init();     // vr-menu S2: the same
+    hw_mark("tick: lowres, cut, bt, dream, turn");   // perf-pass: the hitch watch's fixed points (each names the step that starts there)
     lowres_check();
     detect_cut();
     bt_tick();                                   // battle transition phases (before anything this tick decides from them)
@@ -19529,6 +19700,7 @@ static void xr_tick() {
         if (!said) { said = true; diag("xr: forcing override + eye 2 on (were %d/%d)", g_ovr_enabled ? 1 : 0, g_stereo ? 1 : 0); }
         g_stereo = true; g_ovr_enabled = true;
     }
+    hw_mark("tick: eye sources (ImGui copy, save screen, markers, backbuffer copy)");
     // Eye 1: the backbuffer copied into a sampleable texture; eye 2: its twin.
     // When the frame had a UI pass, the eyes are the scene resolved before
     // it, and the UI goes on its own panel.
@@ -19624,6 +19796,7 @@ static void xr_tick() {
     if (g_bb_copy2 && e2 != g_bb_copy2 && GetTickCount64() - g_bb_copy2_used > 10000ull) {   // R2-N1: idle 10 s (no round, fade or halves drawn): give the VRAM back
         g_plain_srvs_forget(g_bb_copy2); if (g_bb_copy2_rtv) g_bb_copy2_rtv->Release(); g_bb_copy2_rtv = nullptr; g_bb_copy2->Release(); g_bb_copy2 = nullptr;
     }
+    hw_mark("tick: fov, blink, menu black, seq dumps");
     const float* P = &g_cam[16];
     const float tx = (P[0] != 0.f) ? 1.f / fabsf(P[0]) : 1.f;
     const float ty = (P[5] != 0.f) ? 1.f / fabsf(P[5]) : 0.5625f;
@@ -19671,6 +19844,7 @@ static void xr_tick() {
     // threshold of 20 was wrong: a hut interior is a 10-draw scene pass.
     // fix-render (logs-1107 E1): a painted-backdrop room needs its layer uploads to dominate the real 3D uploads (or no real
     // 3D upload at all), with hysteresis (ffxvr_render.h ModeRule); a stray layer or two in a 3D scene no longer sends it flat.
+    hw_mark("tick: mode rule, eye-2 test, screen, vpanel, bar, imgui line");
     g_mode_rule.step(rnd::FrameIn{ g_cam3d_uploads_frame, g_bg_uploads_frame, g_scene_live_draws, g_backdrop_mode });
     g_frames_without_cam = g_mode_rule.without;
     const bool frame2d = rnd::why_flat(g_mode_rule.why);   // this frame's own 2D verdict (fmv-relief's relief_present reads it)
@@ -19757,6 +19931,7 @@ static void xr_tick() {
             f_screen = f_screen_shown = f_3d_shown = f_world = draws_max = f_draws = 0; g_imgui_refused_10s = 0; g_imgui_menu_black_10s = 0;
         }
     }
+    hw_mark("tick: uidepth, relief, pin");
     // uidepth: the panel's distance / width and its backing plate, for a frame that submits the 3D UI panel (xr_frame shows it
     // only with a base layer that is not a screen; a held base keeps the held quad).
     uid_present(ui.tex != nullptr && !screen.on && e1 != nullptr, ui);
@@ -19783,12 +19958,16 @@ static void xr_tick() {
         xr_frame(xe1, xe2, xused, &screen, &ui, &out);   // fmv-relief: e1 / e2 / used unless the relief was drawn
         g_uib_src_now = nullptr; g_uib_now = false;   // uidepth: the plate belongs to this frame's UI copy only
         QueryPerformanceCounter(&tb); if (g_qpf.QuadPart) g_xr_ms_this_frame = (tb.QuadPart - ta.QuadPart) * 1000.0 / g_qpf.QuadPart;
+        hw_mark("tick: after xr_frame (unpin, sr, bt line, poses, motion log)");
+        if (out.period_ns > 0) g_hw_period_ms = static_cast<double>(out.period_ns) / 1e6;   // perf-pass: the hitch watch's wait threshold
+        g_hw_fresh = out.base_fresh; g_hw_skipped = out.skipped_slots;
         if (g_bt_frozen && !g_bt_want_freeze) { xr_pin(false, nullptr); xr_hold_uncapped(false); g_bt_frozen = false; g_bt_hold = false; g_sr_epoch++; }
     }
     sr_after_frame(out);                           // stickrep: the held image's heading record, the pacing facts of this frame
     bt_frame_line(ui_frame, bt_e1src);
     if (!g_bt_frozen) xr_apply_poses(out);         // frozen: the override keeps the head pose the pin was taken with (eye poses, IPD offset, FOV)
     motion_log_tick();
+    hw_mark("tick: ImGui clear, vrpad, turn, haptics, recentre");
     clear_imgui();   // submitted above; the ImGui draws that follow this hook start clean
     vpanel_cap_clear();   // vr-menu S2: the menu panel's capture too
     vrpad_take();   // vr-menu S2: the menu panel's grab first; a grip latched to it is masked in the copy (the one writer of g_vrpad)
@@ -19803,9 +19982,11 @@ static void xr_tick() {
         if (g_bt_frozen && any && !s_any_prev) bt_user("a controller grip or stick click");
         s_any_prev = any;
     }
+    hw_mark("tick: sphere hands, gestures");
     sph_tick();   // sphere hands: the grabs, the press sequence, the labels (before gesture_tick: a grab's grip is no quick squeeze)
     if (g_bt_frozen) { g_vrpad_suppress = false; g_gest_active = false; g_gest_grab[0] = g_gest_grab[1] = false; g_gest_chord_down = g_gest_reset_down = g_gest_nchord_down = false; }
     else gesture_tick();
+    hw_mark("tick: next fov, sr_present, session");
     // What the next frame renders with.
     if (g_xr_active && g_xr_use_fov) {
         g_xr_fov_used[0] = g_xr_fov[0]; g_xr_fov_used[1] = g_xr_fov[1];
@@ -19967,6 +20148,14 @@ static void ril_init() {
     g_ril_acq = reinterpret_cast<ril_fn>(b + k_ril_acq); g_ril_rel = reinterpret_cast<ril_fn>(b + k_ril_rel);
     g_ril_ok = true; snprintf(g_ril_why, sizeof(g_ril_why), "signature ok");
     diag("load lock: Phyre lock 0x%p (FFX+0x%X), acquire FFX+0x%X, release FFX+0x%X: %s", static_cast<void*>(g_ril), static_cast<unsigned>(k_ril_lock), static_cast<unsigned>(k_ril_acq), static_cast<unsigned>(k_ril_rel), g_ril_why);
+}
+/// perf-pass (the hitch watch, render thread, right after our xrEndFrame with the lock held by us): how many threads wait for the
+/// lock now (the game's main thread when it is blocked behind our Present list; a loader thread during loads). One aligned read
+/// of the lock's own counter; -1 until ril_init has checked the lock (managed calls it every frame from push_all).
+static int ril_waiters_now() {
+    if (!g_ril_ok || g_ril == nullptr) return -1;
+    const LONG w = g_ril->waiters;
+    return w < 0 ? 0 : static_cast<int>(w);
 }
 
 // -- the lock release (render thread) ------------------------------------------------------------------------------------

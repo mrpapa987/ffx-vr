@@ -44,7 +44,12 @@ volatile DWORD g_stage_tick = 0;
 HANDLE g_watchdog = nullptr;
 HANDLE g_watchdog_wake = nullptr;                   // auto-reset: xr_stop wakes the watchdog at once instead of waiting out its 1 s sleep
 volatile bool g_watchdog_stop = false;
-void stage(const char* s) { g_stage = s; g_stage_tick = GetTickCount(); }
+int g_stage_sc = -1;                                // perf-pass: the swapchain of the stage about to start (prepare / copy_release), for the host's mark
+void stage(const char* s) {
+    g_stage = s; g_stage_tick = GetTickCount();
+    if (g_h.mark != nullptr) g_h.mark(s, g_stage_sc);   // perf-pass: the hitch watch's stamp (the host ignores calls outside its frame)
+    g_stage_sc = -1;
+}
 double g_t_wait_ms = 0, g_t_end_ms = 0;            // last frame: time in xrWaitFrame, time in submit+xrEndFrame
 static double qpc_ms() { static LARGE_INTEGER f = {}; if (!f.QuadPart) QueryPerformanceFrequency(&f); LARGE_INTEGER c; QueryPerformanceCounter(&c); return c.QuadPart * 1000.0 / f.QuadPart; }
 DWORD WINAPI watchdog_main(LPVOID) {
@@ -791,7 +796,7 @@ void poll_events() {
 bool prepare(int i, bool short_wait) {
     Eye& e = g_eye[i];
     if (e.st == SC_IDLE) {
-        stage(i == 0 ? "acquire eye 0" : i == 1 ? "acquire eye 1" : "acquire");
+        g_stage_sc = i; stage(i == 0 ? "acquire eye 0" : i == 1 ? "acquire eye 1" : "acquire");
         XrSwapchainImageAcquireInfo ai = { XR_TYPE_SWAPCHAIN_IMAGE_ACQUIRE_INFO };
         const XrResult ar = p_xrAcquireSwapchainImage(e.sc, &ai, &e.idx);
         if (XR_FAILED(ar)) {   // B5-2: a hard error too
@@ -802,7 +807,7 @@ bool prepare(int i, bool short_wait) {
         e.st = SC_ACQUIRED; e.retries = 0;
     }
     if (e.st == SC_ACQUIRED) {
-        stage(i == 0 ? "wait image eye 0" : i == 1 ? "wait image eye 1" : "wait image");
+        g_stage_sc = i; stage(i == 0 ? "wait image eye 0" : i == 1 ? "wait image eye 1" : "wait image");
         XrResult r;
         if (g_sim_timeouts > 0) { g_sim_timeouts--; r = XR_TIMEOUT_EXPIRED; }   // Debug: a simulated timeout
         else {
@@ -827,7 +832,7 @@ bool prepare(int i, bool short_wait) {
 // Only for SC_WAITED: copy the source in and release.
 void copy_release(int i, ID3D11Texture2D* src) {
     Eye& e = g_eye[i];
-    stage(i == 0 ? "copy eye 0" : i == 1 ? "copy eye 1" : "copy");
+    g_stage_sc = i; stage(i == 0 ? "copy eye 0" : i == 1 ? "copy eye 1" : "copy");
     bool copied = false;
     if (src != nullptr) {
         if (i == k_panel_sc) copied = g_h.copy_crop != nullptr && g_h.copy_crop(src, e.mid_rtv, e.w, e.h, g_panel_crop_x, g_panel_crop_y);   // vr-menu S2: 1:1 crop
@@ -835,7 +840,7 @@ void copy_release(int i, ID3D11Texture2D* src) {
         else copied = g_h.copy(src, e.mid_rtv, e.w, e.h, i == 3 ? 1 : (i == 4 || i == k_bar_sc) ? 2 : 0);   // 1 the UI panel (alpha kept), 2 the ImGui layer (premultiplied; saveui) and the overdrive bar (od-bar-art round 5)
     }
     if (copied) g_h.ctx->CopyResource(e.images[e.idx], e.mid);
-    stage("release image");
+    g_stage_sc = i; stage("release image");
     XrSwapchainImageReleaseInfo ri = { XR_TYPE_SWAPCHAIN_IMAGE_RELEASE_INFO };
     if (XR_SUCCEEDED(p_xrReleaseSwapchainImage(e.sc, &ri))) e.ever_released = true;
     e.st = SC_IDLE;
@@ -1220,11 +1225,13 @@ void xr_frame(ID3D11Texture2D* eye1, ID3D11Texture2D* eye2, const XrFovTan used[
         XrFrameEndInfo end = { XR_TYPE_FRAME_END_INFO };
         end.displayTime = g_render_time; end.environmentBlendMode = XR_ENVIRONMENT_BLEND_MODE_OPAQUE;
         end.layerCount = base ? nl : 0u; end.layers = base ? layers : nullptr;
+        if (g_h.mark != nullptr) g_h.mark("layers, before End", -1);   // perf-pass: the layer list and before_end are not the copies' time
         if (g_h.before_end != nullptr) g_h.before_end();   // perf-gpu: our copies are all queued; the runtime's work follows
         stage("xrEndFrame");
         const double t_end0 = qpc_ms();
         XrResult r = p_xrEndFrame(g_session, &end);
         g_t_end_ms = qpc_ms() - t_end0;
+        if (g_h.after_end != nullptr) g_h.after_end();     // perf-pass: the hitch watch: End's return, the GPU and the game's lock then
         g_frame_open = false;
         if (XR_FAILED(r)) fail("xrEndFrame", r);
         // stickrep: what went out, for the extra frames until the next call (they re-send exactly this)

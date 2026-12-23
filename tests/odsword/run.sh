@@ -7,6 +7,8 @@
 #   3. tests/codepatch (fh-patches): the cull patches' live write, ffxvr_codepatch.h and the real patch code of ffxvr_native.cpp
 #      (cut out by cut_patch.py) behind Windows stand-ins on a fake FFX.exe image.
 #   4. tests/slow/spike_test.cpp (spell-spike): the spike watch of ffxvr_slow.h, and why the guard missed the battle spikes.
+#   5. tests/hitch/hitch_test.cpp (perf-pass): the hitch watch of ffxvr_hitch.h (trigger, longest step, line rate, episodes),
+#      and its glue in ffxvr_native.cpp, cut out by tests/hitch/cut_hitch.py and driven behind stand-ins.
 set -e
 here="$(cd "$(dirname "$0")" && pwd)"
 tmp="${TMPDIR:-/tmp}"
@@ -18,3 +20,6 @@ g++ -std=c++17 -O1 -Wall -Wextra -Wno-unused-function -I"$here/../../src/native"
 "$tmp/ffxvr_codepatch_test"
 g++ -std=c++17 -O1 -Wall -Wextra -I"$here/../../src/native" "$here/../slow/spike_test.cpp" -o "$tmp/ffxvr_spike_test"
 "$tmp/ffxvr_spike_test"
+python3 "$here/../hitch/cut_hitch.py" "$here/../.." "$tmp/hitch_glue.inc"
+g++ -std=c++17 -O1 -Wall -Wextra -I"$here/../../src/native" -I"$tmp" "$here/../hitch/hitch_test.cpp" -o "$tmp/ffxvr_hitch_test"
+"$tmp/ffxvr_hitch_test"

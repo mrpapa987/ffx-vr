@@ -24,6 +24,11 @@ struct XrHost {
     // perf-gpu (null = none): right before a fresh frame's xrEndFrame in xr_frame, after every copy into the swapchains (never for
     // an extra frame): the GPU phase timers' last marker and the busy-GPU gate's event query
     void (*before_end)();
+    // perf-pass, the hitch watch (null = none): mark(name, sc) at every stage() (the OpenXR step about to start; sc the swapchain
+    // of an acquire / wait / copy, else -1) and once right before before_end ("layers, before End"); after_end() right after the
+    // fresh frame's xrEndFrame returned (never for an extra frame). Both are cheap (a QPC stamp) and never call back into here.
+    void (*mark)(const char* name, int sc);
+    void (*after_end)();
 };
 
 struct XrPoseOut { float q[4]; float p[3]; };               // orientation (x,y,z,w), position (m), in the reference space
