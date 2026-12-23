@@ -108,8 +108,9 @@ public sealed unsafe partial class FFXVRModule {
 
     // -- the MsParseCommand detour -------------------------------------------------------------------------------------------
 
-    /// Render thread, once, the first frame diag_battle is on (from bv_tick; a late insertion, bracketed like sfast_install's):
-    /// the detour on the game's MsParseCommand. Never at module init and never for developer mode alone.
+    /// Render thread, once, the first frame diag_battle is on (from bv_tick; a late insertion, bracketed like sfast_install's;
+    /// perf-pass: at our first ImGui frame when diag_battle is on at launch, module.cs install_boot_detours): the detour on the
+    /// game's MsParseCommand. Never at module init and never for developer mode alone.
     private void bv_install() {
         if (_bv_hook != 0) return;
         if (!_native_ready || _fn_bvis_cmd == null || _fn_safe_read == null) { _bv_hook = 5; _bv_hook_status = "not inserted: the native helper did not load"; return; }

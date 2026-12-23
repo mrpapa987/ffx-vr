@@ -4,7 +4,9 @@ namespace FFXVR;
 
 // Battle visibility, build 2 (branch battle-vis2, ABI 69; design-notes "Battle visibility, build 2"; the rules are native:
 // ffxvr_battlevis.h "the battle camera's hide" and ffxvr_fxface.h, unit-tested). Two parts, each with one game hook that is
-// inserted only when it is needed, late, on the render thread (as build 1's detour is), never at module init.
+// inserted only when it is needed, late, on the render thread (as build 1's detour is), never at module init. perf-pass: when
+// its setting is on at launch, at our first ImGui frame (module.cs install_boot_detours: the insertion's ~45 ms pause falls in
+// the boot logos, not on a battle's first frame); otherwise the first frame it is needed, as below.
 //
 // 1. The battle camera's hide (F8 > Battle > "Characters the game's battle camera hides", ini battle_cam_hide, default 0 =
 //    keep them shown). The owner's recording: the game's battle camera hides one character per action through the camera's

@@ -731,7 +731,42 @@ public sealed unsafe partial class FFXVRModule : FhModule {   // partial: the bu
         _native_ready = true;   // the vtable hooks are in and cannot be rolled back: run on, even if a detour below fails
         try { install_draw_detours(); }
         catch (Exception e) { _detour_status = "FAILED: " + e.GetType().Name + " (see core.log)"; _logger.Error($"Draw detours: {e}"); }
+        install_boot_detours();   // perf-pass: the game-function detours that used to go in at their first use (the first VR battle)
         if (_detour_status != "installed") force_window_open();   // shown in red at the top of the window
+    }
+
+    /// <summary>perf-pass (design-notes "The hitch watch, whole-window perf: maxima and the first battle's pause", rule B-2): the
+    /// game-function detours that were inserted late, at their first use, go in here instead: our first ImGui frame, right after
+    /// the D3D detours, during the boot logos. Each insertion is one MinHook enable, which stops every thread of the game for
+    /// ~45 ms on the owner's PC (the same for FFX-60fps' own); at a battle's first frame two or three of them were a 90-130 ms
+    /// pause the player saw, here nobody does. Each is gated by its own setting exactly as its lazy trigger is gated (the
+    /// trigger's situation, a VR battle or a cloister, cannot hold at boot and is left out), and each install brackets itself
+    /// (diag7_insert_begin / _end, B7-1) and logs its own line. The lazy triggers stay, for a setting switched on later.
+    /// Why this moment is safe: FFX-60fps' start-up signature scan (pppRunPart is MAG-006's signature, the exec-frames getter
+    /// a required one) ran seconds earlier, from its init thread at the process start; FFX-60fps hooks pppRunPart on the game
+    /// thread 10 s or more later, over Fahrenheit's jump (MinHook chains over it), so its MAG-006 runs first and sees the game's
+    /// own return addresses; Fahrenheit's commit is done (the D3D detours above are late insertions too). Not here: the
+    /// MsCopyCameraMatrix counting detour (fxcc_install), research only, inserted with the battle research log as before.
+    /// The detours do nothing outside their feature: msSetChrVisibleReq and MsParseCommand are battle functions, pppRunPart
+    /// passes straight through while fx_face_eyes does not re-aim, the exec-frames getter returns the game's answer unless a
+    /// fast sphere sequence of ours runs.</summary>
+    private void install_boot_detours() {
+        if (!_native_ready) return;
+        long t0 = System.Diagnostics.Stopwatch.GetTimestamp();
+        var done = new List<string>(4);
+        void one(string what, bool want, Action install) {
+            if (!want) return;
+            try { install(); done.Add(what); }
+            catch (Exception e) { _logger.Error($"boot detours: {what}: {e}"); }
+        }
+        one("msSetChrVisibleReq (battle_cam_hide 0)", _bch_hook == 0 && _battle_cam_hide == 0, bch_install);
+        one("pppRunPart (fx_face_eyes 1)", _fxf_hook == 0 && _fx_face_eyes, fxf_install);
+        one("MsParseCommand (diag_battle 1)", _bv_hook == 0 && _diag_battle, bv_install);
+        one("the exec-frames getter (sphere_fast 1, sphere_hands 1, vr_hands 1)", _sfast_hook == 0 && _sphere_fast && _sphere_fast_factor > 1 && _sphere_hands && _vr_hands, sfast_install);
+        double ms = (System.Diagnostics.Stopwatch.GetTimestamp() - t0) * 1000.0 / System.Diagnostics.Stopwatch.Frequency;
+        string line = done.Count == 0 ? "detours at boot: none wanted by the settings (each goes in at its first use if switched on later)"
+                                      : I($"detours at boot: {done.Count} tried in {ms:F0} ms, at our first ImGui frame instead of the first battle or cloister: {string.Join("; ", done)} (each one's own line says whether it went in)");
+        _logger.Info(line); d7_log(line);
     }
 
     private void install_draw_detours() {
