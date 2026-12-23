@@ -6584,6 +6584,10 @@ static ID3D11Query* g_gpuq_disjoint[k_gpuq_ring] = {}; static ID3D11Query* g_gpu
 static int g_gpuq_cur = -1; static uint32_t g_gpuq_frames = 0; static bool g_gpuq_failed = false;
 static uint32_t g_gpuq_seq[k_gpuq_ring] = {}; static uint32_t g_gpuq_seq_n = 0;   // perf-pass: each slot's frame, numbered at its opening (the hitch watch matches its read)
 static double g_acc_gpu = 0, g_acc_gpu_max = 0; static int g_acc_gpu_n = 0;
+// perf-pass (perf: line): the maxima over the whole window since the last perf: line (the g_acc_* above are the last 60 frames,
+// which the slow guard's cadence and the F8 GPU-budget readout keep using)
+static double g_win_frame_max = 0, g_win_gpu_max = 0, g_win_can_max = 0, g_win_wait_max = 0, g_win_end_max = 0;
+static uint32_t g_win_frames = 0, g_win_gpu_n = 0, g_win_can_n = 0, g_win_can_over = 0; static ULONGLONG g_win_t0 = 0;
 // od-guard: the span read at this Present (g_gpu_last_ok: one was read; it is k_gpuq_ring - 1 frames old), for the slow guard.
 static double g_gpu_last_ms = 0; static bool g_gpu_last_ok = false;
 static uint8_t g_gpuq_mode[k_gpuq_ring] = {}; static uint8_t g_gpu_last_mode = 0;   // (review N8) the view of each slot's frame
@@ -6646,7 +6650,7 @@ static void gpu_timing_tick() {
         if (dj_ok && g_ctx->GetData(g_gpuq_t0[next], &t0, sizeof(t0), D3D11_ASYNC_GETDATA_DONOTFLUSH) == S_OK && g_ctx->GetData(g_gpuq_t1[next], &t1, sizeof(t1), D3D11_ASYNC_GETDATA_DONOTFLUSH) == S_OK && t1 >= t0) {
             const double ms = (double)(t1 - t0) * 1000.0 / (double)dj.Frequency;
             g_acc_gpu += ms; if (ms > g_acc_gpu_max) g_acc_gpu_max = ms; g_acc_gpu_n++;
-            hw_sok = true; hw_sms = ms;   // perf-pass
+            if (ms > g_win_gpu_max) g_win_gpu_max = ms; g_win_gpu_n++; hw_sok = true; hw_sms = ms;   // perf-pass
             g_gpu_last_ms = ms; g_gpu_last_ok = true; g_gpu_last_mode = g_gpuq_mode[next]; g_gpu_last_excl = g_gpuq_excl[next]; g_gpu_last_sexcl = g_gpuq_sexcl[next];
             g_pt.add_span(g_gpuq_tag[next], ms);   // perf-gpu: the eye-2 test's windows
         }
@@ -6655,7 +6659,7 @@ static void gpu_timing_tick() {
             g_ctx->GetData(g_gpuq_c1[next], &c1, sizeof(c1), D3D11_ASYNC_GETDATA_DONOTFLUSH) == S_OK && c1 >= c0) {
             const double ms = (double)(c1 - c0) * 1000.0 / (double)dj.Frequency;
             g_acc_can += ms; if (ms > g_acc_can_max) g_acc_can_max = ms; g_acc_can_n++; if (ms > k_can_far_ms) g_acc_can_over++;
-            hw_cok = true; hw_cms = ms;   // perf-pass
+            if (ms > g_win_can_max) g_win_can_max = ms; g_win_can_n++; if (ms > k_can_far_ms) g_win_can_over++; hw_cok = true; hw_cms = ms;   // perf-pass
             g_can_last_ms = ms; g_can_last_ok = true;
         }
     }
@@ -8944,7 +8948,9 @@ static void perf_tick() {
         fm = (now.QuadPart - g_t_frame_prev.QuadPart) * 1000.0 / g_qpf.QuadPart;
         g_acc_frame += fm; if (fm > g_acc_max) g_acc_max = fm; g_acc_xr += g_xr_ms_this_frame; g_acc_e2 += g_e2_ms_this_frame; g_acc_n++;
         xr_timing(&w, &e); g_acc_wait += w; g_acc_end += e;
+        if (fm > g_win_frame_max) g_win_frame_max = fm; if (w > g_win_wait_max) g_win_wait_max = w; if (e > g_win_end_max) g_win_end_max = e; g_win_frames++;   // perf-pass: the perf: line's window maxima
     }
+    if (g_win_t0 == 0) g_win_t0 = GetTickCount64();
     if (!g_xr_want && (g_pt.active() || g_pt_req != 0)) pt_frame(false, "the headset is off");   // perf-gpu: xr_tick did not run the eye-2 test this Present
     g_pt.add_cpu(g_pt_tag_cur, g_e2_ms_this_frame); g_pt_tag_cur = g_pt_tag_next;   // perf-gpu: the frame just finished (its eye-2 CPU), the next one's tag
     g_t_frame_prev = now; g_xr_ms_this_frame = 0; g_e2_ms_this_frame = 0;
@@ -8984,8 +8990,14 @@ static void perf_tick() {
         if (g_lc_tilted_total || g_lc_self_hidden_report)
             snprintf(lc_extra, sizeof(lc_extra), ", not straight down %u this session, own shadow hidden %u", g_lc_tilted_total, g_lc_self_hidden_report);
         char ph[2048]; ph_line_part(ph, sizeof(ph));   // perf-gpu: the GPU phases over this line's window (empty with the timers off: diag_verbose 0 and hitch_ms 0)
-        diag("perf: frame %.1f ms (max %.0f; gpu %.1f max %.0f; canary %.2f max %.1f, over 2 ms %u; xr %.1f = wait %.1f + end %.1f; eye2 re-issue %.1f) | twins %u (srvs %u, swept %u) buffers %u (pruned %u) | private %llu MB, vram %llu / %llu MB | draws %u eye2 %u (same-input %u, upper bound) hidden %u hist %u | light cams %u (%s)%s | ui verts read %u, truncated %u, start!=0 %u (not read %u), base!=0 %u, skip overflow %u | sr extras %.0f/s%s",
-             g_perf.frame_ms, g_perf.frame_max_ms, g_perf.gpu_ms, g_perf.gpu_max_ms, g_perf.can_ms, g_perf.can_max_ms, g_perf.can_over, g_perf.xr_ms, g_perf.wait_ms, g_perf.end_ms, g_perf.e2_ms, g_perf.twins, g_perf.twin_srvs, g_twins_swept, g_perf.buffers, g_buffers_pruned,
+        // perf-pass (R1/R3 of the perf investigation): the first part is the last 60 frames, as before (the slow guard's cadence
+        // and F8 use those); "window max" is every frame since the last perf: line
+        char win[320];
+        snprintf(win, sizeof(win), " | window max since the last perf: line (%.0f s, %u frames): frame %.1f ms, gpu %.1f ms (%u spans read), canary %.2f ms (%u read, over 2 ms %u), xr wait %.1f ms, xr end %.1f ms",
+                 g_win_t0 && t > g_win_t0 ? (t - g_win_t0) / 1000.0 : 0.0, g_win_frames, g_win_frame_max, g_win_gpu_max, g_win_gpu_n, g_win_can_max, g_win_can_n, g_win_can_over, g_win_wait_max, g_win_end_max);
+        g_win_frame_max = g_win_gpu_max = g_win_can_max = g_win_wait_max = g_win_end_max = 0; g_win_frames = g_win_gpu_n = g_win_can_n = g_win_can_over = 0; g_win_t0 = t;
+        diag("perf: frame %.1f ms (last 60 frames: max %.0f; gpu %.1f max %.0f; canary %.2f max %.1f, over 2 ms %u; xr %.1f = wait %.1f + end %.1f; eye2 re-issue %.1f)%s | twins %u (srvs %u, swept %u) buffers %u (pruned %u) | private %llu MB, vram %llu / %llu MB | draws %u eye2 %u (same-input %u, upper bound) hidden %u hist %u | light cams %u (%s)%s | ui verts read %u, truncated %u, start!=0 %u (not read %u), base!=0 %u, skip overflow %u | sr extras %.0f/s%s",
+             g_perf.frame_ms, g_perf.frame_max_ms, g_perf.gpu_ms, g_perf.gpu_max_ms, g_perf.can_ms, g_perf.can_max_ms, g_perf.can_over, g_perf.xr_ms, g_perf.wait_ms, g_perf.end_ms, g_perf.e2_ms, win, g_perf.twins, g_perf.twin_srvs, g_twins_swept, g_perf.buffers, g_buffers_pruned,
              (unsigned long long)g_perf.private_mb, (unsigned long long)g_perf.vram_mb, (unsigned long long)g_perf.vram_budget_mb, g_draw_in_frame_last, g_eye2_draws_report, g_e2_same_inputs_report, g_fp_hidden_draws, g_hist_draws,
              g_lc_report, g_shadow_cam == 1 ? "the game's" : "shadow_cam 0: overridden", lc_extra,
              g_ui_verts_read, g_ui_trunc, g_ui_start_nonzero, g_ui_start_bail, g_ui_base_nonzero, g_skip_overflow, g_sr_rate_extras, ph);
