@@ -4965,6 +4965,135 @@ SF1-SF3, N1-N4, N6-N8) and review 2 (od-guard-review2.md: SF1, SF2, N1-N4).
   - No fix is built: none of these is proven, and the settings above are already the switches for the tests.
 - **Not verified here** (container only): the MSVC build, the census and PDH snapshot mid-spike on the owner's PC.
 
+## The hitch watch, whole-window perf: maxima and the first battle's pause (branch `perf-pass`, 23 Dec 2026; no ABI change)
+
+The owner's hiccups (worse in battles) and the 10-15 s freezes. The investigation (render thread, forensics, game thread,
+23 Dec logs) found: the hiccups are GPU frames of 30-190 ms; VDXR's `xrEndFrame` waits for them while the render thread
+holds the game's Phyre lock, so the game's main loop waits too (main-loop max = xr rest max + 2-20 ms, r = 0.84-0.96 window
+by window). The perf: line hid them (its maxima were the last 60 frames'). What makes the GPU take that long is not known
+(another process such as Virtual Desktop's encoder, the desktop compositor holding the backbuffer, or a heavy pass). One pause
+was ours: the first battle's 90-130 ms, the late MinHook insertions of two or three game detours (~44 ms each). This pass
+measures the first and removes the second; it changes nothing the player sees except that pause.
+
+**A. The hitch watch** (`ffxvr_hitch.h`, pure; the glue "the hitch watch" before `perf_tick`; `tests/hitch/hitch_test.cpp`).
+- *Stamps.* Every Present with `hitch_ms > 0`: `hw_begin` (in `ffxvr_begin_frame`, before `xr_tick`) starts a frame of QPC
+  stamps; each names the step that starts there. `xr_tick` has 11 fixed points (`hw_mark`: inits, lowres/cut/bt, eye sources,
+  fov/blink, mode rule/vpanel, uidepth/relief/pin, after xr_frame, ImGui clear/haptics, sphere hands/gestures, next fov/
+  sr_present; then `sfast_frame`). Inside `xr_frame` every `stage()` call (the watchdog's names: poll events, acquire / wait
+  image / copy / release per swapchain with its index, xrEndFrame, xrWaitFrame, lock re-acquire, xrBeginFrame, xrSyncActions,
+  xrLocateViews, game) reaches native through a new `XrHost::mark`; `xr_frame` adds "layers, before End" ahead of
+  `before_end` and calls `XrHost::after_end` right after `xrEndFrame` returns. Extras (stick reprojection) are outside the
+  frame and not stamped. Up to 64 stamps (past that, flagged). Cost: ~25-45 QPC reads and stores a frame, ~1-2 us.
+- *At End's return* (`hw_after_end`): the busy-GPU gate's event query (issued by `perf_before_end` right before End, now also
+  with `sr_skip_busy=0` while the watch is on; `srb_busy` still answers -1 then) read with DONOTFLUSH: "done" = the fresh
+  frame's GPU work had finished (End waited for it, or it was quick), "still busy" = End returned before the GPU finished (the
+  wait, if long, was the runtime's own: network, encoder, compositor). And the game's render lock's waiter count
+  (`ril_waiters_now`, one aligned read of the Phyre lock's own counter; the lock is ours then): someone, normally the game's
+  main thread outside loads, was blocked behind our Present list at that moment.
+- *Trigger* (`hw_end`, after `sfast_frame`): xr rest (`cq3 - cq2 - wait`, the cpu: line's own) over `hitch_ms`, or our
+  xrWaitFrame (with the load lock release around it) over one display period + `hitch_ms` (the period from `xr_frame`'s out:
+  VD's half rate doubles it, so 45 Hz pacing is not a hitch). The cause is the longest step of the rest (the wait's two steps
+  are kept apart), in eight classes: xrEndFrame, xrWaitFrame, lock re-acquire, swapchain image, copies, other OpenXR, ours,
+  logging (ours, when the frame's ffxvr_diag.log lines took at least half of it: `diag_va` / `diag_try` count the render
+  thread's lines and their time while the watch stamps); a wait-only hitch is xrWaitFrame's or the lock's.
+- *The event* (fixed size, no allocation, no I/O on the hitch frame): local time, frame, rest, wait, the three longest steps
+  (with swapchain), the GPU at End's return, render lock waiters, battle_state, the magic id, draws / eye-2 draws, the sr mode,
+  fresh or held base layer, slots the runtime skipped, the period, the log lines in it. Its GPU span and canary come from the
+  span ring 5 Presents later and its phases from the phase ring 3 later, matched by slot and a per-slot frame number
+  (`g_gpuq_seq`, `g_ph_seq`); after 12 Presents the line goes without what did not come back.
+- *Output.* `hw_tick` (perf_tick, after both rings were read) writes at most one `hitch:` line a second, never on a hitch frame,
+  through `diag_try` (never waits for the log; a busy log keeps the line for the next Present). The line is the second's worst
+  complete event; the others since the last line are counted on it ("N more ... not itemised, worst X ms"). A pending ring of 8
+  keeps the worst. 300 lines a session, then one line saying so; the counts go on.
+- *cpu: line*: `| hitches (xr rest over 25 ms, or xr wait over a period + 25): N, max X ms; by cause: ...; GPU at End's
+  return done / busy / unknown; render lock waited on at End's return in K of them (all frames: W of F); hitch: lines, not
+  itemised; episodes started | session: ...` (every window; with `hitch_ms=0`, "hitch watch off").
+- *Episodes.* 20 hitches within 2 s start one: `hitch: episode N START` (the 20, from the first of them, by cause, worst). It
+  ends when the last 2 s hold fewer than 5: `hitch: episode N END: lasted S s (frames a-b; the last hitch T s ago), H
+  hitches ..., avg, worst; by cause`. The owner's "it froze for 10-15 s" (12-16 fps, every frame 60-80 ms) is bracketed; one
+  hitch a second, or one every 200 ms, is not an episode (tested).
+- *The GPU split at the backbuffer.* A seventh phase marker `M_BB` (ffxvr_perf.h) at the game's first write of its own
+  backbuffer in the frame: its first bind as a render target (`ffxvr_on_rendertargets`), or a copy or resolve into it
+  (`ffxvr_on_copy`, `ffxvr_on_resolve`); not in the overlay phase (Fahrenheit's ImGui). New phase `P_BB` = M_BB to Present
+  (anywhere between the first clear and Present; not ordered among scene / post / UI, and overlapping them). A wait on the GPU
+  for the backbuffer (the desktop compositor still holding it: the game's 2560x1440 window on a 1920x1080 desktop is
+  composed, never flipped) lands after M_BB; heavy draw work mostly before it. The hitch line has "to the game's first
+  backbuffer write X, from it to Present Y" (X = frame - ours - Y).
+- *The phase timers are on with the watch* (`hitch_ms > 0`), so in the Release profile too: 7 timestamps and a disjoint
+  query issued a frame, read 3 frames later with DONOTFLUSH (never a stall; not ready = skipped and counted). A few
+  microseconds of render-thread CPU a frame, nothing measurable on the GPU. The perf: line now carries their window part
+  whenever they ran (it said "diag_verbose"; now "with diag_verbose or the hitch watch").
+- *F8*: Developer > Logging & status, a `hitch_ms` slider (0-250 ms, 0 = off) with a tooltip; the slow guard's status line
+  ends with the session's hitch count, worst and episodes.
+- *What it cannot do.* It cannot say what the GPU did in a long phase, nor which other process held the GPU (the spike
+  watch's PDH snapshot is for that, and only in battles). The main thread's own wait on the render lock is not timed (that
+  needs a detour on the game's lock acquire 0x431850, the hottest lock in the game, called by every thread on every list,
+  another MinHook insertion: out of proportion for a diagnostic); the waiter count at End's return says whether someone waited
+  then, not for how long, and does not tell the main thread from a loader.
+
+**B. perf: line maxima.** The perf: line's first part is unchanged in meaning but labelled: "frame X ms (last 60 frames: max
+...; gpu ... max ...; canary ... max ...; xr ...)". The slow guard's 5 s cadence (`frame_ms > 40`) and F8's GPU-budget readout
+still use those. A new part follows it: "window max since the last perf: line (S s, N frames): frame, gpu (spans read),
+canary (read, over 2 ms), xr wait, xr end", every frame since the last line (`g_win_*`, updated where the 60-frame sums are).
+
+**B-2. The first battle's pause: game detours go in at boot.** The rule until now (bch, fxf, bv, sfast): a game-function
+detour is inserted late, on the render thread, at its first use (the first VR battle frame, the first cloister). Why it was
+late:
+- review N2 of battle-vis build 2 (above): no research-era hook at module init, a default-path hook only for sessions that
+  need it; "the hitch is one frame at a battle's first frame; for the owner to decide once the detour has held in play";
+- Fahrenheit 1.0's commit applies every queued hook in one batch and stops at the first insertion that fails (`chain_finalize`,
+  docs/fahrenheit-1.0.md): one more hook queued at init is one more way to leave Fahrenheit's own hooks out;
+- FFX-60fps' start-up scan: pppRunPart is MAG-006's 30-byte signature and the exec-frames getter a required one; a jump there
+  before the scan turns MAG-006 (or all of FFX-60fps) off;
+- B7-1 (`diag7_insert_begin` / `_end`, `d7_resolve_main`) is a *how* rule (no main-thread detour resolves its original while
+  the render thread writes Fahrenheit's chain table), not a *when*.
+The new rule: **a game-function detour whose setting is on at launch is inserted at our first ImGui frame, right after the
+D3D detours** (`install_boot_detours`, module.cs), each bracketed as before, each gated by its own setting exactly as its
+lazy trigger (msSetChrVisibleReq: battle_cam_hide 0; pppRunPart: fx_face_eyes 1; MsParseCommand: diag_battle 1; the
+exec-frames getter: sphere_fast 1 with a factor over 1, sphere_hands 1, vr_hands 1), with one `detours at boot:` line. The lazy
+triggers stay, for a setting switched on later in the session. Not moved: the MsCopyCameraMatrix counting detour (`fxcc_install`,
+research only, with the battle research log). Why the first ImGui frame is safe on all four counts:
+- it is after Fahrenheit's commit (the D3D detours are late insertions too): each insertion stands alone; a refused one only
+  turns its feature off, as before;
+- FFX-60fps' scan runs from its init thread at the process start, before the game creates its window; the logs show it 4-5 s
+  before our first ImGui frame in all four sessions with FFX-60fps;
+- FFX-60fps hooks pppRunPart on the game thread 10-16 s later, over Fahrenheit's jump (its MinHook chains over another hook,
+  its entry_hook.cpp says so). Its MAG-006 then runs first and sees the game's own return addresses: before, our detour came
+  first and every EXE caller reached MAG-006 through a .NET stub, so it took every one for a DLL caller and paused it on
+  render-only passes (the "EXE callers passed: 0" in every fps60 log). Order now: FFX-60fps, then ours, then the game.
+- nobody sees ~45 ms per insertion during the boot logos (that frame already pays ~15 x 45 ms for the D3D detours).
+What it costs: the detours run for the whole session from boot, not from the first battle. Outside their feature they do
+nothing (battle functions; pppRunPart passes straight through while `_fxf_live` is 0; the getter returns the game's answer
+unless a fast sphere sequence of ours runs), but each call is a managed transition on the main thread: the exec-frames
+getter's few calls a pass and pppRunPart's per effect part (hundreds a second in a spell), well under 1 ms a second. A
+session that never reaches a battle or a cloister now pays the insertion at boot (~45 ms each, unseen).
+
+**D. Per-frame strings.** weapon_hands.cs (every frame of a first-person battle: a ~250-character note with seven boxed
+values) and carry.cs (every frame of a carry, and the actor's name) now keep the values and format the note only when F8 >
+Developer shows it (`wh_note_text`, `carry_note_text`; the carried actor's name is read once per actor and model). ~60-90 KB/s
+less garbage in first-person battles.
+
+**Not done.** E (creating the overdrive bar's and the menu panel's swapchains and the 2560x1440 copy texture at headset
+start): skipped; a 1-10 ms one-off each, against new swapchains at every headset start and VRAM kept for features most
+sessions never use, untestable here. Out of scope by the brief: the presenter thread (B2), native D3D11 detours, releasing
+the render lock around xrEndFrame.
+
+**What the owner's next log should show.** `hitch:` lines whose cause is `xrEndFrame` with "GPU at End's return: done" and a
+GPU span about as long (that is R1: End waits for the GPU); their "from it to Present" against "to the game's first
+backbuffer write" says compositor wait (most after the write) or draw work (most before it). `still busy` with a long End
+says the runtime itself. A freeze is bracketed by `hitch: episode` lines. `detours at boot:` in the first seconds of the
+log, the `vis:` / `fx:` / `sph:` insertion lines next to it, the first battle's cpu: window with push_all rest max under 5 ms,
+and fps60.log's "MAG-006 diag: EXE callers" lines (with fx_face_eyes on).
+
+**Tests.** `tests/hitch/hitch_test.cpp` (run.sh step 5): the trigger (thresholds, the period rule, off), the step classes, the
+longest-step pick (ties, the wait apart, k), classify (End, logging, the lock at a battle exit), the line's rate (waits for the
+GPU results, matched by slot and frame number, one a second, the worst, the rest counted, given up after 12 Presents), the
+ring when full, the 300-line budget, the episodes (none for sparse hitches, the owner's 15 s stretch bracketed with its length
+and count, a second run), the text, `M_BB` / `P_BB` in `pgpu::phases`; then the glue block itself, cut out of
+ffxvr_native.cpp by `tests/hitch/cut_hitch.py` and driven behind stand-ins (a 50 ms End, the rings' late results, one line,
+nothing on the hitch frame, a busy log, hitch_ms 0). Not verified here (container only): the MSVC build, the C# build, the
+owner's PC.
+
 ## NPCs vanishing in first-person cutscenes (4 Nov 2026)
 
 - **What the owner saw.** In first person a nearby NPC sometimes vanished during an in-game cutscene: Auron in Luca
@@ -6965,7 +7094,9 @@ queued at module init. It is inserted late, on the render thread (bracketed like
 time the feature is wanted: in a cloister with a socket table, first person, VR hands and `sphere_fast` on. FFX-60fps scans
 within moments of the game's start. Before inserting, the function's opcode bytes are checked (`cmp byte [abs], 0; push esi;
 movsx esi, byte [abs]` ... `movsx esi, byte [abs]`) and its third operand must be the exec-frames byte's address; anything
-else is left alone and the F8 line says so. FFX-60fps' two rows that compare call targets with the getter's address
+else is left alone and the F8 line says so. (perf-pass, 23 Dec 2026: with the settings on at launch it now goes in at our
+first ImGui frame instead, rule B-2 of "The hitch watch, whole-window perf: maxima and the first battle's pause"; the lazy
+insertion stays for a setting switched on later.) FFX-60fps' two rows that compare call targets with the getter's address
 (LOOP-005, MAG-008) are unaffected: the address does not change. Its developer hot reload would re-scan and refuse; players
 do not have it.
 
@@ -7878,6 +8009,9 @@ Left, with the reason:
 - **N2** (insert at init instead of at the first VR battle frame): it moves a default-path hook to every launch,
   including sessions that never see a VR battle, and the mod's rule so far is that no research-era hook goes in at init;
   the hitch is one frame at a battle's first frame. For the owner to decide once the detour has held in play.
+  (perf-pass, 23 Dec 2026: decided. It held in five sessions, and the first battle's pause, 90-130 ms, is the one the owner
+  feels; with the setting on at launch it goes in at our first ImGui frame: rule B-2 in "The hitch watch, whole-window perf:
+  maxima and the first battle's pause".)
 - **N6** (a run nested in a re-aimed run inherits the outer fill matrix): no known case; the `nested` counter in every
   end line says whether it ever happens, and a correct answer needs to know what such a host does with the view.
 

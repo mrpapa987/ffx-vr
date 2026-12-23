@@ -1754,6 +1754,66 @@ check('CHANGELOG 0.2.0-alpha.2 and fahrenheit-1.0.md: the patch table, the safe 
       and "**FFX VR's own code patches stay native, documented**" in fh10 and 'Revisit if\n      Fahrenheit\'s developers ask.' in fh10
       and "**The launch path and the load order match Fahrenheit's documented manual method**" in fh10)
 
+# ---- perf-pass (23 Dec 2026; design-notes "The hitch watch, whole-window perf: maxima and the first battle's pause")
+print()
+print('perf-pass: the hitch watch, the perf: line\'s window maxima, the detours at boot')
+cpu_cs = read('src/managed/cpu_report.cs')
+hitch_h = read('src/native/ffxvr_hitch.h')
+xr_cpp, xr_h = read('src/native/ffxvr_xr.cpp'), read('src/native/ffxvr_xr.h')
+check('hitch_ms: an ini key (default 25, 0..250), a Developer control with its tooltip, a developer-only key, sent to native as the fourth setting of ffxvr_cpu_report (same export, no ABI change)',
+      'private int _hitch_ms = 25;' in cpu_cs and 'case "hitch_ms":          pi(k, v, ref _hitch_ms, 0, 250); break;' in mod_cs
+      and '$"hitch_ms={_hitch_ms.ToString(ci)}\\n" +' in mod_cs and '"hitch_ms"' in menu_cs.split('k_dev_keys')[1][:2000]
+      and re.search(r'ui_slider_int\("hitch_ms", "[^"]*\(hitch_ms\)[^"]*", ref _hitch_ms, 0, 250, "[^"]*", UiTag\.None, k_hitch_tip', cpu_cs) is not None
+      and 'k_cpu_settings = 4;' in cpu_cs and 'v[3] = _hitch_ms;' in cpu_cs and 'v[18] = _hitch_ms;' in cpu_cs
+      and 'if (n > M_N + 3) hw_thr_set(v[M_N + 3]);' in native and 'if (k > 3) hw_thr_set(v[3]);' in native
+      and 'static volatile LONG g_hw_thr_ms = 25;' in native and 'constexpr int FFXVR_ABI = 81;' in native and 'const int k_abi = 81;' in mod_cs)
+_hb = native.find('static void hw_begin(LONGLONG q2) {')
+hw_begin = native[_hb:native.find('static void hw_mark(const char* name)', _hb)]
+check('the hitch watch stays on in the Release logging profile: hw_begin is gated by hitch_ms alone (not diag_verbose or a diagnostic key), and so are the phase timers with it',
+      'g_hw_rec = g_hw_thr_ms > 0;' in hw_begin and 'g_log_verbose' not in hw_begin and 'diag_profile_on' not in hw_begin
+      and 'const bool want = (g_log_verbose != 0 || g_hw_thr_ms > 0) && !g_ph_failed' in native)
+bf = native[native.find('extern "C" __declspec(dllexport) void ffxvr_begin_frame() {'):native.find('extern "C" __declspec(dllexport) void ffxvr_begin_frame() {') + 9000]
+check('the hitch watch brackets xr_tick and sfast_frame in ffxvr_begin_frame, and decides from the cpu: line\'s own xr rest (cq3 - cq2 - wait)',
+      re.search(r'const LONGLONG cq2 = cpu_q\(\); g_cpu_wait_acc = 0;\s*hw_begin\(cq2\);[^\n]*\n\s*xr_tick\(\);[^\n]*\n\s*hw_mark\("sfast_frame"\);\s*sfast_frame\(\);[^\n]*\n\s*const LONGLONG cq3 = cpu_q\(\), cwait = g_cpu_wait_acc;\s*hw_end\(cq2, cq3, cwait\);', bf) is not None
+      and 'const double rest = cpu_ms((q3 - q2) - wait), wms = cpu_ms(wait);' in native)
+check('the hitch watch writes nothing on a hitch frame and at most one line a second (300 a session), through the non-blocking diag_try',
+      'if (g_hw_hitch_now) return;   // never on the hitch frame itself' in native and 'constexpr double k_line_gap_ms = 1000.0;' in hitch_h
+      and 'constexpr uint32_t k_lines_max = 300;' in hitch_h and 'g_hw_text_pending = !diag_try(g_hw_text);' in native
+      and native.count('hw_tick();') == 1 and re.search(r'slow_frame\(fm, w, e\);[^\n]*\n\s*hw_tick\(\);', native) is not None)
+check('the hitch watch\'s stamps come from ffxvr_xr.cpp\'s stage() (XrHost::mark, with the swapchain) and End\'s return (XrHost::after_end); XrHost gets them last in its list',
+      'if (g_h.mark != nullptr) g_h.mark(s, g_stage_sc);' in xr_cpp and 'if (g_h.after_end != nullptr) g_h.after_end();' in xr_cpp
+      and xr_cpp.count('g_stage_sc = i; stage(') == 4 and 'void (*mark)(const char* name, int sc);' in xr_h and 'void (*after_end)();' in xr_h
+      and 'vpanel_copy_crop, perf_before_end,\n                 hw_stage, hw_after_end };' in native)
+check('episodes: 20 hitches in 2 s start one, fewer than 5 in 2 s end it (hitch: episode START / END)',
+      'constexpr int k_ep_start_n = 20;' in hitch_h and 'constexpr double k_ep_window_ms = 2000.0;' in hitch_h and 'constexpr int k_ep_end_n = 5;' in hitch_h
+      and '"hitch: episode %u START:' in hitch_h and '"hitch: episode %u END: lasted' in hitch_h)
+check('the GPU split at the game\'s first backbuffer write: M_BB stamped at its bind, a copy or a resolve into it, never in the overlay phase; P_BB = M_BB to Present',
+      native.count('ph_stamp(pgpu::M_BB);') == 3 and native.count('!g_overlay_phase') >= 3
+      and 'if (k(M_BB)) put(P_BB, M_BB, M_PRESENT);' in read('src/native/ffxvr_perf.h'))
+check('the cpu: line carries the hitch counts by cause; the perf: line labels its 60-frame part and adds the window maxima since the last perf: line',
+      'hw_line_part(hw, sizeof(hw));' in native and 'gap, gt, hw);' in native
+      and '"perf: frame %.1f ms (last 60 frames: max %.0f;' in native and '" | window max since the last perf: line (%.0f s, %u frames): frame %.1f ms, gpu %.1f ms (%u spans read), canary %.2f ms (%u read, over 2 ms %u), xr wait %.1f ms, xr end %.1f ms"' in native
+      and 'g_perf.frame_max_ms = g_acc_max;' in native)
+tih = mod_cs[mod_cs.find('private void try_install_hooks() {'):mod_cs.find('private void install_draw_detours() {')]
+ibd = mod_cs[mod_cs.find('private void install_boot_detours() {'):mod_cs.find('private void install_draw_detours() {')]
+bv2_cs, bv_cs, sf_cs = read('src/managed/battle_vis2.cs'), read('src/managed/battle_vis.cs'), read('src/managed/sphere_fast.cs')
+check('the detours at boot: right after install_draw_detours at our first ImGui frame, each gated by its setting; fxcc (research only) is not among them; the lazy triggers stay',
+      re.search(r'try \{ install_draw_detours\(\); \}\s*catch \(Exception e\) \{[^\n]*\}\s*install_boot_detours\(\);', tih) is not None
+      and '_bch_hook == 0 && _battle_cam_hide == 0, bch_install' in ibd and '_fxf_hook == 0 && _fx_face_eyes, fxf_install' in ibd
+      and '_bv_hook == 0 && _diag_battle, bv_install' in ibd and '_sfast_hook == 0 && _sphere_fast && _sphere_fast_factor > 1 && _sphere_hands && _vr_hands, sfast_install' in ibd
+      and 'fxcc_install' not in ibd
+      and 'if (state == 2 && _bch_hook == 0 && _native_ready) bch_install();' in bv2_cs and 'if (fx && _fxf_hook == 0 && _native_ready) fxf_install();' in bv2_cs
+      and 'if (fx && _diag_battle && _fxf_hook == 1 && _fxcc_hook == 0 && _native_ready) fxcc_install();' in bv2_cs
+      and 'if (_bv_hook == 0 && _native_ready) bv_install();' in bv_cs and 'if (_sfast_hook == 0 && _sphere_fast && _sphere_fast_factor > 1 && sphh_wanted()) sfast_install();' in sf_cs
+      and all(fn in src for fn, src in (('diag7_insert_begin();', bv2_cs), ('diag7_insert_begin();', bv_cs), ('diag7_insert_begin();', sf_cs))))
+wh_cs, carry_cs = read('src/managed/weapon_hands.cs'), read('src/managed/carry.cs')
+check('no per-frame note strings: weapon_hands and carry format their F8 notes only when shown',
+      '_wh_note = I($' not in wh_cs and 'ui_grey(esc("managed: " + wh_note_text()));' in wh_cs
+      and '_carry_note = I($' not in carry_cs and 'managed: {carry_note_text()}' in carry_cs)
+run_sh = read('tests/odsword/run.sh')
+check('tests/odsword/run.sh builds and runs tests/hitch/hitch_test.cpp with the glue cut out by tests/hitch/cut_hitch.py',
+      '"$here/../hitch/cut_hitch.py" "$here/../.." "$tmp/hitch_glue.inc"' in run_sh and '"$here/../hitch/hitch_test.cpp"' in run_sh and '"$tmp/ffxvr_hitch_test"' in run_sh)
+
 # ---------------------------------------------------------------------------------------------------------------------
 print()
 print('release: placeholders')
