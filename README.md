@@ -67,8 +67,8 @@ The chords and gestures the mod adds are on a second picture, under [Controls](#
 
 ## Requirements
 
-Two lists: what you need to **play** from a release zip (most people), and what a developer needs on top of that to
-**build from source**.
+What you need to **play** from a release zip. To build FFX VR yourself, see
+[Building from source](#building-from-source) near the end.
 
 ### To play (the release zip)
 
@@ -104,37 +104,8 @@ The release zip holds FFX VR ready-built: nothing is compiled on your PC.
   `Check setup.cmd` checks the line. Details: the zip's README, section 3.
 - Optional features (your own hands, 3D movies, the target art, the HD texture pack) have needs of their own: see
   [Optional features](#optional-features).
-- **Not needed to play:** the .NET SDK, Visual Studio or its Build Tools, git, or anything else in the list below.
-
-### To build from source (developers)
-
-Everything above (the game, Fahrenheit 1.0.0, the .NET 11 and Visual C++ runtimes, a headset), plus what
-`tools\build-mod.ps1` needs:
-
-- **The .NET 11 SDK** (`winget install Microsoft.DotNet.SDK.11`; the usual x64 SDK is fine), with `dotnet` on PATH:
-  `build-mod.ps1` stops without an 11.x SDK. It builds the managed half (`ffxvr.dll`).
-- **Visual Studio Build Tools 2026** (or Visual Studio) with the **Desktop development with C++** workload: the MSVC
-  x86/x64 tools and a Windows SDK, for the native half (`ffxvr_native.dll`, Win32 only). `build-mod.ps1` finds MSBuild
-  through `vswhere` (the newest install that has the C++ tools); the project uses that install's default toolset and the
-  newest Windows 10/11 SDK installed (`$(DefaultPlatformToolset)`, `WindowsTargetPlatformVersion` 10.0). Tested with Build
-  Tools 2026 only.
-- **Windows PowerShell 5.1**, which comes with Windows: every command uses `powershell`. PowerShell 7 is not needed.
-- **git**, to get the source (the build also writes the commit into the version shown in F8).
-- **Network on the first build**: the Fahrenheit SDK (`Fahrenheit.Sdk` and `Fahrenheit` 1.0.0) is restored from
-  nuget.org into `_ext\nuget` (`src/managed/nuget.config`), and the OpenXR loader and headers are downloaded from NuGet
-  into `_ext\openxr`. Nothing to install by hand.
-- To deploy, the game and Fahrenheit installed: `build-mod.ps1` copies the mod into `<game>\fahrenheit\mods\ffxvr\`
-  (`-NoDeploy` builds without them).
-- **Python 3** only for the checks (`python3 tests/pins.py`; `bash tests/odsword/run.sh` also needs g++) and for the hand
-  and 3D movie tools above.
-- For packaging a release (`tools\package-release.ps1`): a free drive letter from J: to W:. The native half is built
-  through a temporary `subst` drive, so that `ffxvr_native.pdb` names no folder of your PC; without one the build still
-  works, but packaging refuses the pdb ([docs/release.md](docs/release.md), "No personal paths").
-- Building Fahrenheit itself from source is optional, and needs more (the vcpkg component and the .NET desktop build
-  tools): [INSTALL-ALPHA.md](INSTALL-ALPHA.md), step 4.
-
-Step by step: [INSTALL-ALPHA.md](INSTALL-ALPHA.md); the versions on the developer's PC: [docs/setup.md](docs/setup.md),
-"Required".
+- **Not needed to play:** the .NET SDK, Visual Studio or its Build Tools, git, or anything else listed under
+  [Building from source](#building-from-source).
 
 ### Recommended settings (RTX 3080 Ti, 23 Nov 2026)
 
@@ -159,7 +130,7 @@ fixed it.
 
 ## Install
 
-To build from source instead, see [INSTALL-ALPHA.md](INSTALL-ALPHA.md). To play, download the latest
+To build from source instead, see [Building from source](#building-from-source). To play, download the latest
 `ffx-vr-<version>.zip` from the [Releases page](https://github.com/mrpapa987/ffx-vr/releases). Before extracting it,
 right-click it > *Properties* and tick **Unblock** (then Windows does not warn about every file). Extract it
 (right-click > *Extract All*) **outside** the game folder, and follow the `README.md` inside. In short:
@@ -300,17 +271,6 @@ Quest buttons above are here:
 
 Other controllers on SteamVR get SteamVR's own remapping of the Quest layout.
 
-## For other mod authors
-
-FFX VR runs as the Fahrenheit mod `ffxvr`. Besides its Fahrenheit hooks, it patches some of the game's code and
-Direct3D 11 directly: 23 changes (call sites, a few branches, two function entries, three import slots, five Direct3D 11
-vtable slots and, for developers only, one ntdll entry). Each code patch is checked against the bytes it expects and left
-alone if another mod changed them; the import and vtable slots are chained (whatever they held is still called).
-[docs/native-patches.md](docs/native-patches.md) lists every one: the address, the bytes before and after, when it is
-written, and the setting that turns it off (the culling ones: F8 > View > Graphics & performance, `cull_dist` and
-`cull_scene`; the overdrive ones: F8 > Overdrives, the "Hide the game's ..." boxes). To run without any of them, take
-`ffxvr` out of `fahrenheit\mods\loadorder`. None of them is a place Fahrenheit 1.0.0 hooks itself.
-
 ## VR hands and your own hands
 
 A pair of hands is drawn at your controllers in first person (and, if you tick them in the F8 **Hands** tab, in the
@@ -424,26 +384,39 @@ This mod only works because of other people's projects:
 - The PS2-era modding community's documentation of the game's formats (the VBF archive,
   Phyre assets), and the game's own debug leftovers, read with objdump.
 
-## For developers
+## Building from source
 
-    src/managed/   C# Fahrenheit module: camera hook, mode detection, settings, the F8 overlay
-    src/native/    C++ DLL: D3D11 hooks, OpenXR session, per-eye render, UI panels
-    tools/         Build, install and diagnostic scripts (tools/build-mod.ps1 builds and deploys; INSTALL-ALPHA.md)
-    assets/hands/  The generic VR hand packs (ours, MIT; regenerate with python tools/hands/make-generic-hand.py).
-                   Only generic/ and generic-glove/ belong here: .gitignore keeps any other pack out of git
-    tools/hands/   The hand-pack tools: the generator, the importer (import-hands.py, objio.py; tools/import-hands.ps1),
-                   handlib.py, preview-pack.py
-    tools/fmvdepth/ The 3D movie converter's Python code (tools/convert-fmv-depth.ps1 runs it)
-    packaging/     The release zip's installer, its double-click launchers and README
-    tests/         pins.py (python3 tests/pins.py: the static checks), odsword/ and codepatch/ (g++: bash tests/odsword/run.sh)
-    docs/          Design notes; docs/img/ the controller diagrams; docs/tester-checklist.md the tester's checklist
+For developers; players need only the release zip. Building needs everything a player needs (see
+[Requirements](#requirements): the game, Fahrenheit 1.0.0, the .NET 11 and Visual C++ runtimes, a headset), plus what
+`tools\build-mod.ps1` needs:
 
-[docs/design.md](docs/design.md) has the reasoning behind each view,
-[docs/design-notes.md](docs/design-notes.md) the running log of findings,
-[docs/camera-found.md](docs/camera-found.md) the constant-buffer camera,
-[docs/exe-analysis.md](docs/exe-analysis.md) everything known about FFX.exe itself,
-[docs/native-patches.md](docs/native-patches.md) every place FFX VR patches directly, and
-[docs/release.md](docs/release.md) how a release is made. Changes per version: [CHANGELOG.md](CHANGELOG.md).
+- **The .NET 11 SDK** (`winget install Microsoft.DotNet.SDK.11`; the usual x64 SDK is fine), with `dotnet` on PATH:
+  `build-mod.ps1` stops without an 11.x SDK. It builds the managed half (`ffxvr.dll`).
+- **Visual Studio Build Tools 2026** (or Visual Studio) with the **Desktop development with C++** workload: the MSVC
+  x86/x64 tools and a Windows SDK, for the native half (`ffxvr_native.dll`, Win32 only). `build-mod.ps1` finds MSBuild
+  through `vswhere` (the newest install that has the C++ tools); the project uses that install's default toolset and the
+  newest Windows 10/11 SDK installed (`$(DefaultPlatformToolset)`, `WindowsTargetPlatformVersion` 10.0). Tested with Build
+  Tools 2026 only.
+- **Windows PowerShell 5.1**, which comes with Windows: every command uses `powershell`. PowerShell 7 is not needed.
+- **git**, to get the source (the build also writes the commit into the version shown in F8).
+- **Network on the first build**: the Fahrenheit SDK (`Fahrenheit.Sdk` and `Fahrenheit` 1.0.0) is restored from
+  nuget.org into `_ext\nuget` (`src/managed/nuget.config`), and the OpenXR loader and headers are downloaded from NuGet
+  into `_ext\openxr`. Nothing to install by hand.
+- To deploy, the game and Fahrenheit installed: `build-mod.ps1` copies the mod into `<game>\fahrenheit\mods\ffxvr\`
+  (`-NoDeploy` builds without them).
+- **Python 3** only for the checks (`python3 tests/pins.py`; `bash tests/odsword/run.sh` also needs g++) and for the hand
+  and 3D movie tools above.
+- For packaging a release (`tools\package-release.ps1`): a free drive letter from J: to W:. The native half is built
+  through a temporary `subst` drive, so that `ffxvr_native.pdb` names no folder of your PC; without one the build still
+  works, but packaging refuses the pdb ([docs/release.md](docs/release.md), "No personal paths").
+- Building Fahrenheit itself from source is optional, and needs more (the vcpkg component and the .NET desktop build
+  tools): [INSTALL-ALPHA.md](INSTALL-ALPHA.md), step 4.
+
+Step by step: [INSTALL-ALPHA.md](INSTALL-ALPHA.md); the versions on the developer's PC: [docs/setup.md](docs/setup.md),
+"Required".
+
+The source layout, the design documents and the list of every place FFX VR patches the game directly (for other mod
+authors): [docs/developers.md](docs/developers.md).
 
 ## Licence
 

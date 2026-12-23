@@ -121,7 +121,7 @@ Upstream now says: extract Fahrenheit **anywhere** and run `fhstage0.exe <path t
       research of 21 Dec 2026). 23 changes in 29 places are made by `ffxvr_native.dll` outside Fahrenheit's hook API (call
       sites, branch flips, two function entries, three import slots, five Direct3D 11 vtable slots, a developer-only
       ntdll entry): all listed, with bytes, timing and the setting that turns each off, in `docs/native-patches.md`
-      (README "For other mod authors" points there). None is moved to a Fahrenheit hook in this round. Why: Fahrenheit's
+      (docs/developers.md, "For other mod authors", points there). None is moved to a Fahrenheit hook in this round. Why: Fahrenheit's
       hook commit stops at the first insertion that fails, so each patch moved into it would be one more way to leave
       Fahrenheit's own hooks out, while today a patch that does not fit switches off only its own feature; none of the
       29 places is one Fahrenheit 1.0.0 hooks itself (its runtime hooks function entries such as Sg_MainLoop, the PInput

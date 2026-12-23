@@ -1704,9 +1704,10 @@ print('fh-patches: the native patches documented, the cull patches written safel
 # tests/odsword/run.sh); Install.cmd's refusal while the mod manager is open names its Refresh.
 np_md = read('docs/native-patches.md')
 np_rows = re.findall(r'^\| (\d+) \|', np_md, re.M)
-check('native-patches: one table of 23 rows, numbered 1-23, linked from README ("For other mod authors") and exe-analysis',
-      np_rows == [str(i) for i in range(1, 24)] and '## For other mod authors' in rm
-      and rm.count('(docs/native-patches.md)') >= 2 and '(native-patches.md)' in read('docs/exe-analysis.md'),
+check('native-patches: one table of 23 rows, numbered 1-23, linked from docs/developers.md ("For other mod authors", which README links) and exe-analysis',
+      np_rows == [str(i) for i in range(1, 24)] and '## For other mod authors' in read('docs/developers.md')
+      and read('docs/developers.md').count('(native-patches.md)') >= 2 and '(docs/developers.md)' in rm
+      and '(native-patches.md)' in read('docs/exe-analysis.md'),
       f'{len(np_rows)} rows')
 nat_all = native + read('src/native/ffxvr_xipad.h') + read('src/native/ffxvr_resfix.h') + read('src/native/ffxvr_odbar.h')
 np_addr = ['0x62F350', '0x624167', '0x6FCCFD', '0x6FF2C3', '0x89B411', '0x89B416', '0x89B41B', '0x89B3B8', '0x89B3C3',
