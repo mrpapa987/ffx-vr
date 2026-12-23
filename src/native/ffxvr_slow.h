@@ -357,15 +357,15 @@ struct SpikeIn {
     double base = 0; bool learnt = false;      // the span's view's baseline (Guard::base / learnt)
     bool   battle = false, excluded = false, running = false;
 };
-enum SpikeEv { SP_CAND = 1, SP_DUMP = 2, SP_END = 4 };
-enum SpikeSt { SS_WATCH = 0, SS_RUN, SS_SPIKE, SS_QUIET };
-enum SpikeWhy { SW_OK = 0, SW_SESSION, SW_GAP, SW_KEY, SW_GUARD };
+enum SpikeEv { SPK_CAND = 1, SPK_DUMP = 2, SPK_END = 4 };
+enum SpikeSt { SPS_WATCH = 0, SPS_RUN, SPS_SPIKE, SPS_QUIET };
+enum SpikeWhy { SPW_OK = 0, SPW_SESSION, SPW_GAP, SPW_KEY, SPW_GUARD };
 constexpr int k_spike_keys = 8;
 
 class Spike {
 public:
     SpikeCfg c;
-    SpikeSt  st = SS_WATCH;
+    SpikeSt  st = SPS_WATCH;
     // the run (from its first hot frame): its frames, hot frames by kind, the measured spans, the frame times
     double t0 = 0, t_last_hot = 0, t_trig = 0, t_end = 0, cool_ms = 0, hot_ms = 0;
     int    frames = 0, hot_n = 0, hot_span = 0, hot_frame = 0, span_n = 0;
@@ -382,29 +382,29 @@ public:
         }
         return in.frame_ms > c.frame_hot;
     }
-    /// One Present. Returns SpikeEv bits. After SP_CAND the caller must call admit() on the same Present.
+    /// One Present. Returns SpikeEv bits. After SPK_CAND the caller must call admit() on the same Present.
     int tick(const SpikeIn& in) {
         const bool eligible = in.running && in.battle && !in.excluded && in.frame_ms <= c.gap;
         const bool h = eligible && is_hot(in);
         int ev = 0;
         switch (st) {
-            case SS_WATCH:
+            case SPS_WATCH:
                 if (h) { start(in.now); add(in, true); }
                 break;
-            case SS_RUN: {
+            case SPS_RUN: {
                 add(in, h);
-                if (!h && (!eligible || cool_ms >= c.cool_reset)) { st = SS_WATCH; break; }
+                if (!h && (!eligible || cool_ms >= c.cool_reset)) { st = SPS_WATCH; break; }
                 const double len = in.now - t0;
-                if (len >= c.need && hot_n >= c.min_hot && hot_ms >= c.frac * len) ev |= SP_CAND;
+                if (len >= c.need && hot_n >= c.min_hot && hot_ms >= c.frac * len) ev |= SPK_CAND;
             } break;
-            case SS_SPIKE:
-            case SS_QUIET: {
+            case SPS_SPIKE:
+            case SPS_QUIET: {
                 add(in, h);
-                if (st == SS_SPIKE && !dumped && in.now - t_trig >= c.dump_after) { dumped = true; ev |= SP_DUMP; }
+                if (st == SPS_SPIKE && !dumped && in.now - t_trig >= c.dump_after) { dumped = true; ev |= SPK_DUMP; }
                 const bool long_ = in.now - t0 >= c.max_len;
                 if (in.now - t_last_hot >= c.end_quiet || long_ || !in.running) {
-                    if (st == SS_SPIKE) { if (!dumped) { dumped = true; ev |= SP_DUMP; } ev |= SP_END; ended_long = long_; t_end = in.now; }
-                    st = SS_WATCH;
+                    if (st == SPS_SPIKE) { if (!dumped) { dumped = true; ev |= SPK_DUMP; } ev |= SPK_END; ended_long = long_; t_end = in.now; }
+                    st = SPS_WATCH;
                 }
             } break;
         }
@@ -412,15 +412,15 @@ public:
     }
     /// The candidate's verdict (key 0: not known, never matched). guard: the guard's own episode is under way.
     int admit(uint64_t key, double now, bool guard) {
-        int why = SW_OK;
-        if (guard) why = SW_GUARD;
-        else if (reports >= c.per_session) why = SW_SESSION;
-        else if (now - last_report < c.report_gap) why = SW_GAP;
-        else if (key != 0) { for (int i = 0; i < n_keys; ++i) if (keys[i] == key) { why = SW_KEY; break; } }
-        if (why != SW_OK) { st = SS_QUIET; refused++; return why; }
-        st = SS_SPIKE; t_trig = now; reports++; last_report = now; dumped = false; ended_long = false;
+        int why = SPW_OK;
+        if (guard) why = SPW_GUARD;
+        else if (reports >= c.per_session) why = SPW_SESSION;
+        else if (now - last_report < c.report_gap) why = SPW_GAP;
+        else if (key != 0) { for (int i = 0; i < n_keys; ++i) if (keys[i] == key) { why = SPW_KEY; break; } }
+        if (why != SPW_OK) { st = SPS_QUIET; refused++; return why; }
+        st = SPS_SPIKE; t_trig = now; reports++; last_report = now; dumped = false; ended_long = false;
         if (key != 0) { if (n_keys < k_spike_keys) keys[n_keys++] = key; else { for (int i = 1; i < k_spike_keys; ++i) keys[i - 1] = keys[i]; keys[k_spike_keys - 1] = key; } }
-        return SW_OK;
+        return SPW_OK;
     }
     double span_avg() const { return span_n ? span_sum / span_n : 0.0; }
     double frame_avg() const { return frames ? frame_sum / frames : 0.0; }
@@ -429,7 +429,7 @@ public:
 
 private:
     void start(double now) {
-        st = SS_RUN; t0 = now; t_last_hot = now; cool_ms = hot_ms = 0; frames = hot_n = hot_span = hot_frame = span_n = 0;
+        st = SPS_RUN; t0 = now; t_last_hot = now; cool_ms = hot_ms = 0; frames = hot_n = hot_span = hot_frame = span_n = 0;
         span_sum = span_max = frame_sum = 0;
     }
     void add(const SpikeIn& in, bool h) {

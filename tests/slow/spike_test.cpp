@@ -21,9 +21,9 @@ struct Run {
             slow::SpikeIn in; in.now = now; in.frame_ms = fm; in.span_ok = span >= 0; in.span = span < 0 ? 0 : span;
             in.base = base; in.learnt = learnt; in.battle = battle; in.excluded = excluded; in.running = true;
             const int ev = s.tick(in);
-            if (ev & slow::SP_CAND) { cand++; if (t_cand < 0) t_cand = now; last_why = s.admit(key, now, guard); if (last_why == slow::SW_OK) admitted++; }
-            if (ev & slow::SP_DUMP) { dump++; t_dump = now; }
-            if (ev & slow::SP_END) { end++; t_end = now; }
+            if (ev & slow::SPK_CAND) { cand++; if (t_cand < 0) t_cand = now; last_why = s.admit(key, now, guard); if (last_why == slow::SPW_OK) admitted++; }
+            if (ev & slow::SPK_DUMP) { dump++; t_dump = now; }
+            if (ev & slow::SPK_END) { end++; t_end = now; }
         }
     }
     /// A spike with spans swinging 70 / 25 / 90 ms (the guard's run would reset on the 25s), 66 ms frames.
@@ -81,18 +81,18 @@ int main() {
     {   Run r; r.frames(45, 11.1, 20.0, true, false, true, 12.0);
         check(r.cand == 0, "a baseline of 12 ms: 20 ms spans are below max(3 x 12, 30)"); }
     {   Run r; r.spike(3.0); r.frames(300, 11.1, 6.0); r.spike(3.0); r.frames(300, 11.1, 6.0);
-        check(r.admitted == 1 && r.last_why == slow::SW_GAP && r.end == 1, "a second spike within 15 s: refused (the gap), no second END or dump");
+        check(r.admitted == 1 && r.last_why == slow::SPW_GAP && r.end == 1, "a second spike within 15 s: refused (the gap), no second END or dump");
         check(r.s.refused == 1, "... counted as refused"); }
     {   Run r; r.spike(3.0); r.frames(1800, 11.1, 6.0); r.spike(3.0); r.frames(300, 11.1, 6.0);
-        check(r.admitted == 1 && r.last_why == slow::SW_KEY, "the same key 20 s later: refused (once a session)");
+        check(r.admitted == 1 && r.last_why == slow::SPW_KEY, "the same key 20 s later: refused (once a session)");
         r.key = 2; r.frames(1800, 11.1, 6.0); r.spike(3.0); r.frames(300, 11.1, 6.0);
         check(r.admitted == 2 && r.end == 2, "another key: reported"); }
     {   Run r; for (int k = 0; k < 6; ++k) { r.key = 100 + k; r.spike(3.0); r.frames(1800, 11.1, 6.0); }
-        check(r.admitted == 4 && r.last_why == slow::SW_SESSION, "at most 4 reports a session"); }
+        check(r.admitted == 4 && r.last_why == slow::SPW_SESSION, "at most 4 reports a session"); }
     {   Run r; r.key = 0; r.spike(3.0); r.frames(1800, 11.1, 6.0); r.spike(3.0); r.frames(300, 11.1, 6.0);
         check(r.admitted == 2, "key 0 (not known) is never matched: reported again after the gap"); }
     {   Run r; r.guard = true; r.spike(3.0); r.frames(300, 11.1, 6.0);
-        check(r.admitted == 0 && r.last_why == slow::SW_GUARD && r.end == 0, "the guard's own episode under way: refused"); }
+        check(r.admitted == 0 && r.last_why == slow::SPW_GUARD && r.end == 0, "the guard's own episode under way: refused"); }
     {   Run r; r.spike(9.0); r.frames(300, 11.1, 6.0);
         check(r.dump == 1 && r.end == 1 && r.t_dump < r.t_end - 1000.0, "a 9 s spike: the dump 5 s after the trigger, before the END");
         check(r.t_dump - r.t_cand >= 5000.0 && r.t_dump - r.t_cand < 5100.0, "... 5 s after the trigger"); }
@@ -102,7 +102,7 @@ int main() {
         // the session stops mid-spike
         slow::SpikeIn in; in.now = r.now + 66.0; in.frame_ms = 66.0; in.span_ok = true; in.span = 80.0; in.base = 6.0; in.learnt = true; in.battle = true; in.running = false;
         const int ev = r.s.tick(in);
-        check((ev & slow::SP_END) && (ev & slow::SP_DUMP), "the headset session stops during a reported spike: END with the dump"); }
+        check((ev & slow::SPK_END) && (ev & slow::SPK_DUMP), "the headset session stops during a reported spike: END with the dump"); }
     printf("%d checks, %d failed\n", g_n, g_fail);
     return g_fail == 0 ? 0 : 1;
 }

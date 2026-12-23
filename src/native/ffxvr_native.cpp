@@ -8605,8 +8605,8 @@ static SpkAvg spike_avg(double t_lo, double t_hi) {
     return a;
 }
 static const char* spike_why_text(int w) {
-    switch (w) { case slow::SW_SESSION: return "the session's reports are used up"; case slow::SW_GAP: return "less than 15 s after the last report";
-                 case slow::SW_KEY: return "this magic / actor / command was reported already"; case slow::SW_GUARD: return "the guard's episode is under way"; default: return ""; }
+    switch (w) { case slow::SPW_SESSION: return "the session's reports are used up"; case slow::SPW_GAP: return "less than 15 s after the last report";
+                 case slow::SPW_KEY: return "this magic / actor / command was reported already"; case slow::SPW_GUARD: return "the guard's episode is under way"; default: return ""; }
 }
 /// Every Present, from slow_frame after the guard's tick. span_ok: a span was read and its frame was not in a transition
 /// window, slow motion or the eye-2 test; screen: the span's frame went to the mono screen.
@@ -8616,13 +8616,13 @@ static void spike_frame(uintptr_t base, double now, double fm, double end_ms, bo
     si.base = g_slow.base[screen ? 1 : 0]; si.learnt = g_slow.learnt[screen ? 1 : 0];
     si.battle = bst > 0; si.excluded = sp_excl; si.running = running;
     const int ev = g_slow_on ? g_spike.tick(si) : 0;
-    if (ev & slow::SP_CAND) {
+    if (ev & slow::SPK_CAND) {
         int actor = -1, cmd = -1; char ctext[200]; spike_cmd(base, &actor, &cmd, ctext, sizeof(ctext));
         const int magic = g_l3d.battle_live(g_frames) ? static_cast<int>(g_l3d.magic) : -1;
         const uint64_t key = (static_cast<uint64_t>(static_cast<uint32_t>(magic) & 0xFFFFu) << 32) | (static_cast<uint64_t>(static_cast<uint32_t>(actor) & 0xFFu) << 24)
                            | (static_cast<uint64_t>(static_cast<uint32_t>(cmd) & 0xFFFFu) << 8) | 1u;   // | 1: never 0 (0 = not known)
         const int why = g_spike.admit(key, now, g_slow.active());
-        if (why == slow::SW_OK) {
+        if (why == slow::SPW_OK) {
             g_spike_magic = magic; g_spike_actor = actor; g_spike_cmd = cmd;
             const slow::Spike& k = g_spike;
             const double len = now - k.t0;
@@ -8656,13 +8656,13 @@ static void spike_frame(uintptr_t base, double now, double fm, double end_ms, bo
                     focused ? "FOCUSED" : "not FOCUSED", load_phase ? "open" : "none", g_slow.active() ? "in an episode" : "watching",
                     census, dump ? "the last 600 frames follow in 5 s (or at the spike's end)" : "no frame dump (the session's spike dumps are used up)");
             diag("%s", line);
-            if (dump) g_spike_dumps++; else g_spike.dumped = true;   // no SP_DUMP then
+            if (dump) g_spike_dumps++; else g_spike.dumped = true;   // no SPK_DUMP then
             pdh_kick_once();
         }
         else if (diag_profile_on()) diag("slow: spike in a battle (hot %d of %d frames, gpu span avg %.1f ms): not reported (%s)", g_spike.hot_n, g_spike.frames, g_spike.span_avg(), spike_why_text(why));
     }
-    if (ev & slow::SP_DUMP) slow_dump_build("(the spike watch)");
-    if (ev & slow::SP_END) {
+    if (ev & slow::SPK_DUMP) slow_dump_build("(the spike watch)");
+    if (ev & slow::SPK_END) {
         const slow::Spike& k = g_spike;
         char mg[400]; mdll_text(mg, sizeof(mg));
         diag("slow: spike over: hot for %.1f s%s (hot frames %d of %d, gpu span avg %.1f ms max %.0f, frame avg %.1f ms) | at its report: magic id %d, acting actor %d, command 0x%X | magic DLLs now: %s | battle_state %ld",
