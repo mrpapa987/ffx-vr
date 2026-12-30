@@ -14,8 +14,25 @@ namespace FFXVR;
 // click) while it is on leaves it for the view you were in (no blind cycle behind the screen); picking a view in F8 leaves
 // it for that view. Not saved: like the current view, which
 // starts from start_view at each launch.
+//
+// cinema-grab (docs/design-notes.md, "The 3D cinema screen's grab"): while the screen is up, a grip squeezed then holds it (native
+// cinema_grab_input, pad::CinemaGrab): one hand's stick up / down moves it farther / nearer, both hands stretch or squish its width.
+// Native changes the width and distance live; managed takes them from ffxvr_cinema_grab_poll and saves them as screen_width /
+// screen_distance (the big screen's own keys). Off in blitzball (the grips and sticks play the game there) and with
+// stereo_screen_grab=0.
 public sealed unsafe partial class FFXVRModule {
     private bool _s3_view;        // the player's toggle, this session
+    private bool _s3_grab = true; // ini stereo_screen_grab: the screen's grab gestures while it is up
+    private const float k_screen_w_max = 16f, k_screen_d_max = 12f;   // screen_width 1..16 m, screen_distance 1..12 m (native pad::CinemaGrabCfg: the same)
+    private delegate* unmanaged[Cdecl]<int, void> _fn_cinema_grab_set;     // ABI 83
+    private delegate* unmanaged[Cdecl]<float*, int> _fn_cinema_grab_poll;   // ABI 83
+    private int _cg_state;        // the last poll: 1 a grab is on, 2 a resize is on
+
+    private const string k_s3_grab_tip =
+        "While the 3D cinema screen is up: squeeze a grip and push that hand's stick up / down to move the screen farther / nearer; "
+      + "squeeze both grips and move your hands apart / together to make it bigger / smaller. Let go to keep it (saved as the big "
+      + "screen's size and distance). A quick squeeze is still LB / RB (at its release); a squeeze that moved the screen sends "
+      + "nothing, and the stick you used never reaches the game. Not in blitzball, where the grips and sticks play the game.";
 
     private const string k_s3_view_tip =
         "The 3D cinema screen now: the game's own camera on the big screen in 3D, as in blitzball (for cutscenes where people "
@@ -53,5 +70,24 @@ public sealed unsafe partial class FFXVRModule {
         if (ui_check("", "3D cinema screen##vm", ref v, UiTag.None, k_s3_view_tip)) s3_view_set(v, "F8");
         string? anyway = s3_on_anyway();
         if (anyway != null) ui_same_note($"(on now anyway: {anyway})");
+    }
+
+    /// <summary>push_view_rules, every frame after the screen's size: the grab's switch (off in blitzball).</summary>
+    private void cinema_grab_push() {
+        if (_fn_cinema_grab_set != null) _fn_cinema_grab_set((_s3_grab ? 1 : 0) | (_in_blitz ? 2 : 0));
+    }
+
+    /// <summary>poll_gestures, before the window and push_all: while a grab runs, and once after it ends, the width and the
+    /// distance are native's (the sliders follow; push_all sends the same values back, and native ignores the push until this
+    /// read anyway); the debounced save writes them.</summary>
+    private void cinema_grab_poll() {
+        if (_fn_cinema_grab_poll == null) return;
+        float* wd = stackalloc float[2];
+        int f = _fn_cinema_grab_poll(wd);
+        _cg_state = f & 3;
+        if ((f & 5) == 0) return;
+        if (float.IsFinite(wd[0]) && float.IsFinite(wd[1])) { _xr_screen_width = Math.Clamp(wd[0], 1f, k_screen_w_max); _xr_screen_dist = Math.Clamp(wd[1], 1f, k_screen_d_max); }
+        if ((f & 4) != 0) _logger.Info(I($"view: 3D cinema screen grabbed: {_xr_screen_width:F2} m wide at {_xr_screen_dist:F2} m (saved)"));
+        if ((f & 1) != 0) _bt_user_ev = true;   // a grab is a view action, as a world grab (an open battle transition window ends)
     }
 }

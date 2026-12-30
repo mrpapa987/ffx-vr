@@ -556,7 +556,8 @@ public sealed unsafe partial class FFXVRModule {
       + "Numpad 1 / 3 turn left / right; Insert: the next party member's eyes in battle.\n"
       + "Controllers: " + k_pad_map + "\n"
       + "Chords (never reach the game): right grip + right stick click = the next view; right grip + left stick click = the 3D cinema screen on / off; "
-      + "left grip + right stick click = the next party member's view (battle); left grip + left stick click = reset the view; both stick clicks = Virtual Desktop's overlay.";
+      + "left grip + right stick click = the next party member's view (battle); left grip + left stick click = reset the view; both stick clicks = Virtual Desktop's overlay.\n"
+      + "On the 3D cinema screen: a grip + that hand's stick up / down = the screen farther / nearer; both grips, hands apart / together = bigger / smaller.";
 
     /// <summary>Controls (design 2.3, tab "Controls"). The S2/S3 "Menu panel" section comes with the VR panel.</summary>
     private void tab_controls() {
@@ -655,14 +656,15 @@ public sealed unsafe partial class FFXVRModule {
         ui_radio("screen_mode", "auto##scr", ref _xr_screen_mode, 0); ui_same();
         ui_radio("screen_mode", "always##scr", ref _xr_screen_mode, 1); ui_same();
         ui_radio("screen_mode", "never##scr", ref _xr_screen_mode, 2);
-        ui_slider("screen_width", "Screen size (m)##scr", ref _xr_screen_width, 1f, 8f, "%.1f", UiTag.Common, "The big screen's width; applies at once.", 160f); ui_same();
-        ui_slider("screen_distance", "distance (m)##scr", ref _xr_screen_dist, 1f, 6f, "%.1f", UiTag.Common, "Applies at once; Home re-places the screen in front of you.", 160f);
+        ui_slider("screen_width", "Screen size (m)##scr", ref _xr_screen_width, 1f, k_screen_w_max, "%.1f", UiTag.Common, "The big screen's width; applies at once. On the 3D cinema screen both grips stretch or squish it.", 160f); ui_same();
+        ui_slider("screen_distance", "distance (m)##scr", ref _xr_screen_dist, 1f, k_screen_d_max, "%.1f", UiTag.Common, "Applies at once; Home re-places the screen in front of you. On the 3D cinema screen a grip and that hand's stick move it.", 160f);
 
         ImGui.SeparatorText("3D cinema screen");
         ImGui.TextWrapped("3D cinema screen (the game's camera, in 3D):"); ui_same();
         ui_check("stereo_screen_blitz", "in blitzball##s3", ref _s3_blitz); ui_same();
         ui_check("stereo_screen_all", "everywhere##s3", ref _s3_all, UiTag.None, "3D scenes on the big screen, through the game's own camera, in 3D.");
         ui_grey("Or switch to it while playing: right grip + left stick click, or Delete (View > View: \"3D cinema screen\"), and the same again to go back.");
+        ui_check("stereo_screen_grab", "Grab the screen: a grip + its stick = distance, both grips = size##s3g", ref _s3_grab, UiTag.None, k_s3_grab_tip);
         if (_s3_blitz || _s3_all || _s3_view) {   // (the toggle uses the same depth settings)
             ui_slider("stereo_screen_depth", "Depth##s3", ref _s3_depth, 0f, 3f, "%.2f", UiTag.None, "1 = standard; 0 = flat.");
             ui_check("stereo_screen_auto", "Auto depth##s3", ref _s3_auto, UiTag.None, "The screen plane follows the subject, and nothing pops out further than the given part of the screen."); ui_same();
@@ -699,7 +701,7 @@ public sealed unsafe partial class FFXVRModule {
                 int hs = _haptics_status, src = (hs >> 16) & 0xF;
                 ui_grey($"rumble: {(((hs >> 20) & 1) != 0 ? "hooked" : "XInputSetState not hooked")}, source {(src == 1 ? "the game's XInputSetState" : src == 2 ? "the game's pad block" : src == 3 ? "in-game Vibration off" : "none (headset off or not focused, haptics off, or a pad in use with the VR pad off)")}, motors left {hs & 0xFF} right {(hs >> 8) & 0xFF} (of 254)");
             }
-            ui_grey($"grab: {(_gest_active != 0 ? "GRABBING   " : "")}world scale now {_xr_scale * _gest_scale_mul:F0} units/m (base {_xr_scale:F0} x {_gest_scale_mul:F2}), grab offset ({_gest_move_x:F0}, {_gest_move_y:F0}, {_gest_move_z:F0})");
+            ui_grey($"grab: {(_gest_active != 0 ? "GRABBING   " : "")}{((_cg_state & 2) != 0 ? "3D CINEMA SCREEN: RESIZE   " : (_cg_state & 1) != 0 ? "3D CINEMA SCREEN: DISTANCE   " : "")}world scale now {_xr_scale * _gest_scale_mul:F0} units/m (base {_xr_scale:F0} x {_gest_scale_mul:F2}), grab offset ({_gest_move_x:F0}, {_gest_move_y:F0}, {_gest_move_z:F0})");
             if (_fn_move_status != null) {
                 float yv, yc, dd; uint calls; int hooked;
                 _fn_move_status(&yv, &yc, &dd, &calls, &hooked);
