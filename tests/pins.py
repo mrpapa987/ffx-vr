@@ -460,6 +460,12 @@ check('CHANGELOG: every "## " heading is "<version> - unreleased" or "<version> 
       bool(cl_heads) and not cl_bad, ', '.join(cl_bad) or f'{len(cl_heads)} headings')
 check(f'CHANGELOG {ver}: a **Requires** paragraph and the update steps', '\n**Requires** ' in entry and '**Updating from 0.1.0-alpha.2' in entry
       and 'fahrenheit\\bin' in entry)
+# The version where a player sees it besides the build (0.3.0-alpha.1 review): the newest CHANGELOG entry and README's status
+# line name the csproj <Version> (the native string, the manifest and the zip's name come from the csproj by themselves).
+status = re.search(r'^> \*\*Status: [^(\n]*\(([^,)\n]+)', read('README.md'), re.M)
+check(f'the csproj version {ver} heads the CHANGELOG and is in README\'s status line',
+      bool(ver) and bool(cl_heads) and cl_heads[0].startswith(f'## {ver} - ') and bool(status) and status.group(1).strip() == ver,
+      f'CHANGELOG {cl_heads[0] if cl_heads else "none"}; README status {status.group(1) if status else "not found"}')
 
 nums = []
 for rel in old_scan:

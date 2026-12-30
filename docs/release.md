@@ -374,7 +374,9 @@ and a tag it made on the same commit (pushed or not) is reused, so a run that st
 release. You still do steps 1 (the version and the CHANGELOG entry), 2 (the checks) and 3 (build and try it) yourself.
 
 1. **Version.** Set `<Version>` in `src/managed/ffxvr.csproj` (e.g. `0.2.0-alpha.1`); move the CHANGELOG entry from
-   "unreleased" to the date. Commit. Nothing else holds the version.
+   "unreleased" to the date, and set README's status line ("**Status: alpha (<version>, ...)**"). Commit. The native
+   version string, the manifest and the zip's name come from the csproj; the pins check the CHANGELOG and README's status
+   line against it (the examples in the bug template and the tester checklist are worth updating too).
 2. **Checks.** The pins with the release switch exit 0: `FFXVR_RELEASE=1 python3 tests/pins.py` (Git Bash or WSL; in
    PowerShell `$env:FFXVR_RELEASE = '1'; python tests/pins.py`). It needs only Python 3: the versions, the Fahrenheit
    zip name, the prerequisites and the docs agree, and every tools `.ps1` passes its static checks; with
