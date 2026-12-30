@@ -7,8 +7,9 @@
 # install-mod.ps1 runs it at the end of an install.
 #
 # What it checks: not running as administrator; this folder (no [ or ], extracted, outside the game folder); the game folder
-# and its Steam build; Fahrenheit (where it is: tools\paths.ps1 Find-FfxvrFh; bin\fhstage0.exe, its version: 1.0.x, an alpha
-# is a FAIL; the usual extraction mistakes; its mod manager left open); what Fahrenheit 1.0 needs installed (the .NET 11
+# and its Steam build; Fahrenheit (where it is: tools\paths.ps1 Find-FfxvrFh; bin\fhstage0.exe, its version: 1.0.x or 1.1.x,
+# an alpha is a FAIL, 1.0.x gets a note that 1.1.0 is recommended; the usual extraction mistakes; its mod manager left
+# open); what Fahrenheit 1.0 / 1.1 needs installed (the .NET 11
 # runtime and the Visual C++ Redistributable: x86 a FAIL when missing, x64 a WARN); the 32-bit OpenXR runtime and implicit
 # API layers; the installed mod (files, version against this zip, the load order, where its settings are and whether the old
 # ffxvr.ini was moved, diagnostics left on); Fahrenheit's newest session log and FFX VR's (a hook that could not be
@@ -303,17 +304,24 @@ function Invoke-FfxvrSetupCheck {
             Add-CsResult PASS 'Fahrenheit folder' "$fh ($from)"
             Add-CsResult PASS 'fhstage0.exe' "$s0"
             if (-not (Test-Path -LiteralPath (Join-Path $bin 'fhstage1.dll'))) { $fhOk = $false; Add-CsResult FAIL 'fhstage1.dll' "missing from $bin" "extract the whole $FfxvrFhZip again (README.md, section 2)" }
-            # The version policy (paths.ps1 Get-FfxvrFhVerdict): 1.0.x passes; an alpha (or anything below 1.0.0) fails;
-            # 1.1 and later is untested.
+            # The version policy (paths.ps1 Get-FfxvrFhVerdict): 1.0.x and 1.1.x pass; an alpha (or anything below 1.0.0)
+            # fails; 1.2 and later is untested. On a 1.0.x, an INFO line says 1.1.0 is recommended and how to update (optional).
             $i = Get-FfxvrFhInfo $bin
             if ($null -eq $i) { Add-CsResult WARN 'Version' "fh.dll not found in $bin" "extract the whole $FfxvrFhZip again (README.md, section 2)" }
             elseif ($i.Verdict -eq 'old') {
                 $fhOk = $false
-                Add-CsResult FAIL 'Version' "$($i.Text): too old. This FFX VR needs Fahrenheit $FfxvrFhVersion (or a later 1.0.x)" "update Fahrenheit to ${FfxvrFhVersion}: with the game closed delete $bin, extract $FfxvrFhZip into $fh\, then run Install.cmd again (your saves, settings and mods are kept; README.md, section 2)"
-            } elseif ($i.Verdict -eq 'tested') { Add-CsResult PASS 'Version' "$($i.Text), the release FFX VR is tested with" }
-            elseif ($i.Verdict -eq 'supported') { Add-CsResult PASS 'Version' "$($i.Text): a 1.0.x build (FFX VR is tested with release v$FfxvrFhVersion, commit $($FfxvrFhCommit.Substring(0, 7)); Fahrenheit's 1.0.x releases stay compatible)" }
-            elseif ($i.Verdict -eq 'untested') { Add-CsResult WARN 'Version' "$($i.Text): untested. FFX VR is tested with release v$FfxvrFhVersion" "install Fahrenheit $FfxvrFhVersion if the mod misbehaves (README.md, section 2)" }
+                Add-CsResult FAIL 'Version' "$($i.Text): too old. This FFX VR needs Fahrenheit $FfxvrFhSeries ($FfxvrFhVersion recommended)" "update Fahrenheit to ${FfxvrFhVersion}: with the game closed delete $bin, extract $FfxvrFhZip into $fh\, then run Install.cmd again (your saves, settings and mods are kept; README.md, section 2)"
+            } elseif ($i.Verdict -eq 'tested') { Add-CsResult PASS 'Version' "$($i.Text), a release FFX VR is tested with" }
+            elseif ($i.Verdict -eq 'supported') { Add-CsResult PASS 'Version' "$($i.Text): a $FfxvrFhSeries build (FFX VR is tested with release v$FfxvrFhVersion, commit $($FfxvrFhCommit.Substring(0, 7)), and v1.0.0; Fahrenheit's hotfix releases stay compatible)" }
+            elseif ($i.Verdict -eq 'untested') { Add-CsResult WARN 'Version' "$($i.Text): untested. FFX VR is tested with release v$FfxvrFhVersion (recommended) and v1.0.0" "install Fahrenheit $FfxvrFhVersion if the mod misbehaves (README.md, section 2)" }
             else { Add-CsResult WARN 'Version' 'fh.dll has no version that can be read' "install Fahrenheit $FfxvrFhVersion (README.md, section 2)" }
+            # 0.3.0-alpha.1: Fahrenheit $FfxvrFhVersion is recommended, not required. On an earlier 1.x that passes (1.0.x), say
+            # so with the update steps, as an INFO: nothing to fix.
+            $fhRec = $FfxvrFhVersion -replace '\.\d+$', ''
+            if ($i -and ($i.Verdict -eq 'tested' -or $i.Verdict -eq 'supported') -and -not $i.Version.StartsWith("$fhRec.")) {
+                Add-CsResult INFO "Fahrenheit $FfxvrFhVersion" "recommended, not required: your $($i.Version) works. $FfxvrFhVersion is the release FFX VR is tested on now (it runs the game without Windows' debug heap, and its mod manager no longer leaves stray lines in mods\loadorder). To update (optional):"
+                foreach ($l in @(Get-FfxvrFhUpdateSteps $fh)) { Write-CsLine "        $l" }
+            }
         } else {
             # the usual mistakes: a folder named after the zip in between, bin straight in the game folder, files without bin
             $found = New-Object System.Collections.Generic.List[string]

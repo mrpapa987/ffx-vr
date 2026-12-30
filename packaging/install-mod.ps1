@@ -15,7 +15,7 @@
 # (ffxvr-target-art-<version>.zip extracted into the same folder as this zip: mod\ffxvr\art\targets\ and art\odbar\) is copied
 # when it is there; an installed art\ folder is never deleted by an install whose zip has none (only -Uninstall -Purge deletes it).
 # It also checks what the mod needs at run time and says what is missing. It does not install when Fahrenheit is missing or
-# older than 1.0.0 (an alpha: it prints the update steps), or when an x86 prerequisite is missing (the .NET 11 x86 runtime,
+# older than 1.0.0 (an alpha: it prints the update steps; 1.0.x and 1.1.x install, 1.1.0 is recommended), or when an x86 prerequisite is missing (the .NET 11 x86 runtime,
 # the Visual C++ Redistributable x86 14.52.37029 or later: the mod could not load). The x64 ones (.NET 11 x64, Visual C++
 # x64) are only a warning: only Fahrenheit's own launcher and mod manager need them. Everything missing of the four is
 # offered for install with winget in one prompt. It does not run while the game, Fahrenheit's stage 0 or Fahrenheit's mod
@@ -271,9 +271,10 @@ if ($Uninstall) {
 $problems = 0
 Write-Host '[checks]'
 
-# Fahrenheit: there (bin\fhstage0.exe and fhstage1.dll), and 1.0.0 or a later 1.0.x (paths.ps1 Get-FfxvrFhVerdict). An alpha
-# (FFX VR up to 0.1.0-alpha.2 ran on 1.0.0-alpha12) stops the install with the update steps: this script never deletes or
-# replaces Fahrenheit's files itself.
+# Fahrenheit: there (bin\fhstage0.exe and fhstage1.dll), and 1.0.x or 1.1.x (paths.ps1 Get-FfxvrFhVerdict; 1.1.0, the
+# recommended one, since 0.3.0-alpha.1). An alpha (FFX VR up to 0.1.0-alpha.2 ran on 1.0.0-alpha12) stops the install with
+# the update steps; a 1.0.x installs, with a note that 1.1.0 is recommended and the same steps (optional). This script
+# never deletes or replaces Fahrenheit's files itself.
 $fhOk = (Test-FfxvrFh $fh) -and (Test-Path -LiteralPath (Join-Path $fh 'bin\fhstage1.dll'))
 $fhOld = $false
 if ($fhOk) {
@@ -281,15 +282,21 @@ if ($fhOk) {
     $i = Get-FfxvrFhInfo (Join-Path $fh 'bin')
     if ($i -and $i.Verdict -eq 'old') {
         $fhOld = $true
-        Write-Host "  Fahrenheit version : $($i.Text) - too old: this FFX VR needs Fahrenheit $FfxvrFhVersion (or a later 1.0.x)."
+        Write-Host "  Fahrenheit version : $($i.Text) - too old: this FFX VR needs Fahrenheit $FfxvrFhSeries ($FfxvrFhVersion recommended)."
         Write-Host '                       To update it (your saves, settings and mods are kept):'
         foreach ($l in @(Get-FfxvrFhUpdateSteps $fh)) { Write-Host "                         $l" }
         $problems++
     } elseif ($i) {
         $note = ''
-        if ($i.Verdict -eq 'supported') { $note = " (a 1.0.x build; FFX VR is tested with release v$FfxvrFhVersion)" }
+        if ($i.Verdict -eq 'supported') { $note = " (a $FfxvrFhSeries build; FFX VR is tested with release v$FfxvrFhVersion)" }
         elseif ($i.Verdict -ne 'tested') { $note = " (untested: FFX VR is tested with release v$FfxvrFhVersion)" }
         Write-Host "  Fahrenheit version : $($i.Text)$note"
+        $fhRec = $FfxvrFhVersion -replace '\.\d+$', ''
+        if (($i.Verdict -eq 'tested' -or $i.Verdict -eq 'supported') -and -not $i.Version.StartsWith("$fhRec.")) {
+            Write-Host "                       It works. Fahrenheit $FfxvrFhVersion is recommended (optional). To update it later (your"
+            Write-Host '                       saves, settings and mods are kept):'
+            foreach ($l in @(Get-FfxvrFhUpdateSteps $fh)) { Write-Host "                         $l" }
+        }
     } else {
         Write-Host "  Fahrenheit version : not readable (no fh.dll in $fh\bin): extract the whole $FfxvrFhZip again."
     }
@@ -460,9 +467,9 @@ Write-Host ''
 # 0.1.0-alpha.2 (GitHub #3): without Fahrenheit or an x86 prerequisite the mod cannot load, so nothing is installed until
 # they are there (the fix is printed above; -Force installs anyway: the checks may not see one installed elsewhere).
 # 0.2.0: a Fahrenheit older than 1.0.0 always stops the install, -Force or not: its version was read from its fh.dll, and
-# this mod (built for Fahrenheit 1.0 and .NET 11) cannot load into it. The -Force hint is not printed then.
+# this mod (built against Fahrenheit 1.0.0 and .NET 11) cannot load into it. The -Force hint is not printed then.
 if ($fhOld -or ((-not $fhOk -or $blockers.Count -gt 0) -and -not $Force)) {
-    if (-not $fhOk) { Write-Host "Not installed: Fahrenheit $FfxvrFhVersion has to be in place first (above; README.md, section 2)." }
+    if (-not $fhOk) { Write-Host "Not installed: Fahrenheit ($FfxvrFhVersion recommended) has to be in place first (above; README.md, section 2)." }
     if ($fhOld) { Write-Host "Not installed: Fahrenheit has to be updated to $FfxvrFhVersion first (the steps are above; README.md, section 2)." }
     foreach ($q in $blockers) {
         $what = 'is missing'
