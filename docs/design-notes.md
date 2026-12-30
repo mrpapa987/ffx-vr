@@ -9954,8 +9954,9 @@ answers 1 for stereo-screen frames with the bit, so managed reads the bits), and
   the screen. An older settings text gets the bit once: `k_ini_rev` 3, `settings_migrate` (`vr_hands_views` + 16). That is
   not a choice undone: no older file could hold the bit (the earlier rule, design-notes 8228, refused to migrate
   `vr_hands=0` because a 0 there could be a choice). A fresh install's default is 17.
-- **Cost.** At 0.7 x Quest 3's recommended size about 35 MB of MSAA colour and 35 MB of depth, two resolved images and two
-  small swapchains, only once the hands are first shown on the screen; freed when the headset goes off. A few draws, two
+- **Cost.** At 0.7 x Quest 3's recommended size about 35 MB of MSAA colour, 35 MB of depth, 18 MB for the two resolved
+  images and about 70 MB for the two swapchains (their images and intermediates): some 160 MB, only once the hands are first
+  shown on the screen. The targets are freed when the headset goes off, the swapchains with the session. A few draws, two
   clears and two resolves a frame.
 
 **The depth (`stereo_screen_depth` 0..6; a slider in F8 > View beside the toggle, and in Movies).** The stereo maths, checked
