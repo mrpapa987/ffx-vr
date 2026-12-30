@@ -56,13 +56,13 @@ as 0.2.0-alpha.2 describes.)
 - **More depth on the cinema screen:** up to 6 (it was 3), with a slider next to its switch in F8 > View. The far
   background is never pushed past what your eyes can look at comfortably, so on a big screen the depth it really uses can
   be lower than the slider: F8 shows it next to the slider. A smaller screen, or more pop-out, gives rounder 3D.
-- **The game's text on the cinema screen** (F8 > View > "Cinema text"): subtitles, menus and the battle window now sit a
-  little in front of the picture, so they are easy to focus on and nothing of the scene comes in front of them ("in front
-  (m)" sets how much). Or "on the floating panel", or "in the picture" as before. Blitzball's scoreboard and radar go
-  with the text.
+- **The game's text on the cinema screen** (F8 > View > "Cinema text"): subtitles, text boxes and the battle window now
+  sit a little in front of the picture, so they are easy to focus on and the characters stay behind them ("in front (m)"
+  sets how much). Or "on the floating panel", or "in the picture" as before. Blitzball's scoreboard and radar go with the
+  text.
 - **Eye height with "follow the head"** (issue #6): F8 > View > First person has "Eye offset from the head" (lower it if
   you feel too tall), "forward" (with "full head bone") and "Head smoothing". A fresh install now starts with no head
-  smoothing (1.00, it was 0.35); an update keeps your value.
+  smoothing (1.00, it was 0.35); an update keeps your value (0.35 unless you changed it: 1.00 is no smoothing).
 - **The floating panel's height and tilt** (issue #7): F8 > View > Panels > "Panel height (m)" and "tilt (deg)". Raise
   it if the battle status or the dialogue box sits too low; a tilt tips its top toward you. At 0 and 0 it is where it was.
 - **The controls picture** (`docs\img\controls-chords.png` in the zip) has the cinema screen's switch, grab and resize.
@@ -78,14 +78,17 @@ as 0.2.0-alpha.2 describes.)
   setup.cmd` checks it, and `tools\game-settings.ps1 -Profile vr -Fps 90` sets it (`-Profile flat` gives yours back).
 - **Stutter in bug reports.** The log (`ffxvr_diag.log`, in the logs `Play.cmd` collects) now notes frames that took over
   25 ms with their slowest step, and marks stretches of many in a row: send it when something stutters. The threshold is
-  the `hitch_ms` setting (0 turns it off). Short GPU spikes in battles, during spells, are noted there too. Both are
-  diagnostics only: they change nothing in the game.
+  the `hitch_ms` setting (F8 > Developer > Logging & status, "hitch watch"; 0 turns it off). Short GPU spikes in battles,
+  during spells, are noted there too. Both are diagnostics only: they change nothing in the game.
 
 ### Fixes
 
 - **The first battle of a session no longer pauses** for about a tenth of a second as it starts: the mod's battle hooks
   now go in at startup, during the logos.
-- **Fewer late frames:** less work every frame in first-person battles and while carrying a sphere.
+- **Fewer late frames:** the mod does less work every frame in first-person battles and while carrying a sphere. In one
+  session measured on the developer's PC after these changes, frames more than 2 ms late were about half as frequent as
+  before (6 in 1000, from 13 to 22), and frames a whole frame late less than half (2 in 1000, from 5 to 11). That is one
+  session on one PC: a small improvement, not a promise.
 
 ### Known issues
 
