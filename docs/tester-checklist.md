@@ -138,6 +138,9 @@ Try each, and note any that does nothing or does the wrong thing:
   down: the screen moves farther / nearer (a short buzz as you grab); hold both grips and move your hands apart /
   together: it grows / shrinks; let go and leave the screen and come back: it kept its size and distance. A quick squeeze
   is still LB / RB; the character never walks and the view never turns while you hold the screen.
+- On the 3D cinema screen, in a cutscene with subtitles and in a battle: the text lines up with the picture and sits a
+  little in front of it, easy to read, with nothing of the scene in front of it; your hands are in front of the text.
+  F8 > View > "Cinema text": "on the floating panel" moves it to the panel, "in the picture" puts it back on the screen.
 - **Right stick**: smooth turning. Is it as smooth as turning your head? (F8 > Controls > Turning > "Extra-smooth stick
   turning (headset rate)" is on by default.)
 - Hold the **Meta** button (or press Home): the view recentres.

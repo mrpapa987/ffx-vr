@@ -635,7 +635,7 @@ public sealed unsafe partial class FFXVRModule {
         ui_radio("fp_self_marker", "normal##fps", ref _fp_self_marker, 2);
 
         ImGui.SeparatorText("Blitzball");
-        ui_check("blitz_overlay", "Scoreboard and radar on the panel", ref _blitz_overlay, UiTag.None, "They are drawn into the scene without a camera (double vision); this puts them on the UI panel.");
+        ui_check("blitz_overlay", "Scoreboard and radar on the panel", ref _blitz_overlay, UiTag.None, "They are drawn into the scene without a camera (double vision); this puts them on the UI panel (on the 3D cinema screen: with its text).");
 
         ui_exp_separator();
         dmg3d_ui();   // 3D damage numbers (dmg3d.cs)

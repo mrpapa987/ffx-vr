@@ -503,11 +503,11 @@ tab is not: a launch with it saved opens View):
 
 | Tab | Sections |
 | --- | --- |
-| View | Starting (start in the headset, start in, open this menu at start); View (seat / first person / third person / diorama, the 3D cinema screen on / off and its depth, world size, lean, seat view, field of view, the camera's tilt, seat height / forward); Third person & diorama; First person (your body, your body in battle, eye height or the eye's offset from the head with its smoothing, your own shadow, steady view during scripted moves, riding); Comfort (camera cuts, pans, blink when the view jumps); Panels (the floating panel and its distance / size / height / tilt, in front of nearby objects, darken behind it, the flashback filter, painted rooms, mod menus in the headset, the save screen on the big screen, menu text size); Graphics & performance (collapsed: shadows, culling, anti-aliasing, water trails, heat shimmer) |
+| View | Starting (start in the headset, start in, open this menu at start); View (seat / first person / third person / diorama, the 3D cinema screen on / off, its depth and where its text goes, world size, lean, seat view, field of view, the camera's tilt, seat height / forward); Third person & diorama; First person (your body, your body in battle, eye height or the eye's offset from the head with its smoothing, your own shadow, steady view during scripted moves, riding); Comfort (camera cuts, pans, blink when the view jumps); Panels (the floating panel and its distance / size / height / tilt, in front of nearby objects, darken behind it, the flashback filter, painted rooms, mod menus in the headset, the save screen on the big screen, menu text size); Graphics & performance (collapsed: shadows, culling, anti-aliasing, water trails, heat shimmer) |
 | Controls | Controllers (the gamepad, rumble with test buttons, quick grip squeeze, Virtual Desktop's chord, the save screen); Turning (with extra-smooth turning); Moving; Grab the world; Menu panel (in the headset: on / off, distance, height, size, **Bring it here**, the pointer's hand and ticks); Help (hover it: every key and chord) |
 | Battle | Battle view (incl. when characters swap, face the enemies); Characters and effects (the battle camera's hides, spell effects aimed at your eyes); Battle start effect; Target cursor; Blitzball; 3D damage numbers (experimental) |
 | Overdrives | Gestures (Lulu, Tidus, Auron's Bushido, buzz, guides, **Overdrives always ready**); Bushido targets (Practice targets, the layout, more time, art) |
-| Movies | 3D movies; Big screen (2D scenes, menus, movies: when, size, distance); 3D cinema screen (incl. grabbing it) |
+| Movies | 3D movies; Big screen (2D scenes, menus, movies: when, size, distance); 3D cinema screen (incl. grabbing it and where its text goes) |
 | Hands | VR hands (on by default since 0.1.0-alpha.1), with a **Fix it** button when the hands cannot show because your body is shown; the hand model; the views; gestures (tap to press action); the cloister spheres (grab, carried sphere, fast grab); fine tune |
 | Developer | only in developer mode: everything the old Debug section held, in eight groups (Logging & status, Camera & stereo, Rendering, First person & body, Battle internals, Loading, Inspect, Captures) |
 
@@ -1269,6 +1269,8 @@ offers smooth turning), `hide_list`, `markers_game_art`, `hands_cal`, `hands_px_
 | `stereo_screen_max_pop` | 2.5 | "max pop-out (% of the screen)" (0..6) |
 | `stereo_screen_plane` | 300 | "Screen plane" (10..5000) |
 | `stereo_screen_grab` | 1 | "Grab the screen: a grip + its stick = distance, both grips = size" |
+| `stereo_screen_text` | 0 | "Cinema text": 0 "on the screen, in front of the picture", 1 "on the floating panel", 2 "in the picture" (also F8 > View > View, under "3D cinema screen") |
+| `stereo_screen_text_front` | 0.3 | "in front (m)" (0..2): how much nearer than the pop-out limit the text sits |
 
 The same screen on demand, not saved (each launch starts in your start view): **right grip + left stick click**, the
 **Delete** key, or F8 > View > View > "3D cinema screen" switch it on and off from any view. The view switch (End, right
@@ -1286,6 +1288,18 @@ centred, and a squeeze that moved it is no LB / RB (a quick squeeze still is, at
 grip already held when the screen comes up is not taken. The seat / diorama world grab is off while the screen is up.
 With VR hands on and "the 3D cinema screen" ticked in F8 > Hands (on by default) your hands are drawn in the room in
 front of it, at the controllers (not in battle or a field menu).
+
+Text: the game's subtitles, text boxes, menus and battle window ("Cinema text", F8 > View under the toggle, or here). By
+default they are a layer of their own over the screen, lined up with the picture as in the flat game but set in front of
+it: each eye sees the text a few millimetres aside (crossed), so your eyes meet it a little nearer than the nearest the
+picture may come (the "max pop-out" limit), `stereo_screen_text_front` metres nearer still. Nothing the auto depth holds
+(the characters) comes in front of it; near scenery is not held by the auto depth and can (and with "Auto depth" off
+nothing is held). F8 shows where the text is now (on an 8 m screen at 5.2 m with 0.1 % pop-out and the default 0.3 m:
+about 4.3 m). "on the floating panel" puts it on the 3D view's panel instead (View > Panels: distance, size, height,
+tilt; it needs "Game menus and subtitles on a floating panel" on), and "in the picture" is the old way (the same in both
+eyes, on the screen's surface). Blitzball's scoreboard and radar ("Scoreboard and radar on the panel") go with the text.
+The VR hands are drawn over the text. Cost: one more full-size copy, a clear and the text's copy per frame with text
+(about 0.1-0.3 ms on an RTX 3080 Ti), only while the 3D cinema screen is up.
 
 Depth: the far background never lies wider apart on the screen than your eyes (with "Auto depth" off too, since the cinema
 grab), so on a big screen that limit, not the slider, sets the depth (with the game's usual camera about 0.6 on a 2.5 m

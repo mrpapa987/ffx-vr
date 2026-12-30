@@ -396,7 +396,8 @@ Other controllers on SteamVR get SteamVR's own remapping of the Quest layout.
 - **Menus, dialogue, the battle command window**: on a panel in front of you.
 - **2D screens and movies**: a large flat virtual screen.
 - **Blitzball**: a large **stereo 3D screen** showing the game's own camera, with automatic
-  depth. "everywhere" in F8 > Movies > 3D cinema screen uses this screen for the whole game.
+  depth. "everywhere" in F8 > Movies > 3D cinema screen uses this screen for the whole game. On it,
+  subtitles and menus sit a little in front of the picture ("Cinema text" in F8 > View or Movies).
 
 ---
 

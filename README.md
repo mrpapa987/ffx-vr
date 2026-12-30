@@ -227,7 +227,8 @@ DLLs.
 - **3D cinema screen** (the game's own camera on the big screen, in 3D, as in blitzball; handy in cutscenes): **right
   grip + left stick click**, or **Delete**; the same again goes back to your view. On it, hold a grip and push that hand's
   stick up / down to move the screen farther / nearer, or hold both grips and move your hands apart / together to make it
-  bigger / smaller; your hands show in front of it. Its depth (up to 6) is in F8 > View, next to its switch.
+  bigger / smaller; your hands show in front of it. Its depth (up to 6) is in F8 > View, next to its switch, and so is
+  "Cinema text": subtitles and menus sit on the screen a little in front of the picture (or on the floating panel).
 - **Reset the view** (third person, diorama): **left grip + left stick click**.
 - **In battle, look through the next party member**: **left grip + right stick click**, or **Insert**.
 - **Turn**: right stick, smooth (the speed is in F8 > Controls > Turning); there is no snap turn.
