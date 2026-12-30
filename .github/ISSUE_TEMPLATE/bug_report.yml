@@ -24,7 +24,7 @@ body:
     id: fahrenheit
     attributes:
       label: Fahrenheit version
-      description: '`Check setup.cmd` (and `tools\install-mod.ps1`) prints it, e.g. "1.0.0 (4892fc6, official release)". FFX VR 0.2.0 and later need Fahrenheit 1.0.0 or a later 1.0.x.'
+      description: '`Check setup.cmd` (and `tools\install-mod.ps1`) prints it, e.g. "1.1.0 (c649d29, official release)". FFX VR 0.2.0 and later need Fahrenheit 1.0.x or 1.1.x (1.1.0 recommended).'
     validations:
       required: true
   - type: dropdown

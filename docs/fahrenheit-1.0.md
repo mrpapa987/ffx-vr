@@ -18,6 +18,43 @@ and the questions in "Questions for upstream". The decisions and their reasons: 
 **Decided: no more releases for the alphas.** 0.2.x needs Fahrenheit 1.0.x. 0.1.0-alpha.2 is the last release for
 1.0.0-alpha12.
 
+## Fahrenheit 1.1.0 (FFX VR 0.3.0-alpha.1)
+
+Fahrenheit 1.1.0 (tag `v1.1.0`, commit c649d29, 22 Dec 2026: 15 commits after 1.0.0) is the recommended release from
+FFX VR 0.3.0-alpha.1 on; 1.0.x still works. Decided by the owner on 30 Dec 2026 after a week of play on 1.1.0 with no
+Fahrenheit problem. The assessment is kept outside the repository; the facts it rests on:
+
+- [x] **Built against 1.0.0, runs on both.** `ffxvr.csproj` stays `Fahrenheit.Sdk/1.0.0` (`$FfxvrFhSdkVersion`). Nothing
+      FFX VR calls was removed, renamed or re-signed in 1.1.0 (its only binary break, `FhModContext.Modules` becoming an
+      `IReadOnlyList`, is not used by us). The manifest has no Fahrenheit-version field and the assembly is not
+      strong-named, so the 1.0.0 reference binds to the loaded 1.1.0 `fh`. A build against 1.1.0 would not load into
+      1.0.x, so the SDK moves only when a 1.1-only API is needed (the F7 page below).
+- [x] **The tools** (`tools/paths.ps1`): `$FfxvrFhVersion` 1.1.0 / `$FfxvrFhCommit` c649d29 (the zip and page the docs
+      name, `fahrenheit_release_windows_v1.1.0.zip`), `$FfxvrFhTested` (v1.0.0 and v1.1.0), `Get-FfxvrFhVerdict` (1.0.x
+      and 1.1.x pass, 1.2 and later untested). On a 1.0.x, `Install.cmd` and `Check setup.cmd` say 1.1.0 is recommended,
+      with the update steps. `tests/pins.py` and `tools/selftest-paths.ps1` run the case table.
+- [x] **.NET and Visual C++.** 1.1.0 still builds for `net11.0` and its `guide-install.md` asks the same (.NET 11 and the
+      Visual C++ Redistributable, x86 and x64). Its mod manager's Visual C++ check went down to 19.52.**37025** (#462);
+      our `$FfxvrVcMin` stays 14.52.37029, which satisfies both releases.
+- [x] **#457, `_NO_DEBUG_HEAP=1`.** Stage 0 now starts the game without the Windows debug heap (the "Deferred" item
+      below is done upstream).
+- [x] **#444, the path normalisation hooks are gone** (`ClusterManager::loadPCluster`, `getPClusterByName`,
+      `fiosUnifyFilename`). The HD cluster cache (`hd_cache.cs`) and our `loadPCluster` detour now see the game's own raw
+      paths and its own normaliser. Verified on the owner's PC on 1.1.0: the `HDC:` lines classify the paths correctly.
+      The comments in `hd_cache.cs`, `load_diag.cs` and `hook_guard.cs` still describe 1.0.0's chaining (no logic change
+      needed; a comment pass can follow).
+- [x] **#467, F7 pauses the game** (the main loop is skipped while the F7 screen is open; FMV, voice and SFX are paused
+      and resumed). The player docs say so. F7 in the headset stays untested.
+- [x] **#462, the mod manager** truncates `mods\loadorder` when it writes it (no stray tail lines, the kind our setup check
+      FAILs) and keeps its `imgui.ini` in `state\global\fhmodmgr.ini` (not our folder).
+- [x] **#468, crash-file names** start with the year (`yyyyMMdd_HHmmss`); our tools take crash logs by time, not name.
+- [x] **New runtime hook `LocalizationManager::Initialize` (FFX.exe+0x2DB090, #466)**: not one of our patch places or hook
+      targets (`docs/native-patches.md`).
+- [x] **The release page** also has a Linux zip: the docs name the Windows one.
+- Not used by us: `FhLangId` renames, `FhShiftJisTables` -> `FhLanguage`, the generic `FhSettingEnumChoice<T>` /
+  `FhSettingDynamicChoice<T>` (#456: the old ones are gone), `FhRegistry<T>` (#471), the FMOD structs (#470), the
+  `FhGui.FONT_*` properties (#472), `.rdata` fixes for Last Mission (#474), GOG v1 listed as supported (#459, docs).
+
 ## The build
 
 - [x] `src/managed/ffxvr.csproj`: `Sdk="Fahrenheit.Sdk/1.0.0"`, version 0.2.0-alpha.1 (Phase 1).
@@ -391,7 +428,9 @@ Not part of the move. Each waits for a reason given here.
 - **An F7 settings page for FFX VR** (Fahrenheit's settings API, `FhSettingProvider`), and F7 placed on the virtual
   screen in the headset. In 1.0.0 a mod cannot write its own setting values (the setter is internal) and cannot see
   when the F7 screen is open (its open / close events are internal); the choice types changed on upstream's main right
-  after 1.0.0 (#456). Until then F8 stays the one place for our settings.
+  after 1.0.0 (#456). 1.1.0 ships the new choice types (so a page would build against 1.1 and need it), but the setter
+  and the events are still internal, and F7 now pauses the game (#467), which makes it less useful for tuning VR
+  comfort while playing. Until then F8 stays the one place for our settings.
 - **Removing `fh_dpi_fix`** (the ini key and its Developer row). It does nothing on 1.0: Fahrenheit turns ImGui's DPI
   scaling off itself (#376).
 - **Replacing the two guarded reads that can really fault, then dropping all six `__try` blocks.** `guarded_read_xy` and
@@ -406,9 +445,9 @@ Not part of the move. Each waits for a reason given here.
   the own hand packs and the FMV depth: done in 0.2.0-alpha.2 (above, the state folder). Still to do: later sections of
   the state file for data that is not a setting (the VR menu panel's place, calibrations), once a reason comes; the file's `[settings]` header leaves room for them. A few pre-play
   choices may move to an F7 page once mods can set and save values there (the F7 item above).
-- **`_NO_DEBUG_HEAP=1` for the game.** Stage 0 starts the game as a debugger, which turns the Windows debug heap on.
-  Upstream fixed that on its main in #457, after 1.0.0; it arrives with the next 1.0.x. Not set by `run-ffx.ps1`
-  meanwhile, so the performance numbers stay comparable. It is not expected to change FFX-60fps's startup crash with its
+- ~~**`_NO_DEBUG_HEAP=1` for the game.**~~ Done upstream in 1.1.0 (#457: stage 0 sets it). On 1.0.x stage 0 starts the
+  game as a debugger, which turns the Windows debug heap on; `run-ffx.ps1` does not set it there, so the performance
+  numbers stay comparable, and 1.1.0 is the recommended fix. It is not expected to change FFX-60fps's startup crash with its
   CFG-MENU row on (the debug heap only adds the first, handled fault): `CFG-MENU=0` is the fix there (`docs/setup.md`,
   "Frame rate: the FFX-60fps mod").
 - ~~**A standalone mod zip for Fahrenheit's mod manager.**~~ Done in 0.2.0-alpha.1: `ffxvr.zip` (above).
@@ -443,13 +482,12 @@ To ask in Fahrenheit's #mod-help (its error-reporting guide prefers that to GitH
      button) to **open** it: in the headset the keyboard is out of reach;
    - will F7 be **limited to the main menu** (the TODO in `src/runtime/gui/settings.cs`)? Then in-game tuning stays in
      F8 for good;
-   - **when do the reworked choice settings ship** (#456, merged after 1.0.0)? We would build choices only against a
-     release that has them;
+   - ~~**when do the reworked choice settings ship** (#456, merged after 1.0.0)?~~ In 1.1.0;
    - may **tools read and write a module's global state file while the game is closed**, and are its **location**
      (`state\global\<mod id>\<module type>`) and "format chosen by the mod" **stable** across 1.x? Our setup check and
      logging script read and edit ours (with the game closed; reading only while it runs).
 5. **The Visual C++ check in the mod manager** compares major, minor and build one by one, so a later 14.60 with a
-   build number below 37029 would be reported as too old. (We compare them as one version.)
+   build number below 37029 (37025 in 1.1.0) would be reported as too old. (We compare them as one version.)
 6. **A mod's own log and config paths.** `FhModulePaths` and `FhFinder.Logs` are internal: is there a public way for a
    mod to put its own files into `logs\<session>\` and `config\`? (0.2.0-alpha.1 finds the session folder itself: the
    newest `logs\yyyyMMdd_HHmmss` holding its module log, named between the process's start and now. A public property would replace

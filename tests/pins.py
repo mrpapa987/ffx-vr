@@ -1042,7 +1042,7 @@ need = {
                                 'It must be a full path: a drive letter first'],
     'README.md': ['**Updating from FFX VR 0.1.0-alpha.2 or older', '**F7 and F8.**', "**Fahrenheit's mod manager**", '**Crash logs.**',
                   'your Windows user name', 'only\nprivately', 'x86 (32-bit) is required', 'Microsoft.VCRedist.2015+.x86'],
-    'docs/tester-checklist.md': ['## New in 0.2.0: Fahrenheit 1.0.0', "**Fahrenheit's crash logs.**", 'One can appear without a crash',
+    'docs/tester-checklist.md': ['## Fahrenheit: 1.1.0 recommended, 1.0.x still works', "**Fahrenheit's crash logs.**", 'One can appear without a crash',
                                  'They contain your Windows user name', 'Do not attach a `.dmp` to a public issue', '**F7**'],
     'docs/setup.md': ['## Fahrenheit 1.0.0: what the tools expect', '### History', 'FFXVR_FH_DIR', 'Late insertion', '0xC0000409',
                       '`SpecialK32.dll`', '`Get-FfxvrLoadOrder`'],
@@ -1056,7 +1056,7 @@ check('the docs have the update steps, F7 / F8, the mod manager note and the cra
 # says to delete only fahrenheit\bin, names the new zip, then Install.cmd, Check setup.cmd, Play.cmd, and that the
 # player's saves and settings are kept.
 blocks = {'packaging/README-zip.md': '### Updating from an older Fahrenheit', 'README.md': '**Updating from FFX VR 0.1.0-alpha.2 or older',
-          'docs/tester-checklist.md': '## New in 0.2.0: Fahrenheit 1.0.0', 'CHANGELOG.md': '**Updating from 0.1.0-alpha.2 or older:**'}
+          'docs/tester-checklist.md': '## Fahrenheit: 1.1.0 recommended, 1.0.x still works', 'CHANGELOG.md': '**Updating from 0.1.0-alpha.2 or older:**'}
 bad = []
 for rel, anchor in blocks.items():
     t = read(rel)

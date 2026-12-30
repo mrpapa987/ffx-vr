@@ -43,7 +43,7 @@ building anything:
                                 draws generic-glove: VR hands are on by default since 0.1.0-alpha.1
       (and, as its own asset, dist/ffxvr.zip: mod/ffxvr/ alone under ffxvr/, for Fahrenheit's mod manager; below)
       tools/
-        install-mod.ps1         from packaging/: checks Fahrenheit (1.0.x), .NET 11 and the Visual C++
+        install-mod.ps1         from packaging/: checks Fahrenheit (1.0.x or 1.1.x), .NET 11 and the Visual C++
                                 Redistributable (x86 and x64), the 32-bit OpenXR runtime and FFX-60fps; offers
                                 to install a missing .NET or Visual C++ part with winget (it asks first);
                                 installs nothing without Fahrenheit or the x86 parts unless -Force, never
@@ -188,9 +188,9 @@ README sends players to them). The README puts the HD texture pack last, as an o
 "later" step: most players won't start with it.
 
 Fahrenheit for zip players: players download the official release zip
-(`fahrenheit_release_windows_v1.0.0.zip`) from the Fahrenheit releases page and
+(`fahrenheit_release_windows_v1.1.0.zip`, the Windows one) from the Fahrenheit releases page and
 extract it into `<game>\fahrenheit\` (README-zip section 2); nobody has to build Fahrenheit. The
-README names the tested release and commit from `tools/paths.ps1` (`{FAHRENHEIT_RELEASE}`,
+README names the recommended (tested) release and commit from `tools/paths.ps1` (`{FAHRENHEIT_RELEASE}`,
 `{FAHRENHEIT_COMMIT}`; its zip name is `fahrenheit_release_windows_{FAHRENHEIT_RELEASE}.zip`, which
 `tests/pins.py` checks), and `install-mod.ps1` shows the version it finds. Bundling a Fahrenheit
 build would still be allowed for the LGPL code but not for its assets folder (section 2).
@@ -210,7 +210,7 @@ bulk dumps).
 | Component | Licence | In the zip? | Obligation |
 |---|---|---|---|
 | Fahrenheit (framework we run in; `Fahrenheit.Core` etc.) | LGPL-3.0-or-later; its `assets` folder is NOT free (forks of Fahrenheit only) | **No** - users install Fahrenheit themselves | Our module links against it as a "work that uses the library": we may use any licence; must not bundle their assets; credit + link. Do not redistribute a Fahrenheit build (the assets clause makes a bundled copy questionable). |
-| Fahrenheit SDK (`Fahrenheit.Sdk`, the build-time package, from nuget.org; version = `$FfxvrFhVersion` in `tools/paths.ps1`) | part of Fahrenheit | No | none beyond the above |
+| Fahrenheit SDK (`Fahrenheit.Sdk`, the build-time package, from nuget.org; version = `$FfxvrFhSdkVersion` in `tools/paths.ps1`, 1.0.0) | part of Fahrenheit | No | none beyond the above |
 | OpenXR loader + headers (Khronos, NuGet `OpenXR.Loader` / `OpenXR.Headers`) | Apache-2.0 | **Yes** (`openxr_loader.dll`) | ship the Apache-2.0 text and the package's NOTICE in THIRD-PARTY-NOTICES; state that the DLL is unmodified |
 | Dear ImGui / Hexa.NET.ImGui | MIT | No - we call Fahrenheit's copy | credit only |
 | Direct3D 11, DXGI, D3DCompiler, XInput, PSAPI | Windows system libraries | No | none |
@@ -243,15 +243,17 @@ mod contains no game assets and that the game must be bought.
 launcher and mod manager):** the checklist of the move is [docs/fahrenheit-1.0.md](fahrenheit-1.0.md); what the tools
 expect is in [docs/setup.md](setup.md), "Fahrenheit 1.0.0: what the tools expect".
 
-Built and tested against the official Fahrenheit release **v1.0.0** (commit 4892fc6;
-the version and commit live in `tools/paths.ps1`, `ffxvr.csproj`'s SDK version must equal it,
-build-mod checks). 0.2.x needs Fahrenheit 1.0.x: upstream says its hotfix releases (1.0.N) stay compatible, so the
-tools accept any 1.0.x and name the tested one. There are no more releases for the alphas of Fahrenheit:
+Built against `Fahrenheit.Sdk` **1.0.0** (`$FfxvrFhSdkVersion` in `tools/paths.ps1`; `ffxvr.csproj`'s SDK version must
+equal it, build-mod and package-release check), and tested on the official releases **v1.1.0** (commit c649d29, the
+recommended one: `$FfxvrFhVersion`, `$FfxvrFhCommit`) and **v1.0.0** (commit 4892fc6); both are in `$FfxvrFhTested`.
+0.2.x and 0.3.x need Fahrenheit 1.0.x or 1.1.x: upstream says its hotfix releases stay compatible, and a mod built
+against 1.0.0 loads into 1.1.x (not the other way round), so the tools accept any 1.0.x or 1.1.x and name the
+recommended one (0.3.0-alpha.1, 30 Dec 2026: `docs/fahrenheit-1.0.md`, "Fahrenheit 1.1.0"). There are no more releases for the alphas of Fahrenheit:
 FFX VR 0.1.0-alpha.2 was the last for 1.0.0-alpha12. The SDK and the `fahrenheit` package come from nuget.org only
 (`src/managed/nuget.config`, into `_ext/nuget`), and build-mod logs where each came from. Our
 module's own switch for Fahrenheit's ImGui DPI font scaling (FH-1, design-notes "Fahrenheit port") does nothing on
 1.0, which turns that scaling off itself; removing it is on the deferred list. Options, then and now:
-1. Build against an official release and state its version: done (1.0.0).
+1. Build against an official release and state its version: done (built against 1.0.0, 1.1.0 recommended).
 2. Pin a main commit and have users build Fahrenheit (`tools/build-fahrenheit-full.ps1`): now only
    the route for trying unreleased Fahrenheit code.
 3. Not an option: bundling our own Fahrenheit build (assets clause above).

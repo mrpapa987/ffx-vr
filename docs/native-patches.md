@@ -5,7 +5,8 @@ Fahrenheit's hook API (about 25 game functions, 14 Direct3D 11 context functions
 (29 places written) are made by FFX VR's native DLL (`ffxvr_native.dll`) itself: small code patches in `FFX.exe`, three
 import slots, five Direct3D 11 vtable slots and, for developers only, one ntdll entry. This page is for other mod authors
 and for anyone tracking down a conflict. Checked against the code in December 2026 (FFX VR 0.2.0-alpha.2, Fahrenheit
-1.0.0); `docs/exe-analysis.md` has the background on each address.
+1.0.0; the patches are the same in 0.3.0-alpha.1, and Fahrenheit 1.1.0's changes are below); `docs/exe-analysis.md` has
+the background on each address.
 
 **Conventions.** Addresses are `FFX.exe` virtual addresses at its preferred base 0x400000 (Fahrenheit's `FhUtil` offset
 is the address minus 0x400000); the game is loaded elsewhere, and every address and absolute operand is rebased at run
@@ -74,6 +75,13 @@ from the swapchain's vtable). It also subclasses the game window. All of them ar
 none is one of the 29 places above, and Fahrenheit does not hook XInput, the Direct3D 11 context or device vtables,
 ntdll or `Sleep`. The nearest contact: the input update 0x62E340, whose call #1 and #3 redirect, calls Fahrenheit's
 hooked 0x625770, which therefore runs inside our stub.
+
+**Fahrenheit 1.1.0** (the recommended release from FFX VR 0.3.0-alpha.1 on) changes that list, and still touches none of
+the 29 places: its file loader no longer hooks the path functions `ClusterManager::loadPCluster` 0x69B940,
+`getPClusterByName` 0x69B4B0 and `fiosUnifyFilename` 0x679820 (#444), so FFX VR's own `loadPCluster` detour is the only
+hook there; it adds `LocalizationManager::Initialize` 0x6DB090 (#466); and while its F7 screen is open its Sg_MainLoop
+hook skips the game's main loop and it calls the game's FMV pause toggle 0x6DA4B0 and the voice and SFX pause functions
+0x67A750 / 0x67A380 (called, not hooked; #467).
 
 One difference from a Fahrenheit hook: a call-site patch (#1, #2, #7-#11, #16-#18) calls the callee's address itself,
 so it runs outside any Fahrenheit hook another mod puts on that callee, whatever the load order. A Fahrenheit hook on

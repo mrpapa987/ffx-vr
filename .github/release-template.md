@@ -9,14 +9,17 @@ double-click `Install.cmd`, read what it says, then double-click `Play.cmd`. Som
 `Check setup.cmd` and send its output.
 SHA-256: `[paste from ffx-vr-X.Y.Z.zip.sha256]`
 
-**Coming from FFX VR 0.2.0-alpha.1?** Close the game, extract `ffx-vr-X.Y.Z.zip` and double-click its `Install.cmd`;
-Fahrenheit 1.0.0 stays as it is. At the first start your own hand packs and 3D movie data move into
-`<game folder>\fahrenheit\state\global\ffxvr\` by themselves (copy that folder to keep your settings, hands and 3D
-movie data).
+**Coming from FFX VR 0.2.0-alpha.2 or 0.2.0-alpha.1?** Close the game, extract `ffx-vr-X.Y.Z.zip` and double-click its
+`Install.cmd`; your Fahrenheit 1.0.0 keeps working. **Fahrenheit 1.1.0 is recommended (optional):** close the game;
+delete the folder `<game folder>\fahrenheit\bin` (only `bin`); extract `fahrenheit_release_windows_v1.1.0.zip` into
+`<game folder>\fahrenheit\`; then `Install.cmd` again, `Check setup.cmd` and `Play.cmd`. Your saves, settings and mods
+are kept. (From 0.2.0-alpha.1: at the first start your own hand packs and 3D movie data move into
+`<game folder>\fahrenheit\state\global\ffxvr\` by themselves; copy that folder to keep your settings, hands and 3D
+movie data.)
 
 **Coming from FFX VR 0.1.0-alpha.2 or older?** Update Fahrenheit too, both together (FFX VR 0.1 does not work on
-Fahrenheit 1.0, nor 0.2 on the old Fahrenheit): close the game; delete the folder `<game folder>\fahrenheit\bin` (only
-`bin`); extract `fahrenheit_release_windows_v1.0.0.zip` into `<game folder>\fahrenheit\`; extract `ffx-vr-X.Y.Z.zip`
+Fahrenheit 1.x, nor 0.2 and later on the old Fahrenheit): close the game; delete the folder `<game folder>\fahrenheit\bin` (only
+`bin`); extract `fahrenheit_release_windows_v1.1.0.zip` into `<game folder>\fahrenheit\`; extract `ffx-vr-X.Y.Z.zip`
 and double-click its `Install.cmd` (it offers the .NET 11 runtime and the Visual C++ Redistributable, asking first);
 then `Check setup.cmd` and `Play.cmd`. Your saves, settings and other mods are kept; the settings move by themselves at
 the first start.
@@ -28,8 +31,8 @@ version, the OpenXR runtime) and has none of the tools: download `ffx-vr-X.Y.Z.z
 SHA-256: `[paste from ffxvr.zip.sha256]`
 
 **Requires:** FINAL FANTASY X/X-2 HD Remaster (Steam, current patch) · Fahrenheit
-[1.0.0](https://github.com/fahrenheit-crew/fahrenheit/releases/tag/v1.0.0) (the official release zip,
-`fahrenheit_release_windows_v1.0.0.zip`; a later 1.0.x also works) ·
+[1.1.0](https://github.com/fahrenheit-crew/fahrenheit/releases/tag/v1.1.0) (the official release zip for Windows,
+`fahrenheit_release_windows_v1.1.0.zip`; 1.0.x also works) ·
 .NET 11 runtime and Visual C++ Redistributable 14.52.37029 or later (x86 required, x64 recommended; `Install.cmd`
 offers to install what is missing) · Quest 3 + Virtual Desktop (VDXR), 90 Hz, SSW Disabled · game V-Sync off (on an
 RTX 3080 Ti class GPU: the game at 2560x1440) ·
@@ -41,7 +44,8 @@ developer's setup. SteamVR: experimental (the Steam Frame confirmed by a tester;
 
 **Tested on one setup only:** Quest 3, Virtual Desktop (VDXR), RTX 3080 Ti.
 
-**F7 / F8:** F7 opens Fahrenheit's own settings (FFX-60fps uses F7 too); F8 is FFX VR's menu and the one place for its
+**F7 / F8:** F7 opens Fahrenheit's own settings (FFX-60fps uses F7 too; on Fahrenheit 1.1.0 the game pauses while it
+is open); F8 is FFX VR's menu and the one place for its
 settings (kept in Fahrenheit's state folder since 0.2.0-alpha.1: the first start moves an old `ffxvr.ini` there).
 
 **HD texture pack caution:** the Re-Remastered pack is optional and caused performance problems on the developer's

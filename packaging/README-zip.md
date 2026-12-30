@@ -17,9 +17,10 @@ Tested on one setup only: Windows 11, an RTX 3080 Ti, and a **Quest 3 over Virtu
    press OK: then Windows does not warn about each file you extracted. Then **extract** it (right-click > *Extract All*)
    **anywhere outside the game folder**, e.g. into `Documents`. Not as administrator, and not into a folder whose name
    has `[` or `]` in it.
-2. Install **Fahrenheit 1.0.0** (section 2) first. **You had FFX VR 0.1.0-alpha.2 or older? Then Fahrenheit must be
-   updated too**: section 2, "Updating from an older Fahrenheit", has the steps. Your saves, settings and other mods are
-   kept. FFX-60fps is optional (section 3).
+2. Install **Fahrenheit 1.1.0** (section 2) first; a Fahrenheit 1.0.x you already have works too (updating it to 1.1.0
+   is optional). **You had FFX VR 0.1.0-alpha.2 or older? Then Fahrenheit must be updated too**: section 2, "Updating
+   from an older Fahrenheit", has the steps. Your saves, settings and other mods are kept. FFX-60fps is optional
+   (section 3).
 3. Open the extracted `ffx-vr-{VERSION}` folder and **double-click `Install.cmd`**. **Read what it says.** It checks what
    Fahrenheit needs on the PC (section 1: the .NET 11 runtime and the Visual C++ Redistributable). If something is
    missing it lists it, says where it comes from, and asks "Install them now? [y/N]": `y` installs it from Microsoft
@@ -92,7 +93,7 @@ whose name has no `[` or `]` in it: Windows PowerShell may not run scripts from 
 | **A Quest headset and [Virtual Desktop](https://www.vrdesktop.net/)** | Virtual Desktop on the headset, and the **Virtual Desktop Streamer** on the PC. |
 | **VDXR as the OpenXR runtime** | In the Streamer app on the PC, choose **VDXR** as the OpenXR runtime. That (a Quest + Virtual Desktop) is the tested setup. **SteamVR** is experimental: the mod has Steam Frame and Valve Index controller bindings; the Steam Frame has been confirmed working by a tester, the Valve Index is untested (testers welcome; section 5, Controls). |
 | **.NET 11 runtime**, x86 (32-bit) and x64 | **The x86 one is required**: the game is 32-bit, even on 64-bit Windows. The x64 one is recommended: only Fahrenheit's own launcher and mod manager need it. **`Install.cmd` offers to install what is missing**: it shows what it would install, from where (Microsoft, through winget) and the commands, and installs only if you answer `y` (Windows may then show a UAC prompt). Or yourself, in a terminal: `winget install --id Microsoft.DotNet.Runtime.11 --architecture x86 -e --source winget` (and the same with `x64`), or from Microsoft's [.NET 11 download page](https://dotnet.microsoft.com/download/dotnet/11.0): ".NET Runtime", Windows x86 and x64. |
-| **Visual C++ Redistributable**, x86 (32-bit) and x64, version 14.52.37029 or later | Fahrenheit 1.0 needs a recent one; an older one already on the PC is not enough. The x86 one is required, the x64 one recommended, as for .NET. `Install.cmd` offers it in the same question. Or yourself: `winget install --id Microsoft.VCRedist.2015+.x86 -e --source winget` (and `Microsoft.VCRedist.2015+.x64`), or from Microsoft's [latest supported Visual C++ Redistributable](https://learn.microsoft.com/en-us/cpp/windows/latest-supported-vc-redist) page. |
+| **Visual C++ Redistributable**, x86 (32-bit) and x64, version 14.52.37029 or later | Fahrenheit needs a recent one; an older one already on the PC is not enough. The x86 one is required, the x64 one recommended, as for .NET. `Install.cmd` offers it in the same question. Or yourself: `winget install --id Microsoft.VCRedist.2015+.x86 -e --source winget` (and `Microsoft.VCRedist.2015+.x64`), or from Microsoft's [latest supported Visual C++ Redistributable](https://learn.microsoft.com/en-us/cpp/windows/latest-supported-vc-redist) page. |
 | **Fahrenheit** {FAHRENHEIT_RELEASE}, the mod loader | See section 2. |
 | **FFX-60fps** (recommended) | See section 3. |
 | **A GPU that renders the game twice per frame** | Tested on an RTX 3080 Ti only. `tools\game-settings.ps1 -Profile vr` (section 6) makes it much lighter. |
@@ -105,15 +106,16 @@ Not needed, and not recommended on that class of hardware: the Re-Remastered HD 
 
 FFX VR runs inside [Fahrenheit](https://github.com/fahrenheit-crew/fahrenheit), a separate
 project that isn't included in this zip. It installs into `<game folder>\fahrenheit\`. This
-build needs Fahrenheit **1.0.0** or a later 1.0.x. It was tested with release **{FAHRENHEIT_RELEASE}**
-(commit `{FAHRENHEIT_COMMIT}`). The older alpha releases do not work with it: `Install.cmd` and `Check setup.cmd` say so
-when they find one.
+build needs Fahrenheit **1.0.x or 1.1.x**; release **{FAHRENHEIT_RELEASE}** (commit `{FAHRENHEIT_COMMIT}`) is the
+recommended one. It was tested with {FAHRENHEIT_RELEASE} and with v1.0.0. The older alpha releases do not work with it:
+`Install.cmd` and `Check setup.cmd` say so when they find one. On a 1.0.x they say that {FAHRENHEIT_RELEASE} is
+recommended, and how to update (optional).
 
 ### A new install
 
 1. Download `fahrenheit_release_windows_{FAHRENHEIT_RELEASE}.zip` from the
    [Fahrenheit releases page](https://github.com/fahrenheit-crew/fahrenheit/releases/tag/{FAHRENHEIT_RELEASE})
-   (under *Assets*).
+   (under *Assets*). It is the Windows zip; the Linux zip next to it is not for this.
 2. Extract the zip so that its `bin` folder becomes `<game folder>\fahrenheit\bin`. Watch out:
    Explorer's *Extract All* suggests a new folder named after the zip
    (`...\fahrenheit\fahrenheit_release_windows_{FAHRENHEIT_RELEASE}\bin`), so remove that last part of the
@@ -121,20 +123,19 @@ when they find one.
 
 ### Updating from an older Fahrenheit
 
-FFX VR 0.1.0-alpha.2 and older ran on Fahrenheit 1.0.0-alpha12. From 0.2.0 on, FFX VR needs Fahrenheit 1.0.0: update
-both together (FFX VR 0.1 does not work on Fahrenheit 1.0, nor FFX VR 0.2 on the old Fahrenheit). Your saves, your
-settings and your other mods are kept: they are in the folders next to `bin` (`saves`, `state`, `config`, `mods`), which
-you leave alone.
+From Fahrenheit 1.0.x (FFX VR 0.2) the update is optional. From 1.0.0-alpha12 (FFX VR 0.1.0-alpha.2 and older) it is
+needed, together with FFX VR. Your saves, settings and other mods are kept (in `saves`, `state`, `config`, `mods`
+next to `bin`).
 
 1. Close the game. Delete the folder `<game folder>\fahrenheit\bin`. Only `bin`.
 2. Download `fahrenheit_release_windows_{FAHRENHEIT_RELEASE}.zip` and extract it into `<game folder>\fahrenheit\`
    (steps 1 and 2 above), so that its `bin` folder becomes `<game folder>\fahrenheit\bin`.
-3. Extract this zip and double-click its `Install.cmd`. It offers to install what Fahrenheit 1.0 newly needs (section 1:
-   the .NET 11 runtime and the Visual C++ Redistributable; it asks first).
+3. Extract this zip and double-click its `Install.cmd`. It offers to install what Fahrenheit needs (section 1: the
+   .NET 11 runtime and the Visual C++ Redistributable; it asks first).
 4. Double-click `Check setup.cmd`: no FAIL lines.
 5. Double-click `Play.cmd`.
 
-Your settings move by themselves at the first start: from `mods\ffxvr\ffxvr.ini` into Fahrenheit's state folder (the
+Coming from FFX VR 0.1, your settings move by themselves at the first start: from `mods\ffxvr\ffxvr.ini` into Fahrenheit's state folder (the
 old file is renamed `ffxvr.ini.migrated`; section 4, "Where your settings are"). F8 is still where you change them.
 
 ### Right and wrong
@@ -160,7 +161,7 @@ there, show the Fahrenheit version they found, and name these mistakes.
 
 ### Fahrenheit's mod manager
 
-Fahrenheit 1.0 has its own launcher, `fhstart.exe`, which opens its mod manager. You do not need either for FFX VR:
+Fahrenheit 1.x has its own launcher, `fhstart.exe`, which opens its mod manager. You do not need either for FFX VR:
 `Install.cmd` installs the mod and `Play.cmd` starts the game. `Play.cmd` starts it exactly as the manager's Play does
 (Fahrenheit's stage 0, `fhstage0.exe`, from `fahrenheit\bin` with the game's full path) and adds the log collection. The
 manager's Play works too, and FFX VR loads the same way, but then the logs are not collected and zipped for you. If you
@@ -181,7 +182,7 @@ use the manager:
 
 ### Fahrenheit in another folder
 
-Fahrenheit 1.0 can also live in a folder of its own, outside the game folder. `<game folder>\fahrenheit\` is the only
+Fahrenheit 1.x can also live in a folder of its own, outside the game folder. `<game folder>\fahrenheit\` is the only
 place FFX VR is tested with. To use another, tell the tools where it is: create `tools\paths.local.ps1` containing the
 line `$FfxvrFhOverride = 'D:\Games\Fahrenheit'` (the folder that has `bin` in it), or set `FFXVR_FH_DIR` for one
 window. It must be a full path: a drive letter first (`D:\...`), or a network share (`\\server\share\...`). Every tool
@@ -366,8 +367,8 @@ Leave these alone, they belong to Virtual Desktop: **both stick clicks together*
 double tap of the left menu button** (its menu).
 
 **F7 and F8.** **F8** is FFX VR's menu. **F7** opens Fahrenheit's own settings screen (new in Fahrenheit 1.0); FFX VR's
-settings are not in it. FFX-60fps uses F7 for its own menu too. Fahrenheit's F7 screen is untested in the headset: use
-it on the monitor.
+settings are not in it. FFX-60fps uses F7 for its own menu too. With Fahrenheit 1.1.0 the game pauses while the F7
+screen is open. Fahrenheit's F7 screen is untested in the headset: use it on the monitor.
 
 **SteamVR controllers (experimental: the Steam Frame confirmed working by a tester; the Valve Index untested, testers welcome).** On a Steam Frame or Valve Index controllers the
 Quest buttons above are here:

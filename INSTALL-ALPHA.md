@@ -35,7 +35,7 @@ over Virtual Desktop (VDXR)**. Anything else is untested.
 | vcpkg integration | Only for building Fahrenheit from source (step 4, optional) | After the Build Tools install, run once in a *Developer* prompt: `vcpkg integrate install` |
 | .NET 11 SDK | Building the mod | `winget install Microsoft.DotNet.SDK.11` |
 | .NET 11 runtime, **x86** (and x64) | Running the mod (it's 32-bit, like the game). The x64 one only for Fahrenheit's own launcher and mod manager | `winget install Microsoft.DotNet.Runtime.11 --architecture x86` (and the same with `x64`) |
-| Visual C++ Redistributable 14.52.37029 or later, **x86** (and x64) | Fahrenheit 1.0 needs it to start. The x64 one only for its launcher and mod manager | `winget install Microsoft.VCRedist.2015+.x86` (and `Microsoft.VCRedist.2015+.x64`) |
+| Visual C++ Redistributable 14.52.37029 or later, **x86** (and x64) | Fahrenheit needs it to start (1.1.0's own check asks for 37025; ours, 37029, covers 1.0.0 and 1.1.0). The x64 one only for its launcher and mod manager | `winget install Microsoft.VCRedist.2015+.x86` (and `Microsoft.VCRedist.2015+.x64`) |
 | 7-Zip | Only if you install a texture pack (optional, and not recommended without hardware stronger than an RTX 3080 Ti: step 7) | `winget install 7zip.7zip` |
 
 ---
@@ -85,11 +85,12 @@ The folder you give must contain `FFX.exe`.
 ## 4. Install Fahrenheit (the mod loader)
 
 FFX VR runs inside [Fahrenheit](https://github.com/fahrenheit-crew/fahrenheit). FFX VR 0.2.0 and later
-need Fahrenheit **1.0.0** (or a later 1.0.x) and are tested with the official release **v1.0.0**.
-The alpha releases of Fahrenheit do not work with them: the tools stop and say so.
+need Fahrenheit **1.0.x or 1.1.x**. FFX VR 0.3.0 is tested with the official releases **v1.1.0** (recommended) and
+**v1.0.0**, and is still built against `Fahrenheit.Sdk` 1.0.0, so that one build loads into both. The alpha releases of
+Fahrenheit do not work with it: the tools stop and say so.
 
-1. Download `fahrenheit_release_windows_v1.0.0.zip` from its
-   [releases page](https://github.com/fahrenheit-crew/fahrenheit/releases/tag/v1.0.0)
+1. Download `fahrenheit_release_windows_v1.1.0.zip` (the Windows one: a Linux zip sits next to it) from its
+   [releases page](https://github.com/fahrenheit-crew/fahrenheit/releases/tag/v1.1.0)
    (under *Assets*). There's no need to extract it.
 2. Install it:
    ```
@@ -97,14 +98,14 @@ The alpha releases of Fahrenheit do not work with them: the tools stop and say s
    ```
    It empties `<game>\fahrenheit\bin`, copies the release in (its launcher `fhstart.exe` and `legal\` too), makes
    sure `mods\loadorder` exists, and shows the version it installed, e.g.
-   `Fahrenheit 1.0.0 (4892fc6, official release)`. It never touches your Fahrenheit
-   config, saves or mods. That is also how to update an older Fahrenheit.
+   `Fahrenheit 1.1.0 (c649d29, official release)`. It never touches your Fahrenheit
+   config, saves or mods. That is also how to update an older Fahrenheit (1.0.0 to 1.1.0 is optional: both work).
 
 **Updating from FFX VR 0.1.0-alpha.2 or older (Fahrenheit 1.0.0-alpha12).** Update both together: FFX VR 0.1 does not
-work on Fahrenheit 1.0, nor FFX VR 0.2 on the old Fahrenheit. Your saves, settings and other mods are kept.
+work on Fahrenheit 1.x, nor FFX VR 0.2 and later on the old Fahrenheit. Your saves, settings and other mods are kept.
 
 - **From the release zip** (players): close the game; delete the folder `<game>\fahrenheit\bin` (only `bin`); extract
-  `fahrenheit_release_windows_v1.0.0.zip` into `<game>\fahrenheit\`, so that its `bin` folder becomes
+  `fahrenheit_release_windows_v1.1.0.zip` into `<game>\fahrenheit\`, so that its `bin` folder becomes
   `<game>\fahrenheit\bin`; extract the new FFX VR zip and double-click its `Install.cmd` (it offers to install the .NET 11
   runtime and the Visual C++ Redistributable, asking first); then `Check setup.cmd` (no FAIL lines) and `Play.cmd`.
 - **From source**: `install-fahrenheit.ps1 -Zip <path to the zip>` above does the `bin` part; install the .NET 11 SDK and
@@ -113,7 +114,7 @@ work on Fahrenheit 1.0, nor FFX VR 0.2 on the old Fahrenheit. Your saves, settin
 
 Your settings move by themselves at the first start (step 6).
 
-Fahrenheit 1.0 can also live in a folder of its own. The tools use `<game>\fahrenheit` unless you name another
+Fahrenheit 1.x can also live in a folder of its own. The tools use `<game>\fahrenheit` unless you name another
 folder: `$env:FFXVR_FH_DIR = 'D:\Games\Fahrenheit'`, or the line `$FfxvrFhOverride = 'D:\Games\Fahrenheit'` in
 `tools\paths.local.ps1`. It must be a full path (`D:\...` or `\\server\share\...`) to the folder with
 `bin\fhstage0.exe` in it; the tools stop if it is not.

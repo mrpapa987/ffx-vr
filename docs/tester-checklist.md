@@ -14,22 +14,38 @@ double-click the `.ps1` files (they open in Notepad). Every other command is run
 RTX 3080 Ti and needs a lot of disk space (about 18 GB for the Medium pack); with it installed we cannot tell its cost
 from the mod's.
 
-## New in 0.2.0: Fahrenheit 1.0.0 (read this if you tested an older build)
+## New in 0.3.0 (read this if you tested an older build)
 
-FFX VR 0.2.0 needs **Fahrenheit 1.0.0**. The Fahrenheit that FFX VR 0.1.0-alpha.2 and older ran on (1.0.0-alpha12)
-no longer works with it, and FFX VR 0.1 does not work on Fahrenheit 1.0: update both together (your saves, settings
-and other mods are kept; your settings move by themselves at the first start):
+What to try first; each item is in its section below, and the CHANGELOG has the details:
+
+- **The first battle** of a session starts without the short pause it used to have.
+- **The 3D cinema screen on demand** (right grip + left stick click, or Delete), its grab (a grip and its stick: nearer /
+  farther; both grips: bigger / smaller), your hands in front of it, and the game's text just in front of its picture
+  (section 3).
+- **F8 > View > First person**: with "follow the head", "Eye offset from the head" (lower it if you feel too tall) and
+  "Head smoothing". **F8 > View > Panels**: "Panel height (m)" and "tilt (deg)" for the floating panel (section 3).
+- **FFX-60fps's PERF-002**: `Install.cmd` now also offers `PERF-002=0` in `fps60.ini` (section 1).
+- **Fahrenheit 1.1.0** is recommended (below).
+
+## Fahrenheit: 1.1.0 recommended, 1.0.x still works (read this if you tested an older build)
+
+FFX VR 0.3.0 runs on **Fahrenheit 1.1.0** (recommended) and on 1.0.x. On a 1.0.x, `Install.cmd` and `Check setup.cmd`
+say that 1.1.0 is recommended: updating is optional.
+The Fahrenheit that FFX VR 0.1.0-alpha.2 and older ran on (1.0.0-alpha12) does not work with it, and FFX VR 0.1 does
+not work on Fahrenheit 1.x: then update both together. The steps are the same (your saves, settings and other mods are
+kept; from 0.1, your settings move by themselves at the first start):
 
 1. Close the game. Delete the folder `<game folder>\fahrenheit\bin`. Only `bin`.
-2. Download `fahrenheit_release_windows_v1.0.0.zip` from Fahrenheit's releases page and extract it into
-   `<game folder>\fahrenheit\` (README section 2).
-3. Double-click the new `Install.cmd`. It offers to install what Fahrenheit 1.0 needs: the .NET 11 runtime and the
+2. Download `fahrenheit_release_windows_v1.1.0.zip` (the Windows one) from Fahrenheit's releases page and extract it
+   into `<game folder>\fahrenheit\` (README section 2).
+3. Double-click the new `Install.cmd`. It offers to install what Fahrenheit needs: the .NET 11 runtime and the
    Visual C++ Redistributable (x86 required, x64 recommended).
 4. Double-click `Check setup.cmd` (no FAIL lines), then `Play.cmd`.
 
-Three things are different with Fahrenheit 1.0:
+Three things are different with Fahrenheit 1.x (compared with the alphas):
 
-- **F7** opens Fahrenheit's own settings screen. **F8** is still FFX VR's menu. (FFX-60fps uses F7 too.)
+- **F7** opens Fahrenheit's own settings screen; with 1.1.0 the game pauses while it is open. **F8** is still FFX VR's
+  menu. (FFX-60fps uses F7 too.)
 - **Fahrenheit has a mod manager now.** You do not need it. If you use it, close it before you run `Install.cmd`, and
   start VR with `Play.cmd` (it collects the logs).
 - **Crash logs.** Fahrenheit writes `<game folder>\fahrenheit\crash\*.log` and `*.dmp`. See "If the game crashes or
@@ -53,7 +69,7 @@ Three things are different with Fahrenheit 1.0:
    are not code-signed): More info > Run anyway. Then double-click **`Install.cmd`**
    (or `powershell -ExecutionPolicy Bypass -File .\tools\install-mod.ps1`).
    Copy everything it prints into your report. Right looks like: every `[checks]` line found (Fahrenheit
-   `1.0.0 (4892fc6, official release)`, a version after `.NET 11 x86`, `.NET 11 x64`, `Visual C++ x86` and
+   `1.1.0 (c649d29, official release)`, or a 1.0.x with a note that 1.1.0 is recommended; a version after `.NET 11 x86`, `.NET 11 x64`, `Visual C++ x86` and
    `Visual C++ x64`, `OpenXR (32-bit)    : VDXR`), six files listed
    under `[install]` plus `hands\generic-glove\` and `hands\generic\`, `added 'ffxvr' to mods\loadorder`,
    `no settings yet` (under `[settings and logging]`), then the `[setup check]` list with no `FAIL` line, then `Installed. Start the game: ...`. A line
@@ -109,7 +125,7 @@ As above. Also worth noting:
 
 - Without the headset ticked, the game plays on the monitor as usual.
 - The FFX VR window is open when the game starts for the first time; **F8** hides it and shows it again. It has a header with **Headset**, **Recentre**, a status line, a frame / GPU / VRAM line
-  and the version (`FFX VR 0.2.0-alpha.1+<commit>`), then the tabs **View, Controls, Battle, Overdrives, Movies,
+  and the version (`FFX VR 0.3.0-alpha.1+<commit>`), then the tabs **View, Controls, Battle, Overdrives, Movies,
   Hands**. There should be **no** amber "log: N on" in the header and **no** Developer tab.
 - Tick **Headset**: the 3D picture appears in the headset at the next 3D scene. It starts in the **seat** view.
 - In the headset the F8 menu is a panel in the room, about 1 m ahead. Hold the **left grip**, then press the **left
