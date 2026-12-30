@@ -9797,3 +9797,84 @@ data is; it never touches the state folder.
 Kept as it was, on purpose: the session's zip (`Play.cmd`) is the whole session folder, as Fahrenheit's docs ask, so a
 developer capture taken in that session is in it; the captures are developer buttons, and `run-ffx.ps1` says when the
 folder holds pictures or texture dumps (they show the game).
+
+## Issues #6 and #7: the eye on the head, the panel's height and tilt, the 3D cinema screen on demand (branch `issues-67`, 30 Dec 2026; ABI 82)
+
+Two tester reports from GitHub and one design of the owner's. Defaults follow the owner's rule ("default any settings to
+how it works for me now"): where a key touched here had a code default other than his value, the code takes his value.
+Only `fp_head_smooth` differed (0.35 in code, 1.00 his). Nothing was built or run here (no MSVC, no .NET).
+
+**Issue #6, the eye with "follow the head".** With `fp_head_anchor` 1 or 2 the eye sits `fp_head_up` units above the head
+bone (`eye_pos`, native); "Eye height" only showed for "fixed", and `fp_head_up` / `fp_head_fwd` / `fp_head_smooth` were
+developer sliders, so a tester who felt too tall had nothing to turn. View > First person now shows, under the anchor
+choice, "Eye offset from the head (units)" (`fp_head_up`, -5..10, default 1.5; negative puts the eye below the bone),
+"forward (units)" for the full head bone (`fp_head_fwd`, 0..6, 1.5) and "Head smoothing" (`fp_head_smooth`, 0.05..1,
+default now 1 = the raw head, managed and native). The developer duplicates are gone (one widget per value, so nothing
+fights over it) and the three keys left `k_dev_keys`. `fp_head_reach` and `fp_head_parts` stay developer-only.
+
+**Issue #7, the panel too low.** The UI panel is a head-locked quad (VIEW space) straight ahead at `ui_distance`; uidepth
+pulls it in toward near geometry and scales its width with the distance (same angular size); the ImGui layer lies over it
+at 0.95 x its distance. New: `ui_height` (m, -0.5..0.5) and `ui_tilt` (deg, -30..30, + the top toward the eyes), View >
+Panels under distance / size, both 0 by default = the placement before. The height travels as a tangent
+(`XrUiPanel::up_tan` = ui_height / ui_distance), so the panel keeps its angle when uidepth pulls it in, as it keeps its
+angular size; `xr_frame` puts both head-locked quads at (0, d x up_tan, -d) with `ui_tilt_q(tilt)` (about the view's x).
+uidepth's depth footprint moves with it: the centre's tangent by up_tan, and with a tilt the top and bottom tangents come
+from the tilted edges ((up +- hh cos t) / (1 -+ hh sin t)), the half width the nearer edge's (a rectangle around the
+trapezoid; the tile mapping inside it stays linear, close enough at these angles). No recentre path involves this panel
+(head-locked), and no code intersects rays with it: the laser pointer (`ffxvr_pointer.h`) is the F8 menu panel's,
+world-locked, and unchanged. `ffxvr_ui_set(on, dist, width, height, tilt_deg)`, clamped, NaN -> 0: ABI 82.
+
+**The 3D cinema screen on demand (issue #6's request, the owner's design).** The stereo screen blitzball uses (`g_screen3d`:
+the game's own camera on the big screen, in 3D) is now also a toggle while playing, for cutscenes where people walk in and
+out of the frame, and back again. How players switch views today: End and the right grip + right stick click cycle first
+-> third -> diorama (`next_view_mode`; the seat is not in the cycle), the left grip + left stick click resets, the left grip
++ right stick click (Insert) moves the battle eyes, F8 > View picks any view; `start_view` is the only saved view (the
+current one is not saved). Why not a fourth stop in the cycle: the screen is not a view of its own but a presentation of
+whatever view is under it (native keeps `_fp_mode` and only swaps the eyes' views), and reaching it from first person would
+show third person and the diorama for a moment each, in the middle of a cutscene; getting back would mean cycling round.
+A dedicated toggle switches in one press and returns to exactly the view it came from.
+- **Controllers: right grip + left stick click**, the one grip + stick click pair that was free. Checked: both stick
+  clicks are Virtual Desktop's overlay (the chord requires the right stick not clicked); the left grip + left click is the
+  reset (the chord requires the left grip open, so the two never fire together); the left grip + left menu is the F8 menu;
+  a chord holds the game's pad back while it is down (`g_vrpad_suppress`: no Back from the left click, no tap gesture,
+  `TG_CHORD`) and a stick click inside a squeeze makes it no quick squeeze (`GripSample::any_click`); where the grips are
+  LB / RB at once (field, first / third person) the grip's RB has gone out before the click, as with the view chord; a
+  held right grip in the seat / diorama is also a grab, as with the view chord. The left stick click alone stays Back.
+- **Keyboard: Delete.** The game's default keys (arrows, C / Enter, X / Backspace, V, Z, S / D, Page Up / Down, A / Q,
+  Home / End, B, N, F1-F5, Escape) leave it free; the mod uses Home, End, Insert, the numpad and F8-F11, FFX-60fps
+  Numpad 0, Fahrenheit F7. Taken on its press edge (`IsKeyDown`, no key repeat), not while a text box has the keyboard.
+- **F8 > View**: a "3D cinema screen" checkbox at the end of the view row (session only), with a note when the screen is
+  on anyway; Movies shows the depth settings while it is on. Picking a view in F8, or the view switch (End, the view chord),
+  while it is on leaves it for the view it came from instead of cycling blind behind the screen.
+- **What it does where** (native's existing rules, unchanged): 3D frames (field, cutscenes, battles: the battle camera)
+  go to the stereo screen; 2D frames (menus, movies, the title, Fahrenheit's save screen) stay on the plain big screen;
+  a painted backdrop room keeps its own rule (`g_backdrop_room`: the big screen or 3D props, `backdrop_mode`); a battle
+  transition window keeps the view it began in, and the toggle is a view action (`_bt_user_ev`), so the window ends and the
+  switch shows at once. In blitzball (`stereo_screen_blitz`) or with "everywhere" the screen is on anyway; the toggle never
+  writes those keys. On the way out the UI panel, body hiding, cut blinks and recentres come back on the next frame
+  (native recomputes them per frame from `g_screen3d_now`).
+- **Not saved**, like the current view. One log line per switch (`view: 3D cinema screen on / off (<input>)`), besides
+  native's `mode -> STEREO SCREEN` line.
+- **Later: automatic during cutscenes** (not built). `s3_want()` in `cinema.cs` is the one place that decides
+  `ffxvr_screen3d`'s switch (everywhere, blitzball, the toggle); the automatic rule is one more OR there, with its own
+  setting and its cutscene condition (to be found: the game's event / cutscene state), so the toggle, blitzball and the
+  frame rules stay as they are. The toggle should then probably win over it both ways (an explicit off during a cutscene).
+
+**ABI 82**: `ffxvr_ui_set` + height, tilt; `ffxvr_gesture_poll` returns the cinema chord's presses in its third byte.
+
+**How the owner tests it in the headset.** (1) First person, "follow the head": F8 > View > First person > "Eye offset
+from the head" to -1.5 or so: the eye drops; "full head bone" shows "forward" too; "Head smoothing" below 1 smooths the
+bob. (2) View > Panels > "Panel height" to +0.15, "tilt" to -10 or +10: the panel moves and pitches; in a battle the
+status bar and in a dialogue the speech box sit higher; walk up to a wall with "Bring the panel in front of nearby
+objects" on: the panel still comes in and keeps its angle; the head-locked mod overlay (Fahrenheit's menus without the menu
+panel) lies over it. All at 0: as before. (3) In a cutscene and a battle: right grip + left stick click (and Delete, and
+the F8 checkbox): the big 3D screen with the game's camera, a short buzz; again: back to the same view (first person with
+the hands, the diorama where it was); End or the view chord on the screen also goes back; open a menu or reach an FMV with
+it on: the plain big screen as before; leave a hut with a painted backdrop: its own rule; blitzball unchanged.
+
+**Risks.** Not compiled: the C# (`cinema.cs`, the menu rows) and the native changes (the chord, `ui_place`, the footprint,
+`ui_tilt_q`) are written blind; the ABI bump means both DLLs must come from the same build. The tilt's sign is set by the
+OpenXR quad's +Z front (+ turns the top toward the eyes); if the runtime shows it the other way the tooltip is wrong, not
+the placement. The uidepth footprint with a tilt is a rectangle around the trapezoid. The new chord shares the grips'
+existing side effects (RB at once in first / third person in the field; a grab in the seat / diorama), like the view chord.
+In the seat / diorama the grips still grab the hidden world while the screen is up, as they do with "everywhere".

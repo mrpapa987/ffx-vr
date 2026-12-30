@@ -1814,6 +1814,86 @@ run_sh = read('tests/odsword/run.sh')
 check('tests/odsword/run.sh builds and runs tests/hitch/hitch_test.cpp with the glue cut out by tests/hitch/cut_hitch.py',
       '"$here/../hitch/cut_hitch.py" "$here/../.." "$tmp/hitch_glue.inc"' in run_sh and '"$here/../hitch/hitch_test.cpp"' in run_sh and '"$tmp/ffxvr_hitch_test"' in run_sh)
 
+# ---- issues-67 (30 Dec 2026; design-notes "Issues #6 and #7: the eye on the head, the panel's height and tilt, the 3D
+# cinema screen on demand"). Nothing here runs the game: the settings, the bindings and the single switch are pinned as text.
+print()
+print('issues-67: the eye\'s offset from the head, the panel\'s height and tilt, the 3D cinema screen on demand')
+mod_cs, menu_cs, native = read('src/managed/module.cs'), read('src/managed/menu.cs'), read('src/native/ffxvr_native.cpp')
+cin_cs, bt_cs = read('src/managed/cinema.cs'), read('src/managed/battle_transition.cs')
+xr_cpp, xr_h, setup_md, cc_svg = read('src/native/ffxvr_xr.cpp'), read('src/native/ffxvr_xr.h'), read('docs/setup.md'), read('docs/img/controls-chords.svg')
+dev_keys = menu_cs.split('k_dev_keys = {')[1].split('};')[0]
+dev_ui = mod_cs[mod_cs.find('if (ImGui.CollapsingHeader("First person & body")) {'):]
+dev_ui = dev_ui[:dev_ui.find('hands2_debug_ui();')]
+check('issue #6: View > First person draws fp_head_up (-5..10), fp_head_fwd (anchor 2, 0..6) and fp_head_smooth (0.05..1) for the head-following anchors, with the same ranges as the parser',
+      re.search(r'if \(_fp_head_anchor == 0\) ui_slider\("fp_eye_height"[^\n]*\n\s*else \{', menu_cs) is not None
+      and 'ui_slider("fp_head_up", "Eye offset from the head (units)##fhu", ref _fp_head_up, -5f, 10f,' in menu_cs
+      and 'if (_fp_head_anchor == 2) { ui_same(); ui_slider("fp_head_fwd", "forward (units)##fhf", ref _fp_head_fwd, 0f, 6f,' in menu_cs
+      and 'ui_slider("fp_head_smooth", "Head smoothing##fhs", ref _fp_head_smooth, 0.05f, 1f,' in menu_cs
+      and 'case "fp_head_up":        pf(k, v, ref _fp_head_up, -5f, 10f); break;' in mod_cs
+      and 'case "fp_head_smooth":    pf(k, v, ref _fp_head_smooth, 0.05f, 1f); break;' in mod_cs
+      and 'case "fp_head_fwd":       pf(k, v, ref _fp_head_fwd, 0f, 6f); break;' in mod_cs
+      and 'negative puts the eye below the bone' in menu_cs)
+check('issue #6: one widget per value: the developer sliders for fp_head_up / fp_head_smooth / fp_head_fwd are gone, and the three keys are no longer developer-only (fp_head_reach, fp_head_parts are)',
+      '_fp_head_up' not in dev_ui and '_fp_head_smooth' not in dev_ui and '_fp_head_fwd' not in dev_ui and 'ref _fp_head_reach' in dev_ui
+      and all(f'"{k}"' not in dev_keys for k in ('fp_head_up', 'fp_head_smooth', 'fp_head_fwd'))
+      and '"fp_head_reach"' in dev_keys and '"fp_head_parts"' in dev_keys
+      and '`fp_head_up` | 1.5 |' in setup_md and '`fp_head_fwd` | 1.5 |' in setup_md and '`fp_head_smooth` | 1 |' in setup_md)
+# the owner's values ("default any settings to how it works for me now") for every key this work touched or exposed
+owner = {'fp_head_anchor': 'private int _fp_head_anchor = 1;', 'fp_head_up': '_fp_head_up = 1.5f,', 'fp_head_smooth': '_fp_head_smooth = 1f,',
+         'fp_head_fwd': '_fp_head_fwd = 1.5f;', 'fp_eye_height': '_fp_eye_h = 18f,', 'ui_panel': 'private bool _ui_on = true;',
+         'ui_distance': '_ui_dist = 1.5f,', 'ui_width': '_ui_width = 1.6f;', 'ui_height / ui_tilt (new, 0 = as before)': 'private float _ui_height = 0f, _ui_tilt = 0f;',
+         'stereo_screen_blitz, stereo_screen_all (unchanged)': 'private bool _s3_blitz = true, _s3_all = false;'}
+off = [k for k, frag in owner.items() if frag not in mod_cs]
+check('defaults: the code defaults of the keys touched here are the owner\'s values (fp_head_smooth 1, the rest as they were), native too',
+      not off and 'float g_fp_head_smooth = 1.f;' in native and 'int   g_fp_head_anchor = 1; float g_fp_head_up = 1.5f;' in native
+      and 'float g_fp_head_fwd = 1.5f;' in native and 'float g_ui_height = 0.f, g_ui_tilt = 0.f;' in native, ', '.join(off) or 'ok')
+check('issue #7: ui_height (-0.5..0.5 m) and ui_tilt (-30..30 deg) are keys (parsed, saved), drawn under the panel\'s distance / size, and sent with ffxvr_ui_set (five arguments both sides)',
+      'case "ui_height":         pf(k, v, ref _ui_height, -0.5f, 0.5f); break;' in mod_cs and 'case "ui_tilt":           pf(k, v, ref _ui_tilt, -30f, 30f); break;' in mod_cs
+      and '$"ui_height={_ui_height.ToString("F2", ci)}\\n" +' in mod_cs and '$"ui_tilt={_ui_tilt.ToString("F0", ci)}\\n" +' in mod_cs
+      and 'ui_slider("ui_height", "Panel height (m)##uip", ref _ui_height, -0.5f, 0.5f,' in menu_cs and 'ui_slider("ui_tilt", "tilt (deg)##uip", ref _ui_tilt, -30f, 30f,' in menu_cs
+      and menu_cs.find('ui_slider("ui_width"') < menu_cs.find('ui_slider("ui_height"') < menu_cs.find('ui_slider("ui_tilt"') < menu_cs.find('if (_ui_on) uidepth_ui();')
+      and '_fn_ui_set(_ui_on ? 1 : 0, _ui_dist, _ui_width, _ui_height, _ui_tilt);' in mod_cs
+      and '(delegate* unmanaged[Cdecl]<int, float, float, float, float, void>)req("ffxvr_ui_set");' in mod_cs
+      and 'void ffxvr_ui_set(int on, float dist, float width, float height, float tilt_deg)' in native
+      and '`ui_height` | 0 |' in setup_md and '`ui_tilt` | 0 |' in setup_md)
+check('issue #7: both head-locked quads (the UI panel, the ImGui layer over it) take the height as a tangent of their own distance and the tilt; uidepth\'s footprint follows (ui_place)',
+      'float up_tan, tilt;' in xr_h and 'uiq.pose.orientation = ui_tilt_q(ui->tilt);' in xr_cpp and 'uiq.pose.position = { 0, ui->up_tan * ui->dist, -ui->dist };' in xr_cpp
+      and 'imq.pose.orientation = ui_tilt_q(ui->tilt);' in xr_cpp and 'imq.pose.position = { 0, ui->up_tan * ui->im_dist * 0.95f, -(ui->im_dist * 0.95f) };' in xr_cpp
+      and 'return { sinf(0.5f * tilt), 0, 0, cosf(0.5f * tilt) };' in xr_cpp
+      and native.count('ui_place(') == 3 and 'ui_place(ui.up_tan, ui.tilt);' in native
+      and 'up_tan = g_ui_dist > 0.05f ? g_ui_height / g_ui_dist : 0.f;' in native
+      and 'const float v0 = (f.u - top) / (f.u - f.d), v1 = (f.u - bot) / (f.u - f.d);' in native)
+screen3d_calls = re.findall(r'_fn_screen3d\(([^;]*)\);', mod_cs + menu_cs + cin_cs)
+check('cinema: one switch for the stereo screen, s3_want() = everywhere || the toggle || blitzball (the later automatic rule goes there), sent every frame as ffxvr_screen3d\'s first argument',
+      len(screen3d_calls) == 1 and screen3d_calls[0].startswith('s3_want() ? 1 : 0,')
+      and 'private bool s3_want() => _s3_all || _s3_view || (_s3_blitz && _in_blitz);' in cin_cs
+      and '"automatically during cutscenes" rule goes here too' in cin_cs and 'Later: automatic during cutscenes' in read('docs/design-notes.md'))
+gt = native[native.find('static void gesture_tick() {'):native.find('// Grabs: seat view only, gestures on')]
+check('cinema: the chord is right grip + left stick click, never with the left grip or the right click (reset, view chord, Virtual Desktop), held from the game like the other chords, reset with them',
+      'const bool cchord = R.squeeze > 0.5f && L.stick_click && !R.stick_click && !(L.squeeze > 0.5f);' in gt
+      and 'if (cchord && !g_gest_cchord_down) { g_gest_cinema++;' in gt and 'if (cchord) g_vrpad_suppress = true;' in gt
+      and native.count('g_gest_cchord_down = false') >= 3
+      and '((g_gest_cinema & 0xFF) << 16)' in native and 'g_gest_cinema = 0;' in native
+      and 'if (((toggles >> 16) & 0xFF) != 0) s3_view_toggle("right grip + left stick click");' in mod_cs)
+check('cinema: Delete toggles on its press (after the text-input gate), is a view key for the battle transition, and the toggle ends an open window; not saved (no ini key)',
+      'bool down = ImGui.IsKeyDown(ImGuiKey.Delete);' in cin_cs and 'if (down && !_s3_key_down) s3_view_toggle("Delete");' in cin_cs
+      and mod_cs.find('if (Convert.ToBoolean(ImGui.GetIO().WantTextInput) || !_native_ready) return;') < mod_cs.find('s3_view_keys();')
+      and 'ImGuiKey.Delete' in bt_cs.split('k_bt_view_keys')[1][:400] and '_bt_user_ev = true;' in cin_cs
+      and 'private string ini_text() {' in mod_cs and 's3_view' not in mod_cs[mod_cs.find('private string ini_text() {'):].split('\n    }\n')[0]
+      and 'private int settings_parse(string[] lines) {' in mod_cs and 's3_view' not in mod_cs[mod_cs.find('private int settings_parse(string[] lines) {'):].split('\n    }\n')[0]
+      and 'ui_check("", "3D cinema screen##vm", ref v, UiTag.None, k_s3_view_tip)' in cin_cs)
+check('cinema: the view switch (End, the view chord) and a view picked in F8 leave the screen for the view it came from; the toggle never writes _fp_mode or the stereo_screen keys',
+      re.search(r'private void toggle_first_person\(\) \{\s*if \(_s3_view\) \{ s3_view_set\(false,[^\n]*return; \}', mod_cs) is not None
+      and 'if (_fp_mode != fp_before) { apply_mode_scale(fp_before, _fp_mode); s3_view_set(false, "a view picked in F8"); }' in menu_cs
+      and not re.search(r'_fp_mode\s*=|_s3_all\s*=|_s3_blitz\s*=', cin_cs))
+check('cinema: the binding is named in the F8 tooltips and help, README, the zip\'s README, INSTALL-ALPHA, setup.md, the tester checklist and the chords picture',
+      'Right grip + left stick click, or Delete' in cin_cs and 'right grip + left stick click = the 3D cinema screen on / off' in menu_cs
+      and 'Delete: the 3D cinema screen on / off' in menu_cs
+      and all('| **Right grip + left stick click** | **Delete** |' in read(r) for r in ('README.md', 'packaging/README-zip.md', 'INSTALL-ALPHA.md'))
+      and 'right grip + left stick click = the 3D cinema\nscreen on / off (keyboard: Delete' in setup_md.replace('\r\n', '\n')
+      and '**Right grip + left stick click** (keyboard: Delete)' in read('docs/tester-checklist.md')
+      and '>Right grip + left stick click</text>' in cc_svg and '>Keyboard: Delete.</text>' in cc_svg)
+
 # ---------------------------------------------------------------------------------------------------------------------
 print()
 print('release: placeholders')
