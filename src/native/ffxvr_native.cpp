@@ -1706,7 +1706,7 @@ pad::CinemaChord g_gest_cc; uint32_t g_gest_cinema = 0;   // issues-67: right gr
 // grip squeezed then is the screen's: one hand's stick moves it farther / nearer, both hands resize it. The width and distance are
 // g_xr_screen_width / g_xr_screen_dist, changed in place; managed's push of them waits while a grab runs or its end is unread.
 pad::CinemaGrab g_cg; pad::CinemaGrabCfg g_cg_cfg;
-int  g_cg_flags = 0;                         // managed, every frame (ffxvr_cinema_grab_set): 1 stereo_screen_grab on, 2 blitzball now (off there)
+int  g_cg_flags = 0;                         // managed, every frame (ffxvr_cinema_grab_set): 1 stereo_screen_grab on, 2 blitzball now, 4 a field menu / the sphere grid / a save screen (off there)
 bool g_cg_up = false;                        // the gestures may run (set in cinema_grab_input: the stereo screen shown, on, not blitzball, the pad live)
 bool g_cg_unread = false;                    // a grab ended with a change managed has not read yet (ffxvr_cinema_grab_poll clears it)
 uint32_t g_cg_grabs = 0, g_cg_resizes = 0, g_cg_commits = 0;   // this session, for the log
@@ -12943,7 +12943,8 @@ static void vpanel_input(XrInput& in) {
 }
 /// cinema-grab (ffxvr_pad.h pad::CinemaGrab; design-notes "The 3D cinema screen's grab"): vrpad_take, after the menu panel took its
 /// grips (render thread, every game frame and every stickrep extra frame). While the 3D cinema screen is up (the stereo screen shown,
-/// stereo_screen_grab on, not blitzball, the VR pad on, no frozen battle transition) a grip squeezed then is the screen's. The sticks
+/// stereo_screen_grab on, not blitzball, no field menu / sphere grid / save screen, the VR pad on, no frozen battle transition) a
+/// grip squeezed then is the screen's. The sticks
 /// are read raw here; then a stick the grab holds and a click it masks are taken out of the copy, so the game's pad, the view turn
 /// and the chords never see them, and the game's pad is held back at once (gesture_tick keeps it so). The width and the distance
 /// change in place (g_xr_screen_width / g_xr_screen_dist: the quad's size and its placement ahead of the reference follow at once,
@@ -12956,7 +12957,7 @@ static void cinema_grab_input(XrInput& in) {
     const float dt = (g_cg_t_prev.QuadPart && g_qpf.QuadPart) ? static_cast<float>(static_cast<double>(t.QuadPart - g_cg_t_prev.QuadPart) / static_cast<double>(g_qpf.QuadPart)) : 0.f;
     g_cg_t_prev = t;   // (CinemaGrab::step clamps dt to 0..0.1 s)
     const bool live = in.ready && g_vrpad_enabled && g_xr_active;
-    g_cg_up = live && (g_cg_flags & 1) != 0 && (g_cg_flags & 2) == 0 && g_screen3d_now && !g_bt_frozen;
+    g_cg_up = live && (g_cg_flags & 1) != 0 && (g_cg_flags & 6) == 0 && g_screen3d_now && !g_bt_frozen;
     const bool odg = odg_grips_are_gestures();
     pad::CinemaGrabIn ci;
     ci.up = g_cg_up;
@@ -16676,7 +16677,8 @@ extern "C" __declspec(dllexport) void ffxvr_xr_screen_set(int mode, float width,
     g_xr_screen_width = width; g_xr_screen_dist = dist;
 }
 /// cinema-grab (ABI 83), every frame from push_view_rules: 1 the 3D cinema screen's grab is on (stereo_screen_grab), 2 blitzball
-/// now (the gestures stay off there: the grips and sticks play the game).
+/// now (the gestures stay off there: the grips and sticks play the game), 4 a field menu, the sphere grid or a save screen is up
+/// (the grips are the menus' LB / RB at once there).
 extern "C" __declspec(dllexport) void ffxvr_cinema_grab_set(int flags) { g_cg_flags = flags; }
 /// cinema-grab (ABI 83), once a frame from poll_gestures (it reads and clears): 1 a grab is on, 2 a two-hand resize is on, 4 a grab
 /// ended with a change since the last call (managed takes the values and saves them); wd: the screen's width and distance now (m).

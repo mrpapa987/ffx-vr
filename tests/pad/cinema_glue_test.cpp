@@ -92,7 +92,9 @@ int main() {
         check(!g_cg.active() && !g_cg_up && s.copy.hand[1].stick[1] == 1.f && !g_vrpad_suppress, "blitzball: no grab, the grips and the stick play the game");
         s.raw.hand[1].squeeze = 0.f; s.raw.hand[1].stick[1] = 0.f; ffxvr_cinema_grab_set(0); s.run(3); s.raw.hand[1].squeeze = 1.f; s.run(5);
         check(!g_cg.active(), "stereo_screen_grab=0: no grab");
-        s.raw.hand[1].squeeze = 0.f; ffxvr_cinema_grab_set(1); s.run(3);
+        s.raw.hand[1].squeeze = 0.f; ffxvr_cinema_grab_set(1 | 4); s.run(3); s.raw.hand[1].squeeze = 1.f; s.raw.hand[1].stick[1] = 1.f; s.run(5);
+        check(!g_cg.active() && s.copy.hand[1].stick[1] == 1.f, "a field menu over the screen: no grab (the grips and the stick are the menu's)");
+        s.raw.hand[1].squeeze = 0.f; s.raw.hand[1].stick[1] = 0.f; ffxvr_cinema_grab_set(1); s.run(3);
     }
     {   g_cg = pad::CinemaGrab(); Sim s; g_screen3d_now = true; s.run(3); g_sph_grips[1].owned = true; s.raw.hand[1].squeeze = 1.f; s.run(5);
         const bool sph = !g_cg.active();

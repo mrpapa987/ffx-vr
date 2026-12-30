@@ -752,7 +752,7 @@ about 8 %, so a finger resting on a trigger presses nothing; a very light half-p
 | Battle, every view | a **quick squeeze** is LB / RB (left: open the switch list, next in it; right: one CTB row back); a held grip is the chord modifier (and the grab in the diorama) | raw, as a gamepad (menus, targets; left = Overdrive, right = Weapon / Armor / Escape) |
 | Field menus, shops, choice boxes, the sphere grid | LB / RB at once (a quick squeeze if the seat / diorama stays in 3D behind them) | raw |
 | Fahrenheit's save / load screen | page the list | moves the highlight; A loads / saves, B backs out, triggers jump to the ends |
-| The 3D cinema screen up (not blitzball; `stereo_screen_grab`) | a held grip holds the screen (both grips: resize); a **quick squeeze** is LB / RB at its release; a squeeze that moved the screen sends nothing | the holding hand's stick moves the screen and never reaches the game (until centred again) |
+| The 3D cinema screen up (not blitzball or a menu; `stereo_screen_grab`) | a held grip holds the screen (both grips: resize); a **quick squeeze** is LB / RB at its release; a squeeze that moved the screen sends nothing | the holding hand's stick moves the screen and never reaches the game (until centred again) |
 
 Battle: Y = Defend, right trigger held = scroll the turn order forward, left trigger = previous in the switch list. Chords
 (never reach the game): right grip + right stick click = the next view, right grip + left stick click = the 3D cinema
@@ -1276,7 +1276,8 @@ grip + right stick click) also leaves it for the view you were in, and picking a
 Menus, movies and painted rooms keep their own screens; in battle it shows the battle camera; in blitzball
 (`stereo_screen_blitz`) and with "everywhere" the screen is on anyway.
 
-While it is up (not in blitzball, where the grips and sticks play the game), a grip squeezed holds it, with a short
+While it is up (not in blitzball, where the grips and sticks play the game, nor while a field menu, the sphere grid or
+a save screen is up: their LB / RB), a grip squeezed holds it, with a short
 buzz: that hand's stick up / down moves it farther / nearer (1 m/s at full push), and with both grips held, moving the
 hands apart / together makes it bigger / smaller. Letting go keeps it: the size and distance are saved as
 `screen_width` / `screen_distance`. Home re-places it in front of you as before. While a grip holds it the game gets

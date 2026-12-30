@@ -18,8 +18,8 @@ namespace FFXVR;
 // cinema-grab (docs/design-notes.md, "The 3D cinema screen's grab"): while the screen is up, a grip squeezed then holds it (native
 // cinema_grab_input, pad::CinemaGrab): one hand's stick up / down moves it farther / nearer, both hands stretch or squish its width.
 // Native changes the width and distance live; managed takes them from ffxvr_cinema_grab_poll and saves them as screen_width /
-// screen_distance (the big screen's own keys). Off in blitzball (the grips and sticks play the game there) and with
-// stereo_screen_grab=0. The depth (stereo_screen_depth, 0..6) has a slider here, beside the toggle, as well as in Movies.
+// screen_distance (the big screen's own keys). Off in blitzball (the grips and sticks play the game there), while a field menu,
+// the sphere grid or a save screen is up (their LB / RB), and with stereo_screen_grab=0. The depth (stereo_screen_depth, 0..6) has a slider here, beside the toggle, as well as in Movies.
 public sealed unsafe partial class FFXVRModule {
     private bool _s3_view;        // the player's toggle, this session
     private bool _s3_grab = true; // ini stereo_screen_grab: the screen's grab gestures while it is up
@@ -32,7 +32,8 @@ public sealed unsafe partial class FFXVRModule {
         "While the 3D cinema screen is up: squeeze a grip and push that hand's stick up / down to move the screen farther / nearer; "
       + "squeeze both grips and move your hands apart / together to make it bigger / smaller. Let go to keep it (saved as the big "
       + "screen's size and distance). A quick squeeze is still LB / RB (at its release); a squeeze that moved the screen sends "
-      + "nothing, and the stick you used never reaches the game. Not in blitzball, where the grips and sticks play the game.";
+      + "nothing, and the stick you used never reaches the game. Not in blitzball, where the grips and sticks play the game, nor "
+      + "while a menu is up.";
     private const string k_s3_depth_tip =
         "How strong the 3D is: 1 = standard, 0 = flat, up to 6. With auto depth on a big screen the width of your eyes holds it "
         + "(the far background never goes wider apart than your eyes on the screen): above 3 the far background comes up to nearly "
@@ -87,9 +88,20 @@ public sealed unsafe partial class FFXVRModule {
         if (eff < _s3_depth * 0.95f) ui_same_note(I($"(the screen shows {eff:F2}: held by its width and the pop-out limit)"));
     }
 
-    /// <summary>push_view_rules, every frame after the screen's size: the grab's switch (off in blitzball).</summary>
+    /// <summary>push_view_rules, every frame after the screen's size: the grab's switch; off in blitzball (2) and while a field
+    /// menu, the sphere grid or the save screen is up (4: there the grips are LB / RB at once, the menus' own paging).</summary>
     private void cinema_grab_push() {
-        if (_fn_cinema_grab_set != null) _fn_cinema_grab_set((_s3_grab ? 1 : 0) | (_in_blitz ? 2 : 0));
+        if (_fn_cinema_grab_set == null) return;
+        int f = (_s3_grab ? 1 : 0) | (_in_blitz ? 2 : 0);
+        if (_s3_grab && s3_want() && cinema_menu_up()) f |= 4;   // (read only while the screen is wanted)
+        _fn_cinema_grab_set(f);
+    }
+    /// <summary>A field menu (the game's menu flag, as the walk gate reads it), the sphere grid or a save / load screen.</summary>
+    private bool cinema_menu_up() {
+        if (_save_st != 0 || _fh_menu_open) return true;
+        if (_fn_safe_read == null) return false;
+        if (read(FhUtil.ptr_at<uint>(GameGates.k_menu), out uint menu) && menu != 0) return true;
+        return read(FhUtil.ptr_at<byte>(0x1685F70), out byte sg) && sg != 0;   // Fahrenheit Globals.SphereGrid.is_open
     }
 
     /// <summary>poll_gestures, before the window and push_all: while a grab runs, and once after it ends, the width and the
