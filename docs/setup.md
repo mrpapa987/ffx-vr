@@ -1287,9 +1287,9 @@ grip already held when the screen comes up is not taken. The seat / diorama worl
 With VR hands on and "the 3D cinema screen" ticked in F8 > Hands (on by default) your hands are drawn in the room in
 front of it, at the controllers (not in battle or a field menu).
 
-Depth: with "Auto depth" the far background never lies wider apart on the screen than your eyes, so on a big screen that
-limit, not the slider, sets the depth (with the game's usual camera about 0.6 on a 2.5 m screen, 0.2 on an 8 m one; F8
-shows what the screen really uses next to the slider). Above 3 the slider lets the far background come up to nearly
+Depth: the far background never lies wider apart on the screen than your eyes (with "Auto depth" off too, since the cinema
+grab), so on a big screen that limit, not the slider, sets the depth (with the game's usual camera about 0.6 on a 2.5 m
+screen, 0.2 on an 8 m one; F8 shows what the screen really uses next to the slider). Above 3 the slider lets the far background come up to nearly
 parallel eyes (about a fifth more depth at 6), never past them. A smaller screen, or more pop-out, gives rounder 3D.
 
 **Hands**

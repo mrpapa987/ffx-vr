@@ -82,10 +82,11 @@ public sealed unsafe partial class FFXVRModule {
     /// <summary>The depth slider (F8 > View and Movies), with the depth the screen really shows when its size holds it.</summary>
     private void s3_depth_slider(string label, float width) {
         ui_slider("stereo_screen_depth", label, ref _s3_depth, 0f, 6f, "%.2f", UiTag.None, k_s3_depth_tip, width);
-        if (!_s3_auto || _fn_screen3d_status == null || _fn_xr_screen_now == null || _fn_xr_screen_now() != 2) return;
+        if (_fn_screen3d_status == null || _fn_xr_screen_now == null || _fn_xr_screen_now() != 2) return;
         int vis; float nd, sd, pl, sp; _fn_screen3d_status(&vis, &nd, &sd, &pl, &sp);
         float eff = pl > 1f ? sp * 30f / pl : 0f;   // the separation as a depth on the 1/30 rule
-        if (eff < _s3_depth * 0.95f) ui_same_note(I($"(the screen shows {eff:F2}: held by its width and the pop-out limit)"));
+        // (cinema-grab review: auto depth off has the background limit too now, native screen3d_fixed: the same note, its one reason)
+        if (eff < _s3_depth * 0.95f) ui_same_note(I($"(the screen shows {eff:F2}: held by its width{(_s3_auto ? " and the pop-out limit" : "")})"));
     }
 
     /// <summary>push_view_rules, every frame after the screen's size: the grab's switch; off in blitzball (2) and while a field

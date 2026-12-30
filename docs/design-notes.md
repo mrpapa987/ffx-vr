@@ -9976,8 +9976,17 @@ for where a bigger value breaks:
 - The fixed plane (`stereo_screen_auto` 0) had no background limit at all (a stale comment said it should): depth 3 on an
   8 m screen put the far background about eight eye widths apart. It now takes the same limit (`screen3d_fixed`, at the
   frame's first eye-1 upload).
+- Review: the eased pair is held under the limit too. `screen3d_auto` eases the plane over 0.8 s and the separation over
+  0.25 s, so a plane target moving away (a new subject without a cut, the width grabbed larger) let the separation run ahead
+  of its plane: a numeric check showed the far background at up to 1.3 x the eye distance for a 300 -> 600 plane step and
+  2.2 x for 100 -> 2000 (the old 0.8 x 64 mm limit overshot as well, 1.8 x). After the easing the separation is now capped
+  at `2 x limit x plane_now / P[0]`, like the pop-out guard; the limit itself is also never above 0.97 x the eye distance
+  (the old 51.2 mm passed parallel for eye distances under 52.8 mm). Checked for widths 1..16 m, eye distances 50..80 mm,
+  depths 0..6: at most 0.97 x the eye distance (the screen's distance does not enter: parallel eyes are an on-screen
+  separation equal to the eye distance at any distance). The fixed plane is also capped at managed's push (with the last
+  camera's P[0]), not only at the next eye-1 upload.
 - F8 shows what the screen really uses next to either depth slider (the separation as a depth on the 1/30 rule) when that
-  is less than the slider, with auto depth while the stereo screen shows. The tooltip says what holds it and what gives
+  is less than the slider, while the stereo screen shows (auto depth on or off). The tooltip says what holds it and what gives
   rounder 3D (a smaller screen, more pop-out).
 - One widget per value per frame: the two sliders are on different tabs (one tab body a frame) with their own ImGui ids.
 

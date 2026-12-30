@@ -1942,10 +1942,15 @@ check('cinema-grab: the depth goes 0..6 (parser, native clamp, both sliders, one
       and 'ui_slider("stereo_screen_depth", label, ref _s3_depth, 0f, 6f, "%.2f", UiTag.None, k_s3_depth_tip, width);' in cin_cs
       and 'ui_same(); s3_depth_slider("depth##s3v", 120f);' in cin_cs and 's3_depth_slider("Depth##s3", 0f);' in menu_cs
       and (cin_cs + menu_cs).count('s3_depth_slider("') == 2 and '"stereo_screen_depth"' not in menu_cs)
-check('cinema-grab: the background limit: 0.8 x 64 mm up to depth 3, then up to 0.97 x the eye distance at 6, for the auto depth and now the fixed plane too',
-      'const float m = 0.8f * 0.064f + (0.97f * ipd - 0.8f * 0.064f) * t;' in native and 'const float t = fmaxf(0.f, fminf(1.f, (g_s3_depth - 3.f) / 3.f));' in native
+check('cinema-grab: the background limit: 0.8 x 64 mm up to depth 3, then up to 0.97 x the eye distance at 6 (never above it), for the auto depth and now the fixed plane too',
+      'const float m = fminf(par, 0.8f * 0.064f + (par - 0.8f * 0.064f) * t);' in native and 'const float par = 0.97f * ipd;' in native
+      and 'const float t = fmaxf(0.f, fminf(1.f, (g_s3_depth - 3.f) / 3.f));' in native
       and 'const float bg_max = s3_bg_max();' in native and 'if (P0 > 0.2f) sep = fminf(sep, 2.f * s3_bg_max() * plane / P0);' in native
-      and 'else screen3d_fixed(reinterpret_cast<const float*>(orig + base + 64));' in native)
+      and 'else { g_s3_P0_last = fabsf(reinterpret_cast<const float*>(orig + base + 64)[0]); screen3d_fixed(g_s3_P0_last); }' in native
+      and 'if (!g_s3_auto) screen3d_fixed(g_s3_P0_last);' in native and 'g_screen3d_sep = g_s3_depth * g_s3_plane_set / 30.f' not in native)
+check('cinema-grab review: the eased pair (the plane eases slower than the separation) is held under the background limit every frame, after the pop-out guard',
+      'if (P0 > 0.f) { const float bgcap = 2.f * bg_max * g_s3_conv_cur / P0; if (g_s3_sep_cur > bgcap) g_s3_sep_cur = fmaxf(0.f, bgcap); }\n    g_screen3d_conv = g_s3_conv_cur; g_screen3d_sep = g_s3_sep_cur;' in native
+      and 'held by its width{(_s3_auto ? " and the pop-out limit" : "")}' in cin_cs and '!_s3_auto || _fn_screen3d_status' not in cin_cs)
 check('cinema-grab: the hands on the screen: vr_hands_views bit 16 (parser 0..31, native mask 30, checkbox), on by default (17), added once to older settings (ini_rev 3)',
       'private int    _vr_hands_views = 17;' in hands_cs and 'pi(k, v, ref _vr_hands_views, 0, 31);' in hands_cs and 'n.views = (n.views & 30) | 1;' in native
       and '"the 3D cinema screen##h2v16"' in hands_cs and 'private const int k_ini_rev = 3;' in mod_cs
