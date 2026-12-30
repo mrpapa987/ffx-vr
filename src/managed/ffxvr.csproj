@@ -1,8 +1,10 @@
 <!--
   FFX VR - Fahrenheit mod project.
 
-  The SDK version must equal $FfxvrFhVersion in tools\paths.ps1 (the Fahrenheit release FFX VR is
-  tested with); build-mod checks. Restored from nuget.org into _ext\nuget (nuget.config next to this file).
+  The SDK version must equal $FfxvrFhSdkVersion in tools\paths.ps1; build-mod checks. It stays 1.0.0: built
+  against 1.0.0, the mod runs on Fahrenheit 1.0.x and 1.1.x (players are pointed at 1.1.0, $FfxvrFhVersion);
+  built against 1.1.0 it would no longer load into 1.0.x. Restored from nuget.org into _ext\nuget (nuget.config next
+  to this file).
   Fahrenheit.Sdk 1.0.0 builds for net11.0 (the .NET 11 SDK: $FfxvrTfm in tools\paths.ps1), and it also packs a .nupkg
   and a .snupkg into bin\Release\ on every build: nothing of ours uses them; build-mod and package-release never deploy
   or ship them.

@@ -32,28 +32,38 @@ function Test-StCase([string]$What, [string]$Got, [string]$Want) {
 function Get-StYesNo($Value) { if ($Value) { return 'yes' } else { return 'no' } }
 
 try {
-    Write-Host "selftest-paths: Windows PowerShell $($PSVersionTable.PSVersion); Fahrenheit $FfxvrFhVersion ($($FfxvrFhCommit.Substring(0, 7))), .NET $FfxvrDotnetMajor, Visual C++ $FfxvrVcMin"
+    Write-Host "selftest-paths: Windows PowerShell $($PSVersionTable.PSVersion); Fahrenheit $FfxvrFhVersion ($($FfxvrFhCommit.Substring(0, 7)); built against Fahrenheit.Sdk $FfxvrFhSdkVersion), .NET $FfxvrDotnetMajor, Visual C++ $FfxvrVcMin"
 
     # ---------------------------------------------------------------- the Fahrenheit version policy
     Write-Host ''
     Write-Host '[Get-FfxvrFhVerdict: the Fahrenheit version policy]'
     $verdictCases = @(
+        @('1.1.0+c649d2906c51db5f647f0d63c33a7e1bafea777c', 'tested'),
+        @('1.1.0+c649d29', 'tested'),
         @('1.0.0+4892fc6cb28402ca23b23b4f81d9cb02cdcc544b', 'tested'),
         @('1.0.0+4892fc6', 'tested'),
+        @(' 1.0.0 + 4892fc6 ', 'tested'),
         @('1.0.0', 'supported'),
         @('1.0.0+0123456789abcdef', 'supported'),
         @('1.0.1+0123456', 'supported'),
         @('1.0.12', 'supported'),
-        @(' 1.0.0 + 4892fc6 ', 'tested'),
+        @('1.1.0', 'supported'),
+        @('1.1.0+0123456', 'supported'),
+        @('1.1.3+abcdef0', 'supported'),
+        @('1.0.0+c649d29', 'supported'),
+        @('1.1.0+4892fc6', 'supported'),
+        @('1.0.1+4892fc6', 'supported'),
         @('', 'unknown'),
         @('banana', 'unknown'),
         @('1.0.0-alpha12+7e85839aaaaaaaa', 'old'),
         @('1.0.0-alpha3', 'old'),
         @('1.0.0-rc1+4892fc6', 'old'),
         @('0.9.5+abcdef0', 'old'),
-        @('1.1.0+0123456', 'untested'),
+        @('1.2.0', 'untested'),
         @('2.0.0', 'untested'),
         @('1.0.1-beta1', 'untested'),
+        @('1.1.0-rc1', 'untested'),
+        @('1.1.0-rc1+c649d29', 'untested'),
         @('1.0', 'unknown'),
         @('1.0.0.0', 'unknown')
     )

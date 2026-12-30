@@ -3,7 +3,7 @@
 # A developer's tool (not in the player zip; players extract Fahrenheit's zip themselves, README section 2).
 # Installs Fahrenheit (the mod loader) into the game folder, from one of two sources:
 #   -Zip <path>   the official release zip (fahrenheit_release_windows_v<version>.zip from the Fahrenheit
-#                 releases page; FFX VR is tested with v$FfxvrFhVersion, tools\paths.ps1). The usual way.
+#                 releases page; FFX VR recommends v$FfxvrFhVersion, tools\paths.ps1). The usual way.
 #   (no -Zip)     a source build from tools\build-fahrenheit-full.ps1:
 #                 _ext\fahrenheit\artifacts\deploy\rel\bin\*
 # Either way it goes to <game>\fahrenheit\bin\ (or, with FFXVR_FH_DIR / $FfxvrFhOverride set, to that Fahrenheit folder's
@@ -98,7 +98,7 @@ try {
     Write-Host ('  {0} files in {1}' -f @(Get-ChildItem -LiteralPath $dst -Recurse -File).Count, $dst)
     $i = Get-FfxvrFhInfo $dst
     if ($i) {
-        $note = if (-not $i.Tested) { ' - NOT the commit FFX VR is tested with (' + $FfxvrFhCommit.Substring(0, 7) + ', release v' + $FfxvrFhVersion + ')' } else { '' }
+        $note = if (-not $i.Tested) { ' - NOT a release FFX VR is tested with (it recommends release v' + $FfxvrFhVersion + ', ' + $FfxvrFhCommit.Substring(0, 7) + ')' } else { '' }
         Write-Host "  Fahrenheit $($i.Text)$note"
     }
     Write-Host 'Done. Next: .\tools\build-mod.ps1'

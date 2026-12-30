@@ -24,19 +24,32 @@
 
 $FfxvrRepo         = Split-Path -Parent $PSScriptRoot
 $FfxvrGameName     = 'FINAL FANTASY FFX&FFX-2 HD Remaster'
-# The Fahrenheit release FFX VR is tested with. ffxvr.csproj's Sdk="Fahrenheit.Sdk/<version>" must match (build-mod checks).
-$FfxvrFhVersion    = '1.0.0'
-$FfxvrFhCommit     = '4892fc6cb28402ca23b23b4f81d9cb02cdcc544b'   # tag v1.0.0
-# The .NET that this Fahrenheit.Sdk builds for (its Sdk.props TargetFramework). build-mod needs this SDK, and build-mod and
+# Two Fahrenheit versions (0.3.0-alpha.1; docs\setup.md, "Fahrenheit 1.0.0: what the tools expect"):
+# - the Fahrenheit.Sdk the mod is BUILT against. ffxvr.csproj's Sdk="Fahrenheit.Sdk/<version>" must equal it (build-mod and
+#   package-release check). It stays 1.0.0: a mod built against an older Fahrenheit loads into a later 1.x (the runtime
+#   binds the fh assembly that is loaded, of the same or a higher version), but one built against 1.1.0 would not load
+#   into 1.0.x;
+# - the Fahrenheit release players are pointed at: the recommended one, tested, whose zip and page the tools and docs name.
+# Every release the mod was tested on is in $FfxvrFhTested (version, commit); the version policy is Get-FfxvrFhVerdict.
+$FfxvrFhSdkVersion = '1.0.0'
+$FfxvrFhVersion    = '1.1.0'
+$FfxvrFhCommit     = 'c649d2906c51db5f647f0d63c33a7e1bafea777c'   # tag v1.1.0
+$FfxvrFhTested     = @(@('1.0.0', '4892fc6cb28402ca23b23b4f81d9cb02cdcc544b'),   # tag v1.0.0
+                       @('1.1.0', 'c649d2906c51db5f647f0d63c33a7e1bafea777c'))   # tag v1.1.0 ($FfxvrFhCommit)
+# The Fahrenheit versions this FFX VR runs on, as the tools say it to the player.
+$FfxvrFhSeries     = '1.0.x or 1.1.x'
+# The .NET that this Fahrenheit.Sdk builds for (its Sdk.props TargetFramework: net11.0 in 1.0.0 and in 1.1.0 alike, and
+# both runtimes need the .NET 11 runtime). build-mod needs this SDK, and build-mod and
 # package-release take the managed output only from a ...\<FfxvrTfm>\ folder, so an old build for another Fahrenheit
 # (an older Fahrenheit built for the .NET before) is never deployed or packed. The two must agree (tests\pins.py checks).
 $FfxvrDotnetMajor  = 11
 $FfxvrTfm          = 'net11.0'
-# What Fahrenheit 1.0 needs on the PC besides itself (its docs\guides\guide-install.md): the .NET runtime above and the
-# Visual C++ Redistributable, each in x86 and in x64. Only the x86 ones are loaded into the game (it is 32-bit); the x64
+# What Fahrenheit 1.0 and 1.1 need on the PC besides themselves (their docs\guides\guide-install.md, the same in both): the
+# .NET runtime above and the Visual C++ Redistributable, each in x86 and in x64. Only the x86 ones are loaded into the game (it is 32-bit); the x64
 # ones are for Fahrenheit's own launcher and mod manager (fhstart.exe, fhmodmgr.exe). The lowest Visual C++ version is the
 # one Fahrenheit 1.0.0's mod manager asks for (its src\modmgr\src\ui\checks.cs: MSVC 19.52.37029, which is the
-# redistributable 14.52.37029). The docs name the same number (tests\pins.py checks).
+# redistributable 14.52.37029). 1.1.0's mod manager asks for 37025 (the same file); ours stays 37029, the stricter of
+# the two, so it holds for both. The docs name the same number (tests\pins.py checks).
 $FfxvrVcMin        = '14.52.37029'
 # Fahrenheit's Windows release zip for $FfxvrFhVersion and its download page (the docs name the same file; pins.py checks).
 $FfxvrFhZip        = "fahrenheit_release_windows_v$FfxvrFhVersion.zip"
@@ -478,24 +491,31 @@ function Get-FfxvrFh([string]$Game) {
     return $f.Dir
 }
 
-# The version policy: FFX VR 0.2 needs Fahrenheit 1.0.x. For fh.dll's ProductVersion ('1.0.0+<commit>'; a source build may
-# have no '+<commit>'; the alphas had '1.0.0-alphaNN+<commit>'):
-#   tested     1.0.N and the commit is $FfxvrFhCommit (its first 7 characters are compared)          check-setup: PASS
-#   supported  any other 1.0.N: a hotfix release (upstream: always compatible), another commit, none  PASS
+# The version policy: FFX VR 0.2 and 0.3 need Fahrenheit 1.0.x or 1.1.x ($FfxvrFhSeries); 0.3 points players at 1.1.0
+# (built against Fahrenheit.Sdk 1.0.0: above). For fh.dll's ProductVersion ('1.1.0+<commit>'; a source build may have no
+# '+<commit>'; the alphas had '1.0.0-alphaNN+<commit>'):
+#   tested     a release in $FfxvrFhTested: its version, and its commit (the first 7 characters)    check-setup: PASS
+#   supported  any other 1.0.N or 1.1.N: a hotfix release (upstream: always compatible), another    PASS
+#              commit, none
 #   old        1.0.0-<anything> (every alpha) and anything below 1.0.0                                FAIL: update Fahrenheit
-#   untested   1.1 and later, and a pre-release of a later 1.0.N                                      WARN
+#   untested   1.2 and later, and any other pre-release (of a later 1.0.N, or of 1.1.N)               WARN
 #   unknown    empty, or not <number>.<number>.<number>[-<pre-release>]                               WARN
 # The cases tools\selftest-paths.ps1 runs on Windows, and tests\pins.py through its Python copy of this function (keep
 # the three in step):
-#   '1.0.0+4892fc6cb28402ca23b23b4f81d9cb02cdcc544b'  tested        '1.0.0-alpha12+7e85839aaaaaaaa'  old
-#   '1.0.0+4892fc6'                                   tested        '1.0.0-alpha3'                   old
-#   '1.0.0'                                           supported     '1.0.0-rc1+4892fc6'              old
-#   '1.0.0+0123456789abcdef'                          supported     '0.9.5+abcdef0'                  old
-#   '1.0.1+0123456'                                   supported     '1.1.0+0123456'                  untested
-#   '1.0.12'                                          supported     '2.0.0'                          untested
-#   ' 1.0.0 + 4892fc6 '                               tested        '1.0.1-beta1'                    untested
-#   ''                                                unknown       '1.0'                            unknown
-#   'banana'                                          unknown       '1.0.0.0'                        unknown
+#   '1.1.0+c649d2906c51db5f647f0d63c33a7e1bafea777c'  tested        '1.0.0-alpha12+7e85839aaaaaaaa'  old
+#   '1.1.0+c649d29'                                   tested        '1.0.0-alpha3'                   old
+#   '1.0.0+4892fc6cb28402ca23b23b4f81d9cb02cdcc544b'  tested        '1.0.0-rc1+4892fc6'              old
+#   '1.0.0+4892fc6'                                   tested        '0.9.5+abcdef0'                  old
+#   ' 1.0.0 + 4892fc6 '                               tested        '1.2.0'                          untested
+#   '1.0.0'                                           supported     '2.0.0'                          untested
+#   '1.0.0+0123456789abcdef'                          supported     '1.0.1-beta1'                    untested
+#   '1.0.1+0123456'                                   supported     '1.1.0-rc1'                      untested
+#   '1.0.12'                                          supported     '1.1.0-rc1+c649d29'              untested
+#   '1.1.0'                                           supported     ''                               unknown
+#   '1.1.0+0123456'                                   supported     '1.0'                            unknown
+#   '1.1.3+abcdef0'                                   supported     'banana'                         unknown
+#   '1.0.0+c649d29'                                   supported     '1.0.0.0'                        unknown
+#   '1.1.0+4892fc6'                                   supported     '1.0.1+4892fc6'                  supported
 function Get-FfxvrFhVerdict([string]$ProductVersion) {
     $v, $c = "$ProductVersion" -split '\+', 2
     $v = "$v".Trim(); $c = "$c".Trim()
@@ -504,15 +524,17 @@ function Get-FfxvrFhVerdict([string]$ProductVersion) {
     $maj = [int]$m.Groups[1].Value; $min = [int]$m.Groups[2].Value; $pat = [int]$m.Groups[3].Value
     $pre = $m.Groups[4].Success
     if ($maj -lt 1) { return 'old' }
-    if ($maj -gt 1 -or $min -gt 0) { return 'untested' }
-    if ($pre -and $pat -eq 0) { return 'old' }
-    if ($pre) { return 'untested' }
-    if ($c -and $c.StartsWith($FfxvrFhCommit.Substring(0, 7), [StringComparison]::OrdinalIgnoreCase)) { return 'tested' }
+    if ($maj -eq 1 -and $min -eq 0 -and $pat -eq 0 -and $pre) { return 'old' }
+    if ($maj -gt 1 -or $min -gt 1 -or $pre) { return 'untested' }
+    $ver = '{0}.{1}.{2}' -f $maj, $min, $pat
+    foreach ($t in $FfxvrFhTested) {
+        if ($ver -eq $t[0] -and $c -and $c.StartsWith($t[1].Substring(0, 7), [StringComparison]::OrdinalIgnoreCase)) { return 'tested' }
+    }
     return 'supported'
 }
 
 # What fh.dll in $bin is: Version, Commit (from its ProductVersion, forms above), Verdict (Get-FfxvrFhVerdict), Tested
-# (Verdict is 'tested': that commit is $FfxvrFhCommit), Signed (a Valid Authenticode signature: the official release zip is
+# (Verdict is 'tested': a release in $FfxvrFhTested), Signed (a Valid Authenticode signature: the official release zip is
 # signed by its maintainer; a source build is not signed at all) and a one-line Text. Any other signature status (e.g.
 # UnknownError on a PC that could not fetch the signer's root) is shown as it is, not as a source build. $null if there is
 # no fh.dll.
@@ -540,7 +562,8 @@ function Get-FfxvrFhInfo([string]$bin) {
 }
 
 # How to move an older Fahrenheit in $Fh to $FfxvrFhVersion, as lines for the player (install-mod and check-setup print the
-# same steps). Nothing here deletes anything: the player does step 1.
+# same steps: for an alpha, which must be updated, and for a 1.0.x, which may be). Nothing here deletes anything: the
+# player does step 1.
 function Get-FfxvrFhUpdateSteps([string]$Fh) {
     @("1. With the game closed, delete the folder $Fh\bin (only bin: your saves, settings and mods are in the folders next to it, and are kept).",
       "2. Download $FfxvrFhZip from $FfxvrFhUrl (under Assets).",

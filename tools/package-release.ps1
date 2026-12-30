@@ -164,17 +164,18 @@ if ($dirty) {
 }
 $label = $label -replace '[^A-Za-z0-9._+-]', '-'
 
-# The Fahrenheit release this build is meant for (tools\paths.ps1), and a warning when the packages
-# it was compiled against did not come from nuget.org (a local Fahrenheit build shares the version).
+# The Fahrenheit release the README points players at (tools\paths.ps1 $FfxvrFhVersion, the recommended one), the SDK the
+# build is compiled against ($FfxvrFhSdkVersion), and a warning when those packages did not come from nuget.org (a local
+# Fahrenheit build shares the version).
 $fhCommit  = $FfxvrFhCommit
 $fhRelease = "v$FfxvrFhVersion"
 $fhSdkVer  = ((([xml](Get-Content -LiteralPath $csproj -Raw)).Project.Sdk) -split '/')[1]
-if ($fhSdkVer -ne $FfxvrFhVersion) { Fail "ffxvr.csproj builds against Fahrenheit.Sdk '$fhSdkVer', tools\paths.ps1 says $FfxvrFhVersion." }
+if ($fhSdkVer -ne $FfxvrFhSdkVersion) { Fail "ffxvr.csproj builds against Fahrenheit.Sdk '$fhSdkVer', tools\paths.ps1 says $FfxvrFhSdkVersion." }
 foreach ($id in 'fahrenheit.sdk', 'fahrenheit') {
     $from = $null
-    try { $from = (Get-Content -LiteralPath (Join-Path $proj "_ext\nuget\$id\$FfxvrFhVersion\.nupkg.metadata") -Raw -ErrorAction Stop | ConvertFrom-Json).source } catch { }
+    try { $from = (Get-Content -LiteralPath (Join-Path $proj "_ext\nuget\$id\$FfxvrFhSdkVersion\.nupkg.metadata") -Raw -ErrorAction Stop | ConvertFrom-Json).source } catch { }
     if ($from -notmatch 'api\.nuget\.org') {
-        Write-Host "WARNING: $id $FfxvrFhVersion in _ext\nuget came from '$from', not nuget.org (see build-mod's log)."
+        Write-Host "WARNING: $id $FfxvrFhSdkVersion in _ext\nuget came from '$from', not nuget.org (see build-mod's log)."
         Write-Host "         The README will still name release $fhRelease."
     }
 }

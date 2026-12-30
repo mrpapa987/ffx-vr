@@ -11,7 +11,7 @@
 #
 # The managed half restores the Fahrenheit SDK from nuget.org (src\managed\nuget.config), into
 # _ext\nuget; the first build needs the network. Fahrenheit itself comes from its official release
-# (INSTALL-ALPHA step 4). The SDK version in ffxvr.csproj must equal $FfxvrFhVersion (tools\paths.ps1).
+# (INSTALL-ALPHA step 4). The SDK version in ffxvr.csproj must equal $FfxvrFhSdkVersion (tools\paths.ps1).
 #
 # Run with:
 #   powershell -ExecutionPolicy Bypass -File .\tools\build-mod.ps1     (from the repository folder)
@@ -64,16 +64,17 @@ if (-not (Get-Command dotnet -ErrorAction SilentlyContinue)) {
 $sdks = @(& dotnet --list-sdks 2>$null | ForEach-Object { "$_".Trim() } | Where-Object { $_ })
 if (-not ($sdks | Where-Object { $_ -match ('^' + $FfxvrDotnetMajor + '\.') })) {
     Log ''
-    Log "ERROR: no .NET $FfxvrDotnetMajor SDK found (Fahrenheit.Sdk $FfxvrFhVersion builds for $FfxvrTfm). Install it: winget install Microsoft.DotNet.SDK.$FfxvrDotnetMajor"
+    Log "ERROR: no .NET $FfxvrDotnetMajor SDK found (Fahrenheit.Sdk $FfxvrFhSdkVersion builds for $FfxvrTfm). Install it: winget install Microsoft.DotNet.SDK.$FfxvrDotnetMajor"
     if ($sdks.Count -gt 0) { Log ('  dotnet --list-sdks: ' + ($sdks -join '; ')) } else { Log '  dotnet --list-sdks listed none.' }
     exit 1
 }
-# The SDK version the project builds against, and the release tools\paths.ps1 says FFX VR is tested with.
+# The SDK version the project builds against, and the one tools\paths.ps1 names ($FfxvrFhSdkVersion: 1.0.0, so the mod
+# loads into Fahrenheit 1.0.x and 1.1.x alike; the recommended runtime, $FfxvrFhVersion, may be later).
 $fhVer = $null
 try { $fhVer = ((([xml](Get-Content -LiteralPath (Join-Path $srcMgd 'ffxvr.csproj') -Raw)).Project.Sdk) -split '/')[1] } catch { }
-if ($fhVer -ne $FfxvrFhVersion) {
+if ($fhVer -ne $FfxvrFhSdkVersion) {
     Log ''
-    Log "ERROR: ffxvr.csproj builds against Fahrenheit.Sdk '$fhVer', tools\paths.ps1 says $FfxvrFhVersion. Make them agree."
+    Log "ERROR: ffxvr.csproj builds against Fahrenheit.Sdk '$fhVer', tools\paths.ps1 says $FfxvrFhSdkVersion. Make them agree."
     exit 1
 }
 if ($env:NUGET_PACKAGES) {

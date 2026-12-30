@@ -59,6 +59,10 @@ paths = read('tools/paths.ps1')
 csproj = read('src/managed/ffxvr.csproj')
 fh_ver = ps_string(paths, 'FfxvrFhVersion')
 fh_commit = ps_string(paths, 'FfxvrFhCommit')
+fh_sdk = ps_string(paths, 'FfxvrFhSdkVersion')
+# Every Fahrenheit release FFX VR was tested on: $FfxvrFhTested = @(@('<version>', '<commit>'), ...) (0.3.0-alpha.1)
+m = re.search(r'^\$FfxvrFhTested\s*=\s*@\((.*?)\)\s*$\n(?!\s+@)', paths, re.M | re.S)
+fh_tested = re.findall(r"@\('(\d+\.\d+\.\d+)', '([0-9a-f]{40})'\)", m.group(1)) if m else []
 net_major = ps_string(paths, 'FfxvrDotnetMajor')
 tfm = ps_string(paths, 'FfxvrTfm')
 
@@ -66,8 +70,11 @@ print('Phase 1: the build')
 
 m = re.search(r'<Project\s+Sdk="Fahrenheit\.Sdk/([^"]+)"', csproj)
 sdk = m.group(1) if m else None
-check('csproj Fahrenheit.Sdk version equals $FfxvrFhVersion', sdk is not None and sdk == fh_ver,
-      f'csproj {sdk}, paths.ps1 {fh_ver}')
+check('csproj Fahrenheit.Sdk version equals $FfxvrFhSdkVersion (the SDK built against; 1.0.0 while 1.0.x players are supported)',
+      sdk is not None and sdk == fh_sdk == '1.0.0', f'csproj {sdk}, paths.ps1 {fh_sdk}')
+check('$FfxvrFhTested lists v1.0.0 (4892fc6) and the recommended $FfxvrFhVersion with $FfxvrFhCommit',
+      ('1.0.0', '4892fc6cb28402ca23b23b4f81d9cb02cdcc544b') in fh_tested and (fh_ver, fh_commit) in fh_tested and len(fh_tested) == 2,
+      f'{fh_tested}; recommended {fh_ver} {fh_commit}')
 
 check('$FfxvrFhCommit is 40 hex characters', bool(fh_commit and re.fullmatch(r'[0-9a-f]{40}', fh_commit)), str(fh_commit))
 
@@ -539,15 +546,20 @@ check('the winget ids: Microsoft.DotNet.Runtime.<major> with --architecture, Mic
 # tables. The same tables are in comments next to the functions in tools/paths.ps1 (parsed below and compared), so a
 # reviewer can read the PowerShell against them.
 VERDICT_CASES = [
-    ('1.0.0+4892fc6cb28402ca23b23b4f81d9cb02cdcc544b', 'tested'), ('1.0.0-alpha12+7e85839aaaaaaaa', 'old'),
-    ('1.0.0+4892fc6', 'tested'), ('1.0.0-alpha3', 'old'),
-    ('1.0.0', 'supported'), ('1.0.0-rc1+4892fc6', 'old'),
-    ('1.0.0+0123456789abcdef', 'supported'), ('0.9.5+abcdef0', 'old'),
-    ('1.0.1+0123456', 'supported'), ('1.1.0+0123456', 'untested'),
-    ('1.0.12', 'supported'), ('2.0.0', 'untested'),
-    (' 1.0.0 + 4892fc6 ', 'tested'), ('1.0.1-beta1', 'untested'),
-    ('', 'unknown'), ('1.0', 'unknown'),
-    ('banana', 'unknown'), ('1.0.0.0', 'unknown'),
+    ('1.1.0+c649d2906c51db5f647f0d63c33a7e1bafea777c', 'tested'), ('1.0.0-alpha12+7e85839aaaaaaaa', 'old'),
+    ('1.1.0+c649d29', 'tested'), ('1.0.0-alpha3', 'old'),
+    ('1.0.0+4892fc6cb28402ca23b23b4f81d9cb02cdcc544b', 'tested'), ('1.0.0-rc1+4892fc6', 'old'),
+    ('1.0.0+4892fc6', 'tested'), ('0.9.5+abcdef0', 'old'),
+    (' 1.0.0 + 4892fc6 ', 'tested'), ('1.2.0', 'untested'),
+    ('1.0.0', 'supported'), ('2.0.0', 'untested'),
+    ('1.0.0+0123456789abcdef', 'supported'), ('1.0.1-beta1', 'untested'),
+    ('1.0.1+0123456', 'supported'), ('1.1.0-rc1', 'untested'),
+    ('1.0.12', 'supported'), ('1.1.0-rc1+c649d29', 'untested'),
+    ('1.1.0', 'supported'), ('', 'unknown'),
+    ('1.1.0+0123456', 'supported'), ('1.0', 'unknown'),
+    ('1.1.3+abcdef0', 'supported'), ('banana', 'unknown'),
+    ('1.0.0+c649d29', 'supported'), ('1.0.0.0', 'unknown'),
+    ('1.1.0+4892fc6', 'supported'), ('1.0.1+4892fc6', 'supported'),
 ]
 VC_CASES = [   # (Installed, 'major.minor.build' or None for a missing number; None, None: no registry key), with $Min 14.52.37029
     ((None, None), 'missing'), ((1, '14.52.37029'), 'ok'),
@@ -563,8 +575,9 @@ m = re.search(r"\[regex\]::Match\(\$v, '([^']+)'\)", verdict_src)
 verdict_rx = m.group(1) if m else None
 
 
-def fh_verdict(product_version, pinned_commit):
-    """tools/paths.ps1 Get-FfxvrFhVerdict, line for line (its regex is taken from the PowerShell source)."""
+def fh_verdict(product_version, tested):
+    """tools/paths.ps1 Get-FfxvrFhVerdict, line for line (its regex is taken from the PowerShell source; tested is
+    $FfxvrFhTested's (version, commit) pairs)."""
     v, _, c = product_version.partition('+')            # -split '\+', 2
     v, c = v.strip(), c.strip()
     mm = re.match(verdict_rx, v)
@@ -574,14 +587,13 @@ def fh_verdict(product_version, pinned_commit):
     pre = mm.group(4) is not None
     if maj < 1:
         return 'old'
-    if maj > 1 or mnr > 0:
-        return 'untested'
-    if pre and pat == 0:
+    if maj == 1 and mnr == 0 and pat == 0 and pre:
         return 'old'
-    if pre:
+    if maj > 1 or mnr > 1 or pre:
         return 'untested'
-    if c and c.lower().startswith(pinned_commit[:7].lower()):
-        return 'tested'
+    for tv, tc in tested:
+        if f'{maj}.{mnr}.{pat}' == tv and c and c.lower().startswith(tc[:7].lower()):
+            return 'tested'
     return 'supported'
 
 
@@ -595,9 +607,9 @@ def vc_state(installed, version, minimum):
     return 'old' if have < tuple(int(x) for x in minimum.split('.')) else 'ok'
 
 
-bad = [f'{pv!r}: {fh_verdict(pv, fh_commit)}, expected {want}' for pv, want in VERDICT_CASES if fh_verdict(pv, fh_commit) != want] \
-    if verdict_rx and fh_commit else ['Get-FfxvrFhVerdict or its regex not found in paths.ps1']
-check(f'the Fahrenheit version policy over {len(VERDICT_CASES)} cases (1.0.x passes, the pinned commit is tested, alphas are old, 1.1+ untested)',
+bad = [f'{pv!r}: {fh_verdict(pv, fh_tested)}, expected {want}' for pv, want in VERDICT_CASES if fh_verdict(pv, fh_tested) != want] \
+    if verdict_rx and fh_tested else ['Get-FfxvrFhVerdict, its regex or $FfxvrFhTested not found in paths.ps1']
+check(f'the Fahrenheit version policy over {len(VERDICT_CASES)} cases (1.0.x and 1.1.x pass, the releases in $FfxvrFhTested are tested, alphas are old, 1.2+ and other pre-releases untested)',
       not bad, '; '.join(bad) or 'ok')
 doc_cases = set()
 for ln in paths.splitlines():
@@ -605,9 +617,11 @@ for ln in paths.splitlines():
         doc_cases.update(re.findall(r"'([^']*)'\s+(tested|supported|old|untested|unknown)\b", ln))
 check('the same cases are in the comment above Get-FfxvrFhVerdict', doc_cases == set(VERDICT_CASES),
       f'only in pins.py: {sorted(set(VERDICT_CASES) - doc_cases)}; only in paths.ps1: {sorted(doc_cases - set(VERDICT_CASES))}')
-check('Get-FfxvrFhVerdict has the policy\'s five answers and compares the commit\'s first 7 characters',
+check('Get-FfxvrFhVerdict has the policy\'s five answers and compares the version and the commit\'s first 7 characters of each release in $FfxvrFhTested',
       all(f"return '{s}'" in verdict_src for s in ('tested', 'supported', 'old', 'untested', 'unknown'))
-      and '$FfxvrFhCommit.Substring(0, 7)' in verdict_src and "Verdict = $verdict" in paths and "($verdict -eq 'tested')" in paths)
+      and 'foreach ($t in $FfxvrFhTested) {' in verdict_src and "if ($ver -eq $t[0] -and $c -and $c.StartsWith($t[1].Substring(0, 7), [StringComparison]::OrdinalIgnoreCase)) { return 'tested' }" in verdict_src
+      and "if ($maj -eq 1 -and $min -eq 0 -and $pat -eq 0 -and $pre) { return 'old' }" in verdict_src
+      and "if ($maj -gt 1 -or $min -gt 1 -or $pre) { return 'untested' }" in verdict_src and "Verdict = $verdict" in paths and "($verdict -eq 'tested')" in paths)
 
 bad = [f'{c}: {vc_state(c[0], c[1], vc_min)}, expected {want}' for c, want in VC_CASES if vc_state(c[0], c[1], vc_min) != want] \
     if vc_min == '14.52.37029' else [f'the cases are written for 14.52.37029, $FfxvrVcMin is {vc_min}: update both tables']

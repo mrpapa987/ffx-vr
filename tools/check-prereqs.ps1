@@ -158,9 +158,9 @@ if ($gdir) {
     if ($fhAt.Error) { Add-Line "  Fahrenheit: NOT FOUND - $($fhAt.Error)" }
     elseif ($fhAt.Found) {
         $fi = Get-FfxvrFhInfo (Join-Path $fhAt.Dir 'bin')
-        $fv = if ($fi) { "$($fi.Text)$(if (-not $fi.Tested) { "; FFX VR is tested with release v$FfxvrFhVersion" })" } else { 'no fh.dll' }
+        $fv = if ($fi) { "$($fi.Text)$(if (-not $fi.Tested) { "; FFX VR is tested with releases v1.0.0 and v$FfxvrFhVersion" })" } else { 'no fh.dll' }
         Add-Line "  Fahrenheit: $($fhAt.Dir) ($fv)"
-        if ($fi -and $fi.Verdict -eq 'old') { Add-Line "              too old: FFX VR needs Fahrenheit $FfxvrFhVersion (INSTALL-ALPHA.md step 4)" }
+        if ($fi -and $fi.Verdict -eq 'old') { Add-Line "              too old: FFX VR needs Fahrenheit $FfxvrFhSeries, $FfxvrFhVersion recommended (INSTALL-ALPHA.md step 4)" }
     } else { Add-Line "  Fahrenheit: NOT installed in $($fhAt.Dir) yet (install the official Fahrenheit release v${FfxvrFhVersion}: INSTALL-ALPHA.md step 4)" }
 } else {
     Add-Line '  game:       NOT FOUND - set FFXVR_GAME_DIR or create tools\paths.local.ps1 (see tools\paths.ps1)'
