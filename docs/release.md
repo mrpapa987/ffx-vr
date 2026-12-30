@@ -273,7 +273,7 @@ startup crash with CFG-MENU on: `docs/setup.md`, "Frame rate: the FFX-60fps mod"
 - [x] LICENSE (ours) + THIRD-PARTY-NOTICES (OpenXR Apache-2.0; credits for the rest) at the repo root
 - [x] both copied into the release zip by the packaging script
 - [x] `tools/package-release.ps1`: builds, assembles the zip from a clean folder (never from the live mod folder - it has the ini, logs and captures), writes a SHA-256 next to it
-- [x] version: one place (`ffxvr.csproj` `<Version>`, now `0.2.0-alpha.2`) flowing into the assembly's informational version,
+- [x] version: one place (`ffxvr.csproj` `<Version>`, now `0.3.0-alpha.1`) flowing into the assembly's informational version,
   the manifest, and (through `src/native/ffxvr_version.h`, written by build-mod) the native DLL's `ffxvr_build_info`; both
   shown in the F8 overlay's header (the version, the native one in its tooltip), in the Developer tab, and at the top of
   `ffxvr_diag.log`; package-release names the zip from it.
@@ -352,6 +352,12 @@ with `0.1.0-alpha.2` for the version.
 second asset, `ffxvr.zip`, for Fahrenheit's mod manager. The work is on the branch `release-0.2`: `publish-release.ps1`
 works only on a clean `master`, so `release-0.2` is merged into `master` first (by the owner). Run step 2 with
 `FFXVR_RELEASE=1`. What has been tried in the headset so far, and what not: `docs/fahrenheit-1.0.md`, "Phase 3".
+
+**For 0.3.0-alpha.1 (30 December 2026)** the same delivery (a pre-release). Fahrenheit 1.1.0 is the recommended release
+and 1.0.x still works (the mod is still built against `Fahrenheit.Sdk` 1.0.0: section 4); FFX-60fps gets `PERF-002=0`
+next to `CFG-MENU=0`. The work is on the branch `release-0.3`, merged into `master` by the owner before the script runs.
+Its CHANGELOG entry is already dated (30 December 2026): the script keeps a dated entry, so change the date and commit
+it first if the release goes out on another day.
 
 **The script (from 0.1.0-alpha.2): `tools\publish-release.ps1`** (or double-click `tools\Publish-Release.cmd`) does steps
 4-8 and step 1's CHANGELOG date, asking before anything that can't be taken back. It checks for a clean master that is up

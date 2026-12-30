@@ -4,7 +4,7 @@
 unofficial fan mod, built on the [Fahrenheit](https://github.com/fahrenheit-crew/fahrenheit) mod
 framework.
 
-> **Status: alpha (0.2.0-alpha.2, for Fahrenheit 1.0.0).** Playable on the developer's setup (Quest 3, Virtual Desktop,
+> **Status: alpha (0.3.0-alpha.1, for Fahrenheit 1.1.0 or 1.0.x).** Playable on the developer's setup (Quest 3, Virtual Desktop,
 > RTX 3080 Ti), the only one it is tested on; a tester has also played it on a Steam Frame over SteamVR. Expect rough
 > edges, and please report what you find.
 
@@ -19,9 +19,10 @@ Each part of the game gets the viewpoint that suits it, instead of one VR camera
 | --- | --- |
 | Field | First person (your body hidden), third person behind the player, or a tabletop **diorama** you can grab and scale; free head look |
 | Battles | The same three views; first person follows whoever is on the field (and the summoner during a summon); the diorama is a table centred on the fight |
-| Menus, dialogue, the battle command window | A UI panel in front of you that comes closer when the scene does |
+| Menus, dialogue, the battle command window | A UI panel in front of you that comes closer when the scene does (its height and tilt are yours to set) |
 | 2D screens, pre-rendered movies, the save screen | A large flat virtual screen |
 | Blitzball | A large stereo 3D screen showing the game's own camera, with automatic depth |
+| Cutscenes and battles, when you want it | The same 3D cinema screen at the press of a chord: hold it to move or resize it, with your hands in front of it and the subtitles just in front of the picture |
 
 The VR controllers act as the gamepad (with rumble), the stick turns smoothly at the headset's
 refresh rate, and the game's own battle cursors are drawn in 3D over their targets.

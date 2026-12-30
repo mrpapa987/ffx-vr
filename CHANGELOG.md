@@ -3,6 +3,100 @@
 All notable changes for players. Versions follow [Semantic Versioning](https://semver.org/); the
 `-alpha.N` releases are tested on one setup only (Quest 3, Virtual Desktop VDXR, RTX 3080 Ti).
 
+## 0.3.0-alpha.1 - 30 December 2026
+
+Smoother battles and a 3D cinema screen you can call up at any time. The first battle no longer pauses as it starts, and
+the big 3D screen from blitzball now comes up on demand in cutscenes and battles: hold it to move or resize it, and read
+its subtitles just in front of the picture. Also new: the eye height in first person and the floating panel's height and
+tilt (requests in GitHub issues #6 and #7), Fahrenheit 1.1.0 as the recommended version, and a second FFX-60fps setting
+for VR.
+
+**Requires** FINAL FANTASY X/X-2 HD Remaster (Steam, after the 1 October 2026 patch), **Fahrenheit 1.1.0**
+(`fahrenheit_release_windows_v1.1.0.zip`, the Windows zip; 1.0.x also works), the **.NET 11 runtime** and the **Visual
+C++ Redistributable 14.52.37029 or later** (x86 required, x64 recommended; `Install.cmd` offers to install what is
+missing), and an OpenXR headset (tested: Quest 3 with Virtual Desktop's VDXR at 90 Hz and FFX-60fps at `fps=90`, with
+`CFG-MENU=0` and `PERF-002=0`).
+
+**Updating from 0.2.0-alpha.2 (or 0.2.0-alpha.1):** close the game, extract the new zip and double-click its
+`Install.cmd`. Your settings are kept, and your Fahrenheit 1.0.0 keeps working. With FFX-60fps installed, `Install.cmd`
+now also offers `PERF-002=0` (below). Fahrenheit 1.1.0 is optional but recommended; to update it (your saves, settings
+and mods are kept):
+
+1. Close the game. Delete the folder `<game folder>\fahrenheit\bin`. Only `bin`.
+2. Download `fahrenheit_release_windows_v1.1.0.zip` from Fahrenheit's releases page (the Windows zip, not the Linux one)
+   and extract it into `<game folder>\fahrenheit\`, so that its `bin` folder becomes `<game folder>\fahrenheit\bin`.
+3. Double-click FFX VR's `Install.cmd` again, then `Check setup.cmd` (its Version line: a release FFX VR is tested
+   with), then `Play.cmd`.
+
+(From 0.2.0-alpha.1, your own hand packs and 3D movie data also move into Fahrenheit's state folder at the first start,
+as 0.2.0-alpha.2 describes.)
+
+**Updating from 0.1.0-alpha.2 or older:** Fahrenheit has to be updated too. Your saves, settings and other mods are kept.
+
+1. Close the game. Delete the folder `<game folder>\fahrenheit\bin`. Only `bin`.
+2. Download `fahrenheit_release_windows_v1.1.0.zip` from Fahrenheit's releases page and extract it into
+   `<game folder>\fahrenheit\`, so that its `bin` folder becomes `<game folder>\fahrenheit\bin`.
+3. Extract the new FFX VR zip and double-click its `Install.cmd`. It offers to install what Fahrenheit needs.
+4. Double-click `Check setup.cmd` (no FAIL lines), then `Play.cmd`.
+
+### What's new for players
+
+- **The 3D cinema screen on demand** (requested in issue #6). The big 3D screen from blitzball (the game's own camera,
+  in 3D) now comes up whenever you want it: **right grip + left stick click**, **Delete**, or F8 > View > "3D cinema
+  screen". The same again, or the view switch, takes you back to exactly the view you were in. In battles it shows the
+  battle camera; menus, movies and the save screen stay on the flat big screen as before. It is not saved: each start
+  begins in your usual view.
+- **Hold the cinema screen.** While it is up, squeeze a grip (a short buzz) and push that hand's stick up / down to move
+  the screen farther / nearer; hold both grips and move your hands apart / together to make it bigger / smaller (up to
+  16 m wide and 12 m away). It keeps its size and distance when you let go. A quick squeeze is still LB / RB, sent when
+  you let go; while you hold the screen your character does not walk and the view does not turn. Not in blitzball,
+  menus, the sphere grid or save screens. F8 > Movies > "Grab the screen" turns it off.
+- **Your hands on the cinema screen**, in front of it at the controllers (F8 > Hands > "the 3D cinema screen"; not in
+  battle).
+- **More depth on the cinema screen:** up to 6 (it was 3), with a slider next to its switch in F8 > View. The far
+  background is never pushed past what your eyes can look at comfortably, so on a big screen the depth it really uses can
+  be lower than the slider: F8 shows it next to the slider. A smaller screen, or more pop-out, gives rounder 3D.
+- **The game's text on the cinema screen** (F8 > View > "Cinema text"): subtitles, menus and the battle window now sit a
+  little in front of the picture, so they are easy to focus on and nothing of the scene comes in front of them ("in front
+  (m)" sets how much). Or "on the floating panel", or "in the picture" as before. Blitzball's scoreboard and radar go
+  with the text.
+- **Eye height with "follow the head"** (issue #6): F8 > View > First person has "Eye offset from the head" (lower it if
+  you feel too tall), "forward" (with "full head bone") and "Head smoothing". A fresh install now starts with no head
+  smoothing (1.00, it was 0.35); an update keeps your value.
+- **The floating panel's height and tilt** (issue #7): F8 > View > Panels > "Panel height (m)" and "tilt (deg)". Raise
+  it if the battle status or the dialogue box sits too low; a tilt tips its top toward you. At 0 and 0 it is where it was.
+- **The controls picture** (`docs\img\controls-chords.png` in the zip) has the cinema screen's switch, grab and resize.
+- **Fahrenheit 1.1.0 recommended**, 1.0.x still works (the update above is optional). Under 1.1.0 the game runs without
+  Windows' debug heap, its mod manager no longer leaves stray lines in `mods\loadorder`, and F7 (Fahrenheit's settings)
+  pauses the game while it is open. `Install.cmd` and `Check setup.cmd` accept 1.0.x and 1.1.x; on 1.0.x they show the
+  update steps as a note. The developer has played on 1.1.0 for a week.
+- **FFX-60fps: `PERF-002=0` for VR.** FFX-60fps's PERF-002 row (on by default) steps the frame rate down, 90 to 60, when
+  it thinks the PC can't keep up. In VR it mistakes the headset's frame pacing for that: on the developer's PC it blamed
+  "a frame cap outside the game" and held 60 fps through battles. Set `PERF-002=0` in the `[rows]` section of
+  `fps60.ini`, next to `CFG-MENU=0`. `Install.cmd` now asks once for both ("Set CFG-MENU=0 and PERF-002=0 in fps60.ini
+  now? [y/N]", naming only the ones still on; it backs the file up first; `-SetFps60Perf002Off` for a script), `Check
+  setup.cmd` checks it, and `tools\game-settings.ps1 -Profile vr -Fps 90` sets it (`-Profile flat` gives yours back).
+- **Stutter in bug reports.** The log (`ffxvr_diag.log`, in the logs `Play.cmd` collects) now notes frames that took over
+  25 ms with their slowest step, and marks stretches of many in a row: send it when something stutters. The threshold is
+  the `hitch_ms` setting (0 turns it off). Short GPU spikes in battles, during spells, are noted there too. Both are
+  diagnostics only: they change nothing in the game.
+
+### Fixes
+
+- **The first battle of a session no longer pauses** for about a tenth of a second as it starts: the mod's battle hooks
+  now go in at startup, during the logos.
+- **Fewer late frames:** less work every frame in first-person battles and while carrying a sphere.
+
+### Known issues
+
+- On the cinema screen, scenery close to the camera can still come in front of the text, and with the screen's automatic
+  depth off nothing keeps the picture behind it.
+- While the cinema screen is up in a battle, a face button pressed at the same moment as a quick grip squeeze (LB / RB)
+  can be lost.
+- With the experimental "Aim spell effects at your eyes" on, some battle effects may now run at FFX-60fps's own pace
+  (faster at 90 fps) from the start of a session; untick it to compare.
+- F7 (Fahrenheit's settings) is untested in the headset: use it on the monitor.
+
 ## 0.2.0-alpha.2 - 22 December 2026
 
 Better Fahrenheit 1.0.0 compatibility: FFX VR now follows more of Fahrenheit's rules for mods (its native debug file
