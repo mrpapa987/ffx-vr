@@ -9882,3 +9882,121 @@ depend on the runtime: a positive turn about the view's +x carries +y toward +z,
 the eyes, so + tips the top toward you, as the tooltip says (review). The uidepth footprint with a tilt is a rectangle around the trapezoid. The new chord shares the grips'
 existing side effects (RB at once in first / third person in the field; a grab in the seat / diorama), like the view chord.
 In the seat / diorama the grips still grab the hidden world while the screen is up, as they do with "everywhere".
+
+## The 3D cinema screen's grab, its hands and a stronger depth (branch `cinema-grab`, 30 Dec 2026; ABI 83)
+
+The owner's request: the VR hands shown on the 3D cinema screen (toggleable), the screen resized by grabbing it with both
+hands and stretching / squishing, moved nearer / farther with one hand's grip and that hand's stick, and the depth made
+stronger from the VR menu. Defaults follow the owner's settings (`vr_hands_views` 3, `stereo_screen_depth` 3.00 at the old
+maximum, `screen_width` 8.00 at the old maximum, `screen_distance` 5.20); no existing default changed. Nothing was built or
+run here (no MSVC, no .NET).
+
+**The grab (`pad::CinemaGrab`, ffxvr_pad.h; unit test `tests/pad/cinema_grab_test.cpp`).** While the screen is up a grip
+squeezed then is the screen's until let go. One hand: its stick's y past a 0.2 dead zone moves the distance at up to 1 m/s
+(linear to full deflection), up = farther. Both hands, both poses tracked, at least 5 cm apart when the second grip closes:
+the width is the width at that moment times the hands' span over the span at that moment (a pose lost mid-resize: the width
+waits); the sticks do nothing meanwhile. Letting go of either grip ends a resize (the other hand goes on alone), letting go
+of the last ends the grab, the screen going away ends everything; each end commits once if a value changed. A grip already
+held when the screen comes up is not taken (no press edge), nor is the first sample after the controllers come back.
+- **Ranges.** `screen_width` 1..16 m (was 1..8: the owner sat at 8, so stretching had nowhere to go), `screen_distance`
+  1..12 m (was 1..6; 16 m at 12 m is the angle 8 m had at 6 m). Same keys as the big screen's sliders, which follow.
+- **Placement.** The distance changes in place (`g_xr_screen_dist`), so `xr_apply_poses` re-places the screen ahead of the
+  recentred reference exactly as the slider always did (the screen stays on the same line, only nearer or farther; it does
+  not jump to the head); Home re-places it in front of you as before. The width grows about the centre.
+- **Who owns the values.** Native changes them live (`cinema_grab_input`, vrpad_take: every game frame and every stickrep
+  extra frame, after the menu panel took its grips). Managed pushes them every frame (`ffxvr_xr_screen_set`); that push is
+  ignored while a grab runs or its end is unread, and managed reads them in `poll_gestures` (`ffxvr_cinema_grab_poll`: flags
+  1 grabbing, 2 resizing, 4 an end with a change), before its window and `push_all`, so no frame pushes an old value after
+  the end: no snap back. The debounced save writes them. One diag line per saved change, one module log line.
+- **Grab vs LB / RB, the decision.** While the screen is up (with the grab on, not in blitzball) every grip squeeze defers,
+  in every `grip_lbrb` mode: a quick squeeze (the existing rule: under 300 ms, the hand still) is still LB / RB at its
+  release, as in the seat / diorama and in battle today; a squeeze that moved or resized the screen sends nothing
+  (`GripSample::used` -> `GV_GRAB`); a grip that is the screen's holds the whole VR pad back from the game while held
+  (`g_vrpad_suppress`, set at once in vrpad_take, kept by gesture_tick), as the world grab does. Battles keep their LB / RB:
+  the switch list and the CTB scroll were quick squeezes in battle already, and a held grip in battle was a chord modifier,
+  never LB. In the field the only change is that LB / RB come at the release instead of the press while the screen is up.
+  While a field menu, the sphere grid or a save screen is up the gestures are off (managed's bit 4, the game's menu flag as
+  the walk gate reads it, read only while the screen is wanted): the grips stay the menus' LB / RB at once (the main menu's
+  held character paging), in case such a frame still goes out as the stereo screen. `grip_lbrb=0` players who want raw
+  grips on the screen untick "Grab the screen" (`stereo_screen_grab`, F8 > Movies).
+- **The sticks.** The holding hand's stick is zeroed in `g_vrpad` (the game's pad, the view turn, the walk remap all read
+  that copy) from the grab's start until it is centred again after the grab, so letting go with the stick pushed never walks
+  the character or turns the view. A stick that moved the screen has its click masked from the chords until both its grip
+  and its click are let go: a pushed stick that clicks fires no view chord (right) or reset (left). An unused grab keeps its
+  click: right grip + right stick click (the view switch) and right grip + left stick click (the cinema chord) still leave the
+  screen from it.
+- **Chords and other owners.** The cinema chord, the view / reset / next-character chords and Virtual Desktop's both-clicks
+  read `g_vrpad`, as before (only a used stick's click is gone from it). The menu panel's grab masks its grips before the
+  cinema grab sees them; a sphere grab's grip, the menu chord's left grip and an overdrive's grips are never taken. The seat /
+  diorama world grab is off while the screen is up (`grip_grab && !g_cg_up`): the cinema grab takes precedence, and a world
+  grab in progress ends when the screen comes up. A frozen battle transition window turns the gestures off.
+- **Blitzball: excluded.** The screen is up there by itself and the grips and sticks play the game (the left stick swims);
+  holding a grip would freeze the player and a stick would move the screen. Managed sends `_in_blitz` with the switch
+  (`ffxvr_cinema_grab_set` bit 2) and native keeps the gestures off. "everywhere" is the same outside blitzball.
+- **Haptics.** A short buzz on each hand at its grab start (0.3 / 40 ms, the world grab's latch).
+- **Glue test.** `tests/pad/cut_cinema.py` cuts the globals, `cinema_grab_input` and the three exports out of
+  ffxvr_native.cpp; `tests/pad/cinema_glue_test.cpp` drives them against a stand-in managed frame (run.sh step 8).
+
+**The hands on the screen (`vr_hands_views` 16, default on).** On the stereo screen the eyes are the game's camera on a quad,
+so the scene's hands pass (into the scene target, through the game camera; `hands_draw_frame`) can only put hands on the
+screen, not at the controllers; it keeps skipping those frames (`H2_SCREEN3D`). `hands_room_frame` (xr_tick, before
+xr_frame, for a frame that goes out as the stereo screen) draws them in the room instead: the grip poses as OpenXR gives
+them in the session's space, the identity world mapping (`hv_palette` / `hands_to_world` with P 0, Rb I, sc 1), the eye
+views and field of view this frame is submitted for (`xr_render_views`), a D3D projection 3 cm .. 20 m, an MSAA 4x target
+of their own (1x where 4x is not supported) cleared transparent with its own depth, resolved per eye. `xr_frame` copies them
+premultiplied (copy mode 2, linear-light for an sRGB swapchain) into two swapchains (9 / 10, 0.7 x the recommended eye
+size, made at the first use, `xr_hands_ensure`) and submits a projection layer right after the screen quads, under the
+ImGui layer, the menu panel and the beams (UI stays on top, as the 3D view's hands are under it too); stickrep's extra
+frames re-send it with its own poses. Same pack, finger curls, calibration, trims and put-down rule; no tap (first person
+only) and no sphere capture. The owner's rules hold: not in battle or a field menu (the game gate; `ffxvr_hands2_set` now
+answers 1 for stereo-screen frames with the bit, so managed reads the bits), and menus / movies are not the stereo screen.
+- **Default on.** The owner asked for the hands there; drawn in the room at the controllers they are sensible in front of
+  the screen. An older settings text gets the bit once: `k_ini_rev` 3, `settings_migrate` (`vr_hands_views` + 16). That is
+  not a choice undone: no older file could hold the bit (the earlier rule, design-notes 8228, refused to migrate
+  `vr_hands=0` because a 0 there could be a choice). A fresh install's default is 17.
+- **Cost.** At 0.7 x Quest 3's recommended size about 35 MB of MSAA colour and 35 MB of depth, two resolved images and two
+  small swapchains, only once the hands are first shown on the screen; freed when the headset goes off. A few draws, two
+  clears and two resolves a frame.
+
+**The depth (`stereo_screen_depth` 0..6; a slider in F8 > View beside the toggle, and in Movies).** The stereo maths, checked
+for where a bigger value breaks:
+- The eye separation is `depth x plane / 30` and the image shift `P[2] += P[0] x (sep / 2) / plane`: nothing overflows or
+  inverts at 6 (separation at most 400 units at the 2000 plane bound).
+- The pop-out cap moves the screen plane toward the nearest actor rather than cutting the separation, so it is not depth
+  dependent.
+- **The background limit is what binds.** Auto depth also caps the separation so the farthest point's disparity on the
+  physical screen is at most 0.8 x 64 mm (beyond the eyes' own spacing they would diverge). With the game's usual camera
+  (P[0] about 2 in the owner's logs) that cap is reached at a depth of about 0.6 on a 2.5 m screen and 0.2 on an 8 m one:
+  the owner's 3.00 on 8 m showed exactly what 0.2 would. A bigger number alone cannot be stronger there.
+- So `s3_bg_max`: up to depth 3 the limit is as before (no change for any existing setting); from 3 to 6 it rises linearly
+  to 0.97 x the headset's own eye distance (`|g_xr_eye_off|`, 50..80 mm, else 64 mm): far scenery may come up to nearly
+  parallel eyes, never past them, about a fifth more depth at 6 (0.97 x 63 / 51.2). On screens small enough that the limit
+  does not bind, the slider scales the separation directly up to twice the old maximum.
+- The fixed plane (`stereo_screen_auto` 0) had no background limit at all (a stale comment said it should): depth 3 on an
+  8 m screen put the far background about eight eye widths apart. It now takes the same limit (`screen3d_fixed`, at the
+  frame's first eye-1 upload).
+- F8 shows what the screen really uses next to either depth slider (the separation as a depth on the 1/30 rule) when that
+  is less than the slider, with auto depth while the stereo screen shows. The tooltip says what holds it and what gives
+  rounder 3D (a smaller screen, more pop-out).
+- One widget per value per frame: the two sliders are on different tabs (one tab body a frame) with their own ImGui ids.
+
+**ABI 83**: + `ffxvr_cinema_grab_set(flags)` (1 on, 2 blitzball, 4 a menu), `ffxvr_cinema_grab_poll(float* wd)`. `XrScreen` gains the
+hands' images, poses and field of view (internal to the native DLL).
+
+**How the owner tests it in the headset.** (1) Toggle the screen (right grip + left stick click) in a cutscene: your hands
+show in front of it at the controllers, fingers following; untick F8 > Hands > "the 3D cinema screen": they go. (2) Hold the
+right grip (a buzz), push the right stick up: the screen moves away at about 1 m/s; down: nearer; let go, leave the screen and
+come back: same distance; F8 > Movies > distance shows it. The same with the left hand. (3) Hold both grips, move the hands
+apart / together: the screen grows / shrinks about its centre up to 16 m; let go of one: kept; Screen size shows it. (4) While
+holding: the character does not walk and the view does not turn; let go with the stick still pushed: nothing moves until it is
+centred. (5) A quick squeeze in a battle on the screen: LB / RB as always; a hold that moved the screen: nothing. (6) Right
+grip held, then left stick click: the screen goes off as before; right grip + right stick click: back to your view. (7)
+Blitzball: grips and sticks play the game, no grab. (8) F8 > View: "depth" next to "3D cinema screen"; at 8 m wide the note
+shows what the screen uses; slide from 3 to 6: the far background gets deeper, never doubled.
+
+**Risks.** Not compiled: the C# (cinema.cs, menu.cs, hands.cs, module.cs) and the native changes (`cinema_grab_input`, the
+exports, `hands_room_frame`, the hands layer in ffxvr_xr.cpp, `s3_bg_max` / `screen3d_fixed`) are written blind; the glue test
+compiles `cinema_grab_input` with g++, and `hands_room_frame` was syntax-checked against stand-in D3D types, but nothing ran
+on Windows. The ABI bump means both DLLs must come from the same build. The hands layer's poses are the frame's render views
+and the grips synced with them; a runtime that composites projection layers differently (VDXR is the one tested target) could
+show them a frame late. The field's LB / RB arrive at the release instead of the press while the screen is up.

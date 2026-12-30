@@ -1897,6 +1897,80 @@ check('cinema: the binding is named in the F8 tooltips and help, README, the zip
       and '**Right grip + left stick click** (keyboard: Delete)' in read('docs/tester-checklist.md')
       and '>Right grip + left stick click</text>' in cc_svg and '>Keyboard: Delete.</text>' in cc_svg)
 
+# ---- cinema-grab (30 Dec 2026; design-notes "The 3D cinema screen's grab, its hands and a stronger depth"). The gestures'
+# logic has its own compiled tests (tests/pad/cinema_grab_test.cpp, cinema_glue_test.cpp); here the wiring, the ranges, the
+# defaults and the docs are pinned as text.
+print()
+print('cinema-grab: the 3D cinema screen\'s grab, its hands, a stronger depth')
+mod_cs, menu_cs, native, cin_cs, hands_cs = read('src/managed/module.cs'), read('src/managed/menu.cs'), read('src/native/ffxvr_native.cpp'), read('src/managed/cinema.cs'), read('src/managed/hands.cs')
+xr_cpp, xr_h, pad_h, setup_md, cc_svg, run_sh = read('src/native/ffxvr_xr.cpp'), read('src/native/ffxvr_xr.h'), read('src/native/ffxvr_pad.h'), read('docs/setup.md'), read('docs/img/controls-chords.svg'), read('tests/odsword/run.sh')
+gt = native[native.find('static void gesture_tick() {'):native.find('/// Replace the game\'s XInputGetState import')]
+cgi = native[native.find('static void cinema_grab_input(XrInput& in) {'):native.find('/// The one writer of g_vrpad')]
+check('cinema-grab: ABI 83 adds ffxvr_cinema_grab_set(flags) / ffxvr_cinema_grab_poll(float*), bound with req and cleared with the others',
+      'extern "C" __declspec(dllexport) void ffxvr_cinema_grab_set(int flags)' in native and 'extern "C" __declspec(dllexport) int ffxvr_cinema_grab_poll(float* wd)' in native
+      and '(delegate* unmanaged[Cdecl]<int, void>)req("ffxvr_cinema_grab_set")' in mod_cs and '(delegate* unmanaged[Cdecl]<float*, int>)req("ffxvr_cinema_grab_poll")' in mod_cs
+      and '_fn_cinema_grab_set = null; _fn_cinema_grab_poll = null;' in mod_cs and 'constexpr int FFXVR_ABI = 83;' in native and 'const int k_abi = 83;' in mod_cs)
+check('cinema-grab: the ranges agree: screen_width 1..16 m, screen_distance 1..12 m in the parser, the sliders and pad::CinemaGrabCfg',
+      'private const float k_screen_w_max = 16f, k_screen_d_max = 12f;' in cin_cs
+      and 'case "screen_width":      pf(k, v, ref _xr_screen_width, 1f, k_screen_w_max); break;' in mod_cs and 'case "screen_distance":   pf(k, v, ref _xr_screen_dist, 1f, k_screen_d_max); break;' in mod_cs
+      and 'ref _xr_screen_width, 1f, k_screen_w_max,' in menu_cs and 'ref _xr_screen_dist, 1f, k_screen_d_max,' in menu_cs
+      and 'float w_min = 1.f, w_max = 16.f, d_min = 1.f, d_max = 12.f;' in pad_h and 'float rate = 1.f, dz = 0.2f;' in pad_h
+      and 'Math.Clamp(wd[0], 1f, k_screen_w_max)' in cin_cs)
+check('cinema-grab: the code defaults are the owner\'s / unchanged (screen 2.5 x 2.5 m, depth 1, auto depth on); the grab is on by default, saved as stereo_screen_grab',
+      'private float _xr_screen_width = 2.5f, _xr_screen_dist = 2.5f;' in mod_cs and 'private float _s3_depth = 1f, _s3_plane = 300f;' in mod_cs
+      and 'private bool _s3_grab = true;' in cin_cs and 'case "stereo_screen_grab": pb(k, v, ref _s3_grab); break;' in mod_cs
+      and '$"stereo_screen_grab={(_s3_grab ? 1 : 0)}\\n" +' in mod_cs and 'ui_check("stereo_screen_grab", "Grab the screen:' in menu_cs
+      and '| `stereo_screen_grab` | 1 |' in setup_md)
+check('cinema-grab: the grab runs in vrpad_take after the menu panel took its grips, only with the stereo screen up, on, not in blitzball or a menu, the pad live, no frozen transition',
+      'vpanel_input(in);\n    cinema_grab_input(in);' in native
+      and 'g_cg_up = live && (g_cg_flags & 1) != 0 && (g_cg_flags & 6) == 0 && g_screen3d_now && !g_bt_frozen;' in cgi
+      and '!odg && !g_sph_grips[k].owned && !(k == 0 && g_vmc_owned)' in cgi
+      and 'int f = (_s3_grab ? 1 : 0) | (_in_blitz ? 2 : 0);' in cin_cs and 'if (_s3_grab && s3_want() && cinema_menu_up()) f |= 4;' in cin_cs)
+check('cinema-grab: no game input leaks: a grab holds the pad back (vrpad_take and gesture_tick), its stick and a used click leave the copy, the grips defer, a used squeeze sends nothing',
+      'if (g_cg.active()) g_vrpad_suppress = true;' in cgi and 'if (g_cg.active()) g_vrpad_suppress = true;' in gt
+      and 'if (g_cg.stick_hold[k]) { in.hand[k].stick[0] = 0.f; in.hand[k].stick[1] = 0.f; }' in cgi and 'if (g_cg.click_hold[k]) in.hand[k].stick_click = false;' in cgi
+      and 's.cinema = g_cg_up; s.used = g_cg.used[h];' in native and 'return cinema || mode >= G_ALWAYS' in pad_h and 'else if (s.grabbed || in.used) v = GV_GRAB;' in pad_h)
+check('cinema-grab: the cinema grab wins over the seat / diorama world grab while the screen is up; a buzz at each grab start (the world grab\'s)',
+      'const bool grip_grab = seat && g_gest_enabled && !odg_grips && !g_cg_up;' in gt
+      and 'if (ev & (k ? pad::CG_BEGIN_R : pad::CG_BEGIN_L)) { xr_haptic(k, 0.3f, 0.04f);' in cgi)
+check('cinema-grab: native owns the width / distance while a grab runs and until managed read its end (no snap back); managed reads them before its window and push_all',
+      'if (g_cg.active() || g_cg_unread) return;' in native and 'g_cg_unread = false;' in native
+      and mod_cs.find('cinema_grab_poll();') < mod_cs.find('private void push_all() {') and 'cinema_grab_poll();   // ABI 83' in mod_cs
+      and mod_cs.find('poll_gestures();\n') < mod_cs.find('try { draw_window(); }') < mod_cs.find('push_all(); _cpu_t_push1'))
+check('cinema-grab: the depth goes 0..6 (parser, native clamp, both sliders, one helper), F8 > View draws it beside the toggle with its own id',
+      'case "stereo_screen_depth": pf(k, v, ref _s3_depth, 0f, 6f); break;' in mod_cs and 'depth > 6.f ? 6.f : depth' in native
+      and 'ui_slider("stereo_screen_depth", label, ref _s3_depth, 0f, 6f, "%.2f", UiTag.None, k_s3_depth_tip, width);' in cin_cs
+      and 'ui_same(); s3_depth_slider("depth##s3v", 120f);' in cin_cs and 's3_depth_slider("Depth##s3", 0f);' in menu_cs
+      and (cin_cs + menu_cs).count('s3_depth_slider("') == 2 and '"stereo_screen_depth"' not in menu_cs)
+check('cinema-grab: the background limit: 0.8 x 64 mm up to depth 3, then up to 0.97 x the eye distance at 6, for the auto depth and now the fixed plane too',
+      'const float m = 0.8f * 0.064f + (0.97f * ipd - 0.8f * 0.064f) * t;' in native and 'const float t = fmaxf(0.f, fminf(1.f, (g_s3_depth - 3.f) / 3.f));' in native
+      and 'const float bg_max = s3_bg_max();' in native and 'if (P0 > 0.2f) sep = fminf(sep, 2.f * s3_bg_max() * plane / P0);' in native
+      and 'else screen3d_fixed(reinterpret_cast<const float*>(orig + base + 64));' in native)
+check('cinema-grab: the hands on the screen: vr_hands_views bit 16 (parser 0..31, native mask 30, checkbox), on by default (17), added once to older settings (ini_rev 3)',
+      'private int    _vr_hands_views = 17;' in hands_cs and 'pi(k, v, ref _vr_hands_views, 0, 31);' in hands_cs and 'n.views = (n.views & 30) | 1;' in native
+      and '"the 3D cinema screen##h2v16"' in hands_cs and 'private const int k_ini_rev = 3;' in mod_cs
+      and re.search(r'if \(_ini_rev_read < 3 && \(_vr_hands_views & 16\) == 0\) \{[^}]*_vr_hands_views \|= 16;', mod_cs) is not None
+      and '| `vr_hands_views` | 17 |' in setup_md)
+check('cinema-grab: the hands are drawn in the room (hands_room_frame: the render views, the identity world mapping) before xr_frame, and go out as their own projection layer right over the screen',
+      'if (screen.on && screen.stereo) hands_room_frame(screen);' in native
+      and native.find('hands_room_frame(screen);') < native.find('xr_frame(xe1, xe2, xused, &screen, &ui, &out);')
+      and 'if (!xr_render_views(ev, ef)) return;' in native and 'hands_to_world(Hr, P0, I3, 1.f, Z3, 0.f, &wb[0]);' in native
+      and '|| (g_h2cfg.on && g_xr_want && (g_h2cfg.views & 16) != 0 && g_screen3d_now)) ? 1 : 0;' in native
+      and 'gates::hands_game_hide(g_tapcfg.game) != 0) return;' in native
+      and 'ID3D11Texture2D* hands[2];' in xr_h and 'Eye g_eye[11];' in xr_cpp
+      and 'if (stereo_screen) layers[nl++] = reinterpret_cast<XrCompositionLayerBaseHeader*>(&quad_r);\n        if (have_hands) layers[nl++]' in xr_cpp
+      and 'i == k_hands_sc || i == k_hands_sc + 1) ? 2 : 0);' in xr_cpp and 'g_last_sent.have_hands = base && have_hands;' in xr_cpp)
+check('cinema-grab: the tests are wired into run.sh (the pure grab, its glue cut out of ffxvr_native.cpp)',
+      '"$here/../pad/cinema_grab_test.cpp"' in run_sh and '"$tmp/ffxvr_cinema_grab_test"' in run_sh
+      and '"$here/../pad/cut_cinema.py" "$here/../.." "$tmp/cinema_glue.inc"' in run_sh and '"$tmp/ffxvr_cinema_glue_test"' in run_sh)
+check('cinema-grab: the gestures are in the F8 help, README, the zip\'s README, INSTALL-ALPHA, setup.md, the tester checklist and the chords picture',
+      'On the 3D cinema screen: a grip + that hand\'s stick up / down = the screen farther / nearer' in menu_cs
+      and all('| 3D cinema screen: nearer / farther; smaller / bigger | Hold a grip and push that hand\'s stick down / up; hold both grips and move your hands together / apart | |' in read(r)
+              for r in ('README.md', 'packaging/README-zip.md', 'INSTALL-ALPHA.md'))
+      and '| `screen_width` | 2.5 | "Screen size (m)" (1..16;' in setup_md and '| `stereo_screen_depth` | 1 | "Depth" (0..6;' in setup_md
+      and 'hold a grip and push that hand\'s stick up /' in read('docs/tester-checklist.md')
+      and '>Grab the 3D cinema screen</text>' in cc_svg and 'viewBox="0 0 2000 2098"' in cc_svg)
+
 # ---------------------------------------------------------------------------------------------------------------------
 print()
 print('release: placeholders')
