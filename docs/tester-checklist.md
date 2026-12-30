@@ -60,7 +60,7 @@ Three things are different with Fahrenheit 1.x (compared with the alphas):
 - OpenXR runtime (VDXR is the tested one; SteamVR is experimental, the Steam Frame confirmed working by a tester;
   `Check setup.cmd` prints what it finds).
 - The game's resolution and V-Sync (should be off), whether FFX-60fps is installed, which version, at what `fps=` and
-  with `CFG-MENU=0`, and whether a texture pack is installed.
+  with `CFG-MENU=0` and `PERF-002=0`, and whether a texture pack is installed.
 
 ## If you only have 15 minutes
 
@@ -117,6 +117,10 @@ As above. Also worth noting:
   values (your view, scale, hands), `<game folder>\fahrenheit\mods\ffxvr\` should now have `ffxvr.ini.migrated` instead
   of `ffxvr.ini`, and `Check setup.cmd` should say they are in Fahrenheit's global state
   (`state\global\ffxvr\FFXVR.FFXVRModule`), moved from `ffxvr.ini`. Change a setting in F8, restart: is it kept?
+- **With FFX-60fps installed:** did `Install.cmd` explain CFG-MENU and PERF-002 (only the ones still on) and ask one
+  question for both? After `y`: `fps60.ini.ffxvr-bak` next to `fps60.ini`, and `Check setup.cmd` shows PASS for both.
+- **On Fahrenheit 1.0.x:** `Install.cmd` and `Check setup.cmd` should say that it works and that 1.1.0 is recommended,
+  with the update steps; on 1.1.0, the Version line is a PASS with no such note.
 - Run `Install.cmd` a second time: it should say `'ffxvr' already in mods\loadorder` and change nothing else.
 - Double-click `Check setup.cmd`: copy its output (also in `logs\setup-check-*.txt`) into your report, and say whether
   any line looks wrong for your PC.
@@ -210,7 +214,9 @@ In first person in the field (F8 > Hands > "VR hands: your own hands at the cont
 - If you have **Holy** (or any big spell, overdrive or aeon attack): cast it once in first person and once in the
   diorama. With F8 > Battle > "Characters a spell draws by itself" on "in 3D", the target and the effects should be in
   the 3D view and the battle menus should stay on their panel. Tell us which spell and what you saw.
-- When the battle starts and ends: is the transition comfortable?
+- When the battle starts and ends: is the transition comfortable? The first battle of a session should start without a
+  short pause. With FFX-60fps at `fps=90` and `PERF-002=0`, the battle should stay at 90 (F8's frame line; `fps60.log`
+  has no "PERF-002: ... not held" lines).
 
 ### 6. A Cloister of Trials: Djose (10 minutes, if you have a save there)
 
