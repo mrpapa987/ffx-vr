@@ -1976,6 +1976,62 @@ check('cinema-grab: the gestures are in the F8 help, README, the zip\'s README, 
       and 'hold a grip and push that hand\'s stick up /' in read('docs/tester-checklist.md')
       and '>Grab the 3D cinema screen</text>' in cc_svg and 'viewBox="0 0 2000 2098"' in cc_svg)
 
+# ---- cinema-subs (30 Dec 2026; design-notes "Text on the 3D cinema screen"). The placement and the split rule have their own
+# compiled test (tests/s3text/s3text_test.cpp); here the wiring, the defaults, the layer order and the docs are pinned as text.
+print()
+print('cinema-subs: the game\'s text on the 3D cinema screen')
+mod_cs, menu_cs, native, cin_cs = read('src/managed/module.cs'), read('src/managed/menu.cs'), read('src/native/ffxvr_native.cpp'), read('src/managed/cinema.cs')
+xr_cpp, xr_h, s3t_h, setup_md, run_sh = read('src/native/ffxvr_xr.cpp'), read('src/native/ffxvr_xr.h'), read('src/native/ffxvr_s3text.h'), read('docs/setup.md'), read('tests/odsword/run.sh')
+xf = xr_cpp[xr_cpp.find('void xr_frame('):xr_cpp.find('void xr_input_get(')]
+xe = xr_cpp[xr_cpp.find('bool xr_extra_frame('):]
+check('cinema-subs: ABI 84 adds ffxvr_screen3d_text(mode, front) -> the text\'s distance, bound with req and cleared with the others',
+      'extern "C" __declspec(dllexport) float ffxvr_screen3d_text(int mode, float front_m)' in native
+      and '(delegate* unmanaged[Cdecl]<int, float, float>)req("ffxvr_screen3d_text")' in mod_cs and '_fn_screen3d_text = null;' in mod_cs
+      and 'constexpr int FFXVR_ABI = 84;' in native and 'const int k_abi = 84;' in mod_cs)
+check('cinema-subs: stereo_screen_text 0..2 (default 0, on the screen in front of the picture) and stereo_screen_text_front 0..2 m (default 0.3) agree in managed, native, the ini text and setup.md',
+      'private int _s3_text = 0;' in cin_cs and 'private float _s3_text_front = 0.3f;' in cin_cs and 'private const float k_s3_text_front_max = 2f;' in cin_cs
+      and 'case "stereo_screen_text": pi(k, v, ref _s3_text, 0, 2); break;' in mod_cs
+      and 'case "stereo_screen_text_front": pf(k, v, ref _s3_text_front, 0f, k_s3_text_front_max); break;' in mod_cs
+      and '$"stereo_screen_text={_s3_text.ToString(ci)}\\n" +' in mod_cs and '$"stereo_screen_text_front={_s3_text_front.ToString("F2", ci)}\\n" +' in mod_cs
+      and 'constexpr float k_front_max = 2.f;' in s3t_h and 'constexpr float k_front_default = 0.3f;' in s3t_h
+      and 'int   g_s3_text = s3t::M_SCREEN; float g_s3_text_front = s3t::k_front_default;' in native
+      and '| `stereo_screen_text` | 0 |' in setup_md and '| `stereo_screen_text_front` | 0.3 |' in setup_md)
+check('cinema-subs: "Cinema text" in F8 > View (under the toggle) and Movies, each with its own ids; pushed every frame after the screen\'s size',
+      's3_text_ui(true);' in cin_cs and 's3_text_ui(false);' in menu_cs and '"on the screen, in front of the picture##s3tv"' in cin_cs and '"on the screen, in front of the picture##s3tm"' in cin_cs
+      and mod_cs.find('_fn_xr_screen_set(_xr_screen_mode, _xr_screen_width, _xr_screen_dist);') < mod_cs.find('cinema_text_push();')
+      and 'float z = _fn_screen3d_text(_s3_text, _s3_text_front);' in cin_cs)
+check('cinema-subs: the UI pass is split off on the cinema screen as s3t::split says (never "in the picture"; the panel needs the panel on; the slow-GPU guard\'s UI item), at the opener and the blitzball overlay\'s early opener',
+      'static inline bool ui_split_now() { return g_screen3d_now ? s3t::split(g_s3_text, g_ui_enabled, slow_is_off(slow::IT_UI)) : g_ui_enabled; }' in native
+      and 'if (g_ui_state == UI_RESOLVED && g_xr_want && ui_split_now() && !g_ovr_suspend && !bt_no_split()) {' in native
+      and 'if (g_blitz_overlay && g_ui_state == UI_RESOLVED && g_xr_want && ui_split_now() && !g_ovr_suspend && !bt_no_split() && g_eye2_cur == nullptr' in native
+      and 'if (mode == M_PICTURE) return false;' in s3t_h and 'if (mode == M_PANEL) return panel_on;' in s3t_h and 'return !slow_ui_off;' in s3t_h
+      and '!g_screen3d_now' not in native[native.find('extern "C" __declspec(dllexport) void ffxvr_on_clear_twin('):native.find('/// Mirrors a resource copy onto the twins')])
+check('cinema-subs: at Present the finished frame\'s UI goes to the text layer (or the floating panel over the screen) before uidepth and xr_frame; the markers pass is not run on cinema frames',
+      'screen.text = ui.tex; screen.text_shift = pl.shift; ui.tex = nullptr;' in native and 'ui.over_screen = true;' in native
+      and native.find('s3_text_frame(screen, ui);') < native.find('uid_present(ui.tex != nullptr && (!screen.on || ui.over_screen) && e1 != nullptr, ui);') < native.find('xr_frame(xe1, xe2, xused, &screen, &ui, &out);')
+      and 'if (!g_screen3d_now && (g_markers_3d || g_odv_on || odt_wanted() || sphl_wanted())) draw_markers_both(' in native
+      and 'ID3D11Texture2D* text;' in xr_h and 'float text_shift;' in xr_h and 'bool  over_screen;' in xr_h)
+check('cinema-subs: the text layer: two quads with the screen\'s pose and size, LEFT shifted +x and RIGHT -x along the screen, the UI panel\'s swapchain and flags; over the screen, under the hands; never with the panel',
+      'const float ax[3] = { screen->text_shift, 0.f, 0.f }; float off[3]; q_rot(screen->q, ax, off);' in xf
+      and 'const float sg = i == 0 ? 1.f : -1.f;' in xf and 'q.eyeVisibility = i == 0 ? XR_EYE_VISIBILITY_LEFT : XR_EYE_VISIBILITY_RIGHT;' in xf
+      and xf.count('XR_COMPOSITION_LAYER_BLEND_TEXTURE_SOURCE_ALPHA_BIT | XR_COMPOSITION_LAYER_UNPREMULTIPLIED_ALPHA_BIT') == 2
+      and 'if (t_src && submit_eye(3, screen->text)) {' in xf and 'q.size = { screen->width, screen->width * 9.f / 16.f };' in xf
+      and xf.find('layers[nl++] = reinterpret_cast<XrCompositionLayerBaseHeader*>(&quad_r);') < xf.find('layers[nl++] = reinterpret_cast<XrCompositionLayerBaseHeader*>(&tq[0]);') < xf.find('if (have_hands) layers[nl++]')
+      and 'const bool ui_base = !use_screen || (stereo_screen && ui != nullptr && ui->over_screen && !have_text);' in xf
+      and 'const XrCompositionLayerBaseHeader* layers[10] = {' in xf and 'const XrCompositionLayerBaseHeader* layers[10] = {' in xe)
+check('cinema-subs: the text is held like the UI panel, a fresh frame without it ends the hold, and the extra frames re-send it (world-locked) and the panel over the screen',
+      'g_held.have_text = true; g_held.text_age = 0;' in xf and 'if (ok) g_held.base_text = have_text;' in xf and 'if (!t_src && !held) g_held.have_text = false;' in xf
+      and 'g_last_sent.have_text = base && have_text;' in xf and 'g_last_sent.ui_over = base && have_ui && use_screen;' in xf
+      and 'if (g_held.stereo && g_last_sent.have_text && g_eye[3].ever_released) {' in xe
+      and '(!g_held.use_screen || (g_held.stereo && g_last_sent.ui_over))' in xe)
+check('cinema-subs: on the cinema screen with its text split off a late 3D layer (Holy\'s target) stays in the stereo picture whatever late_3d_layer says',
+      'g_l3d.set((g_screen3d_now && ui_split_now()) ? 1 : mode, battle != 0, static_cast<int32_t>(magic), g_frames);' in native)
+check('cinema-subs: the unit test is wired into run.sh (step 9)',
+      '"$here/../s3text/s3text_test.cpp" -o "$tmp/ffxvr_s3text_test"' in run_sh and '"$tmp/ffxvr_s3text_test"' in run_sh)
+check('cinema-subs: "Cinema text" is in setup.md, README, the zip\'s README, INSTALL-ALPHA and the tester checklist',
+      'Text: the game\'s subtitles, text boxes, menus and battle window ("Cinema text"' in setup_md
+      and all('"Cinema text"' in read(r) for r in ('README.md', 'packaging/README-zip.md', 'INSTALL-ALPHA.md', 'docs/tester-checklist.md')))
+
 # ---------------------------------------------------------------------------------------------------------------------
 print()
 print('release: placeholders')

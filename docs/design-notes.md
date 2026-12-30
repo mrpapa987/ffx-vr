@@ -10014,3 +10014,115 @@ compiles `cinema_grab_input` with g++, and `hands_room_frame` was syntax-checked
 on Windows. The ABI bump means both DLLs must come from the same build. The hands layer's poses are the frame's render views
 and the grips synced with them; a runtime that composites projection layers differently (VDXR is the one tested target) could
 show them a frame late. The field's LB / RB arrive at the release instead of the press while the screen is up.
+
+## Text on the 3D cinema screen (branch `cinema-subs`, 30 Dec 2026; ABI 84)
+
+The owner's request: "can we improve subtitles in the 3d cinema? hard to focus on now". On the stereo screen the game's UI
+pass was never split off ("Stereo screen, first build": "the UI pass is not split off ... on the screen plane"): subtitles,
+text boxes, menus and the battle window were the same in both eyes, so they lay on the screen's surface (5.2 m away, 8 m
+wide for him), while the picture around them has depth. With the cinema grab's stronger depth (his 3.00, up to 6; the far
+background up to nearly parallel eyes) the text sits in a much deeper scene than before: the background behind a text box is
+about 50 mm apart on the screen (0.8 x 64 mm), and anything nearer than the screen plane that the auto depth does not hold
+(scenery; with no character in view the plane is the 300-unit default) comes out in front of the text. 3D films put
+subtitles a little in front of the nearest thing in the shot. Nothing was built or run here (no MSVC, no .NET); the native
+code was type-checked with clang against the real Windows SDK (mingw-w64) and OpenXR headers, as in the cinema-grab review.
+
+**The split.** The cinema view now splits the UI pass off exactly as the 3D view does (`ui_pass_begin`: the scene resolved
+before the UI pass becomes both eye images, the game's UI draws go to the UI texture): `ui_split_now()` replaces
+`g_ui_enabled && !g_screen3d_now` at the opener (`ffxvr_on_clear_twin`) and at the blitzball overlay's early opener. On the
+screen it follows `stereo_screen_text` (`s3t::split`, ffxvr_s3text.h): never "in the picture"; "on the floating panel" only
+with the panel on (`g_ui_enabled`: `ui_panel` and the slow-GPU guard); "on the screen" with or without the panel, unless the
+slow-GPU guard has the UI split off (its UI item is now also available when only the cinema's text uses the split). The eye
+images of a cinema frame with text are then the finals (as in the 3D view) instead of the backbuffer copy and its twin.
+
+**Where it goes (`s3_text_frame`, at Present after the screen decision, before uidepth and xr_frame).**
+- **"on the screen, in front of the picture" (`stereo_screen_text` 0, default).** `XrScreen::text` = the UI texture; xr_frame
+  copies it into the UI panel's swapchain (3: its copy, alpha kept, and its layer flags, so the text looks exactly as on the
+  floating panel; the panel itself is not sent that frame) and sends two quads with the screen's own pose and size, one per
+  eye (`eyeVisibility` LEFT / RIGHT like the screen's two quads), the left one moved `text_shift` along the screen's +x and
+  the right one along -x. That is a crossed disparity on the screen's surface, which is how 3D films place subtitles: the
+  rectangle lines up with the picture (seen from between the eyes it covers the screen's own angle; the menus and subtitles sit
+  where the flat game has them) and the eyes converge it in front of the screen. It behaves like the picture's own content
+  under head motion and roll (both are disparities on the same surface), so the comparison "the text is nearer than anything
+  the auto depth holds" holds wherever the head is.
+  - Why not one quad moved toward the viewer and scaled: it would line up with the picture only from the point it was
+    computed for (the recentred reference); leaning moves it against the picture, and its depth is a real one while the
+    picture's is a disparity. The per-eye pair costs one copy, like the single quad.
+- **How far in front (`s3t::place`).** Auto depth keeps the nearest character's crossed disparity under `max_pop` x the
+  screen width (`stereo_screen_max_pop`, a % of the width). Two eyes e apart (the headset's own, 50..80 mm, else 64 mm)
+  D from the screen converge a disparity d at `D e / (e + d)`. The text goes to that distance for d = the pop-out limit, minus
+  `stereo_screen_text_front` metres (default 0.3, 0..2), never nearer than half the pop-out's distance; its disparity follows
+  from the same relation. The owner's screen (8 m at 5.2 m, 0.1 %): the limit is 8 mm crossed, 4.62 m; the text 4.32 m,
+  13 mm crossed (each quad 6.5 mm aside), 0.14 degrees nearer in vergence than the screen. The code defaults (2.5 m at 2.5 m,
+  2.5 %): the limit 1.26 m, the text 0.96 m. F8 shows the distance next to the slider (`ffxvr_screen3d_text`'s answer).
+  - Metres rather than a % because "how far in front" reads directly; the pop-out limit (in % like its own slider) is the base,
+    so the text follows when the owner changes the pop-out or the screen.
+  - **Not covered:** the auto depth holds characters (their roots), not scenery, and nothing with "Auto depth" off. Near
+    scenery can still come in front of the text; the depth buffer would be the next step (a uidepth-like pass over the screen's
+    picture) if that shows. A character's arm reaching past its root can too, by a little.
+- **"on the floating panel" (1).** The 3D view's head-locked panel goes out over the screen too (`XrUiPanel::over_screen`; its
+  distance, width, height and tilt; uidepth's plate; no pull-in, since the depth pass never runs on the screen). Set on every
+  cinema frame, so a held base keeps its held panel.
+- **"in the picture" (2).** As before: no split, the text on the screen's surface.
+- **Layer order:** screen L, screen R, text L, text R, the hands (cinema-grab), the UI panel, the ImGui layer, the menu panel,
+  the beams. The text and the panel never go out together; the layer arrays hold 10 (at most 9 are used).
+- **Held / extra frames.** The text quads are held like the UI panel (R8b: a timed-out wait reuses them; R8-1: a held base
+  brings them only if its fresh frame had them; a fresh frame without text ends the hold, so a stale pose is never re-sent)
+  and the stickrep extra frames re-send them as they were (world-locked, like the screen). The panel over the screen is
+  re-sent within `quads` as over the 3D view.
+
+**Blitzball: the overlay routing coexists.** Its scoreboard and radar disc are drawn camera-less between the scene resolve and
+the UI pass, the same in both eyes: on the cinema screen they had the subtitles' problem (on the screen's surface, behind
+anything that pops out). The blitz overlay's early opener now runs on the cinema screen whenever its text is split off, so
+they join the text (its layer, or the panel); with "in the picture" (or `blitz_overlay` 0) they stay in the picture as
+before. Replacing the routing would have needed a second detector for the same draws; coexisting keeps one rule: all of the
+game's 2D goes where the cinema's text goes. The screen itself (`stereo_screen_blitz`), its grab exclusion and the pad are
+unchanged.
+
+**What is drawn in the UI pass but is not text (item 4 of the request).**
+- **Late 3D layers (Holy's target).** With the split on the cinema screen, `late_3d_layer` 0 would put the target, drawn once
+  and flat, onto the text layer in front of the screen. Before this build such a layer stayed in the stereo picture there
+  (nothing was split). So on the cinema screen with its text split off the rule acts whatever the setting says
+  (`ffxvr_late3d_set` pushes 1 for the tracker): the layer stays in the stereo picture, the HUD after it goes to the text. The
+  push uses the decision for the frame about to be drawn; at a switch it is a frame late.
+- **The flashback filter** (dream, mode 2) is drawn into both eye images per eye, as in the 3D view; mode 0 puts it on the text
+  layer (a full-screen tint in front of the screen; acceptable, and the 3D view puts it on the panel).
+- **The game's cursor, its 2D damage digits, Bushido's row, the overdrive bars**: the mod replaces them only in the 3D view
+  (`odt_view`, `odv_wanted`, the C2 / dmg3d bases all exclude `g_screen3d_now`), so on the cinema screen they are the game's own
+  and go with the text, as in the flat game. The markers / targets / labels pass at Present is not run on cinema frames (it
+  never was: those frames had no UI pass; `draw_markers_both` is now skipped explicitly).
+- **Painted backdrop rooms, FMVs, menus, the title, the save screen, a battle transition window**: not the cinema screen
+  (`g_screen3d_now` is false there, or `bt_no_split()`): their rules are unchanged.
+- **Fades and letterbox bars**, if the game draws them in the UI pass, go to the text layer: in front of the screen, covering
+  the same rectangle (each eye's quad is only millimetres aside).
+
+**Cost.** Only on cinema frames with a UI pass, and only while the cinema screen is up (the 3D view splits anyway): instead of
+one backbuffer copy, `ui_pass_begin`'s two full-size copies and a clear of the UI texture, the UI draws re-issued into it,
+and the text's copy into the UI swapchain; about three more full-size (2560 x 1440) passes, roughly 50-75 MB of memory
+traffic, ~0.1 ms on an RTX 3080 Ti, plus the compositor's two more quads over the screen's area (~0.1-0.2 ms on the PC side).
+No new VRAM: the UI texture, the finals and the UI swapchain exist already for the 3D view. "in the picture" costs nothing.
+
+**Settings and ABI.** `stereo_screen_text` (0..2, default 0) and `stereo_screen_text_front` (0..2 m, default 0.3), "Cinema
+text" in F8 > View under the cinema toggle and in Movies > 3D cinema screen (each tab its own ids). Not a migration: the new
+behaviour is the default, since the old one is what the owner found hard to focus on. ABI 84: + `ffxvr_screen3d_text(mode,
+front_m)`, returning the text's distance. Diagnostics: one `cinema text:` line when the placement changes (the distance, the
+disparity, the pop-out limit, the screen; 100 a session), and the `ui:` line counts the frames with the text layer / panel.
+
+**Tests.** `tests/s3text/s3text_test.cpp` (run.sh step 9, 19 checks): the split rule; the placement triangulated from two
+eyes (the depth, straight ahead, the screen's right edge seen at the screen's angle, the picture's nearest point behind the
+text, monotone in `front`, the clamps, the eye distance, bad inputs). Pins: a `cinema-subs` section (10 checks).
+
+**How the owner tests it in the headset.** (1) A cutscene with subtitles on the cinema screen (right grip + left stick click):
+the subtitles line up with the picture as before but float a little in front of it; your eyes go from a face to the text
+without refocusing much; nothing of the scene is in front of them. F8 > View > "Cinema text": the note says about 4.3 m.
+(2) Slide "in front (m)" from 0 to 1: the text comes toward you; 0 puts it at the pop-out limit. (3) "on the floating panel":
+the panel of the 3D view (its distance / height / tilt) in front of the screen; "in the picture": the old look. (4) A battle on
+the screen: the battle window and the help text in front, Holy's target (if seen) in 3D in the picture. (5) Blitzball: the
+scoreboard and radar in front with the text. (6) The hands are in front of the text. (7) Open a menu, play an FMV: the plain
+big screen with the menu in the picture, as before.
+
+**Risks.** Not compiled with MSVC / .NET (clang type-checked the native code; the C# was read). The eye images of a cinema
+frame with text are now the finals, not the backbuffer copy: if the game draws something after the UI pass into the
+backbuffer, it is gone from the cinema screen on those frames, as it is from the 3D view. The per-eye shift assumes the
+screen's +x is the viewer's right (the quad faces the viewer, as the screen does). Scenery nearer than the screen plane is
+not held by the auto depth and can still come in front of the text.
