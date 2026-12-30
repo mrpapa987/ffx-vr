@@ -101,8 +101,10 @@ The release zip holds FFX VR ready-built: nothing is compiled on your PC.
   `fps60.ini`** in the game folder (`Install.cmd` offers to do it): with CFG-MENU on (its default), its rows in the game's
   Config page start too early under Fahrenheit and the game closes at a white window at startup. You lose only those
   rows; its settings stay in `fps60.ini`. Tested with FFX-60fps 0.13 and `CFG-MENU=0` on the developer's setup (thanks
-  to the tester on [issue #3](https://github.com/mrpapa987/ffx-vr/issues/3), whose finding led to the cause).
-  `Check setup.cmd` checks the line. Details: the zip's README, section 3.
+  to the tester on [issue #3](https://github.com/mrpapa987/ffx-vr/issues/3), whose finding led to the cause). Set
+  **`PERF-002=0`** there too (`Install.cmd` offers both in one question): with it on (its default), FFX-60fps takes the
+  headset's frame pacing for a slow PC and steps the frame rate down (90 to 60), mostly in battles.
+  `Check setup.cmd` checks both lines. Details: the zip's README, section 3.
 - Optional features (your own hands, 3D movies, the target art, the HD texture pack) have needs of their own: see
   [Optional features](#optional-features).
 - **Not needed to play:** the .NET SDK, Visual Studio or its Build Tools, git, or anything else listed under
@@ -140,8 +142,8 @@ right-click it > *Properties* and tick **Unblock** (then Windows does not warn a
    that its `bin` folder becomes `fahrenheit\bin` (`<game folder>\fahrenheit\bin\fhstage0.exe`; the `mods` folder
    doesn't exist until the installer makes it).
 2. Optionally install FFX-60fps (its latest release) per its own README, with `fps=90` for Virtual Desktop at 90 Hz
-   (the recommended setup below) or `fps=60` for 120 Hz, and `CFG-MENU=0` under `[rows]` in its `fps60.ini` (see
-   Requirements; `Install.cmd` in the next step offers to set it).
+   (the recommended setup below) or `fps=60` for 120 Hz, and `CFG-MENU=0` and `PERF-002=0` under `[rows]` in its
+   `fps60.ini` (see Requirements; `Install.cmd` in the next step offers to set them).
 3. In the extracted folder, **double-click `Install.cmd`** (not as administrator) and read what it says. It checks
    Fahrenheit, the .NET 11 runtime, the Visual C++ Redistributable, the 32-bit OpenXR runtime and FFX-60fps. It offers
    to install a missing .NET or Visual C++ part (it asks first). It installs nothing while Fahrenheit or one of the x86

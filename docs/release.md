@@ -265,7 +265,8 @@ which becomes the release notes: delete `fahrenheit\bin`, extract the new Fahren
 Also record the exact FFX-60fps commit the mod was tested with, and the
 game version (Steam build id). FFX-60fps (21 Dec 2026): 0.13 with `CFG-MENU=0` under `[rows]` in `fps60.ini`, tested by
 the owner on 20 Dec 2026; the player docs tell players to use its latest release with that line (the cause of the
-startup crash with CFG-MENU on: `docs/setup.md`, "Frame rate: the FFX-60fps mod").
+startup crash with CFG-MENU on: `docs/setup.md`, "Frame rate: the FFX-60fps mod"). From 0.3.0-alpha.1 also with
+`PERF-002=0` there (its step-down misreads the headset's pacing in VR: the same section, "PERF-002=0").
 
 ## 5. Before the first tag
 

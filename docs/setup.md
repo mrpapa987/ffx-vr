@@ -240,9 +240,9 @@ uses [peternguyenst/FFX-60fps](https://github.com/peternguyenst/FFX-60fps)
 frames per logic tick (`fps=60/90/120...`), interpolating the camera and the
 characters, so our hooks see a camera upload - and a head pose - per drawn
 frame. Players install its latest release per its own README, with `CFG-MENU=0`
-under `[rows]` in `fps60.ini` (below); for developers, `tools\build-fps60.ps1`
-clones its newest code, builds it (VS toolset v145, or the newest installed),
-installs it and writes `CFG-MENU=0`:
+and `PERF-002=0` under `[rows]` in `fps60.ini` (below); for developers,
+`tools\build-fps60.ps1` clones its newest code, builds it (VS toolset v145, or
+the newest installed), installs it and writes `CFG-MENU=0` and `PERF-002=0`:
 
     powershell -ExecutionPolicy Bypass -File .\tools\build-fps60.ps1 -Fps 60
     powershell -ExecutionPolicy Bypass -File .\tools\build-fps60.ps1 -Uninstall
@@ -284,6 +284,22 @@ first; `Install.cmd` explains it and asks before it sets the line (`-SetFps60Cfg
 analysis, the bisect by tag, the test plan) is kept outside the repository, because the dumps it reads hold Windows user
 paths.
 
+**PERF-002=0: FFX-60fps's step-down, wrong in VR** (0.3.0-alpha.1). FFX-60fps's PERF-002 row is on in every version
+(0.1 to 0.13: the row's default is 1, and its shipped `fps60.ini` has `PERF-002=1` under `[rows]`). It measures the
+frame time at the game's main loop in windows of 120 frames, and when two windows in a row are under 55/60 of the rate in
+force it steps the rate down to the highest 30 fps notch the measured rate holds (90 to 60, ... to the stock 30), then
+retries after 20 s, doubling to 640 s; a retry that fails at the same measured rate counts as "a frame cap outside the
+game" and stops the retries until the rate is changed. In VR the game's frames are paced by the headset's frame waits
+(xrWaitFrame at Present), which it reads as a PC that cannot hold the rate: on the owner's PC it stepped 90 to 60, blamed
+a frame cap and held 60 fps through battles. `PERF-002=0` keeps the `fps=` rate; a PC that really cannot hold it is
+better served by a lower `fps=` (and FFX VR's own slow-GPU guard). The tools handle it as CFG-MENU: `tools\paths.ps1`
+reads and sets it as FFX-60fps reads it (`Get-FfxvrFps60Perf002`, `Set-FfxvrFps60Perf002Off`, both on the shared
+`Get-FfxvrFps60Row` / `Set-FfxvrFps60RowOff`); `check-setup.ps1` gives a PASS when it is off and a WARN otherwise;
+`Install.cmd` asks one question for both rows ("Set CFG-MENU=0 and PERF-002=0 in fps60.ini now? [y/N]", naming only the
+rows that are on; `-SetFps60Perf002Off` is the yes for this row; the same backup, one write); `game-settings.ps1 -Fps`
+and `build-fps60.ps1` set it, and `game-settings.ps1 -Profile flat` gives the backup's value back (on a monitor the
+step-down does what it is meant to).
+
 Bring-up order:
 1. Flat screen, headset off, `fps=60`: the game must play normally and
    `fps60.log` must report its rows enabled; check `ffxvr_diag.log` perf lines
@@ -293,7 +309,7 @@ Bring-up order:
 3. Above 60 the GPU budget matters: 90 fps x 2 eyes at 4K 8x MSAA will not
    hold on a 3080 Ti; lower the game's render resolution/MSAA first.
    `PERF-002=0` in fps60.ini stops the mod stepping the rate down on its own
-   (it would read our headset waits as "cannot hold the rate").
+   (it reads our headset waits as "cannot hold the rate": "PERF-002=0", above).
 
 ### Recommended: 1440p at 90 Hz (23 Nov 2026)
 
@@ -308,7 +324,8 @@ Recommended settings, tested on an RTX 3080 Ti (the developer's own):
 - the mod's anti-aliasing **4x** (F8 > View > Graphics & performance, `msaa=4`).
 
 With the game closed, `game-settings.ps1 -Profile vr -Fps 90` writes the game's part (Resolution, ScreenMode) and
-`fps=90` and `CFG-MENU=0` in fps60.ini (backups the first time; `-Profile flat` restores both but keeps `CFG-MENU=0`).
+`fps=90`, `CFG-MENU=0` and `PERF-002=0` in fps60.ini (backups the first time; `-Profile flat` restores both but keeps
+`CFG-MENU=0`).
 Every refresh is then a fresh game frame: nothing is reprojected and nothing ghosts. GPU span at 2560x1440 / 4x: about
 8.6 ms (15 ms at 4K / 8x), under the 11.1 ms period.
 

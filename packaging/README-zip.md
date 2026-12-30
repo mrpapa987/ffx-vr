@@ -209,8 +209,13 @@ first, and keeps a copy of the file as `fps60.ini.ffxvr-bak`), and `game-setting
 CFG-MENU on (FFX-60fps's default), its rows in the game's Config page start too early under Fahrenheit and the game
 closes at a white window right after starting. What you lose: FFX-60fps's rows in the game's Config page; its settings
 stay in `fps60.ini` (edit them there). Tested with FFX-60fps 0.13 and `CFG-MENU=0` on the developer's setup.
-`Check setup.cmd` lists the FFX-60fps it finds (it cannot tell one version from another), checks the CFG-MENU line, and
-reports that crash when the last run's log shows it. To play without FFX-60fps: with the game closed, move
+**And a second setting for VR: `PERF-002=0`**, in the same `[rows]` section. FFX-60fps's PERF-002 row (on by default;
+its own `fps60.ini` has the line `PERF-002=1`) steps the frame rate down, from 90 to 60 for example, when it thinks the PC
+cannot keep up. In VR it takes the headset's frame pacing for a slow PC and holds the lower rate, mostly in battles. With
+`PERF-002=0` it keeps the `fps=` you set; if your PC really cannot hold that, set a lower `fps=` instead. `Install.cmd`
+offers this one too, in the same question, and `game-settings.ps1 -Fps` sets it.
+`Check setup.cmd` lists the FFX-60fps it finds (it cannot tell one version from another), checks the CFG-MENU and
+PERF-002 lines, and reports that crash when the last run's log shows it. To play without FFX-60fps: with the game closed, move
 `fps60_ffx.dll` and `dbghelp.dll` out of the game folder (into a folder of their own, so you can put them back).
 
 ---
@@ -238,10 +243,12 @@ It finds the game through Steam, checks the list in section 1, copies the mod in
   without a question. Without it, and with no console to ask in (or with `-NonInteractive`), nothing is installed.
 - **If winget fails** for one of them, the install goes on with the others, and one line names what is still missing
   and the page to download it from yourself.
-- **FFX-60fps's CFG-MENU:** with FFX-60fps installed and its CFG-MENU row on, it says why that closes the game at startup
-  (section 3) and asks "Set CFG-MENU=0 in fps60.ini now? [y/N]". Only on `y` does it copy `fps60.ini` to
-  `fps60.ini.ffxvr-bak` (once) and change or add that one line under `[rows]`; the rest of the file stays as it was. For a
-  script: `install-mod.ps1 -SetFps60CfgMenuOff` is that yes. With `-NonInteractive` alone it only prints the advice.
+- **FFX-60fps's CFG-MENU and PERF-002:** with FFX-60fps installed and its CFG-MENU row on, it says why that closes the
+  game at startup (section 3); with its PERF-002 row on, why that steps the frame rate down in VR. Then it asks once,
+  e.g. "Set CFG-MENU=0 and PERF-002=0 in fps60.ini now? [y/N]" (naming only the rows that are on). Only on `y` does it
+  copy `fps60.ini` to `fps60.ini.ffxvr-bak` (once) and change or add those lines under `[rows]`; the rest of the file
+  stays as it was. For a script: `install-mod.ps1 -SetFps60CfgMenuOff` is the yes for CFG-MENU and
+  `-SetFps60Perf002Off` for PERF-002. With `-NonInteractive` alone it only prints the advice.
 - **It does not run while** the game or Fahrenheit's mod manager is open: close them first (and if you open the manager
   after the install, choose *Mods > Refresh Installed Mods* in it before Play: section 2).
 - It never deletes or replaces Fahrenheit's own files.
@@ -416,8 +423,10 @@ terminal in the extracted folder (section "What's in this zip") and prefix each 
   is needed (confirmed on the developer's PC; if it still crashes at the title, see the fallback below).
 - **What you need:** nothing; the game closed.
 - **How:** `.\tools\game-settings.ps1 -Profile vr -Fps 90` (borderless; it says when the size is not one your display
-  lists; `-Fps 90` sets FFX-60fps to 90 for Virtual Desktop at 90 Hz, and `CFG-MENU=0` in its `fps60.ini`, section 3).
-- **Undo:** `.\tools\game-settings.ps1 -Profile flat` puts yours back (`CFG-MENU=0` stays: section 3).
+  lists; `-Fps 90` sets FFX-60fps to 90 for Virtual Desktop at 90 Hz, and `CFG-MENU=0` and `PERF-002=0` in its
+  `fps60.ini`, section 3).
+- **Undo:** `.\tools\game-settings.ps1 -Profile flat` puts yours back (`CFG-MENU=0` stays: section 3; `PERF-002` goes
+  back to what it was).
 - **The fallback, if it still crashes at the title**: make the display list 2560x1440 with a custom resolution in NVIDIA
   Control Panel (Display > Change resolution > Customize). The desktop can stay at 4K, or be switched only while the game
   runs. If a driver update removes the custom resolution, add it again (or use CRU, the Custom Resolution Utility, which

@@ -150,10 +150,13 @@ FFX runs at 30 fps internally. [FFX-60fps](https://github.com/peternguyenst/FFX-
 README: use its latest release, and **set `CFG-MENU=0` in the `[rows]` section of `fps60.ini`** in the game folder
 (`Install.cmd` offers to do it). With CFG-MENU on (FFX-60fps's default), its rows in the game's Config page start too
 early under Fahrenheit and the game closes at startup. What you lose: FFX-60fps's rows in the game's Config page; its
-settings stay in `fps60.ini`. Tested with FFX-60fps 0.13 and `CFG-MENU=0` on the developer's setup.
+settings stay in `fps60.ini`. Tested with FFX-60fps 0.13 and `CFG-MENU=0` on the developer's setup. Set **`PERF-002=0`**
+there too (`Install.cmd` offers it in the same question): with it on (its default), FFX-60fps takes the headset's frame
+pacing for a slow PC and steps the frame rate down (90 to 60), mostly in battles.
 
 Developers can build it from source instead. The script builds FFX-60fps's newest code (or the checkout in
-`_ext\FFX-60fps` with `-NoUpdate`) and always writes `CFG-MENU=0` (`docs/setup.md`, "Frame rate: the FFX-60fps mod"):
+`_ext\FFX-60fps` with `-NoUpdate`) and always writes `CFG-MENU=0` and `PERF-002=0` (`docs/setup.md`, "Frame rate: the
+FFX-60fps mod"):
 
 ```
 powershell -ExecutionPolicy Bypass -File .\tools\build-fps60.ps1 -Fps 60

@@ -39,8 +39,9 @@ RTX 3080 Ti class GPU: the game at 2560x1440) ·
 optional, recommended: [FFX-60fps](https://github.com/peternguyenst/FFX-60fps), its latest release, at `fps=90` and
 with **`CFG-MENU=0` in the `[rows]` section of `fps60.ini`** in the game folder (`Install.cmd` offers to set it): with
 CFG-MENU on (its default), its rows in the game's Config page start too early under Fahrenheit and the game closes at
-startup; with it off, those rows are gone and its settings stay in `fps60.ini`. Tested with FFX-60fps 0.13 on the
-developer's setup. SteamVR: experimental (the Steam Frame confirmed by a tester; the Valve Index controllers untested).
+startup; with it off, those rows are gone and its settings stay in `fps60.ini`. Also **`PERF-002=0`** there (the same
+offer): with it on, FFX-60fps takes the headset's frame pacing for a slow PC and steps the frame rate down (90 to 60).
+Tested with FFX-60fps 0.13 on the developer's setup. SteamVR: experimental (the Steam Frame confirmed by a tester; the Valve Index controllers untested).
 
 **Tested on one setup only:** Quest 3, Virtual Desktop (VDXR), RTX 3080 Ti.
 
