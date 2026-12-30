@@ -321,8 +321,8 @@ startup crash with CFG-MENU on: `docs/setup.md`, "Frame rate: the FFX-60fps mod"
   `hd_cache.cs` `closed (vram use ... % of ...)` (a log line); `module.cs` `(i % 9) % 4` in "reset calibration" (a
   modulo) and the `fmv_depth_flat_subs` line's comment (`15 %`); `uidepth.cs` `UI on ...% of the panel` (shown through
   `esc()`); `fmv_relief.cs` "The bottom 15% of the picture" (a tooltip: `ui_check` hands it to `vrp_tooltip`, which shows
-  it through `esc()` or `TextUnformatted`); the `SliderInt` formats `"%d"` (`eye_jump.cs`, `quest_ctl.cs`) and `"x%d"`
-  (`sphere_fast.cs`), formats on purpose; `sphere_log.cs` `k_sph_charset` (the game text's decode table, a constant
+  it through `esc()` or `TextUnformatted`); the `SliderInt` formats `"%d"` (`eye_jump.cs`, `quest_ctl.cs`), `"x%d"`
+  (`sphere_fast.cs`) and `"%d ms (0 = off)"` (`cpu_report.cs`, hitch_ms; 0.3.0-alpha.1), formats on purpose; `sphere_log.cs` `k_sph_charset` (the game text's decode table, a constant
   that is indexed, never displayed). Any other line needs a look.
 
 ## 6. Open questions
