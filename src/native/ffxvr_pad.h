@@ -10,6 +10,7 @@
 //   walk_why          the walk gate: the first-person stick remap only while the player can walk (raw in battle and menus)
 //   grip_step         quick squeeze of a grip = LB / RB, a held grip stays the grab / the chord modifier
 //   ShQueue           the quick squeezes waiting for the input thread's press slot
+//   CinemaGrab        the 3D cinema screen's grab: one hand + its stick = the distance, both hands = the width (cinema-grab)
 #pragma once
 #include <cmath>
 #include <cstdint>
@@ -253,8 +254,9 @@ inline void grip_limits(const GripCfg& c, uint32_t el, float* move_m, float* tur
 inline uint32_t clamp_tap_ms(int ms) { return static_cast<uint32_t>(ms < 150 ? 150 : ms > 500 ? 500 : ms); }
 /// A squeeze is deferred (decided at its release) in mode 1 in battle (the grips are the chord modifiers) or in a grab view
 /// (the seat / the diorama: the grips are the grab), in mode 2 everywhere; otherwise it goes to the game at once (mode 0:
-/// always, today's behaviour).
-inline bool grip_defers(int mode, bool battle, bool grab_view) { return mode >= G_ALWAYS || (mode == G_BATTLE_GRAB && (battle || grab_view)); }
+/// always, today's behaviour). cinema-grab: while the 3D cinema screen is up with its grab on, in every mode (a held grip is
+/// the screen's; a quick one is still LB / RB, at its release).
+inline bool grip_defers(int mode, bool battle, bool grab_view, bool cinema = false) { return cinema || mode >= G_ALWAYS || (mode == G_BATTLE_GRAB && (battle || grab_view)); }
 
 /// One hand's sample, once a frame (gesture_tick).
 struct GripSample {
@@ -263,12 +265,14 @@ struct GripSample {
     bool any_click = false;            // either stick click (a chord)
     bool other_down = false;           // the other grip (a two-hand grab)
     bool battle = false, grab_view = false;   // the context now
+    bool cinema = false;               // cinema-grab: the 3D cinema screen is up with its grab on (the grips defer: grip_defers)
+    bool used = false;                 // ... and this hand's squeeze moved or resized the screen (CinemaGrab::used): no LB / RB
 };
-enum GripVerdict { GV_NONE = 0, GV_SENT, GV_HELD, GV_CHORD, GV_MOVED, GV_TURNED, GV_TWO, GV_PASSED, GV_LOST, GV_N };
+enum GripVerdict { GV_NONE = 0, GV_SENT, GV_HELD, GV_CHORD, GV_MOVED, GV_TURNED, GV_TWO, GV_PASSED, GV_LOST, GV_GRAB, GV_N };
 static const char* const k_grip_verdict[GV_N] = { "none", "sent", "held (grab / chord modifier)", "chord", "moved", "turned", "two grips",
-                                                  "passed to the game at once", "controller lost" };
+                                                  "passed to the game at once", "controller lost", "the 3D cinema screen's grab" };
 struct GripTap {
-    bool down = false, defer = false, grab0 = false, have_pose = false, chord = false, other = false;
+    bool down = false, defer = false, grab0 = false, have_pose = false, chord = false, other = false, grabbed = false;
     uint32_t t0 = 0; float p0[3] = { 0.f, 0.f, 0.f }, q0[4] = { 0.f, 0.f, 0.f, 1.f }; float max_d = 0.f, max_deg = 0.f;
     int last = GV_NONE; uint32_t last_ms = 0; float last_d = 0.f, last_deg = 0.f; uint32_t fired = 0, squeezes = 0;
 };
@@ -283,18 +287,19 @@ inline float quat_angle_deg(const float* a, const float* b) {
 /// it was a quick squeeze: send the shoulder once; RESTORE undo the grab's nudge (the squeeze began in a grab view).
 /// A quick squeeze: released within tap_ms of the squeeze, the hand moved and turned less than grip_limits allows for its
 /// duration from where it was squeezed (the largest seen), no stick click while it was down (no chord), and the other grip
-/// never down meanwhile (no two-hand grab). A squeeze keeps the kind it began with (passed / deferred) until it is released,
-/// so a context change never makes an LB / RB edge the user did not make.
+/// never down meanwhile (no two-hand grab), and (cinema-grab) it never moved or resized the 3D cinema screen. A squeeze keeps
+/// the kind it began with (passed / deferred) until it is released, so a context change never makes an LB / RB edge the user
+/// did not make.
 inline int grip_step(GripTap& s, const GripCfg& c, const GripSample& in, uint32_t now) {
     int r = 0;
     if (in.down && !s.down) {
-        s.down = true; s.defer = grip_defers(c.mode, in.battle, in.grab_view); s.grab0 = in.grab_view; s.t0 = now;
-        s.chord = in.any_click; s.other = in.other_down; s.max_d = s.max_deg = 0.f; s.have_pose = in.pose_ok; s.squeezes++;
+        s.down = true; s.defer = grip_defers(c.mode, in.battle, in.grab_view, in.cinema); s.grab0 = in.grab_view; s.t0 = now;
+        s.chord = in.any_click; s.other = in.other_down; s.grabbed = in.used; s.max_d = s.max_deg = 0.f; s.have_pose = in.pose_ok; s.squeezes++;
         if (in.pose_ok) for (int i = 0; i < 4; ++i) { if (i < 3) s.p0[i] = in.p[i]; s.q0[i] = in.q[i]; }
         r |= GT_BEGIN;
     }
     else if (in.down) {
-        s.chord = s.chord || in.any_click; s.other = s.other || in.other_down;
+        s.chord = s.chord || in.any_click; s.other = s.other || in.other_down; s.grabbed = s.grabbed || in.used;
         if (in.pose_ok && !s.have_pose) { s.have_pose = true; for (int i = 0; i < 4; ++i) { if (i < 3) s.p0[i] = in.p[i]; s.q0[i] = in.q[i]; } }
         else if (in.pose_ok) {
             const float dx = in.p[0] - s.p0[0], dy = in.p[1] - s.p0[1], dz = in.p[2] - s.p0[2];
@@ -309,6 +314,7 @@ inline int grip_step(GripTap& s, const GripCfg& c, const GripSample& in, uint32_
         int v;
         if (!s.defer) v = GV_PASSED;
         else if (s.chord) v = GV_CHORD;
+        else if (s.grabbed || in.used) v = GV_GRAB;
         else if (s.other) v = GV_TWO;
         else if (el >= c.tap_ms) v = GV_HELD;
         else {
@@ -320,7 +326,7 @@ inline int grip_step(GripTap& s, const GripCfg& c, const GripSample& in, uint32_
         if (v == GV_SENT) { r |= GT_FIRE; if (s.grab0) r |= GT_RESTORE; s.fired++; }
         s.last = v; s.last_ms = el; s.last_d = s.max_d; s.last_deg = s.max_deg;
     }
-    const bool pass = s.down ? !s.defer : !grip_defers(c.mode, in.battle, in.grab_view);
+    const bool pass = s.down ? !s.defer : !grip_defers(c.mode, in.battle, in.grab_view, in.cinema);
     if (pass) r |= GT_PASS;
     return r;
 }
@@ -369,6 +375,93 @@ struct ShQueue {
         return 0;
     }
     void clear() { n[0] = n[1] = 0; }
+};
+
+// -- the 3D cinema screen's grab (cinema-grab) ---------------------------------------------------------------------------
+/// While the 3D cinema screen is up (the stereo screen shown, its grab on, not blitzball: the caller's `up`), a grip squeezed
+/// then is the screen's until it is let go:
+///   - one hand: that hand's stick up / down moves the screen farther / nearer, rate m/s at full deflection (linear past the
+///     dead zone), within d_min..d_max;
+///   - both hands (both poses tracked, at least min_span apart when the second grip closes): the width follows the distance
+///     between the hands, as its ratio to that distance at the start, within w_min..w_max; the sticks do nothing meanwhile.
+/// Letting go of either grip ends a resize (the other hand goes on as a one-hand grab); letting go of the last ends the grab;
+/// the screen going away (`up` false) ends everything. Each end reports CG_COMMIT when a value changed (the caller saves).
+/// A grip already held when the screen comes up is not taken (it stays whatever it was). A squeeze that moved or resized the
+/// screen is `used` (until the next squeeze of that grip: the quick-squeeze verdict at the release reads it, no LB / RB), and
+/// that hand's stick click is masked (`click_hold`: a pushed stick that clicks fires no view chord or reset) until both the
+/// grip and the click are let go. A stick the grab took is held back from the game (`stick_hold`) until it is centred.
+struct CinemaGrabCfg {
+    float w_min = 1.f, w_max = 16.f, d_min = 1.f, d_max = 12.f;   // the screen_width and screen_distance ranges (m)
+    float rate = 1.f, dz = 0.2f;                                   // m/s at full deflection; the stick's dead zone
+    float centre = 0.25f, min_span = 0.05f;                        // a stick counts as centred under this on both axes; the least hand span (m)
+};
+struct CinemaGrabIn {
+    bool up = false;                                       // the gestures may run now
+    bool grip[2] = { false, false };                       // the grips squeezed, after every earlier owner took theirs (0 left, 1 right)
+    bool pose_ok[2] = { false, false }; float p[2][3] = { { 0.f, 0.f, 0.f }, { 0.f, 0.f, 0.f } };   // the grip positions (m), any one space
+    float stick[2][2] = { { 0.f, 0.f }, { 0.f, 0.f } };    // x, y (-1..1, up +)
+    bool click[2] = { false, false };                      // the stick clicks
+};
+enum { CG_BEGIN_L = 1, CG_BEGIN_R = 2, CG_RESIZE = 4, CG_COMMIT = 8 };
+inline float cg_clamp(float v, float lo, float hi) { return v < lo ? lo : (v > hi ? hi : v); }
+struct CinemaGrab {
+    bool primed = false;                                   // prev holds a real sample (the first step makes no press edge)
+    bool prev[2] = { false, false };                       // the grips at the last step
+    bool hold[2] = { false, false };                       // this grip is the screen's
+    bool used[2] = { false, false };                       // this squeeze moved or resized the screen (kept after the release, until the next squeeze)
+    bool stick_hold[2] = { false, false };                 // this stick is held back from the game and the view turn
+    bool click_hold[2] = { false, false };                 // this stick's click is masked from everything
+    bool resize = false; float d0 = 0.f, w0 = 0.f;        // a two-hand resize: the span and the width at its start
+    bool changed = false;                                  // a value changed since the last commit
+    bool active() const { return hold[0] || hold[1]; }
+    /// One step (dt: seconds since the last, clamped 0..0.1). width / dist: the screen's, changed in place. Returns CG_* bits:
+    /// BEGIN_L / BEGIN_R a grab began on that hand (the caller buzzes it), RESIZE a resize began, COMMIT save the values.
+    int step(const CinemaGrabCfg& c, const CinemaGrabIn& in, float dt, float* width, float* dist) {
+        int ev = 0;
+        if (!(dt >= 0.f)) dt = 0.f;
+        if (dt > 0.1f) dt = 0.1f;
+        if (!primed) { primed = true; prev[0] = in.grip[0]; prev[1] = in.grip[1]; }
+        const bool was = active();
+        for (int h = 0; h < 2; ++h) {
+            const bool g = in.grip[h];
+            if (g && !prev[h]) { used[h] = false; if (in.up) { hold[h] = true; ev |= h ? CG_BEGIN_R : CG_BEGIN_L; } }
+            if (!g || !in.up) hold[h] = false;
+            prev[h] = g;
+        }
+        if (resize && !(hold[0] && hold[1])) { resize = false; if (changed) { ev |= CG_COMMIT; changed = false; } }   // either grip let go: the size is saved
+        if (hold[0] && hold[1]) {
+            const bool both = in.pose_ok[0] && in.pose_ok[1];
+            float span = 0.f;
+            if (both) { const float ex = in.p[1][0] - in.p[0][0], ey = in.p[1][1] - in.p[0][1], ez = in.p[1][2] - in.p[0][2]; span = std::sqrt(ex * ex + ey * ey + ez * ez); }
+            if (!resize && both && span >= c.min_span) { resize = true; d0 = span; w0 = *width; ev |= CG_RESIZE; }
+            if (resize && both) {   // (a pose lost mid-resize: the width waits)
+                const float w = cg_clamp(w0 * span / d0, c.w_min, c.w_max);
+                if (w != *width) { *width = w; changed = true; }
+                used[0] = used[1] = true;
+            }
+        }
+        else {
+            for (int h = 0; h < 2; ++h) {
+                if (!hold[h]) continue;
+                const float y = in.stick[h][1], a = y < 0.f ? -y : y;
+                if (!(a > c.dz)) continue;
+                const float k = ((a > 1.f ? 1.f : a) - c.dz) / (1.f - c.dz);   // 0 at the dead zone's edge, 1 at full deflection
+                const float d = cg_clamp(*dist + (y > 0.f ? 1.f : -1.f) * c.rate * k * dt, c.d_min, c.d_max);
+                if (d != *dist) { *dist = d; changed = true; }
+                used[h] = true;
+            }
+        }
+        for (int h = 0; h < 2; ++h) {
+            const float x = in.stick[h][0], y = in.stick[h][1];
+            const bool off = x > c.centre || x < -c.centre || y > c.centre || y < -c.centre;
+            if (hold[h]) stick_hold[h] = true;
+            else if (!off) stick_hold[h] = false;
+            if (hold[h] && used[h]) click_hold[h] = true;
+            else if (!hold[h] && !in.click[h]) click_hold[h] = false;
+        }
+        if (was && !active() && changed) { ev |= CG_COMMIT; changed = false; }
+        return ev;
+    }
 };
 
 }  // namespace pad
