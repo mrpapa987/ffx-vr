@@ -22,7 +22,7 @@ Each part of the game gets the viewpoint that suits it, instead of one VR camera
 | Menus, dialogue, the battle command window | A UI panel in front of you that comes closer when the scene does (its height and tilt are yours to set) |
 | 2D screens, pre-rendered movies, the save screen | A large flat virtual screen |
 | Blitzball | A large stereo 3D screen showing the game's own camera, with automatic depth |
-| Cutscenes and battles, when you want it | The same 3D cinema screen at the press of a chord: hold it to move or resize it, with your hands in front of it and the subtitles just in front of the picture |
+| Cutscenes and battles, when you want it | The same 3D cinema screen at the press of a chord: hold it to move or resize it, with your hands in front of it (outside battles) and the subtitles just in front of the picture |
 
 The VR controllers act as the gamepad (with rumble), the stick turns smoothly at the headset's
 refresh rate, and the game's own battle cursors are drawn in 3D over their targets.
