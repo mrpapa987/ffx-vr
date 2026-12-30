@@ -486,7 +486,8 @@ the code's default. Release 0.1.0-alpha.1 changed these defaults: `vr_hands` 0 -
 `hd_cluster_cache` 0 -> 1. An upgrading player keeps `vr_hands=0` until he ticks F8 > Hands >
 "VR hands: your own hands at the controllers" (`packaging/install-mod.ps1` says so
 when it finds the old value) or deletes the settings file with the game closed. `ini_rev`
-stays 2: no value is migrated.
+stayed 2 then: no value was migrated. `ini_rev` 3 (the cinema grab) adds one thing to older settings, once:
+`vr_hands_views` + 16, the hands on the 3D cinema screen (a choice no older file could hold).
 
 ## The F8 menu
 
@@ -502,11 +503,11 @@ tab is not: a launch with it saved opens View):
 
 | Tab | Sections |
 | --- | --- |
-| View | Starting (start in the headset, start in, open this menu at start); View (seat / first person / third person / diorama, the 3D cinema screen on / off, world size, lean, seat view, field of view, the camera's tilt, seat height / forward); Third person & diorama; First person (your body, your body in battle, eye height or the eye's offset from the head with its smoothing, your own shadow, steady view during scripted moves, riding); Comfort (camera cuts, pans, blink when the view jumps); Panels (the floating panel and its distance / size / height / tilt, in front of nearby objects, darken behind it, the flashback filter, painted rooms, mod menus in the headset, the save screen on the big screen, menu text size); Graphics & performance (collapsed: shadows, culling, anti-aliasing, water trails, heat shimmer) |
+| View | Starting (start in the headset, start in, open this menu at start); View (seat / first person / third person / diorama, the 3D cinema screen on / off and its depth, world size, lean, seat view, field of view, the camera's tilt, seat height / forward); Third person & diorama; First person (your body, your body in battle, eye height or the eye's offset from the head with its smoothing, your own shadow, steady view during scripted moves, riding); Comfort (camera cuts, pans, blink when the view jumps); Panels (the floating panel and its distance / size / height / tilt, in front of nearby objects, darken behind it, the flashback filter, painted rooms, mod menus in the headset, the save screen on the big screen, menu text size); Graphics & performance (collapsed: shadows, culling, anti-aliasing, water trails, heat shimmer) |
 | Controls | Controllers (the gamepad, rumble with test buttons, quick grip squeeze, Virtual Desktop's chord, the save screen); Turning (with extra-smooth turning); Moving; Grab the world; Menu panel (in the headset: on / off, distance, height, size, **Bring it here**, the pointer's hand and ticks); Help (hover it: every key and chord) |
 | Battle | Battle view (incl. when characters swap, face the enemies); Characters and effects (the battle camera's hides, spell effects aimed at your eyes); Battle start effect; Target cursor; Blitzball; 3D damage numbers (experimental) |
 | Overdrives | Gestures (Lulu, Tidus, Auron's Bushido, buzz, guides, **Overdrives always ready**); Bushido targets (Practice targets, the layout, more time, art) |
-| Movies | 3D movies; Big screen (2D scenes, menus, movies: when, size, distance); 3D cinema screen |
+| Movies | 3D movies; Big screen (2D scenes, menus, movies: when, size, distance); 3D cinema screen (incl. grabbing it) |
 | Hands | VR hands (on by default since 0.1.0-alpha.1), with a **Fix it** button when the hands cannot show because your body is shown; the hand model; the views; gestures (tap to press action); the cloister spheres (grab, carried sphere, fast grab); fine tune |
 | Developer | only in developer mode: everything the old Debug section held, in eight groups (Logging & status, Camera & stereo, Rendering, First person & body, Battle internals, Loading, Inspect, Captures) |
 
@@ -751,6 +752,7 @@ about 8 %, so a finger resting on a trigger presses nothing; a very light half-p
 | Battle, every view | a **quick squeeze** is LB / RB (left: open the switch list, next in it; right: one CTB row back); a held grip is the chord modifier (and the grab in the diorama) | raw, as a gamepad (menus, targets; left = Overdrive, right = Weapon / Armor / Escape) |
 | Field menus, shops, choice boxes, the sphere grid | LB / RB at once (a quick squeeze if the seat / diorama stays in 3D behind them) | raw |
 | Fahrenheit's save / load screen | page the list | moves the highlight; A loads / saves, B backs out, triggers jump to the ends |
+| The 3D cinema screen up (not blitzball; `stereo_screen_grab`) | a held grip holds the screen (both grips: resize); a **quick squeeze** is LB / RB at its release; a squeeze that moved the screen sends nothing | the holding hand's stick moves the screen and never reaches the game (until centred again) |
 
 Battle: Y = Defend, right trigger held = scroll the turn order forward, left trigger = previous in the switch list. Chords
 (never reach the game): right grip + right stick click = the next view, right grip + left stick click = the 3D cinema
@@ -761,7 +763,9 @@ held grip grabs the world in the seat and diorama views (both grips: pan,
 turn, tilt and scale; in third person both grips set the follow distance); in first person in the field, with VR hands,
 a grip squeezed and that hand pushed forward about 10 cm presses confirm ("tap to press action", F8 > Hands >
 gestures; README, "VR hands and your own hands"); in Djose's cloister a grip squeezed at a labelled sphere or socket
-takes or places the sphere (below); on the F8 menu's panel the trigger clicks and the stick scrolls. Overdrive inputs: a pad and the controllers' buttons always work; F8 > Overdrives has the
+takes or places the sphere (below); on the F8 menu's panel the trigger clicks and the stick scrolls; on the 3D cinema
+screen a held grip and that hand's stick up / down move the screen farther / nearer, both grips held and the hands moved
+apart / together make it bigger / smaller (see "Movies > 3D cinema screen"). Overdrive inputs: a pad and the controllers' buttons always work; F8 > Overdrives has the
 gesture options: Lulu's circles, Tidus's swing, and "Auron's Bushido:" off / strike the targets / slashes and punches (experimental) (the d-pad
 arrows appear on the left, A / B / X / Y and L1 / R1 on the right; cut the big plate with either hand along its sliding chevrons:
 A down, B right, X left, Y up as on an Xbox pad, L1 left, R1 right; each plate shows only its big arrow, and "Show the button
@@ -1251,8 +1255,8 @@ offers smooth turning), `hide_list`, `markers_game_art`, `hands_cal`, `hands_px_
 | Key | Default | In F8 |
 |---|---|---|
 | `screen_mode` | 0 | 0 "auto", 1 "always", 2 "never" |
-| `screen_width` | 2.5 | "Screen size (m)" (1..8) |
-| `screen_distance` | 2.5 | "distance (m)" (1..6) |
+| `screen_width` | 2.5 | "Screen size (m)" (1..16; also both grips on the 3D cinema screen) |
+| `screen_distance` | 2.5 | "distance (m)" (1..12; also a grip and its stick on the 3D cinema screen) |
 
 **Movies > 3D cinema screen**
 
@@ -1260,10 +1264,11 @@ offers smooth turning), `hide_list`, `markers_game_art`, `hands_cal`, `hands_px_
 |---|---|---|
 | `stereo_screen_blitz` | 1 | "in blitzball" |
 | `stereo_screen_all` | 0 | "everywhere" |
-| `stereo_screen_depth` | 1 | "Depth" (0..4) |
+| `stereo_screen_depth` | 1 | "Depth" (0..6; also F8 > View > View, "depth", next to "3D cinema screen") |
 | `stereo_screen_auto` | 1 | "Auto depth" |
 | `stereo_screen_max_pop` | 2.5 | "max pop-out (% of the screen)" (0..6) |
 | `stereo_screen_plane` | 300 | "Screen plane" (10..5000) |
+| `stereo_screen_grab` | 1 | "Grab the screen: a grip + its stick = distance, both grips = size" |
 
 The same screen on demand, not saved (each launch starts in your start view): **right grip + left stick click**, the
 **Delete** key, or F8 > View > View > "3D cinema screen" switch it on and off from any view. The view switch (End, right
@@ -1271,13 +1276,28 @@ grip + right stick click) also leaves it for the view you were in, and picking a
 Menus, movies and painted rooms keep their own screens; in battle it shows the battle camera; in blitzball
 (`stereo_screen_blitz`) and with "everywhere" the screen is on anyway.
 
+While it is up (not in blitzball, where the grips and sticks play the game), a grip squeezed holds it, with a short
+buzz: that hand's stick up / down moves it farther / nearer (1 m/s at full push), and with both grips held, moving the
+hands apart / together makes it bigger / smaller. Letting go keeps it: the size and distance are saved as
+`screen_width` / `screen_distance`. Home re-places it in front of you as before. While a grip holds it the game gets
+nothing from the controllers and the view does not turn; the stick that moved it stays away from the game until it is
+centred, and a squeeze that moved it is no LB / RB (a quick squeeze still is, at its release; in battle as always). A
+grip already held when the screen comes up is not taken. The seat / diorama world grab is off while the screen is up.
+With VR hands on and "the 3D cinema screen" ticked in F8 > Hands (on by default) your hands are drawn in the room in
+front of it, at the controllers (not in battle or a field menu).
+
+Depth: with "Auto depth" the far background never lies wider apart on the screen than your eyes, so on a big screen that
+limit, not the slider, sets the depth (with the game's usual camera about 0.6 on a 2.5 m screen, 0.2 on an 8 m one; F8
+shows what the screen really uses next to the slider). Above 3 the slider lets the far background come up to nearly
+parallel eyes (about a fifth more depth at 6), never past them. A smaller screen, or more pop-out, gives rounder 3D.
+
 **Hands**
 
 | Key | Default | In F8 |
 |---|---|---|
 | `vr_hands` | 1 | "VR hands: your own hands at the controllers" |
 | `vr_hands_pack` | generic-glove | "hand model:"; a folder under the mod folder's `hands\` (`generic-glove` the dark glove, `generic` the bare hand) or, for your own, under `<fahrenheit>\state\global\ffxvr\hands\` |
-| `vr_hands_views` | 1 | the "show in" checkboxes, as bits added up: 1 first person (always), 2 "the diorama", 4 "third person", 8 "the seat view" |
+| `vr_hands_views` | 17 | the "show in" checkboxes, as bits added up: 1 first person (always), 2 "the diorama", 4 "third person", 8 "the seat view", 16 "the 3D cinema screen" (in the room in front of it; added once to settings older than `ini_rev` 3) |
 | `vr_hands_rest_curl` | 0.20 | "idle finger curl" (0..1) |
 | `vr_hands_scale` | 1.00 | "size" (0.8..1.25) |
 | `vr_hands_cal` | empty | set by **calibrate: 10 s countdown**; empty = the default placement |

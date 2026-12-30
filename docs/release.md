@@ -404,8 +404,9 @@ release. You still do steps 1 (the version and the CHANGELOG entry), 2 (the chec
    and its `.sha256`, the art zip and its `.sha256`. The art zip is AI-generated art: the release notes say so (the template has the sentence).
 9. **Your own setup afterwards.** The release defaults are for players; for development keep (or restore) the diagnostics
    with `tools\set-logging.ps1 -Profile Dev` (and `-Profile Release` to see what a player gets). A new build keeps existing
-   settings' values: a text older than `ini_rev` 2 reads diag_verbose as 1 and is saved as rev 2 with it a few seconds after the
-   start (and one older than rev 1 still gets the loads build's load_lock_release / heat_haze migration).
+   settings' values: a text older than `ini_rev` 2 reads diag_verbose as 1 and is saved as the current rev with it a few seconds
+   after the start (one older than rev 1 still gets the loads build's load_lock_release / heat_haze migration, one older than
+   rev 3 gets `vr_hands_views` + 16, the hands on the 3D cinema screen).
    Your own settings keep every value as you had them (moved from `ffxvr.ini` into Fahrenheit's global state file at the
    first start of 0.2.0-alpha.1); only a fresh install gets the new defaults.
 10. Nexus / Reddit posts link to the GitHub release, never to a rehost.

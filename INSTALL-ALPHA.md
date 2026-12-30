@@ -275,6 +275,7 @@ Controls, on by default). A normal gamepad works too.
 | Turn | Right stick: smooth turning, at the turn speed set in F8 > Controls (there is no snap turning) | Numpad 1 / 3 |
 | Change view: first person → third person → diorama | **Right grip + right stick click** | **End** |
 | 3D cinema screen on / off (the game's camera on the big screen, in 3D, as in blitzball) | **Right grip + left stick click** | **Delete** |
+| 3D cinema screen: nearer / farther; smaller / bigger | Hold a grip and push that hand's stick down / up; hold both grips and move your hands together / apart | |
 | Reset the view (third person / diorama) | **Left grip + left stick click** | |
 | Battle: look through the next party member | **Left grip + right stick click** | **Insert** |
 | Battle: switch characters (LB) / scroll the turn order back (RB) | A **quick squeeze** of the left / right grip (in the diorama a held grip still grabs) | |

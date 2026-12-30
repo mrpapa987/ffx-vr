@@ -134,6 +134,10 @@ Try each, and note any that does nothing or does the wrong thing:
 - **Right grip + right stick click**: first person, third person, diorama, in turn (keyboard: End).
 - **Right grip + left stick click** (keyboard: Delete): the 3D cinema screen (the game's camera on the big screen, in
   3D); again: back to the view you were in. Try it in a cutscene and in a battle.
+- On the 3D cinema screen: your hands show in front of it (not in battle); hold a grip and push that hand's stick up /
+  down: the screen moves farther / nearer (a short buzz as you grab); hold both grips and move your hands apart /
+  together: it grows / shrinks; let go and leave the screen and come back: it kept its size and distance. A quick squeeze
+  is still LB / RB; the character never walks and the view never turns while you hold the screen.
 - **Right stick**: smooth turning. Is it as smooth as turning your head? (F8 > Controls > Turning > "Extra-smooth stick
   turning (headset rate)" is on by default.)
 - Hold the **Meta** button (or press Home): the view recentres.
