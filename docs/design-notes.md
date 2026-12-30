@@ -9954,10 +9954,14 @@ answers 1 for stereo-screen frames with the bit, so managed reads the bits), and
   the screen. An older settings text gets the bit once: `k_ini_rev` 3, `settings_migrate` (`vr_hands_views` + 16). That is
   not a choice undone: no older file could hold the bit (the earlier rule, design-notes 8228, refused to migrate
   `vr_hands=0` because a 0 there could be a choice). A fresh install's default is 17.
-- **Cost.** At 0.7 x Quest 3's recommended size about 35 MB of MSAA colour, 35 MB of depth, 18 MB for the two resolved
-  images and about 70 MB for the two swapchains (their images and intermediates): some 160 MB, only once the hands are first
-  shown on the screen. The targets are freed when the headset goes off, the swapchains with the session. A few draws, two
-  clears and two resolves a frame.
+- **Cost.** 18 images of the layer's size: the MSAA colour (4) and depth (4), the two resolved images (2), and the two
+  swapchains (3 images each in the owner's logs, plus one intermediate each: 8). The layer is 0.7 x the runtime's
+  recommended eye size, so the total follows Virtual Desktop's resolution setting: about 160 MB at Quest 3's own 2064 x 2208
+  (1444 x 1545, 8.9 MB an image), about 237 MB at the owner's 2496 x 2688 (1747 x 1881, 13.1 MB an image; review: the first
+  count assumed the former). Nothing is made before the hands are first shown on the screen in a session. The swapchains
+  go with the session (xr_stop); the targets when the headset is switched off (`hands_room_off`), not when the bit is
+  unticked mid-session. A few draws, two clears and two resolves a frame. If VRAM ever matters: a D16 depth would
+  save about 26 MB, a smaller layer more; the MSAA is what keeps the hand edges clean against the screen.
 
 **The depth (`stereo_screen_depth` 0..6; a slider in F8 > View beside the toggle, and in Movies).** The stereo maths, checked
 for where a bigger value breaks:
