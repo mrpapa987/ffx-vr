@@ -2838,6 +2838,28 @@ bool  g_have_PV      = false;
 /// 3x4 view to base the override on. Each derived block is replaced only if
 /// the original equals the product it is expected to be. Returns a bitmask.
 // Auto depth for the stereo screen (see g_s3_auto). `v` the game's 3x4 view, `Pj` its projection.
+/// The background limit of the stereo screen (a fraction of the screen's width): the farthest point's disparity on the physical
+/// screen, 0.8 x 64 mm (the eyes held a little short of parallel) up to depth 3 as before; cinema-grab: from depth 3 to 6 it rises
+/// linearly to 0.97 x the headset's own eye distance (|g_xr_eye_off|, 50..80 mm, else 64 mm), so far scenery may come up to
+/// nearly parallel eyes, never past them (divergence). That is all the extra strength a big screen can take: the eye
+/// separation itself is capped by this limit (with the game's usual camera, P[0] about 2, a 2.5 m screen holds the auto depth
+/// near 0.6 and an 8 m one near 0.2), so above that the depth slider only lifts the limit.
+static float s3_bg_max() {
+    const float ipd_m = sqrtf(g_xr_eye_off[0] * g_xr_eye_off[0] + g_xr_eye_off[1] * g_xr_eye_off[1] + g_xr_eye_off[2] * g_xr_eye_off[2]);
+    const float ipd = (ipd_m >= 0.05f && ipd_m <= 0.08f) ? ipd_m : 0.064f;
+    const float t = fmaxf(0.f, fminf(1.f, (g_s3_depth - 3.f) / 3.f));
+    const float m = 0.8f * 0.064f + (0.97f * ipd - 0.8f * 0.064f) * t;
+    return m / fmaxf(1.f, g_xr_screen_width);
+}
+/// cinema-grab: the fixed screen plane (stereo_screen_auto off): the 1/30 rule at the plane slider, under the same background
+/// limit as the auto depth (before, nothing capped it: depth 3 on an 8 m screen put the far background ~8 eye-widths apart).
+/// Once a frame, on the first eye-1 upload of a 3D camera (write_camera), before the eyes' views are built.
+static void screen3d_fixed(const float* Pj) {
+    const float P0 = fabsf(Pj[0]), plane = g_s3_plane_set;
+    float sep = g_s3_depth * plane / 30.f;
+    if (P0 > 0.2f) sep = fminf(sep, 2.f * s3_bg_max() * plane / P0);
+    g_screen3d_conv = plane; g_screen3d_sep = sep; g_s3_conv_cur = plane; g_s3_sep_cur = sep;
+}
 static void screen3d_auto(const float v[12], const float* Pj) {
     const float R[9] = { v[0], v[1], v[2],  v[4], v[5], v[6],  v[8], v[9], v[10] };
     const float t[3] = { v[3], v[7], v[11] };
@@ -2877,7 +2899,7 @@ static void screen3d_auto(const float v[12], const float* Pj) {
     //    physical screen - 0.8 x 64 mm over the screen's width in metres - or they diverge;
     //  - foreground: the nearest actor's pop-out stays under g_s3_max_pop, by moving the screen plane forward
     //    toward it (the depth is kept; the subject slips a little behind the screen) rather than flattening.
-    const float bg_max = 0.8f * 0.064f / fmaxf(1.f, g_xr_screen_width);
+    const float bg_max = s3_bg_max();   // 0.8 x 64 mm over the width up to depth 3; above, up to nearly parallel eyes (cinema-grab)
     float conv = vis ? fmaxf(60.f, fminf(2000.f, dsub)) : g_s3_plane_set;
     float sep = 0.f;
     for (int pass = 0; pass < 2; ++pass) {
@@ -2903,7 +2925,11 @@ static void screen3d_auto(const float v[12], const float* Pj) {
 }
 
 static unsigned write_camera(const uint8_t* orig, uint8_t* p, UINT size, UINT base, const float v[12]) {
-    if (g_screen3d_now && g_s3_auto && g_eye_shift == 0.f && g_s3_frame != g_frames) { g_s3_frame = g_frames; screen3d_auto(v, reinterpret_cast<const float*>(orig + base + 64)); }
+    if (g_screen3d_now && g_eye_shift == 0.f && g_s3_frame != g_frames) {
+        g_s3_frame = g_frames;
+        if (g_s3_auto) screen3d_auto(v, reinterpret_cast<const float*>(orig + base + 64));
+        else screen3d_fixed(reinterpret_cast<const float*>(orig + base + 64));   // cinema-grab: the fixed plane under the background limit too
+    }
     float Vn[16], In[16], Pn[3];
     bool advance = false;
     if (g_eye_shift == 0.f) {   // eye 1: the first upload of a real 3D camera in this frame, on the render thread, moves the filters on
@@ -16795,10 +16821,9 @@ extern "C" __declspec(dllexport) int  ffxvr_xr_screen_now() { return g_xr_screen
 /// The stereo screen (see g_screen3d): on; depth (1 = the 1/30 rule); the screen-plane distance in game units (used
 /// when auto is off); auto depth on/off; the pop-out limit as a fraction of the screen width.
 extern "C" __declspec(dllexport) void ffxvr_screen3d(int on, float depth, float conv, int autodepth, float max_pop) {
-    g_screen3d = on != 0; g_s3_depth = depth < 0.f ? 0.f : depth > 4.f ? 4.f : depth; g_s3_plane_set = conv < 10.f ? 10.f : conv;
+    g_screen3d = on != 0; g_s3_depth = !(depth >= 0.f) ? 0.f : depth > 6.f ? 6.f : depth; g_s3_plane_set = conv < 10.f ? 10.f : conv;   // cinema-grab: depth up to 6 (was 4)
     g_s3_auto = autodepth != 0; g_s3_max_pop = max_pop < 0.f ? 0.f : max_pop > 0.2f ? 0.2f : max_pop;
-    if (!g_s3_auto) { /* fixed plane: still respect the background limit */ }
-    if (!g_s3_auto) { g_screen3d_conv = g_s3_plane_set; g_screen3d_sep = g_s3_depth * g_s3_plane_set / 30.f; g_s3_conv_cur = g_screen3d_conv; g_s3_sep_cur = g_screen3d_sep; }
+    if (!g_s3_auto) { g_screen3d_conv = g_s3_plane_set; g_screen3d_sep = g_s3_depth * g_s3_plane_set / 30.f; g_s3_conv_cur = g_screen3d_conv; g_s3_sep_cur = g_screen3d_sep; }   // (the background limit: screen3d_fixed, at the frame's first eye-1 upload)
 }
 /// What the auto depth is doing: visible actors, nearest depth, subject depth, current plane and separation.
 extern "C" __declspec(dllexport) void ffxvr_screen3d_status(int* vis, float* near_d, float* subject, float* plane, float* sep) {

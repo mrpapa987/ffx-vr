@@ -19,7 +19,7 @@ namespace FFXVR;
 // cinema_grab_input, pad::CinemaGrab): one hand's stick up / down moves it farther / nearer, both hands stretch or squish its width.
 // Native changes the width and distance live; managed takes them from ffxvr_cinema_grab_poll and saves them as screen_width /
 // screen_distance (the big screen's own keys). Off in blitzball (the grips and sticks play the game there) and with
-// stereo_screen_grab=0.
+// stereo_screen_grab=0. The depth (stereo_screen_depth, 0..6) has a slider here, beside the toggle, as well as in Movies.
 public sealed unsafe partial class FFXVRModule {
     private bool _s3_view;        // the player's toggle, this session
     private bool _s3_grab = true; // ini stereo_screen_grab: the screen's grab gestures while it is up
@@ -33,6 +33,10 @@ public sealed unsafe partial class FFXVRModule {
       + "squeeze both grips and move your hands apart / together to make it bigger / smaller. Let go to keep it (saved as the big "
       + "screen's size and distance). A quick squeeze is still LB / RB (at its release); a squeeze that moved the screen sends "
       + "nothing, and the stick you used never reaches the game. Not in blitzball, where the grips and sticks play the game.";
+    private const string k_s3_depth_tip =
+        "How strong the 3D is: 1 = standard, 0 = flat, up to 6. With auto depth on a big screen the width of your eyes holds it "
+        + "(the far background never goes wider apart than your eyes on the screen): above 3 the far background comes up to nearly "
+        + "parallel eyes, about a fifth stronger than at 3. A smaller screen, or more pop-out (Movies), gives rounder 3D.";
 
     private const string k_s3_view_tip =
         "The 3D cinema screen now: the game's own camera on the big screen in 3D, as in blitzball (for cutscenes where people "
@@ -64,12 +68,23 @@ public sealed unsafe partial class FFXVRModule {
         if (ImGui.IsKeyPressed(ImGuiKey.Delete, false)) s3_view_toggle("Delete");
     }
 
-    /// <summary>F8 > View, on the view row: the toggle, and why the screen is on anyway when it is.</summary>
+    /// <summary>F8 > View, on the view row: the toggle, and why the screen is on anyway when it is; then the screen's depth
+    /// (the same key as Movies' slider: each tab draws its own, one per frame).</summary>
     private void s3_view_ui() {
         bool v = _s3_view;
         if (ui_check("", "3D cinema screen##vm", ref v, UiTag.None, k_s3_view_tip)) s3_view_set(v, "F8");
         string? anyway = s3_on_anyway();
         if (anyway != null) ui_same_note($"(on now anyway: {anyway})");
+        ui_same(); s3_depth_slider("depth##s3v", 120f);
+    }
+
+    /// <summary>The depth slider (F8 > View and Movies), with the depth the screen really shows when its size holds it.</summary>
+    private void s3_depth_slider(string label, float width) {
+        ui_slider("stereo_screen_depth", label, ref _s3_depth, 0f, 6f, "%.2f", UiTag.None, k_s3_depth_tip, width);
+        if (!_s3_auto || _fn_screen3d_status == null || _fn_xr_screen_now == null || _fn_xr_screen_now() != 2) return;
+        int vis; float nd, sd, pl, sp; _fn_screen3d_status(&vis, &nd, &sd, &pl, &sp);
+        float eff = pl > 1f ? sp * 30f / pl : 0f;   // the separation as a depth on the 1/30 rule
+        if (eff < _s3_depth * 0.95f) ui_same_note(I($"(the screen shows {eff:F2}: held by its width and the pop-out limit)"));
     }
 
     /// <summary>push_view_rules, every frame after the screen's size: the grab's switch (off in blitzball).</summary>

@@ -666,7 +666,7 @@ public sealed unsafe partial class FFXVRModule {
         ui_grey("Or switch to it while playing: right grip + left stick click, or Delete (View > View: \"3D cinema screen\"), and the same again to go back.");
         ui_check("stereo_screen_grab", "Grab the screen: a grip + its stick = distance, both grips = size##s3g", ref _s3_grab, UiTag.None, k_s3_grab_tip);
         if (_s3_blitz || _s3_all || _s3_view) {   // (the toggle uses the same depth settings)
-            ui_slider("stereo_screen_depth", "Depth##s3", ref _s3_depth, 0f, 3f, "%.2f", UiTag.None, "1 = standard; 0 = flat.");
+            s3_depth_slider("Depth##s3", 0f);   // (F8 > View has its own, beside the toggle: cinema.cs)
             ui_check("stereo_screen_auto", "Auto depth##s3", ref _s3_auto, UiTag.None, "The screen plane follows the subject, and nothing pops out further than the given part of the screen."); ui_same();
             ui_slider("stereo_screen_max_pop", "max pop-out (% of the screen)##s3pop", ref _s3_max_pop, 0f, 6f, "%.1f", UiTag.None, "0 = nothing in front of the screen.", 120f);
             if (!_s3_auto) ui_slider("stereo_screen_plane", "Screen plane##s3", ref _s3_plane, 50f, 2000f, "%.0f", UiTag.None, "Game units: nearer pops out, farther goes in.");

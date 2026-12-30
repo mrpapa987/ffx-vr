@@ -1089,7 +1089,7 @@ public sealed unsafe partial class FFXVRModule : FhModule {   // partial: the bu
                 case "screen_mode":       pe(k, v, ref _xr_screen_mode, 0, 1, 2); break;
                 case "stereo_screen_blitz": pb(k, v, ref _s3_blitz); break;
                 case "stereo_screen_all": pb(k, v, ref _s3_all); break;
-                case "stereo_screen_depth": pf(k, v, ref _s3_depth, 0f, 4f); break;
+                case "stereo_screen_depth": pf(k, v, ref _s3_depth, 0f, 6f); break;   // cinema-grab: up to 6 (was 4; the slider went to 3)
                 case "stereo_screen_plane": pf(k, v, ref _s3_plane, 10f, 5000f); break;
                 case "stereo_screen_auto": pb(k, v, ref _s3_auto); break;
                 case "stereo_screen_max_pop": pf(k, v, ref _s3_max_pop, 0f, 6f); break;
