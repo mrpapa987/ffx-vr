@@ -754,9 +754,10 @@ about 8 %, so a finger resting on a trigger presses nothing; a very light half-p
 
 Battle: Y = Defend, right trigger held = scroll the turn order forward, left trigger = previous in the switch list. Chords
 (never reach the game): right grip + right stick click = the next view, right grip + left stick click = the 3D cinema
-screen on / off (keyboard: Delete; below), left grip + right stick click = the next party member's view (battle), left grip + left stick click = reset the view, left grip held + left menu button = the F8 menu
-(see "The F8 menu"), both stick clicks = Virtual Desktop's overlay (the
-game gets neither Back nor R3). Gestures: a held grip grabs the world in the seat and diorama views (both grips: pan,
+screen on / off (keyboard: Delete; see "Movies > 3D cinema screen" below), left grip + right stick click = the next
+party member's view (battle), left grip + left stick click = reset the view, left grip held + left menu button = the F8
+menu (see "The F8 menu"), both stick clicks = Virtual Desktop's overlay (the game gets neither Back nor R3). Gestures: a
+held grip grabs the world in the seat and diorama views (both grips: pan,
 turn, tilt and scale; in third person both grips set the follow distance); in first person in the field, with VR hands,
 a grip squeezed and that hand pushed forward about 10 cm presses confirm ("tap to press action", F8 > Hands >
 gestures; README, "VR hands and your own hands"); in Djose's cloister a grip squeezed at a labelled sphere or socket
@@ -1265,10 +1266,10 @@ offers smooth turning), `hide_list`, `markers_game_art`, `hands_cal`, `hands_px_
 | `stereo_screen_plane` | 300 | "Screen plane" (10..5000) |
 
 The same screen on demand, not saved (each launch starts in your start view): **right grip + left stick click**, the
-**Delete** key, or F8 > View > View > "3D cinema screen" switch it on and off from any view, and the view switch (End,
-right grip + right stick click) or a view picked in F8 leaves it for the view you were in. Menus, movies and painted
-rooms keep their own screens; in battle it shows the battle camera; in blitzball (`stereo_screen_blitz`) and with
-"everywhere" the screen is on anyway.
+**Delete** key, or F8 > View > View > "3D cinema screen" switch it on and off from any view. The view switch (End, right
+grip + right stick click) also leaves it for the view you were in, and picking a view in F8 leaves it for that view.
+Menus, movies and painted rooms keep their own screens; in battle it shows the battle camera; in blitzball
+(`stereo_screen_blitz`) and with "everywhere" the screen is on anyway.
 
 **Hands**
 

@@ -9845,10 +9845,11 @@ A dedicated toggle switches in one press and returns to exactly the view it came
   held right grip in the seat / diorama is also a grab, as with the view chord. The left stick click alone stays Back.
 - **Keyboard: Delete.** The game's default keys (arrows, C / Enter, X / Backspace, V, Z, S / D, Page Up / Down, A / Q,
   Home / End, B, N, F1-F5, Escape) leave it free; the mod uses Home, End, Insert, the numpad and F8-F11, FFX-60fps
-  Numpad 0, Fahrenheit F7. Taken on its press edge (`IsKeyPressed(Delete, false)`, no key repeat), not while a text box has the keyboard.
+  Numpad 0, Fahrenheit F7 (Fahrenheit 1.1.0 reads no Delete either). Taken on its press edge (`IsKeyPressed(Delete,
+  false)`, no key repeat), not while a text box has the keyboard.
 - **F8 > View**: a "3D cinema screen" checkbox at the end of the view row (session only), with a note when the screen is
-  on anyway; Movies shows the depth settings while it is on. Picking a view in F8, or the view switch (End, the view chord),
-  while it is on leaves it for the view it came from instead of cycling blind behind the screen.
+  on anyway; Movies shows the depth settings while it is on. The view switch (End, the view chord) while it is on leaves
+  it for the view it came from instead of cycling blind behind the screen; picking a view in F8 leaves it for that view.
 - **What it does where** (native's existing rules, unchanged): 3D frames (field, cutscenes, battles: the battle camera)
   go to the stereo screen; 2D frames (menus, movies, the title, Fahrenheit's save screen) stay on the plain big screen;
   a painted backdrop room keeps its own rule (`g_backdrop_room`: the big screen or 3D props, `backdrop_mode`); a battle
@@ -9876,8 +9877,8 @@ the hands, the diorama where it was); End or the view chord on the screen also g
 it on: the plain big screen as before; leave a hut with a painted backdrop: its own rule; blitzball unchanged.
 
 **Risks.** Not compiled: the C# (`cinema.cs`, the menu rows) and the native changes (the chord, `ui_place`, the footprint,
-`ui_tilt_q`) are written blind; the ABI bump means both DLLs must come from the same build. The tilt's sign is set by the
-OpenXR quad's +Z front (+ turns the top toward the eyes); if the runtime shows it the other way the tooltip is wrong, not
-the placement. The uidepth footprint with a tilt is a rectangle around the trapezoid. The new chord shares the grips'
+`ui_tilt_q`) are written blind; the ABI bump means both DLLs must come from the same build. The tilt's sign does not
+depend on the runtime: a positive turn about the view's +x carries +y toward +z, which in VIEW space (-z forward) is toward
+the eyes, so + tips the top toward you, as the tooltip says (review). The uidepth footprint with a tilt is a rectangle around the trapezoid. The new chord shares the grips'
 existing side effects (RB at once in first / third person in the field; a grab in the seat / diorama), like the view chord.
 In the seat / diorama the grips still grab the hidden world while the screen is up, as they do with "everywhere".

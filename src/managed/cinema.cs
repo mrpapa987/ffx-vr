@@ -11,7 +11,8 @@ namespace FFXVR;
 //
 // Inputs: right grip + left stick click (native gesture_tick's cinema chord, ffxvr_gesture_poll's third byte), the Delete
 // key, the "3D cinema screen" checkbox beside the view choice in F8 > View. The view switch (End, right grip + right stick
-// click) or picking a view in F8 while it is on leaves it for the view you were in. Not saved: like the current view, which
+// click) while it is on leaves it for the view you were in (no blind cycle behind the screen); picking a view in F8 leaves
+// it for that view. Not saved: like the current view, which
 // starts from start_view at each launch.
 public sealed unsafe partial class FFXVRModule {
     private bool _s3_view;        // the player's toggle, this session

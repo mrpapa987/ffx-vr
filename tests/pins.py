@@ -1885,7 +1885,7 @@ check('cinema: Delete toggles on its press (after the text-input gate), is a vie
       and 'private string ini_text() {' in mod_cs and 's3_view' not in mod_cs[mod_cs.find('private string ini_text() {'):].split('\n    }\n')[0]
       and 'private int settings_parse(string[] lines) {' in mod_cs and 's3_view' not in mod_cs[mod_cs.find('private int settings_parse(string[] lines) {'):].split('\n    }\n')[0]
       and 'ui_check("", "3D cinema screen##vm", ref v, UiTag.None, k_s3_view_tip)' in cin_cs)
-check('cinema: the view switch (End, the view chord) and a view picked in F8 leave the screen for the view it came from; the toggle never writes _fp_mode or the stereo_screen keys',
+check('cinema: the view switch (End, the view chord) leaves the screen for the view it came from, a view picked in F8 for that view; the toggle never writes _fp_mode or the stereo_screen keys',
       re.search(r'private void toggle_first_person\(\) \{\s*if \(_s3_view\) \{ s3_view_set\(false,[^\n]*return; \}', mod_cs) is not None
       and 'if (_fp_mode != fp_before) { apply_mode_scale(fp_before, _fp_mode); s3_view_set(false, "a view picked in F8"); }' in menu_cs
       and not re.search(r'_fp_mode\s*=|_s3_all\s*=|_s3_blitz\s*=', cin_cs))
