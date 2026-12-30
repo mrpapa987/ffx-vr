@@ -418,7 +418,7 @@ public sealed unsafe partial class FFXVRModule {
     // -- the tabs ---------------------------------------------------------------------------------------------------------
 
     private const string k_start_tip = "The view the headset starts in, when it starts by itself.";
-    private const string k_view_tip = "End, or right grip + right stick click, cycles first person -> third person -> diorama. Left grip + left stick click resets the view.";
+    private const string k_view_tip = "End, or right grip + right stick click, cycles first person -> third person -> diorama. Left grip + left stick click resets the view. Right grip + left stick click, or Delete: the 3D cinema screen on / off.";
     private const string k_backdrop_tip = "Hut interiors are a painted backdrop with 3D props: the whole room on the big screen, or the props in 3D over the flat painting.";
     private const string k_msaa_tip = "Multisampling of the game's scene targets. Applies when the game next creates them (a scene change).";
     private const string k_hist_tip = "The game blends frames in water areas (trails in the headset): off, as the game does it, or the pass skipped.";
@@ -442,8 +442,9 @@ public sealed unsafe partial class FFXVRModule {
         ui_radio("", "seat##vm", ref _fp_mode, 0, UiTag.Common, k_view_tip); ui_same();
         ui_radio("", "first person##vm", ref _fp_mode, 1, UiTag.Common, k_view_tip); ui_same();
         ui_radio("", "third person##vm", ref _fp_mode, 3, UiTag.Common, k_view_tip); ui_same();
-        ui_radio("", "diorama##vm", ref _fp_mode, 2, UiTag.Common, k_view_tip + " The diorama follows the player.");
-        if (_fp_mode != fp_before) apply_mode_scale(fp_before, _fp_mode);
+        ui_radio("", "diorama##vm", ref _fp_mode, 2, UiTag.Common, k_view_tip + " The diorama follows the player."); ui_same();
+        s3_view_ui();       // the 3D cinema screen on demand (cinema.cs)
+        if (_fp_mode != fp_before) { apply_mode_scale(fp_before, _fp_mode); s3_view_set(false, "a view picked in F8"); }
         ui_slider("world_scale", "World size##ws", ref _xr_scale, 10f, 300f, "%.0f units/m", UiTag.Common, "The seat view's and the diorama's scale (first and third person are always life-size).");
         ui_same_note(_xr_scale < 20f ? "life-size" : _xr_scale < 60f ? "large model" : "tabletop diorama");
         ui_check("head_position", "Lean with your head", ref _xr_translate, UiTag.None, "The view follows your head's position, not only its turn."); ui_same();
@@ -551,11 +552,11 @@ public sealed unsafe partial class FFXVRModule {
 
     private const string k_pad_map = "A / B / X / Y, sticks, triggers = LT / RT, grips = LB / RB (a quick squeeze in battle and the seat / diorama), left menu = Start, left stick click = Select.";
     private const string k_help_text =
-        "Keyboard: Home recentres; End cycles first person -> third person -> diorama; F8 shows or hides this menu (F7 is Fahrenheit's own); "
+        "Keyboard: Home recentres; End cycles first person -> third person -> diorama; Delete: the 3D cinema screen on / off; F8 shows or hides this menu (F7 is Fahrenheit's own); "
       + "Numpad 1 / 3 turn left / right; Insert: the next party member's eyes in battle.\n"
       + "Controllers: " + k_pad_map + "\n"
-      + "Chords (never reach the game): right grip + right stick click = the next view; left grip + right stick click = the next party member's view "
-      + "(battle); left grip + left stick click = reset the view; both stick clicks = Virtual Desktop's overlay.";
+      + "Chords (never reach the game): right grip + right stick click = the next view; right grip + left stick click = the 3D cinema screen on / off; "
+      + "left grip + right stick click = the next party member's view (battle); left grip + left stick click = reset the view; both stick clicks = Virtual Desktop's overlay.";
 
     /// <summary>Controls (design 2.3, tab "Controls"). The S2/S3 "Menu panel" section comes with the VR panel.</summary>
     private void tab_controls() {
@@ -661,7 +662,8 @@ public sealed unsafe partial class FFXVRModule {
         ImGui.TextWrapped("3D cinema screen (the game's camera, in 3D):"); ui_same();
         ui_check("stereo_screen_blitz", "in blitzball##s3", ref _s3_blitz); ui_same();
         ui_check("stereo_screen_all", "everywhere##s3", ref _s3_all, UiTag.None, "3D scenes on the big screen, through the game's own camera, in 3D.");
-        if (_s3_blitz || _s3_all) {
+        ui_grey("Or switch to it while playing: right grip + left stick click, or Delete (View > View: \"3D cinema screen\"), and the same again to go back.");
+        if (_s3_blitz || _s3_all || _s3_view) {   // (the toggle uses the same depth settings)
             ui_slider("stereo_screen_depth", "Depth##s3", ref _s3_depth, 0f, 3f, "%.2f", UiTag.None, "1 = standard; 0 = flat.");
             ui_check("stereo_screen_auto", "Auto depth##s3", ref _s3_auto, UiTag.None, "The screen plane follows the subject, and nothing pops out further than the given part of the screen."); ui_same();
             ui_slider("stereo_screen_max_pop", "max pop-out (% of the screen)##s3pop", ref _s3_max_pop, 0f, 6f, "%.1f", UiTag.None, "0 = nothing in front of the screen.", 120f);
@@ -737,7 +739,7 @@ public sealed unsafe partial class FFXVRModule {
                 ui_grey(I($"menu panel: {(_vrp_available ? "available" : "not available")}, {(_vrp_shown ? "shown" : "not shown")}, {_vrp_state[8]:F2} x {_vrp_state[9]:F2} m at {_vrp_state[10]:F2} m, scale {_vrp_state[5]:F2}, grips latched {_vrp_latched}, grabs {_vrp_state[6]:F0}, misses {_vrp_state[7]:F0}, slide {_vrp_state[11]:F0} deg"));
             ui_warn(mf_text(), *ImGui.GetStyleColorVec4(ImGuiCol.TextDisabled));   // menu-fit: the rows that wrapped and the items still too wide (wrapped, grey)
             if (_xr_want && _fn_haze_status != null) ui_grey("heat haze: " + esc(haze_live_text()));
-            if ((_s3_blitz || _s3_all) && _s3_auto && _fn_screen3d_status != null) {
+            if ((_s3_blitz || _s3_all || _s3_view) && _s3_auto && _fn_screen3d_status != null) {
                 int vis; float nd, sd, pl, sp; _fn_screen3d_status(&vis, &nd, &sd, &pl, &sp);
                 ui_grey($"3D cinema screen: {vis} characters in view, nearest {nd:F0}, subject {sd:F0}; screen plane {pl:F0}, eye separation {sp:F1} (background limited by the {_xr_screen_width:F1} m screen)");
             }

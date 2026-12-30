@@ -23,7 +23,7 @@ public sealed unsafe partial class FFXVRModule {
     private delegate* unmanaged[Cdecl]<int, int, void> _fn_bt_set;          // (mode | 0x100 on a user view action, diag); ABI 16
     private bool _bt_user_ev;                  // a user view action this frame (hotkeys, gestures, overlay): an open transition window ends at once
     private static readonly ImGuiKey[] k_bt_view_keys = {
-        ImGuiKey.Home, ImGuiKey.End, ImGuiKey.Insert, ImGuiKey.Keypad1, ImGuiKey.Keypad2, ImGuiKey.Keypad3, ImGuiKey.Keypad4, ImGuiKey.Keypad5,
+        ImGuiKey.Home, ImGuiKey.End, ImGuiKey.Insert, ImGuiKey.Delete, ImGuiKey.Keypad1, ImGuiKey.Keypad2, ImGuiKey.Keypad3, ImGuiKey.Keypad4, ImGuiKey.Keypad5,
         ImGuiKey.Keypad6, ImGuiKey.Keypad7, ImGuiKey.Keypad8, ImGuiKey.Keypad9, ImGuiKey.KeypadAdd, ImGuiKey.KeypadSubtract };
     private delegate* unmanaged[Cdecl]<byte*, int, int> _fn_bt_status;      // (buf, n) -> phase: 0 idle, 1 armed, 2 shatter, 3 after
 
