@@ -24,6 +24,7 @@ enum Mode { M_SCREEN = 0,     // on the screen, in front of the picture (default
 
 constexpr float k_front_max = 2.f;     // stereo_screen_text_front: 0..2 m
 constexpr float k_front_default = 0.3f;   // the default: on the owner's 8 m screen at 5.2 m (0.1 % pop-out) about 13 mm crossed
+constexpr float k_near_min = 0.5f;        // the text no nearer than this (m), unless the pop-out limit itself is nearer (cinema-subs review)
 
 /// The cinema view splits the UI pass off for `mode` (a valid Mode; anything else is M_SCREEN). M_PICTURE never. M_PANEL only
 /// while the floating panel is on (panel_on: ui_panel, which the slow-GPU guard turns off too: native's g_ui_enabled): the text
@@ -45,7 +46,9 @@ struct Place { float shift, disparity, z_text, z_pop; };
 /// stereo_screen_max_pop / 100: auto depth keeps the nearest character's crossed disparity under max_pop x width); front: the
 /// text this many metres nearer than that (stereo_screen_text_front, 0..k_front_max); ipd: the eyes' distance (m; outside
 /// 50..80 mm: 64 mm, as the background limit takes it). The text never comes nearer than half the pop-out's distance, so its
-/// disparity stays under one eye distance plus twice the pop-out's. Inputs that are not finite take safe values.
+/// disparity stays under one eye distance plus twice the pop-out's, nor nearer than k_near_min unless the pop-out limit itself
+/// is nearer (then the text sits at the limit: a big screen pulled close with a large pop-out put it a few centimetres from the
+/// eyes; cinema-subs review). Inputs that are not finite take safe values.
 inline Place place(float width, float dist, float max_pop, float front, float ipd) {
     const float W = (std::isfinite(width) && width > 0.1f) ? (width < 100.f ? width : 100.f) : 2.5f;
     const float D = (std::isfinite(dist) && dist > 0.1f) ? (dist < 100.f ? dist : 100.f) : 2.5f;
@@ -56,7 +59,9 @@ inline Place place(float width, float dist, float max_pop, float front, float ip
     const float dp = pop * W;                       // the pop-out limit as a crossed disparity on the screen (m)
     o.z_pop = D * e / (e + dp);                     // where two eyes e apart, D from the screen, converge that disparity
     const float z = o.z_pop - f;
-    o.z_text = z > 0.5f * o.z_pop ? z : 0.5f * o.z_pop;
+    const float lo_near = o.z_pop < k_near_min ? o.z_pop : k_near_min;   // comfort: never nearer than 0.5 m, or the limit if that is nearer
+    const float lo = 0.5f * o.z_pop > lo_near ? 0.5f * o.z_pop : lo_near;
+    o.z_text = z > lo ? z : lo;
     o.disparity = e * (D / o.z_text - 1.f);         // the same relation, the other way (>= dp: never behind the limit)
     if (o.disparity < dp) o.disparity = dp;         // (rounding)
     o.shift = 0.5f * o.disparity;

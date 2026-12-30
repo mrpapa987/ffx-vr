@@ -57,9 +57,32 @@ int main() {
         check(mono && never_behind, "more front, nearer text; never behind the pop-out limit"); }
     {   const s3t::Place p = s3t::place(8.f, 5.2f, 0.001f, 1e9f, e);
         check(near(p.z_text, s3t::place(8.f, 5.2f, 0.001f, s3t::k_front_max, e).z_text, 1e-6f), "front is clamped at 2 m"); }
-    {   // a near screen and a big pop-out: the text stops at half the pop-out's distance (disparity under e + 2 x the pop-out's)
-        const s3t::Place p = s3t::place(2.5f, 1.f, 0.06f, 2.f, e);
-        check(near(p.z_text, 0.5f * p.z_pop, 1e-5f) && p.disparity <= e + 2.f * 0.06f * 2.5f + 1e-5f, "a 1 m screen with 6 % pop-out: the text no nearer than half the pop-out's distance"); }
+    {   // a big front: the text stops at half the pop-out's distance (disparity under e + 2 x the pop-out's)
+        const s3t::Place p = s3t::place(2.5f, 2.5f, 0.025f, 2.f, e);
+        check(near(p.z_text, 0.5f * p.z_pop, 1e-5f) && p.z_text > s3t::k_near_min && p.disparity <= e + 2.f * 0.025f * 2.5f + 1e-5f,
+              "front 2 m on the code defaults' screen: the text no nearer than half the pop-out's distance (0.63 m)"); }
+    {   // cinema-subs review: the comfort floor. A 1 m screen at 1 m (2.5 %): the limit at 0.72 m, the text at 0.5 m, not 0.42 m
+        const s3t::Place p = s3t::place(1.f, 1.f, 0.025f, 0.3f, e);
+        check(p.z_pop > s3t::k_near_min && near(p.z_text, s3t::k_near_min, 1e-5f), "a 1 m screen at 1 m: the text no nearer than 0.5 m");
+        // an 8 m screen pulled to 2 m with 2.5 %: the limit itself is at 0.48 m; the text sits at it (was 0.24 m)
+        const s3t::Place q = s3t::place(8.f, 2.f, 0.025f, 0.3f, e);
+        check(q.z_pop < s3t::k_near_min && near(q.z_text, q.z_pop, 1e-5f) && near(q.disparity, 0.2f, 1e-4f), "a limit nearer than 0.5 m: the text at the limit, not in front of it");
+        const s3t::Place r = s3t::place(2.5f, 1.f, 0.06f, 2.f, e);
+        check(near(r.z_text, r.z_pop, 1e-5f) && r.disparity <= e + 2.f * 0.06f * 2.5f + 1e-5f, "a 1 m screen with 6 % pop-out: the text at the limit (0.30 m), its disparity bounded"); }
+    {   // every screen the grab allows (1..16 m wide, 1..12 m away), every eye distance 50..80 mm, pop-out 0..6 %, front 0..2 m:
+        // the text between the viewer and the screen, never behind the limit, crossed (never asks the eyes to diverge), never
+        // nearer than the floor or half the limit, and the two quads' shift converges exactly there
+        bool ok = true; int n = 0;
+        for (int wi = 0; wi <= 30; ++wi) for (int di = 0; di <= 22; ++di) for (int ei = 0; ei <= 6; ++ei) for (int pi = 0; pi <= 12; ++pi) for (int fi = 0; fi <= 8; ++fi) {
+            const float W = 1.f + 0.5f * wi, D = 1.f + 0.5f * di, E = 0.05f + 0.005f * ei, P = 0.005f * pi, F = 0.25f * fi;
+            const s3t::Place p = s3t::place(W, D, P, F, E); ++n;
+            const float lo = p.z_pop < s3t::k_near_min ? p.z_pop : (0.5f * p.z_pop > s3t::k_near_min ? 0.5f * p.z_pop : s3t::k_near_min);
+            float x, z; converge(E, D, p.shift, -p.shift, &x, &z);
+            if (!(p.z_text > 0.f && p.z_text <= p.z_pop + 1e-5f && p.z_pop <= D + 1e-5f && p.shift >= 0.f && p.disparity >= P * W - 1e-6f
+                  && p.z_text >= lo - 1e-5f && p.disparity <= E + 2.f * P * W + 1e-4f && near(z, p.z_text, 1e-4f * D))) ok = false;
+        }
+        char what[160]; snprintf(what, sizeof(what), "the grab's whole range (%d cases): in front of the screen, not nearer than the floor, crossed, the quads converge there", n);
+        check(ok, what); }
     {   const s3t::Place p = s3t::place(2.5f, 2.5f, 0.f, 0.f, e);
         check(near(p.disparity, 0.f, 1e-7f) && near(p.z_text, 2.5f, 1e-5f), "no pop-out, front 0: the text on the screen's surface"); }
     {   const s3t::Place p = s3t::place(2.5f, 2.5f, 0.025f, 0.5f, e);   // the code defaults: 2.5 x 2.5 m, 2.5 %
