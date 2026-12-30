@@ -2026,6 +2026,15 @@ check('cinema-subs: the text is held like the UI panel, a fresh frame without it
       and '(!g_held.use_screen || (g_held.stereo && g_last_sent.ui_over))' in xe)
 check('cinema-subs: on the cinema screen with its text split off a late 3D layer (Holy\'s target) stays in the stereo picture whatever late_3d_layer says',
       'g_l3d.set((g_screen3d_now && ui_split_now()) ? 1 : mode, battle != 0, static_cast<int32_t>(magic), g_frames);' in native)
+check('cinema-subs review: the cursor rules (the legacy hide list, the pointer rule) act only off the cinema screen, where the markers pass draws the replacement',
+      'const bool cur_rules = (g_ui_hide_cursor || g_hide_pointers) && !g_screen3d_now;' in native
+      and 'if (g_ui_hide_w != 0 || g_ui_hide_notex || cur_rules) {' in native
+      and 'if (!hide && cur_rules && g_draw_kind == 1 && g_draw_n >= 6 && g_draw_n % 6 == 0) {' in native
+      and 'if (!hide && (g_ui_hide_cursor || g_hide_pointers) && g_draw_kind' not in native)
+check('cinema-subs review: the flashback filter stays in the cinema picture (per eye, layer and specks, any dream_overlay); the text never nearer than 0.5 m unless the limit is',
+      'const bool cinema = g_screen3d_now;' in native
+      and 'if (g_dream_mode == 0 && !cinema) {' in native and 'if ((g_dream_mode == 2 && layer) || cinema) {' in native
+      and 'constexpr float k_near_min = 0.5f;' in s3t_h and 'const float lo_near = o.z_pop < k_near_min ? o.z_pop : k_near_min;' in s3t_h)
 check('cinema-subs: the unit test is wired into run.sh (step 9)',
       '"$here/../s3text/s3text_test.cpp" -o "$tmp/ffxvr_s3text_test"' in run_sh and '"$tmp/ffxvr_s3text_test"' in run_sh)
 check('cinema-subs: "Cinema text" is in setup.md, README, the zip\'s README, INSTALL-ALPHA and the tester checklist',

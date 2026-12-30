@@ -10051,12 +10051,20 @@ images of a cinema frame with text are then the finals (as in the 3D view) inste
 - **How far in front (`s3t::place`).** Auto depth keeps the nearest character's crossed disparity under `max_pop` x the
   screen width (`stereo_screen_max_pop`, a % of the width). Two eyes e apart (the headset's own, 50..80 mm, else 64 mm)
   D from the screen converge a disparity d at `D e / (e + d)`. The text goes to that distance for d = the pop-out limit, minus
-  `stereo_screen_text_front` metres (default 0.3, 0..2), never nearer than half the pop-out's distance; its disparity follows
-  from the same relation. The owner's screen (8 m at 5.2 m, 0.1 %): the limit is 8 mm crossed, 4.62 m; the text 4.32 m,
+  `stereo_screen_text_front` metres (default 0.3, 0..2), never nearer than half the pop-out's distance nor than 0.5 m
+  (`k_near_min`; when the limit itself is nearer than 0.5 m the text sits at the limit); its disparity follows from the same
+  relation. The owner's screen (8 m at 5.2 m, 0.1 %): the limit is 8 mm crossed, 4.62 m; the text 4.32 m,
   13 mm crossed (each quad 6.5 mm aside), 0.14 degrees nearer in vergence than the screen. The code defaults (2.5 m at 2.5 m,
   2.5 %): the limit 1.26 m, the text 0.96 m. F8 shows the distance next to the slider (`ffxvr_screen3d_text`'s answer).
   - Metres rather than a % because "how far in front" reads directly; the pop-out limit (in % like its own slider) is the base,
     so the text follows when the owner changes the pop-out or the screen.
+  - Review: the 0.5 m floor. Half the limit's distance alone never puts the text behind the viewer or the screen, but a big
+    screen pulled close with a large pop-out brought it very near: an 8 m screen at 2 m with the default 2.5 % put the limit
+    at 0.48 m and the text at 0.24 m (each eye's quad 23 cm aside), 16 m at 1 m at 7 cm. Now the text stops at 0.5 m, or at
+    the limit when the limit itself is nearer (0.48 m in that example). The owner's 4.32 m and the defaults' 0.96 m are
+    unchanged. Over the grab's whole range (widths 1..16 m, distances 1..12 m, eyes 50..80 mm, pop-out 0..6 %, front 0..2 m)
+    the text is between the viewer and the screen, never behind the limit, always crossed (the eyes never diverge for it), and
+    the two quads converge where `place` says (the unit test sweeps it).
   - **Not covered:** the auto depth holds characters (their roots), not scenery, and nothing with "Auto depth" off. Near
     scenery can still come in front of the text; the depth buffer would be the next step (a uidepth-like pass over the screen's
     picture) if that shows. A character's arm reaching past its root can too, by a little.
@@ -10085,12 +10093,17 @@ unchanged.
   (nothing was split). So on the cinema screen with its text split off the rule acts whatever the setting says
   (`ffxvr_late3d_set` pushes 1 for the tracker): the layer stays in the stereo picture, the HUD after it goes to the text. The
   push uses the decision for the frame about to be drawn; at a switch it is a frame late.
-- **The flashback filter** (dream, mode 2) is drawn into both eye images per eye, as in the 3D view; mode 0 puts it on the text
-  layer (a full-screen tint in front of the screen; acceptable, and the 3D view puts it on the panel).
+- **The flashback filter** (dream) stays in the picture: on cinema frames its layer and specks are drawn into both eye images
+  (mode 2's per-eye pass) whatever `dream_overlay` says. Review: as first built, mode 1 (the default, "hide") hid it from the
+  cinema screen and mode 0 put it on the text layer; before this build it was part of the cinema picture, and the choices are
+  for the 3D view.
 - **The game's cursor, its 2D damage digits, Bushido's row, the overdrive bars**: the mod replaces them only in the 3D view
   (`odt_view`, `odv_wanted`, the C2 / dmg3d bases all exclude `g_screen3d_now`), so on the cinema screen they are the game's own
-  and go with the text, as in the flat game. The markers / targets / labels pass at Present is not run on cinema frames (it
-  never was: those frames had no UI pass; `draw_markers_both` is now skipped explicitly).
+  and go with the text, as in the flat game. Review: the legacy cursor source's hide list and the pointer rule (`hide_cursor`,
+  `hide_pointers`; in use with `cursor_source=legacy` or when the C2 hooks fall back) act inside the UI pass and did not look at
+  the view, so they would have taken the battle cursors out of the cinema's text with nothing drawn instead. They now run only
+  off the cinema screen (`cur_rules` in `ffxvr_on_draw`). The markers / targets / labels pass at Present is not run on cinema
+  frames (it never was: those frames had no UI pass; `draw_markers_both` is now skipped explicitly).
 - **Painted backdrop rooms, FMVs, menus, the title, the save screen, a battle transition window**: not the cinema screen
   (`g_screen3d_now` is false there, or `bt_no_split()`): their rules are unchanged.
 - **Fades and letterbox bars**, if the game draws them in the UI pass, go to the text layer: in front of the screen, covering
@@ -10108,9 +10121,10 @@ behaviour is the default, since the old one is what the owner found hard to focu
 front_m)`, returning the text's distance. Diagnostics: one `cinema text:` line when the placement changes (the distance, the
 disparity, the pop-out limit, the screen; 100 a session), and the `ui:` line counts the frames with the text layer / panel.
 
-**Tests.** `tests/s3text/s3text_test.cpp` (run.sh step 9, 19 checks): the split rule; the placement triangulated from two
+**Tests.** `tests/s3text/s3text_test.cpp` (run.sh step 9, 23 checks): the split rule; the placement triangulated from two
 eyes (the depth, straight ahead, the screen's right edge seen at the screen's angle, the picture's nearest point behind the
-text, monotone in `front`, the clamps, the eye distance, bad inputs). Pins: a `cinema-subs` section (10 checks).
+text, monotone in `front`, the clamps and the 0.5 m floor, a sweep over the grab's whole range, the eye distance, bad
+inputs). Pins: a `cinema-subs` section (12 checks, two of them for the review's cursor and flashback-filter rules).
 
 **How the owner tests it in the headset.** (1) A cutscene with subtitles on the cinema screen (right grip + left stick click):
 the subtitles line up with the picture as before but float a little in front of it; your eyes go from a face to the text
