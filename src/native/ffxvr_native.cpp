@@ -813,7 +813,7 @@ float g_fp_eye_h = 18.f;                       // eye height above the actor ori
 // the eye leans and bobs with the body, so the neck stays below the view
 // when the run animation tips the torso forward. Smoothed to take the bob out.
 int   g_fp_head_anchor = 1; float g_fp_head_up = 1.5f;   // 0 fixed eye height, 1 the head bone's HEIGHT only (swimming, crouching; no lean), 2 the full head bone
-float g_fp_head_smooth = 0.35f;   // per-frame blend toward the raw head position (1 = raw)
+float g_fp_head_smooth = 1.f;    // per-frame blend toward the raw head position (1 = raw; managed's fp_head_smooth, default 1 since issues-67)
 // The head bone's origin is the neck joint at the back of the skull; the eyes
 // are a head-length forward of it. The offset goes along the movement
 // direction while moving (that is where the body leans), else the heading.

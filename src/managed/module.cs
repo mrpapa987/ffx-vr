@@ -116,7 +116,7 @@ public sealed unsafe partial class FFXVRModule : FhModule {   // partial: the bu
     private const int k_ply_n = 18, k_mon_n = 16;   // battle entity slots: players 18 (party, Aeons, the Magus Sisters), monsters 16
     private delegate* unmanaged[Cdecl]<float, void> _fn_floor_set; private float _diorama_floor = 8f;
     private delegate* unmanaged[Cdecl]<int, float, float, float, void> _fn_fp_head_set;
-    private int _fp_head_anchor = 1; private float _fp_head_reach = 8f; private float _fp_head_up = 1.5f, _fp_head_smooth = 0.35f, _fp_head_fwd = 1.5f;   // 0 fixed, 1 head-bone height (default: swimming, crouching), 2 full head bone
+    private int _fp_head_anchor = 1; private float _fp_head_reach = 8f; private float _fp_head_up = 1.5f, _fp_head_smooth = 1f, _fp_head_fwd = 1.5f;   // 0 fixed, 1 head-bone height (default: swimming, crouching), 2 full head bone; fp_head_smooth 1 = the raw head (default since issues-67: the owner's value)
     private delegate* unmanaged[Cdecl]<int> _fn_fp_hidden;
     private int _fp_mode = 0; private float _fp_eye_h = 18f, _fp_follow_dist = 60f, _fp_follow_h = 25f, _fp_hide_radius = 0.75f;
     private float _tp_dist = 24f, _tp_h = 22f, _tp_pitch = -8f, _tp_follow_rate = 0f;   // third person: units, units, degrees, deg/s (0 = heading never follows)
@@ -1764,11 +1764,8 @@ public sealed unsafe partial class FFXVRModule : FhModule {   // partial: the bu
             ImGui.RadioButton("textureless only, in battle##uh", ref _ui_hide, 4); ui_same(ui_w_check("textureless except window backgrounds, in battle##uh"));
             ImGui.RadioButton("textureless except window backgrounds, in battle##uh", ref _ui_hide, 5); ui_same_note($"hidden last frame: {_ui_hidden_n}");
             ImGui.SliderFloat("head, in battle: ignore points further out than (units; 0 = off)", ref _fp_head_reach, 0f, 40f, "%.1f");   // every anchor mode: the pick also feeds the displaced-body eye in mode 0
-            if (_fp_head_anchor != 0) {
-                ImGui.SliderFloat("eye offset above the head bone", ref _fp_head_up, -5f, 10f);
-                ImGui.SliderFloat("head smoothing (1 = none, 0.1 = heavy)", ref _fp_head_smooth, 0.05f, 1f);
-                if (_fp_head_anchor == 2) ImGui.SliderFloat("eye offset forward of the head bone (the bone is the neck joint)", ref _fp_head_fwd, 0f, 6f);
-            }
+            // (the eye's offset from the head bone, its forward offset and the head smoothing are player settings since issues-67:
+            // View > First person, under "Eye height", for the head-following modes)
             ImGui.Checkbox("hide the player's body", ref _fp_hide_body); ui_same(ui_w_slider("hide radius", 0f));
             ImGui.SliderFloat("hide radius", ref _fp_hide_radius, 0.1f, 12f); ui_same_note("the player's parts sit exactly on the actor position; an NPC you talk to is 1+ units away, so keep this small");
             ImGui.SetNextItemWidth(160); ImGui.InputText("head parts (indices, e.g. 2,3)", ref _fp_head_parts, 64); ui_same_note($"player parts drawn into the scene last frame: {(_fn_fp_parts != null ? _fn_fp_parts() : 0)}");

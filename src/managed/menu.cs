@@ -32,7 +32,7 @@ public sealed unsafe partial class FFXVRModule {
         "armour_grip_auron", "armour_grip_kimahri", "armour_grip_lulu", "armour_grip_rikku", "armour_grip_tidus", "armour_grip_wakka", "armour_grip_yuna",
         "cursor_source", "diag_actors", "diag_battle", "diag_build7", "diag_cluster_bytes", "diag_crash_lastwords", "diag_load", "diag_load_lines", "diag_load_prof", "diag_sphere", "diag_transition", "diag_weapon",
         "diag_va_log", "eye2_preview", "fast_reads", "fh_dpi_fix", "fmv_depth_edge_band", "fmv_depth_edge_fill", "fmv_depth_median",
-        "fmv_depth_tight_fov", "fp_actor", "fp_head_fwd", "fp_head_parts", "fp_head_reach", "fp_head_smooth", "fp_head_up", "hands",
+        "fmv_depth_tight_fov", "fp_actor", "fp_head_parts", "fp_head_reach", "hands",
         "hands_head", "hands_mirror", "hands_off_back", "hands_off_right", "hands_off_up", "hands_pitch", "hands_roll", "hands_show",
         "hands_stretch", "hands_swap", "hands_yaw", "hd_cluster_cache", "hide_cursor", "hide_pointers", "hitch_ms", "keepalive", "limiter_probe",
         "load_lock_release", "noimg_mode", "shadow_budget", "shadow_near", "slow_guard", "slow_guard_restart", "smooth_anchor", "sphere_carry_offset",
@@ -479,6 +479,13 @@ public sealed unsafe partial class FFXVRModule {
         ui_radio("fp_head_anchor", "follow the head (swim, crouch)##fha", ref _fp_head_anchor, 1, UiTag.None, "The eye follows the head bone's height."); ui_same();
         ui_radio("fp_head_anchor", "full head bone##fha", ref _fp_head_anchor, 2, UiTag.None, "The eye follows the head bone, leaning too.");
         if (_fp_head_anchor == 0) ui_slider("fp_eye_height", "Eye height (units)##feh", ref _fp_eye_h, 0f, 40f, "%.0f", UiTag.None, null, 160f);
+        else {   // issue #6: the head-following modes' own eye placement (were developer-only)
+            ui_slider("fp_head_up", "Eye offset from the head (units)##fhu", ref _fp_head_up, -5f, 10f, "%.1f", UiTag.None,
+                      "How far above the head bone your eyes sit (1.5 = the default). Lower it if you feel too tall: negative puts the eye below the bone; raise it if you feel too short.", 160f);
+            if (_fp_head_anchor == 2) { ui_same(); ui_slider("fp_head_fwd", "forward (units)##fhf", ref _fp_head_fwd, 0f, 6f, "%.1f", UiTag.None, "How far in front of the head bone (the neck joint) your eyes sit.", 160f); }
+            ui_slider("fp_head_smooth", "Head smoothing##fhs", ref _fp_head_smooth, 0.05f, 1f, "%.2f", UiTag.None,
+                      "1 = none: the eye follows the head bone exactly (the default). Lower smooths the head's bob (0.1 = heavy) but lags behind quick moves.", 160f);
+        }
         shadow_self_ui();   // your own shadow (shadow_cam.cs)
         fpev_ui();          // a steady view during scripted moves (fp_follow.cs)
         ride_ui();          // riding (ride.cs)
