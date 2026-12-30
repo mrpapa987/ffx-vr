@@ -15,7 +15,6 @@ namespace FFXVR;
 // starts from start_view at each launch.
 public sealed unsafe partial class FFXVRModule {
     private bool _s3_view;        // the player's toggle, this session
-    private bool _s3_key_down;    // the Delete key's last state (an edge: a held key does not repeat the toggle)
 
     private const string k_s3_view_tip =
         "The 3D cinema screen now: the game's own camera on the big screen in 3D, as in blitzball (for cutscenes where people "
@@ -41,11 +40,10 @@ public sealed unsafe partial class FFXVRModule {
     }
     private void s3_view_toggle(string why) => s3_view_set(!_s3_view, why);
 
-    /// <summary>handle_hotkeys, after its text-input gate: Delete toggles on its press.</summary>
+    /// <summary>handle_hotkeys, after its text-input gate: Delete toggles on its press (ImGui's own press edge, no key repeat:
+    /// a key held in a text box and still held after it lets go of the keyboard toggles nothing).</summary>
     private void s3_view_keys() {
-        bool down = ImGui.IsKeyDown(ImGuiKey.Delete);
-        if (down && !_s3_key_down) s3_view_toggle("Delete");
-        _s3_key_down = down;
+        if (ImGui.IsKeyPressed(ImGuiKey.Delete, false)) s3_view_toggle("Delete");
     }
 
     /// <summary>F8 > View, on the view row: the toggle, and why the screen is on anyway when it is.</summary>

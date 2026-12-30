@@ -9845,7 +9845,7 @@ A dedicated toggle switches in one press and returns to exactly the view it came
   held right grip in the seat / diorama is also a grab, as with the view chord. The left stick click alone stays Back.
 - **Keyboard: Delete.** The game's default keys (arrows, C / Enter, X / Backspace, V, Z, S / D, Page Up / Down, A / Q,
   Home / End, B, N, F1-F5, Escape) leave it free; the mod uses Home, End, Insert, the numpad and F8-F11, FFX-60fps
-  Numpad 0, Fahrenheit F7. Taken on its press edge (`IsKeyDown`, no key repeat), not while a text box has the keyboard.
+  Numpad 0, Fahrenheit F7. Taken on its press edge (`IsKeyPressed(Delete, false)`, no key repeat), not while a text box has the keyboard.
 - **F8 > View**: a "3D cinema screen" checkbox at the end of the view row (session only), with a note when the screen is
   on anyway; Movies shows the depth settings while it is on. Picking a view in F8, or the view switch (End, the view chord),
   while it is on leaves it for the view it came from instead of cycling blind behind the screen.

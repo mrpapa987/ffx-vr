@@ -1879,7 +1879,7 @@ check('cinema: the chord is right grip + left stick click, never with the left g
       and '((g_gest_cinema & 0xFF) << 16)' in native and 'g_gest_cinema = 0;' in native
       and 'if (((toggles >> 16) & 0xFF) != 0) s3_view_toggle("right grip + left stick click");' in mod_cs)
 check('cinema: Delete toggles on its press (after the text-input gate), is a view key for the battle transition, and the toggle ends an open window; not saved (no ini key)',
-      'bool down = ImGui.IsKeyDown(ImGuiKey.Delete);' in cin_cs and 'if (down && !_s3_key_down) s3_view_toggle("Delete");' in cin_cs
+      'if (ImGui.IsKeyPressed(ImGuiKey.Delete, false)) s3_view_toggle("Delete");' in cin_cs
       and mod_cs.find('if (Convert.ToBoolean(ImGui.GetIO().WantTextInput) || !_native_ready) return;') < mod_cs.find('s3_view_keys();')
       and 'ImGuiKey.Delete' in bt_cs.split('k_bt_view_keys')[1][:400] and '_bt_user_ev = true;' in cin_cs
       and 'private string ini_text() {' in mod_cs and 's3_view' not in mod_cs[mod_cs.find('private string ini_text() {'):].split('\n    }\n')[0]
