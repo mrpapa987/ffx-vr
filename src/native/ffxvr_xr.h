@@ -72,6 +72,13 @@ struct XrScreen {
     ID3D11Texture2D* hands[2];
     XrPoseOut hands_pose[2];
     XrFovTan  hands_fov[2];
+    // cinema-subs: the game's text (its UI pass, split off) on the stereo screen, in front of the picture: the UI texture (null: no
+    // text layer this frame), copied as the UI panel's (its swapchain, alpha kept, the same layer flags), and sent as two quads with
+    // the screen's own pose and size, one per eye, the left eye's moved text_shift metres along the screen's +x and the right
+    // eye's as far along -x (a crossed disparity: the eyes converge the text in front of the screen; ffxvr_s3text.h s3t::place).
+    // Over the screen quads, under the hands.
+    ID3D11Texture2D* text;
+    float text_shift;
 };
 
 /// The UI panel: the game's UI pass on a head-locked, alpha-blended quad.
@@ -105,6 +112,9 @@ struct XrUiPanel {
     // level (the same angle when uidepth pulls the panel in, and for the ImGui layer at 0.95 x); tilt: radians about the
     // panel's own horizontal axis, + tips its top toward the eyes. 0 and 0: straight ahead and upright, as before.
     float up_tan, tilt;
+    // cinema-subs: the head-locked panel goes out over the stereo screen too (stereo_screen_text 1, "on the floating panel"): its
+    // texture, distance, width, height and tilt as over the 3D view. False: never over a screen base, as before.
+    bool  over_screen;
 };
 
 /// Controller input through the OpenXR action system (Touch controllers;

@@ -138,6 +138,7 @@ struct HeldBase {
     bool have_panel = false; uint32_t panel_age = 0; XrCompositionLayerQuad pq = {};   // vr-menu S2: the menu panel, held like the ImGui quad
     bool have_bar = false; uint32_t bar_age = 0; XrCompositionLayerQuad obq = {};    // od-bar-art round 5: the overdrive bar, held the same way
     bool base_ui = false;                         // R8-1: the held base frame went out with a UI panel (only then may a held base bring one)
+    bool have_text = false, base_text = false; uint32_t text_age = 0; XrCompositionLayerQuad tq[2] = {};   // cinema-subs: the text over the stereo screen, held like the UI panel
 };
 HeldBase g_held;
 uint32_t g_held_frames = 0, g_held_episode = 0, g_held_quads = 0;
@@ -162,7 +163,9 @@ DXGI_FORMAT g_sc_format = DXGI_FORMAT_UNKNOWN;
 struct LastSent { bool base = false, have_ui = false, have_imgui = false, have_panel = false; XrCompositionLayerQuad uiq = {}, imq = {}, pq = {};
                   int nbeam = 0; XrCompositionLayerQuad bq[2] = {};   // vr-menu S3: the pointer's beams
                   bool have_bar = false; XrCompositionLayerQuad obq = {};    // od-bar-art round 5: the overdrive bar
-                  bool have_hands = false; XrCompositionLayerProjectionView hpv[2] = {}; };   // cinema-grab: the hands over the stereo screen
+                  bool have_hands = false; XrCompositionLayerProjectionView hpv[2] = {};   // cinema-grab: the hands over the stereo screen
+                  bool have_text = false; XrCompositionLayerQuad tq[2] = {};   // cinema-subs: the text over the stereo screen (world-locked: always re-sent)
+                  bool ui_over = false; };   // cinema-subs: the UI panel went out over the stereo screen ("on the floating panel")
 LastSent g_last_sent;
 bool g_waited_unbegun = false; XrFrameState g_unbegun_fs = { XR_TYPE_FRAME_STATE };
 XrTime g_last_begun_T = 0;                         // the display time of the last begun frame (skipped-slot count)
@@ -1144,11 +1147,43 @@ void xr_frame(ID3D11Texture2D* eye1, ID3D11Texture2D* eye2, const XrFovTan used[
                 hl.space = g_space; hl.viewCount = 2; hl.views = hpv;
             }
         }
+        // cinema-subs: the game's text on the stereo screen, in front of the picture. The UI texture goes into the UI panel's
+        // swapchain (3: its copy, alpha kept, and its layer flags; the panel itself is never sent in the same frame) and out as two
+        // quads with the screen's pose and size, the left eye's moved text_shift along the screen's +x, the right eye's along -x:
+        // the eyes converge the text in front of the screen (XrScreen). Held like the UI panel (R8b / R8-1).
+        XrCompositionLayerQuad tq[2] = { { XR_TYPE_COMPOSITION_LAYER_QUAD }, { XR_TYPE_COMPOSITION_LAYER_QUAD } };
+        bool have_text = false;
+        const bool t_base = base && use_screen && stereo_screen && screen != nullptr;
+        const bool t_src = t_base && screen->text != nullptr && std::isfinite(screen->text_shift);
+        if (t_src && submit_eye(3, screen->text)) {
+            have_text = true;
+            const float ax[3] = { screen->text_shift, 0.f, 0.f }; float off[3]; q_rot(screen->q, ax, off);   // the screen's +x, in the reference space
+            for (int i = 0; i < 2; ++i) {
+                const float sg = i == 0 ? 1.f : -1.f;   // the left eye's image to the right: crossed, in front
+                XrCompositionLayerQuad& q = tq[i];
+                q.layerFlags = XR_COMPOSITION_LAYER_BLEND_TEXTURE_SOURCE_ALPHA_BIT | XR_COMPOSITION_LAYER_UNPREMULTIPLIED_ALPHA_BIT;   // the UI panel's (its copy, mode 1)
+                q.space = g_space; q.eyeVisibility = i == 0 ? XR_EYE_VISIBILITY_LEFT : XR_EYE_VISIBILITY_RIGHT;
+                q.subImage.swapchain = g_eye[3].sc;
+                q.subImage.imageRect.offset = { 0, 0 };
+                q.subImage.imageRect.extent = { static_cast<int32_t>(g_eye[3].w), static_cast<int32_t>(g_eye[3].h) };
+                q.pose.orientation = { screen->q[0], screen->q[1], screen->q[2], screen->q[3] };
+                q.pose.position = { screen->p[0] + sg * off[0], screen->p[1] + sg * off[1], screen->p[2] + sg * off[2] };
+                q.size = { screen->width, screen->width * 9.f / 16.f };   // the screen's rectangle: the text lines up with the picture
+            }
+            g_held.have_text = true; g_held.text_age = 0; g_held.tq[0] = tq[0]; g_held.tq[1] = tq[1];
+        }
+        else if (t_base && (t_src || (held && g_held.base_text)) && g_held.have_text && g_held.text_age < k_hold_max && g_eye[3].ever_released) {   // its own wait timed out, or a held base that had it
+            have_text = true; tq[0] = g_held.tq[0]; tq[1] = g_held.tq[1]; g_held.text_age++; g_held_quads++;
+        }
+        if (ok) g_held.base_text = have_text;
+        if (!t_src && !held) g_held.have_text = false;   // a frame that goes out fresh without the text ends its hold (never an earlier scene's pose)
         // The UI panel: head-locked (VIEW space), alpha-blended over the scene. Its distance and width are the host's (the adaptive
         // panel moves it in front of near geometry and scales the width with the distance); the texture may carry the backing plate.
+        // cinema-subs: over the stereo screen too when the host asks (ui->over_screen: the cinema's text "on the floating panel").
         XrCompositionLayerQuad uiq = { XR_TYPE_COMPOSITION_LAYER_QUAD };
         bool have_ui = false;
-        const bool ui_src = base && !use_screen && ui != nullptr && ui->tex != nullptr;
+        const bool ui_base = !use_screen || (stereo_screen && ui != nullptr && ui->over_screen && !have_text);
+        const bool ui_src = base && ui_base && ui != nullptr && ui->tex != nullptr;
         if (ui_src && submit_eye(3, ui->tex)) {
             have_ui = true;
             uiq.layerFlags = XR_COMPOSITION_LAYER_BLEND_TEXTURE_SOURCE_ALPHA_BIT | XR_COMPOSITION_LAYER_UNPREMULTIPLIED_ALPHA_BIT;
@@ -1163,7 +1198,7 @@ void xr_frame(ID3D11Texture2D* eye1, ID3D11Texture2D* eye2, const XrFovTan used[
         }
         // R8b: the UI panel held when its own image could not go out (a timeout), or when the base is held (a no-image frame has
         // no UI image either); never in the screen modes, and not when the frame legitimately has no UI (a fresh base without it)
-        else if (base && !use_screen && (ui_src || (held && g_held.base_ui)) && g_held.have_ui && g_held.ui_age < k_hold_max && g_eye[3].ever_released) {   // R8-1: a held base brings a UI only if it had one
+        else if (base && ui_base && (ui_src || (held && g_held.base_ui)) && g_held.have_ui && g_held.ui_age < k_hold_max && g_eye[3].ever_released) {   // R8-1: a held base brings a UI only if it had one
             have_ui = true; uiq = g_held.uiq; g_held.ui_age++; g_held_quads++;
         }
         if (ok) g_held.base_ui = have_ui;   // R8-1: what the held base frame went out with
@@ -1263,17 +1298,18 @@ void xr_frame(ID3D11Texture2D* eye1, ID3D11Texture2D* eye2, const XrFovTan used[
                 }
             }
         }
-        const XrCompositionLayerBaseHeader* layers[9] = {
+        const XrCompositionLayerBaseHeader* layers[10] = {
             use_screen ? reinterpret_cast<XrCompositionLayerBaseHeader*>(&quad) : reinterpret_cast<XrCompositionLayerBaseHeader*>(&layer),
-            nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr };
+            nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr };
         uint32_t nl = 1;
         if (stereo_screen) layers[nl++] = reinterpret_cast<XrCompositionLayerBaseHeader*>(&quad_r);
+        if (have_text) { layers[nl++] = reinterpret_cast<XrCompositionLayerBaseHeader*>(&tq[0]); layers[nl++] = reinterpret_cast<XrCompositionLayerBaseHeader*>(&tq[1]); }   // cinema-subs: over the screen, under the hands
         if (have_hands) layers[nl++] = reinterpret_cast<XrCompositionLayerBaseHeader*>(&hl);   // cinema-grab: over the screen, under the menus
         if (have_ui) layers[nl++] = reinterpret_cast<XrCompositionLayerBaseHeader*>(&uiq);
         if (have_bar) layers[nl++] = reinterpret_cast<XrCompositionLayerBaseHeader*>(&obq);   // od-bar-art round 5: over the UI panel (never with a screen base)
         if (have_imgui) layers[nl++] = reinterpret_cast<XrCompositionLayerBaseHeader*>(&imq);
         if (have_panel) layers[nl++] = reinterpret_cast<XrCompositionLayerBaseHeader*>(&pnq);
-        for (int b = 0; b < nbm && nl < 9; ++b) layers[nl++] = reinterpret_cast<XrCompositionLayerBaseHeader*>(&bmq[b]);   // at most 7 layers (8 with the hands over the stereo screen)
+        for (int b = 0; b < nbm && nl < 10; ++b) layers[nl++] = reinterpret_cast<XrCompositionLayerBaseHeader*>(&bmq[b]);   // at most 7 layers (9 with the text and the hands over the stereo screen: the text and the UI panel never both)
         if (g_max_layers > 0 && nl > g_max_layers) nl = g_max_layers;   // S3 review N3: never past the runtime's limit (the beams, then the panel, go first)
         XrFrameEndInfo end = { XR_TYPE_FRAME_END_INFO };
         end.displayTime = g_render_time; end.environmentBlendMode = XR_ENVIRONMENT_BLEND_MODE_OPAQUE;
@@ -1294,6 +1330,8 @@ void xr_frame(ID3D11Texture2D* eye1, ID3D11Texture2D* eye2, const XrFovTan used[
         if (have_panel) g_last_sent.pq = pnq;
         g_last_sent.have_bar = base && have_bar; if (have_bar) g_last_sent.obq = obq;   // od-bar-art round 5
         g_last_sent.have_hands = base && have_hands; if (have_hands) { g_last_sent.hpv[0] = hpv[0]; g_last_sent.hpv[1] = hpv[1]; }   // cinema-grab
+        g_last_sent.have_text = base && have_text; if (have_text) { g_last_sent.tq[0] = tq[0]; g_last_sent.tq[1] = tq[1]; }   // cinema-subs
+        g_last_sent.ui_over = base && have_ui && use_screen;
         g_last_sent.nbeam = base ? nbm : 0; for (int b = 0; b < nbm; ++b) g_last_sent.bq[b] = bmq[b];   // vr-menu S3
         next->ended = true; next->base_fresh = ok; next->base_sent = base; next->end_ms = g_t_end_ms;
         if (g_sc_stuck >= 0) {   // B5-2: a swapchain that keeps failing hard (not timing out) never recovers by itself: restart the session
@@ -1397,12 +1435,16 @@ bool xr_extra_frame(const XrExtraRot* rot, bool quads, bool zero, XrFrameOut* ne
     XrCompositionLayerProjection layer = { XR_TYPE_COMPOSITION_LAYER_PROJECTION };
     XrCompositionLayerProjectionView hpv[2] = { g_last_sent.hpv[0], g_last_sent.hpv[1] };   // cinema-grab: the hands over the stereo screen
     XrCompositionLayerProjection hl = { XR_TYPE_COMPOSITION_LAYER_PROJECTION };
-    const XrCompositionLayerBaseHeader* layers[9] = { nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr };
+    XrCompositionLayerQuad tq[2] = { g_last_sent.tq[0], g_last_sent.tq[1] };   // cinema-subs: the text over the stereo screen
+    const XrCompositionLayerBaseHeader* layers[10] = { nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr };
     uint32_t nl = 0;
     if (base) {
         if (g_held.use_screen) {                                    // the virtual / stereo screen: re-sent unrotated (world-locked in the room)
             quad = g_held.quad; layers[nl++] = reinterpret_cast<const XrCompositionLayerBaseHeader*>(&quad);
             if (g_held.stereo) { quad_r = g_held.quad_r; layers[nl++] = reinterpret_cast<const XrCompositionLayerBaseHeader*>(&quad_r); }
+            if (g_held.stereo && g_last_sent.have_text && g_eye[3].ever_released) {   // cinema-subs: as it was (world-locked, on the screen)
+                layers[nl++] = reinterpret_cast<const XrCompositionLayerBaseHeader*>(&tq[0]); layers[nl++] = reinterpret_cast<const XrCompositionLayerBaseHeader*>(&tq[1]);
+            }
             if (g_held.stereo && g_last_sent.have_hands && g_eye[k_hands_sc].ever_released && g_eye[k_hands_sc + 1].ever_released) {   // cinema-grab: as they were (their own poses)
                 hl.layerFlags = XR_COMPOSITION_LAYER_BLEND_TEXTURE_SOURCE_ALPHA_BIT; hl.space = g_space; hl.viewCount = 2; hl.views = hpv;
                 layers[nl++] = reinterpret_cast<const XrCompositionLayerBaseHeader*>(&hl);
@@ -1414,7 +1456,7 @@ bool xr_extra_frame(const XrExtraRot* rot, bool quads, bool zero, XrFrameOut* ne
             layer.space = g_space; layer.viewCount = 2; layer.views = pv;
             layers[nl++] = reinterpret_cast<const XrCompositionLayerBaseHeader*>(&layer);
         }
-        if (quads && g_last_sent.have_ui && !g_held.use_screen && g_eye[3].ever_released) { uiq = g_last_sent.uiq; layers[nl++] = reinterpret_cast<const XrCompositionLayerBaseHeader*>(&uiq); }   // head-locked: unchanged
+        if (quads && g_last_sent.have_ui && (!g_held.use_screen || (g_held.stereo && g_last_sent.ui_over)) && g_eye[3].ever_released) { uiq = g_last_sent.uiq; layers[nl++] = reinterpret_cast<const XrCompositionLayerBaseHeader*>(&uiq); }   // head-locked: unchanged (cinema-subs: over the stereo screen too, "on the floating panel")
         // od-bar-art round 5: the overdrive bar is world-locked: re-sent as it was, over a projection base, after the UI panel as in xr_frame
         if (g_last_sent.have_bar && !g_held.use_screen && g_eye[k_bar_sc].ever_released) { obq = g_last_sent.obq; layers[nl++] = reinterpret_cast<const XrCompositionLayerBaseHeader*>(&obq); }
         // the ImGui quad: head-locked only within `quads`; on the screen (Fahrenheit's save screen, world-locked) always, so a save that
@@ -1424,7 +1466,7 @@ bool xr_extra_frame(const XrExtraRot* rot, bool quads, bool zero, XrFrameOut* ne
         if (g_last_sent.have_panel && g_eye[k_panel_sc].ever_released) { pnq = g_last_sent.pq; layers[nl++] = reinterpret_cast<const XrCompositionLayerBaseHeader*>(&pnq); }
         // vr-menu S3: the beams as they were (a beam a game frame behind is fine for a menu, design 3.7)
         if (g_last_sent.have_panel && g_eye[k_beam_sc].ever_released)
-            for (int b = 0; b < g_last_sent.nbeam && b < 2 && nl < 9; ++b) { bmq[b] = g_last_sent.bq[b]; layers[nl++] = reinterpret_cast<const XrCompositionLayerBaseHeader*>(&bmq[b]); }
+            for (int b = 0; b < g_last_sent.nbeam && b < 2 && nl < 10; ++b) { bmq[b] = g_last_sent.bq[b]; layers[nl++] = reinterpret_cast<const XrCompositionLayerBaseHeader*>(&bmq[b]); }
     }
     if (g_max_layers > 0 && nl > g_max_layers) nl = g_max_layers;   // S3 review N3
     XrFrameEndInfo end = { XR_TYPE_FRAME_END_INFO };

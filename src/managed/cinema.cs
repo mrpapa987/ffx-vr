@@ -20,6 +20,13 @@ namespace FFXVR;
 // Native changes the width and distance live; managed takes them from ffxvr_cinema_grab_poll and saves them as screen_width /
 // screen_distance (the big screen's own keys). Off in blitzball (the grips and sticks play the game there), while a field menu,
 // the sphere grid or a save screen is up (their LB / RB), and with stereo_screen_grab=0. The depth (stereo_screen_depth, 0..6) has a slider here, beside the toggle, as well as in Movies.
+//
+// cinema-subs (docs/design-notes.md, "Text on the 3D cinema screen"): the game's text (subtitles, text boxes, menus, the battle
+// window) used to stay in the picture there, the same in both eyes, so it lay on the screen's surface while the scene around it
+// had depth. stereo_screen_text: 0 (default) native splits the game's UI pass off on the screen as in the 3D view and shows the
+// text as its own layer over the screen, its rectangle, in front of the nearest the picture may come (the pop-out limit) and
+// stereo_screen_text_front metres nearer (ffxvr_s3text.h); 1 the floating panel of the 3D view (ui_panel and its placement);
+// 2 in the picture, as before. Blitzball's scoreboard and radar (blitz_overlay) go with the text.
 public sealed unsafe partial class FFXVRModule {
     private bool _s3_view;        // the player's toggle, this session
     private bool _s3_grab = true; // ini stereo_screen_grab: the screen's grab gestures while it is up
@@ -27,6 +34,11 @@ public sealed unsafe partial class FFXVRModule {
     private delegate* unmanaged[Cdecl]<int, void> _fn_cinema_grab_set;     // ABI 83
     private delegate* unmanaged[Cdecl]<float*, int> _fn_cinema_grab_poll;   // ABI 83
     private int _cg_state;        // the last poll: 1 a grab is on, 2 a resize is on
+    private int _s3_text = 0;               // ini stereo_screen_text: 0 on the screen in front of the picture, 1 the floating panel, 2 in the picture (cinema-subs)
+    private float _s3_text_front = 0.3f;    // ini stereo_screen_text_front: metres in front of the pop-out limit (native s3t::k_front_default)
+    private const float k_s3_text_front_max = 2f;   // native s3t::k_front_max
+    private float _s3_text_z;               // the distance the text is converged at now (m; native's answer to the push), for F8's note
+    private delegate* unmanaged[Cdecl]<int, float, float> _fn_screen3d_text;   // ABI 84
 
     private const string k_s3_grab_tip =
         "While the 3D cinema screen is up: squeeze a grip and push that hand's stick up / down to move the screen farther / nearer; "
@@ -38,6 +50,16 @@ public sealed unsafe partial class FFXVRModule {
         "How strong the 3D is: 1 = standard, 0 = flat, up to 6. With auto depth on a big screen the width of your eyes holds it "
         + "(the far background never goes wider apart than your eyes on the screen): above 3 the far background comes up to nearly "
         + "parallel eyes, about a fifth stronger than at 3. A smaller screen, or more pop-out (Movies), gives rounder 3D.";
+
+    private const string k_s3_text_tip =
+        "Where the game's text (subtitles, text boxes, menus, the battle window) goes on the 3D cinema screen. \"on the screen, in "
+      + "front of the picture\": its own layer over the screen, lined up with the picture as in the flat game, a little in front "
+      + "of the nearest the picture may come (the pop-out limit in Movies), so nothing in the scene comes in front of it. \"on the "
+      + "floating panel\": the panel the 3D view uses (View > Panels: distance, size, height, tilt). \"in the picture\": as "
+      + "before, on the screen's surface, the same in both eyes.";
+    private const string k_s3_front_tip =
+        "How much nearer than the pop-out limit the text sits (metres; 0 = exactly at the limit). The note shows where your eyes "
+      + "meet the text now. With auto depth off nothing holds the picture to the limit.";
 
     private const string k_s3_view_tip =
         "The 3D cinema screen now: the game's own camera on the big screen in 3D, as in blitzball (for cutscenes where people "
@@ -77,6 +99,29 @@ public sealed unsafe partial class FFXVRModule {
         string? anyway = s3_on_anyway();
         if (anyway != null) ui_same_note($"(on now anyway: {anyway})");
         ui_same(); s3_depth_slider("depth##s3v", 120f);
+        s3_text_ui(true);   // cinema-subs: where its text goes, on a line of its own
+    }
+
+    /// <summary>cinema-subs: "Cinema text" (F8 > View under the toggle, and Movies; each tab draws its own, one per frame): where
+    /// the game's text goes on the 3D cinema screen, and how far in front of the picture.</summary>
+    private void s3_text_ui(bool view) {
+        ImGui.TextWrapped("Cinema text:"); ui_same();
+        ui_radio("stereo_screen_text", view ? "on the screen, in front of the picture##s3tv" : "on the screen, in front of the picture##s3tm", ref _s3_text, 0, UiTag.None, k_s3_text_tip); ui_same();
+        ui_radio("stereo_screen_text", view ? "on the floating panel##s3tv" : "on the floating panel##s3tm", ref _s3_text, 1, UiTag.None, k_s3_text_tip); ui_same();
+        ui_radio("stereo_screen_text", view ? "in the picture##s3tv" : "in the picture##s3tm", ref _s3_text, 2, UiTag.None, k_s3_text_tip);
+        if (_s3_text == 0) {
+            ui_same(); ui_slider("stereo_screen_text_front", view ? "in front (m)##s3tfv" : "in front (m)##s3tfm", ref _s3_text_front, 0f, k_s3_text_front_max, "%.2f", UiTag.None, k_s3_front_tip, 100f);
+            if (_s3_text_z > 0f) ui_same_note(I($"(the text at {_s3_text_z:F2} m, the screen at {_xr_screen_dist:F2} m)"));
+        }
+        else if (_s3_text == 1 && !_ui_on) ui_same_note("(the floating panel is off in View > Panels: the text stays in the picture)");
+    }
+
+    /// <summary>push_view_rules, every frame after the screen's size and distance: where the cinema's text goes (ffxvr_screen3d_text);
+    /// native answers with the distance the text is converged at now.</summary>
+    private void cinema_text_push() {
+        if (_fn_screen3d_text == null) return;
+        float z = _fn_screen3d_text(_s3_text, _s3_text_front);
+        _s3_text_z = float.IsFinite(z) ? z : 0f;
     }
 
     /// <summary>The depth slider (F8 > View and Movies), with the depth the screen really shows when its size holds it.</summary>

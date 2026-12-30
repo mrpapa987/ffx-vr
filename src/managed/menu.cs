@@ -670,6 +670,7 @@ public sealed unsafe partial class FFXVRModule {
             ui_check("stereo_screen_auto", "Auto depth##s3", ref _s3_auto, UiTag.None, "The screen plane follows the subject, and nothing pops out further than the given part of the screen."); ui_same();
             ui_slider("stereo_screen_max_pop", "max pop-out (% of the screen)##s3pop", ref _s3_max_pop, 0f, 6f, "%.1f", UiTag.None, "0 = nothing in front of the screen.", 120f);
             if (!_s3_auto) ui_slider("stereo_screen_plane", "Screen plane##s3", ref _s3_plane, 50f, 2000f, "%.0f", UiTag.None, "Game units: nearer pops out, farther goes in.");
+            s3_text_ui(false);   // cinema-subs: where the game's text goes on it (cinema.cs; F8 > View has its own, under the toggle)
         }
     }
 
