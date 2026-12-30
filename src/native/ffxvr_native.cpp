@@ -10324,7 +10324,10 @@ extern "C" __declspec(dllexport) int ffxvr_on_draw(int which) {
         }
         const char* dream_tag = nullptr;   // dream overlay (dream-overlay.md 4.3): headset UI split only; the flat path is never touched
         if (g_ui_draw_now) { const int dr = dream_rule(idx, &dream_tag); if (dr != k_dream_pass) return dr; }
-        if (g_ui_hide_w != 0 || g_ui_hide_notex || g_ui_hide_cursor || g_hide_pointers) {
+        // cinema-subs review: the cursor rules (the legacy source's hide list, the pointer rule) only where the markers pass draws
+        // the replacement, the 3D view; on the 3D cinema screen (its UI pass split off now too) the game's cursors stay in the text
+        const bool cur_rules = (g_ui_hide_cursor || g_hide_pointers) && !g_screen3d_now;
+        if (g_ui_hide_w != 0 || g_ui_hide_notex || cur_rules) {
             ID3D11Texture2D* t = ps_tex(0);
             bool hide = false;
             if (t) { D3D11_TEXTURE2D_DESC d = {}; if (g_ui_hide_w != 0) { t->GetDesc(&d); if (d.Width == g_ui_hide_w && d.Height == g_ui_hide_h) hide = true; } }
@@ -10334,7 +10337,7 @@ extern "C" __declspec(dllexport) int ffxvr_on_draw(int which) {
             uint32_t qmask = 0;
             int qactor[k_ui_max_q] = {}; const float* qxy = nullptr;   // per hidden quad: the actor it sits over; the cursor art is captured
                                                                        // once the hidden set is final (B6-2: not for runs past the 8th)
-            if (!hide && (g_ui_hide_cursor || g_hide_pointers) && g_draw_kind == 1 && g_draw_n >= 6 && g_draw_n % 6 == 0) {
+            if (!hide && cur_rules && g_draw_kind == 1 && g_draw_n >= 6 && g_draw_n % 6 == 0) {
                 unsigned tw = 0, th = 0; if (t) { D3D11_TEXTURE2D_DESC d = {}; t->GetDesc(&d); tw = d.Width; th = d.Height; }
                 const float* xy = nullptr; unsigned nv = 0; const unsigned nq_draw = g_draw_n / 6; bool examined = false;
                 bool any = false; if (g_ui_hide_cursor) for (int i = 0; i < g_hide_sig_n; ++i) if (g_hide_sigs[i].tw == tw && g_hide_sigs[i].th == th) any = true;
