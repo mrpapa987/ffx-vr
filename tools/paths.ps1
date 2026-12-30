@@ -868,16 +868,23 @@ function Get-FfxvrLoadOrder([string[]]$Lines, [string]$Id, [switch]$Remove, [str
     return [pscustomobject]@{ Lines = $out.ToArray(); Had = $had; Changed = $changed; Blank = $blank; Untidy = $untidy }
 }
 
-# FFX-60fps's CFG-MENU row (its own rows in the game's Config page) in fps60.ini, the file next to FFX.exe. With the row
-# on (FFX-60fps's default in every version, and the shipped fps60.ini has no CFG-MENU line), FFX-60fps 0.5 and later
-# install it from their own startup thread and read the game's text language there; under Fahrenheit that happens
-# before the game itself has started (Fahrenheit holds the game's entry point while it loads .NET and the mods), which
-# leaves the game's logger broken, and the game closes at startup (0xC0000005). CFG-MENU=0 under [rows] avoids it; what
-# goes is FFX-60fps's rows in the Config page (its settings stay in fps60.ini). FFX VR is not in that path.
-# FFX-60fps reads it with GetPrivateProfileStringA into a 64-byte buffer, then strtol(base 0) (its src/x/config.cpp,
-# ini_int and config_row, the same from 0.5 to 0.13 and on its main), so these two read it as Windows' ini reader does.
+# Two of FFX-60fps's rows in fps60.ini, the file next to FFX.exe, that FFX VR wants off (0 under [rows]):
+# - CFG-MENU (its own rows in the game's Config page). With the row on (FFX-60fps's default in every version, and the
+#   shipped fps60.ini has no CFG-MENU line), FFX-60fps 0.5 and later install it from their own startup thread and read
+#   the game's text language there; under Fahrenheit that happens before the game itself has started (Fahrenheit holds
+#   the game's entry point while it loads .NET and the mods), which leaves the game's logger broken, and the game closes
+#   at startup (0xC0000005). CFG-MENU=0 under [rows] avoids it; what goes is FFX-60fps's rows in the Config page (its
+#   settings stay in fps60.ini). FFX VR is not in that path.
+# - PERF-002 (0.3.0-alpha.1): step the frame rate down (90 -> 60, ... -> stock 30) when the PC seems not to hold it,
+#   retrying later. On by default in every version (0.1 to 0.13: its row's default is 1, and the shipped fps60.ini has
+#   PERF-002=1 under [rows]). In VR it reads the wrong thing: the game's frames are paced by the headset's frame waits,
+#   so it measured the rate as not held, blamed "a frame cap outside the game" and held 60 fps through battles on the
+#   owner's PC. PERF-002=0 keeps the rate FFX-60fps was set to (FFX VR's own slow-GPU guard handles a slow PC).
+# FFX-60fps reads both with GetPrivateProfileStringA into a 64-byte buffer, then strtol(base 0) (its src/x/config.cpp,
+# ini_int and config_row, the same from 0.5 to 0.13 and on its main), so these read them as Windows' ini reader does.
 # Windows' code is not public: the rules below are Wine's reader and the Windows behaviour known from reports, and where
-# Windows could still differ the answer leans to "not off" (the worst case is one CFG-MENU=0 line too many):
+# Windows could still differ the answer leans to "not off" (the worst case is one <row>=0 line too many). They are
+# written for CFG-MENU; PERF-002 is read the same way, its name in place of CFG-MENU:
 # - lines end at CRLF, LF or CR; spaces and tabs around a line, a key or a value do not count;
 # - a line [name] starts a section: the last ] on the line ends the name, the rest of the line does not count, and a
 #   line that starts with [ but has no ] is not a section line. Only the FIRST section named rows counts (any letter
@@ -891,14 +898,16 @@ function Get-FfxvrLoadOrder([string[]]$Lines, [string]$Id, [switch]$Remove, [str
 #   No CFG-MENU line is that default too. (A value over 63 characters, cut by the buffer, is not modelled: not off.)
 # $Text is the file's bytes as ISO-8859-1 (one char a byte: Read-FfxvrFps60Ini), so a change is written back byte for
 # byte (WriteAllBytes with the same encoding): only the one line changes or is added, everything else stays as it was.
-#   Get-FfxvrFps60CfgMenu $Text      -> State (off | on | unset: no line, or a value that is not a number), Found (a
-#                                       CFG-MENU line in [rows]), Value (as written), Rows (a [rows] section), and the
+#   Get-FfxvrFps60Row $Text $Row     -> State (off | on | unset: no line, or a value that is not a number), Found (a
+#                                       $Row line in [rows]), Value (as written), Rows (a [rows] section), and the
 #                                       lines (Bodies, Eols) with KeyAt / RowsAt (-1: none), for the next one
-#   Set-FfxvrFps60CfgMenuOff $Text   -> Text, Changed, How: already (off: the text as it was) | changed (that line
-#                                       becomes exactly CFG-MENU=0, its line end kept) | added (a CFG-MENU=0 line right
-#                                       after the [rows] line) | section ([rows] and CFG-MENU=0 at the end, read first
+#   Set-FfxvrFps60RowOff $Text $Row  -> Text, Changed, How: already (off: the text as it was) | changed (that line
+#                                       becomes exactly <Row>=0, its line end kept) | added (a <Row>=0 line right
+#                                       after the [rows] line) | section ([rows] and <Row>=0 at the end, read first
 #                                       by Windows when no earlier line is a [rows] it reads). A new line ends like the
 #                                       line before it, else like the file's first line, else CRLF.
+#   Get-FfxvrFps60CfgMenu / Set-FfxvrFps60CfgMenuOff $Text, Get-FfxvrFps60Perf002 / Set-FfxvrFps60Perf002Off $Text: the
+#   two for CFG-MENU and for PERF-002. Setting both is two calls, one after the other, on the same text.
 # The cases tools\selftest-paths.ps1 runs, and tests\pins.py through its Python copy (keep the three in step). In the
 # text | is CRLF, ~ is LF, _ a space, > a tab, ^ a UTF-8 BOM; (empty) is an empty file; = is "unchanged":
 #   cfgmenu  [rows]|CFG-MENU=0|                    off    =
@@ -935,7 +944,19 @@ function Get-FfxvrLoadOrder([string[]]$Lines, [string]$Id, [switch]$Remove, [str
 #   cfgmenu  [rows]                                unset  [rows]|CFG-MENU=0
 #   cfgmenu  ^[rows]|CFG-MENU=0|                   unset  ^[rows]|CFG-MENU=0|[rows]|CFG-MENU=0|
 #   cfgmenu  ^;x|[rows]|CFG-MENU=0|                off    =
-function Get-FfxvrFps60CfgMenu([string]$Text) {
+# PERF-002 (its own name, and the shipped file's layout; the same table runs in the same two places):
+#   perf002  [rows]|PERF-002=0|                         off    =
+#   perf002  [rows]|PERF-002=1|                         on     [rows]|PERF-002=0|
+#   perf002  [rows]|SMOOTH=1|DEV-TURBO=1|PERF-002=1|    on     [rows]|SMOOTH=1|DEV-TURBO=1|PERF-002=0|
+#   perf002  [rows]|PERF-002-FPS=55|PERF-002=1|         on     [rows]|PERF-002-FPS=55|PERF-002=0|
+#   perf002  [rows]|PERF-002-FPS=0|                     unset  [rows]|PERF-002=0|PERF-002-FPS=0|
+#   perf002  [rows]|CFG-MENU=0|                         unset  [rows]|PERF-002=0|CFG-MENU=0|
+#   perf002  [rows]|CFG-MENU=0|PERF-002=1|              on     [rows]|CFG-MENU=0|PERF-002=0|
+#   perf002  [rows]~perf-002_=_0_;_VR~                  off    =
+#   perf002  [fps60]|PERF-002=0|[rows]|PERF-002=1|      on     [fps60]|PERF-002=0|[rows]|PERF-002=0|
+#   perf002  [fps60]|fps=90|                            unset  [fps60]|fps=90|[rows]|PERF-002=0|
+#   perf002  (empty)                                    unset  [rows]|PERF-002=0|
+function Get-FfxvrFps60Row([string]$Text, [string]$Row) {
     $bodies = New-Object System.Collections.Generic.List[string]
     $eols = New-Object System.Collections.Generic.List[string]
     foreach ($m in [regex]::Matches($Text, '[^\r\n]*(?:\r\n|\n|\r)|[^\r\n]+')) {
@@ -961,7 +982,7 @@ function Get-FfxvrFps60CfgMenu([string]$Text) {
         $eq = $t.IndexOf([char]'=')
         $key = $t
         if ($eq -ge 0) { $key = $t.Substring(0, $eq) }
-        if ([string]::Equals($key.Trim($ws), 'CFG-MENU', [StringComparison]::OrdinalIgnoreCase)) {
+        if ([string]::Equals($key.Trim($ws), $Row, [StringComparison]::OrdinalIgnoreCase)) {
             $keyAt = $i
             if ($eq -ge 0) { $value = $t.Substring($eq + 1).Trim($ws) }
         }
@@ -978,8 +999,8 @@ function Get-FfxvrFps60CfgMenu([string]$Text) {
     }
     return [pscustomobject]@{ State = $state; Found = ($keyAt -ge 0); Value = $value; Rows = ($rowsAt -ge 0); KeyAt = $keyAt; RowsAt = $rowsAt; Bodies = $bodies.ToArray(); Eols = $eols.ToArray() }
 }
-function Set-FfxvrFps60CfgMenuOff([string]$Text) {
-    $r = Get-FfxvrFps60CfgMenu $Text
+function Set-FfxvrFps60RowOff([string]$Text, [string]$Row) {
+    $r = Get-FfxvrFps60Row $Text $Row
     if ($r.State -eq 'off') { return [pscustomobject]@{ Text = $Text; Changed = $false; How = 'already' } }
     $b = New-Object System.Collections.Generic.List[string]
     $e = New-Object System.Collections.Generic.List[string]
@@ -988,7 +1009,7 @@ function Set-FfxvrFps60CfgMenuOff([string]$Text) {
     $eol = "`r`n"
     $m = [regex]::Match($Text, '\r\n|\n|\r')
     if ($m.Success) { $eol = $m.Value }
-    $line = 'CFG-MENU=0'
+    $line = "$Row=0"
     if ($r.Found) {
         $b[$r.KeyAt] = $line
         $how = 'changed'
@@ -1007,7 +1028,13 @@ function Set-FfxvrFps60CfgMenuOff([string]$Text) {
     $new = $sb.ToString()
     return [pscustomobject]@{ Text = $new; Changed = ($new -cne $Text); How = $how }
 }
-# fps60.ini's text for the two above: @{ Text; Utf16; Error }. ISO-8859-1 (one char a byte: written back byte for byte),
+# (In the two above, $Row is the row's name: PowerShell's variable names ignore letter case, so a local may never be
+# called $row.)
+function Get-FfxvrFps60CfgMenu([string]$Text) { return (Get-FfxvrFps60Row $Text 'CFG-MENU') }
+function Set-FfxvrFps60CfgMenuOff([string]$Text) { return (Set-FfxvrFps60RowOff $Text 'CFG-MENU') }
+function Get-FfxvrFps60Perf002([string]$Text) { return (Get-FfxvrFps60Row $Text 'PERF-002') }
+function Set-FfxvrFps60Perf002Off([string]$Text) { return (Set-FfxvrFps60RowOff $Text 'PERF-002') }
+# fps60.ini's text for the functions above: @{ Text; Utf16; Error }. ISO-8859-1 (one char a byte: written back byte for byte),
 # or, for a file that starts with a UTF-16 BOM or has a zero byte (UTF-16 with no BOM), its decoded text with Utf16 set
 # (read, never edited: the editors refuse it). Error (and Text $null) when the file cannot be read.
 function Read-FfxvrFps60Ini([string]$Path) {

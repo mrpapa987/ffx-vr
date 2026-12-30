@@ -9,6 +9,7 @@
 #   - the Visual C++ version comparison        Get-FfxvrVcState
 #   - the load order's lines                   Get-FfxvrLoadOrder
 #   - FFX-60fps's CFG-MENU line in fps60.ini   Get-FfxvrFps60CfgMenu, Set-FfxvrFps60CfgMenuOff (on text only: no file)
+#   - and its PERF-002 line                    Get-FfxvrFps60Perf002, Set-FfxvrFps60Perf002Off (the same, on text only)
 #   - a session logs folder's name as a time   Get-FfxvrLogSessionTime (Fahrenheit's logs\<yyyyMMdd_HHmmss>\)
 #   - "is this override a full path"           Test-FfxvrFullPath, and Find-FfxvrFh with a wrong FFXVR_FH_DIR (set for
 #                                              this process only, and put back)
@@ -193,6 +194,40 @@ try {
         if ($again.Changed -or (Get-FfxvrFps60CfgMenu $s.Text).State -ne 'off') { $shown += ' (not off after one pass)' }
         Test-StCase $c[0] ($st + ' ' + $shown) ($c[1] + ' ' + $c[2])
     }
+
+    # ---------------------------------------------------------------- FFX-60fps's PERF-002 line in fps60.ini (0.3.0-alpha.1)
+    # The same reader and writer for another row (Get-FfxvrFps60Row / Set-FfxvrFps60RowOff, through the PERF-002 pair).
+    # Each case: 'perf002', the file's text, the state read, the text after Set-FfxvrFps60Perf002Off (= unchanged).
+    Write-Host ''
+    Write-Host '[Get-FfxvrFps60Perf002 / Set-FfxvrFps60Perf002Off: PERF-002 in fps60.ini (| CRLF, ~ LF, _ a space)]'
+    $p2Cases = @(
+        @('perf002', '[rows]|PERF-002=0|', 'off', '='),
+        @('perf002', '[rows]|PERF-002=1|', 'on', '[rows]|PERF-002=0|'),
+        @('perf002', '[rows]|SMOOTH=1|DEV-TURBO=1|PERF-002=1|', 'on', '[rows]|SMOOTH=1|DEV-TURBO=1|PERF-002=0|'),
+        @('perf002', '[rows]|PERF-002-FPS=55|PERF-002=1|', 'on', '[rows]|PERF-002-FPS=55|PERF-002=0|'),
+        @('perf002', '[rows]|PERF-002-FPS=0|', 'unset', '[rows]|PERF-002=0|PERF-002-FPS=0|'),
+        @('perf002', '[rows]|CFG-MENU=0|', 'unset', '[rows]|PERF-002=0|CFG-MENU=0|'),
+        @('perf002', '[rows]|CFG-MENU=0|PERF-002=1|', 'on', '[rows]|CFG-MENU=0|PERF-002=0|'),
+        @('perf002', '[rows]~perf-002_=_0_;_VR~', 'off', '='),
+        @('perf002', '[fps60]|PERF-002=0|[rows]|PERF-002=1|', 'on', '[fps60]|PERF-002=0|[rows]|PERF-002=0|'),
+        @('perf002', '[fps60]|fps=90|', 'unset', '[fps60]|fps=90|[rows]|PERF-002=0|'),
+        @('perf002', '(empty)', 'unset', '[rows]|PERF-002=0|')
+    )
+    foreach ($c in $p2Cases) {
+        $t = ''
+        if ($c[1] -ne '(empty)') { $t = $c[1].Replace('|', "`r`n").Replace('~', "`n").Replace('_', ' ').Replace('>', "`t").Replace('^', $stBom) }
+        $st = (Get-FfxvrFps60Perf002 $t).State
+        $s = Set-FfxvrFps60Perf002Off $t
+        $shown = '='
+        if ($s.Changed) { $shown = $s.Text.Replace("`r`n", '|').Replace("`n", '~').Replace(' ', '_').Replace("`t", '>').Replace($stBom, '^') }
+        $again = Set-FfxvrFps60Perf002Off $s.Text   # a second pass changes nothing
+        if ($again.Changed -or (Get-FfxvrFps60Perf002 $s.Text).State -ne 'off') { $shown += ' (not off after one pass)' }
+        Test-StCase ('PERF-002 ' + $c[1]) ($st + ' ' + $shown) ($c[2] + ' ' + $c[3])
+    }
+    # Both rows, one after the other, on FFX-60fps's shipped [rows] (no CFG-MENU line, PERF-002=1): both off, one [rows].
+    $t = "[fps60]`r`nfps=60`r`n[rows]`r`nSMOOTH=1`r`nPERF-002=1`r`n"
+    $t = (Set-FfxvrFps60Perf002Off (Set-FfxvrFps60CfgMenuOff $t).Text).Text
+    Test-StCase 'CFG-MENU then PERF-002 on the shipped [rows]' ($t.Replace("`r`n", '|')) '[fps60]|fps=60|[rows]|CFG-MENU=0|SMOOTH=1|PERF-002=0|'
 
     # ---------------------------------------------------------------- a session logs folder's name (0.2.0-alpha.1)
     Write-Host ''
