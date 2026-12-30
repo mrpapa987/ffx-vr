@@ -66,6 +66,12 @@ struct XrScreen {
     float width;                                            // metres; height follows the 16:9 image
     bool  stereo;                                           // a stereo screen: eye 1's image to the left eye, `eye2` to the right
     ID3D11Texture2D* eye2;                                  // the right eye's image when stereo
+    // cinema-grab: the VR hands in the room in front of the stereo screen, a projection layer of their own over it (alpha-blended,
+    // premultiplied). hands[0] / hands[1]: each eye's image (null: no hands layer this frame), drawn by the host with the eye poses
+    // and the field of view given here (xr_render_views': the views this frame is submitted for), in the session's space.
+    ID3D11Texture2D* hands[2];
+    XrPoseOut hands_pose[2];
+    XrFovTan  hands_fov[2];
 };
 
 /// The UI panel: the game's UI pass on a head-locked, alpha-blended quad.
@@ -143,6 +149,8 @@ bool        xr_panel_ensure();                              // render thread: ma
 bool        xr_bar_possible();                              // od-bar-art round 5: the overdrive bar's swapchain exists or can be made (a running session where making it has not failed)
 bool        xr_bar_ensure();                                // render thread: makes it (k_bar_w x k_bar_h) at the first use; true = it exists
 void        xr_bar_size(unsigned* w, unsigned* h);          // its size (0 x 0 before it is made)
+bool        xr_hands_ensure();                              // cinema-grab: render thread: the hands layer's two swapchains (0.7 x the recommended eye size) at the first use; true = they exist
+void        xr_hands_size(unsigned* w, unsigned* h);        // their size (0 x 0 before they are made)
 uint32_t    xr_max_layers();                                // the runtime's maxLayerCount (0 before the first session)
 bool        xr_srgb();                                      // the swapchains are R8G8B8A8_UNORM_SRGB: the compositor decodes our UNORM bytes before it blends (uidepth's plate)
 void xr_timing(double* wait_ms, double* end_ms);

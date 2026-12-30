@@ -1027,7 +1027,7 @@ public sealed unsafe partial class FFXVRModule : FhModule {   // partial: the bu
     // replaces them with this build's defaults once; the next save writes ini_rev. The diag_* keys are left as they are.
     // Rev 2 (release prep, logging.cs): diag_verbose is new and defaults to 0; an older ini without it reads 1, the periodic
     // lines every build before it wrote, so an existing (developer's) setup logs as before.
-    private const int k_ini_rev = 2;           // 1: the loads build; 2: release prep (diag_verbose)
+    private const int k_ini_rev = 3;           // 1: the loads build; 2: release prep (diag_verbose); 3: cinema-grab (vr_hands_views + 16)
     private int _ini_rev_read;                 // what the file said (0: absent)
     private string? _ini_diag_note;            // the migration / settings notes, written to ffxvr_diag.log at the first ready frame (diag_note_add)
     private bool _diag_actors = false;         // ini diag_actors (default 0): the "actors:" line every 10 s in Fahrenheit's log (LD2-8)
@@ -1282,6 +1282,11 @@ public sealed unsafe partial class FFXVRModule : FhModule {   // partial: the bu
             _diag_verbose = true;
             string m2 = I($"settings: the settings text's rev {_ini_rev_read} (< 2) has no diag_verbose: 1, the periodic log lines as before (a fresh install starts with 0; tools\\set-logging.ps1 -Profile Release turns every diagnostic off)");
             _logger.Info(m2); mig = mig.Length > 0 ? mig + "\n" + m2 : m2;
+        }
+        if (_ini_rev_read < 3 && (_vr_hands_views & 16) == 0) {   // cinema-grab: a bit no older text could hold, on by default (not a choice being undone)
+            _vr_hands_views |= 16;
+            string m3 = I($"settings: the settings text's rev {_ini_rev_read} (< 3) predates the VR hands on the 3D cinema screen: vr_hands_views + 16 (now {_vr_hands_views}; F8 > Hands > \"the 3D cinema screen\" turns it off)");
+            _logger.Info(m3); mig = mig.Length > 0 ? mig + "\n" + m3 : m3;
         }
         if (_load_lock_release == 2) { _load_lock_release = 1; _logger.Info("settings: load_lock_release=2 (all loads, the test mode) starts as 1 (battle loads): the test mode is never kept across launches"); }
         var on = diag_on();

@@ -111,11 +111,14 @@ struct Eye {
     ID3D11Texture2D* mid = nullptr;                 // UNORM intermediate: shader copy here, then a bit copy into the (sRGB) image
     ID3D11RenderTargetView* mid_rtv = nullptr;
 };
-Eye g_eye[9];                                   // 0/1: the eyes; 2: the virtual screen (left eye when stereo); 3: the UI panel; 4: the ImGui layer; 5: the stereo screen's right eye; 6: the menu panel (vr-menu S2); 7: the beam; 8: the overdrive bar (od-bar-art round 5)
+Eye g_eye[11];                                  // 0/1: the eyes; 2: the virtual screen (left eye when stereo); 3: the UI panel; 4: the ImGui layer; 5: the stereo screen's right eye; 6: the menu panel (vr-menu S2); 7: the beam; 8: the overdrive bar (od-bar-art round 5); 9 / 10: the hands over the stereo screen, left / right eye (cinema-grab)
 constexpr int k_panel_sc = 6;
 constexpr int k_bar_sc = 8;                        // od-bar-art round 5: the overdrive bar's own layer (made at its first use, xr_bar_ensure)
 constexpr UINT k_bar_w = 768, k_bar_h = 192;       // its image: ~31 px a degree across a 22 cm bar at 0.6 m (the display shows ~25)
 bool g_bar_sc_failed = false;                      // ... making it failed this session (not tried again: the bar stays in the eye images)
+constexpr int k_hands_sc = 9;                      // cinema-grab: the hands layer over the stereo screen, 9 the left eye, 10 the right (made at the first use, xr_hands_ensure)
+bool g_hands_sc_failed = false;                    // ... making them failed this session (not tried again: no hands over the screen)
+UINT g_rec_w = 0, g_rec_h = 0;                     // the headset's recommended per-eye size (xr_start), for the hands layer
 constexpr int k_beam_sc = 7;                       // vr-menu S3: the pointer's beam (16 x 128, written once, then only referenced)
 constexpr float k_beam_w = 0.004f;                 // its width (m)
 // vr-menu S2: this frame's crop origin for the panel's copy, set by xr_frame before the submit that uses it
@@ -158,7 +161,8 @@ DXGI_FORMAT g_sc_format = DXGI_FORMAT_UNKNOWN;
 // xrWaitFrame until a Begin: the next call retries the Begin instead of waiting again).
 struct LastSent { bool base = false, have_ui = false, have_imgui = false, have_panel = false; XrCompositionLayerQuad uiq = {}, imq = {}, pq = {};
                   int nbeam = 0; XrCompositionLayerQuad bq[2] = {};   // vr-menu S3: the pointer's beams
-                  bool have_bar = false; XrCompositionLayerQuad obq = {}; };   // od-bar-art round 5: the overdrive bar
+                  bool have_bar = false; XrCompositionLayerQuad obq = {};    // od-bar-art round 5: the overdrive bar
+                  bool have_hands = false; XrCompositionLayerProjectionView hpv[2] = {}; };   // cinema-grab: the hands over the stereo screen
 LastSent g_last_sent;
 bool g_waited_unbegun = false; XrFrameState g_unbegun_fs = { XR_TYPE_FRAME_STATE };
 XrTime g_last_begun_T = 0;                         // the display time of the last begun frame (skipped-slot count)
@@ -487,7 +491,7 @@ bool sc_create(int i, UINT w, UINT h, const char** what, XrResult* res) {
     if (FAILED(g_h.device->CreateTexture2D(&td, nullptr, &e.mid)) || FAILED(g_h.device->CreateRenderTargetView(e.mid, nullptr, &e.mid_rtv))) {
         *what = "intermediate texture"; return false;
     }
-    g_h.diag("xr: %s %d swapchain %ux%u, %u images", i < 2 ? "eye" : i == 2 ? "screen" : i == 3 ? "ui" : i == 4 ? "imgui" : i == 5 ? "screen right" : i == 6 ? "menu panel" : i == 7 ? "beam" : "overdrive bar", i, e.w, e.h, n);
+    g_h.diag("xr: %s %d swapchain %ux%u, %u images", i < 2 ? "eye" : i == 2 ? "screen" : i == 3 ? "ui" : i == 4 ? "imgui" : i == 5 ? "screen right" : i == 6 ? "menu panel" : i == 7 ? "beam" : i == 8 ? "overdrive bar" : i == 9 ? "hands left" : "hands right", i, e.w, e.h, n);
     return true;
 }
 /// vr-menu S2 review N6: the menu panel's swapchain (1:1 crops of the F8 window up to 1536 x 1536, ~9.4 MB an image) at its first
@@ -525,6 +529,21 @@ bool xr_bar_ensure() {
     return false;
 }
 void xr_bar_size(unsigned* w, unsigned* h) { if (w) *w = g_eye[k_bar_sc].w; if (h) *h = g_eye[k_bar_sc].h; }
+/// cinema-grab: the hands layer over the stereo screen, one swapchain per eye at 0.7 x the headset's recommended size (the hands
+/// are a small part of the view), at their first use in a session (render thread, before xr_frame, as xr_bar_ensure); none for a
+/// player who never shows them there. A failure is logged once and not tried again this session (no hands over the screen).
+bool xr_hands_ensure() {
+    if (g_eye[k_hands_sc].sc != XR_NULL_HANDLE && g_eye[k_hands_sc + 1].sc != XR_NULL_HANDLE) return true;
+    if (g_session == XR_NULL_HANDLE || !g_running || g_hands_sc_failed || g_sc_format == DXGI_FORMAT_UNKNOWN || g_h.device == nullptr || p_xrCreateSwapchain == nullptr || g_rec_w < 64 || g_rec_h < 64) return false;
+    const UINT w = g_rec_w * 7 / 10, h = g_rec_h * 7 / 10;
+    const char* what = nullptr; XrResult sr = XR_SUCCESS;
+    if (sc_create(k_hands_sc, w, h, &what, &sr) && sc_create(k_hands_sc + 1, w, h, &what, &sr)) return true;
+    destroy_eye(g_eye[k_hands_sc]); destroy_eye(g_eye[k_hands_sc + 1]);
+    g_hands_sc_failed = true;
+    g_h.diag("xr: hands layer swapchains failed (%s, %d): no hands over the 3D cinema screen this session", what ? what : "?", static_cast<int>(sr));
+    return false;
+}
+void xr_hands_size(unsigned* w, unsigned* h) { if (w) *w = g_eye[k_hands_sc].w; if (h) *h = g_eye[k_hands_sc].h; }
 bool xr_panel_possible() { return g_session != XR_NULL_HANDLE && g_running && !g_panel_sc_failed && g_sc_format != DXGI_FORMAT_UNKNOWN; }
 uint32_t xr_max_layers() { return g_max_layers; }
 bool xr_srgb() { return g_sc_format == DXGI_FORMAT_R8G8B8A8_UNORM_SRGB; }
@@ -694,6 +713,7 @@ bool xr_start(const XrHost& host) {
     r = p_xrEnumerateViewConfigurationViews(g_instance, g_system, XR_VIEW_CONFIGURATION_TYPE_PRIMARY_STEREO, 2, &nviews, vcv);
     if (XR_FAILED(r) || nviews < 2) { fail("xrEnumerateViewConfigurationViews", r); xr_stop(); return false; }
     g_h.diag("xr: recommended per-eye %ux%u (max %ux%u)", vcv[0].recommendedImageRectWidth, vcv[0].recommendedImageRectHeight, vcv[0].maxImageRectWidth, vcv[0].maxImageRectHeight);
+    g_rec_w = vcv[0].recommendedImageRectWidth; g_rec_h = vcv[0].recommendedImageRectHeight;   // cinema-grab: the hands layer's size (xr_hands_ensure)
 
     uint32_t nfmt = 0; p_xrEnumerateSwapchainFormats(g_session, 0, &nfmt, nullptr);
     std::vector<int64_t> fmts(nfmt); p_xrEnumerateSwapchainFormats(g_session, nfmt, &nfmt, fmts.data());
@@ -703,7 +723,7 @@ bool xr_start(const XrHost& host) {
     if (g_sc_format == DXGI_FORMAT_UNKNOWN && !fmts.empty()) g_sc_format = static_cast<DXGI_FORMAT>(fmts[0]);
     g_h.diag("xr: %u swapchain formats, using %d", nfmt, static_cast<int>(g_sc_format));
 
-    g_panel_sc_failed = false; g_beam_sc_failed = false; g_bar_sc_failed = false;
+    g_panel_sc_failed = false; g_beam_sc_failed = false; g_bar_sc_failed = false; g_hands_sc_failed = false;
     for (int i = 0; i < 7; ++i) {                      // (7, the beam, is made with the panel's)
         if (i == k_panel_sc) continue;                 // vr-menu S2 review N6: the menu panel's at its first use (xr_panel_ensure)
         UINT w, h;
@@ -837,7 +857,7 @@ void copy_release(int i, ID3D11Texture2D* src) {
     if (src != nullptr) {
         if (i == k_panel_sc) copied = g_h.copy_crop != nullptr && g_h.copy_crop(src, e.mid_rtv, e.w, e.h, g_panel_crop_x, g_panel_crop_y);   // vr-menu S2: 1:1 crop
         else if (i == k_beam_sc) copied = g_h.copy_crop != nullptr && g_h.copy_crop(src, e.mid_rtv, e.w, e.h, 0, 0);   // vr-menu S3: the beam, 1:1 (once)
-        else copied = g_h.copy(src, e.mid_rtv, e.w, e.h, i == 3 ? 1 : (i == 4 || i == k_bar_sc) ? 2 : 0);   // 1 the UI panel (alpha kept), 2 the ImGui layer (premultiplied; saveui) and the overdrive bar (od-bar-art round 5)
+        else copied = g_h.copy(src, e.mid_rtv, e.w, e.h, i == 3 ? 1 : (i == 4 || i == k_bar_sc || i == k_hands_sc || i == k_hands_sc + 1) ? 2 : 0);   // 1 the UI panel (alpha kept), 2 the ImGui layer (premultiplied; saveui), the overdrive bar (od-bar-art round 5) and the hands (cinema-grab)
     }
     if (copied) g_h.ctx->CopyResource(e.images[e.idx], e.mid);
     g_stage_sc = i; stage("release image");
@@ -1098,6 +1118,32 @@ void xr_frame(ID3D11Texture2D* eye1, ID3D11Texture2D* eye2, const XrFovTan used[
         const bool base = ok || held;
         XrCompositionLayerProjection layer = { XR_TYPE_COMPOSITION_LAYER_PROJECTION };
         layer.space = g_space; layer.viewCount = 2; layer.views = pv;
+        // cinema-grab: the VR hands over the stereo screen (fresh or held), a projection layer of their own in the room, drawn by the
+        // host with the views given in XrScreen; premultiplied. Both eyes or neither (submit_set); no hold: a frame whose hands could
+        // not go out simply has none.
+        XrCompositionLayerProjectionView hpv[2] = { { XR_TYPE_COMPOSITION_LAYER_PROJECTION_VIEW }, { XR_TYPE_COMPOSITION_LAYER_PROJECTION_VIEW } };
+        XrCompositionLayerProjection hl = { XR_TYPE_COMPOSITION_LAYER_PROJECTION };
+        bool have_hands = false;
+        if (base && use_screen && stereo_screen && screen != nullptr && screen->hands[0] != nullptr && screen->hands[1] != nullptr
+            && g_eye[k_hands_sc].sc != XR_NULL_HANDLE && g_eye[k_hands_sc + 1].sc != XR_NULL_HANDLE) {
+            const int hids[2] = { k_hands_sc, k_hands_sc + 1 }; ID3D11Texture2D* const hsrcs[2] = { screen->hands[0], screen->hands[1] };
+            if (submit_set(hids, hsrcs, 2)) {
+                have_hands = true;
+                for (int i = 0; i < 2; ++i) {
+                    const XrPoseOut& p = screen->hands_pose[i]; const XrFovTan& f = screen->hands_fov[i];
+                    hpv[i].pose.orientation = { p.q[0], p.q[1], p.q[2], p.q[3] };
+                    hpv[i].pose.position = { p.p[0], p.p[1], p.p[2] };
+                    hpv[i].fov.angleLeft = atanf(f.l); hpv[i].fov.angleRight = atanf(f.r);
+                    hpv[i].fov.angleUp   = atanf(f.u); hpv[i].fov.angleDown  = atanf(f.d);
+                    hpv[i].subImage.swapchain = g_eye[k_hands_sc + i].sc;
+                    hpv[i].subImage.imageRect.offset = { 0, 0 };
+                    hpv[i].subImage.imageRect.extent = { static_cast<int32_t>(g_eye[k_hands_sc + i].w), static_cast<int32_t>(g_eye[k_hands_sc + i].h) };
+                    hpv[i].subImage.imageArrayIndex = 0;
+                }
+                hl.layerFlags = XR_COMPOSITION_LAYER_BLEND_TEXTURE_SOURCE_ALPHA_BIT;   // premultiplied (the copy's mode 2)
+                hl.space = g_space; hl.viewCount = 2; hl.views = hpv;
+            }
+        }
         // The UI panel: head-locked (VIEW space), alpha-blended over the scene. Its distance and width are the host's (the adaptive
         // panel moves it in front of near geometry and scales the width with the distance); the texture may carry the backing plate.
         XrCompositionLayerQuad uiq = { XR_TYPE_COMPOSITION_LAYER_QUAD };
@@ -1217,16 +1263,17 @@ void xr_frame(ID3D11Texture2D* eye1, ID3D11Texture2D* eye2, const XrFovTan used[
                 }
             }
         }
-        const XrCompositionLayerBaseHeader* layers[8] = {
+        const XrCompositionLayerBaseHeader* layers[9] = {
             use_screen ? reinterpret_cast<XrCompositionLayerBaseHeader*>(&quad) : reinterpret_cast<XrCompositionLayerBaseHeader*>(&layer),
-            nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr };
+            nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr };
         uint32_t nl = 1;
         if (stereo_screen) layers[nl++] = reinterpret_cast<XrCompositionLayerBaseHeader*>(&quad_r);
+        if (have_hands) layers[nl++] = reinterpret_cast<XrCompositionLayerBaseHeader*>(&hl);   // cinema-grab: over the screen, under the menus
         if (have_ui) layers[nl++] = reinterpret_cast<XrCompositionLayerBaseHeader*>(&uiq);
         if (have_bar) layers[nl++] = reinterpret_cast<XrCompositionLayerBaseHeader*>(&obq);   // od-bar-art round 5: over the UI panel (never with a screen base)
         if (have_imgui) layers[nl++] = reinterpret_cast<XrCompositionLayerBaseHeader*>(&imq);
         if (have_panel) layers[nl++] = reinterpret_cast<XrCompositionLayerBaseHeader*>(&pnq);
-        for (int b = 0; b < nbm && nl < 8; ++b) layers[nl++] = reinterpret_cast<XrCompositionLayerBaseHeader*>(&bmq[b]);   // at most 7 layers
+        for (int b = 0; b < nbm && nl < 9; ++b) layers[nl++] = reinterpret_cast<XrCompositionLayerBaseHeader*>(&bmq[b]);   // at most 7 layers (8 with the hands over the stereo screen)
         if (g_max_layers > 0 && nl > g_max_layers) nl = g_max_layers;   // S3 review N3: never past the runtime's limit (the beams, then the panel, go first)
         XrFrameEndInfo end = { XR_TYPE_FRAME_END_INFO };
         end.displayTime = g_render_time; end.environmentBlendMode = XR_ENVIRONMENT_BLEND_MODE_OPAQUE;
@@ -1246,6 +1293,7 @@ void xr_frame(ID3D11Texture2D* eye1, ID3D11Texture2D* eye2, const XrFovTan used[
         if (have_imgui) g_last_sent.imq = imq;
         if (have_panel) g_last_sent.pq = pnq;
         g_last_sent.have_bar = base && have_bar; if (have_bar) g_last_sent.obq = obq;   // od-bar-art round 5
+        g_last_sent.have_hands = base && have_hands; if (have_hands) { g_last_sent.hpv[0] = hpv[0]; g_last_sent.hpv[1] = hpv[1]; }   // cinema-grab
         g_last_sent.nbeam = base ? nbm : 0; for (int b = 0; b < nbm; ++b) g_last_sent.bq[b] = bmq[b];   // vr-menu S3
         next->ended = true; next->base_fresh = ok; next->base_sent = base; next->end_ms = g_t_end_ms;
         if (g_sc_stuck >= 0) {   // B5-2: a swapchain that keeps failing hard (not timing out) never recovers by itself: restart the session
@@ -1347,12 +1395,18 @@ bool xr_extra_frame(const XrExtraRot* rot, bool quads, bool zero, XrFrameOut* ne
     XrCompositionLayerQuad bmq[2] = { { XR_TYPE_COMPOSITION_LAYER_QUAD }, { XR_TYPE_COMPOSITION_LAYER_QUAD } };
     XrCompositionLayerQuad obq = { XR_TYPE_COMPOSITION_LAYER_QUAD };   // od-bar-art round 5
     XrCompositionLayerProjection layer = { XR_TYPE_COMPOSITION_LAYER_PROJECTION };
-    const XrCompositionLayerBaseHeader* layers[8] = { nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr };
+    XrCompositionLayerProjectionView hpv[2] = { g_last_sent.hpv[0], g_last_sent.hpv[1] };   // cinema-grab: the hands over the stereo screen
+    XrCompositionLayerProjection hl = { XR_TYPE_COMPOSITION_LAYER_PROJECTION };
+    const XrCompositionLayerBaseHeader* layers[9] = { nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr };
     uint32_t nl = 0;
     if (base) {
         if (g_held.use_screen) {                                    // the virtual / stereo screen: re-sent unrotated (world-locked in the room)
             quad = g_held.quad; layers[nl++] = reinterpret_cast<const XrCompositionLayerBaseHeader*>(&quad);
             if (g_held.stereo) { quad_r = g_held.quad_r; layers[nl++] = reinterpret_cast<const XrCompositionLayerBaseHeader*>(&quad_r); }
+            if (g_held.stereo && g_last_sent.have_hands && g_eye[k_hands_sc].ever_released && g_eye[k_hands_sc + 1].ever_released) {   // cinema-grab: as they were (their own poses)
+                hl.layerFlags = XR_COMPOSITION_LAYER_BLEND_TEXTURE_SOURCE_ALPHA_BIT; hl.space = g_space; hl.viewCount = 2; hl.views = hpv;
+                layers[nl++] = reinterpret_cast<const XrCompositionLayerBaseHeader*>(&hl);
+            }
         }
         else {
             pv[0] = g_held.pv[0]; pv[1] = g_held.pv[1];             // the poses (and field of view) those images were rendered with
@@ -1370,7 +1424,7 @@ bool xr_extra_frame(const XrExtraRot* rot, bool quads, bool zero, XrFrameOut* ne
         if (g_last_sent.have_panel && g_eye[k_panel_sc].ever_released) { pnq = g_last_sent.pq; layers[nl++] = reinterpret_cast<const XrCompositionLayerBaseHeader*>(&pnq); }
         // vr-menu S3: the beams as they were (a beam a game frame behind is fine for a menu, design 3.7)
         if (g_last_sent.have_panel && g_eye[k_beam_sc].ever_released)
-            for (int b = 0; b < g_last_sent.nbeam && b < 2 && nl < 8; ++b) { bmq[b] = g_last_sent.bq[b]; layers[nl++] = reinterpret_cast<const XrCompositionLayerBaseHeader*>(&bmq[b]); }
+            for (int b = 0; b < g_last_sent.nbeam && b < 2 && nl < 9; ++b) { bmq[b] = g_last_sent.bq[b]; layers[nl++] = reinterpret_cast<const XrCompositionLayerBaseHeader*>(&bmq[b]); }
     }
     if (g_max_layers > 0 && nl > g_max_layers) nl = g_max_layers;   // S3 review N3
     XrFrameEndInfo end = { XR_TYPE_FRAME_END_INFO };

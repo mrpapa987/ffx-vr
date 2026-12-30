@@ -19,7 +19,9 @@ namespace FFXVR;
 // ini keys (all applied at once):
 //   vr_hands            0/1, default 1 (0 before release 0.1.0-alpha.1): the master switch. 0 costs one branch per resolve: no
 //                       shaders, nothing drawn. 1 with the headset off draws nothing either (ffxvr_hands2_set answers 0).
-//   vr_hands_views      bits, default 1: 1 first person (always), 2 the diorama, 4 third person, 8 the seat view.
+//   vr_hands_views      bits, default 17: 1 first person (always), 2 the diorama, 4 third person, 8 the seat view, 16 the 3D cinema
+//                       screen (cinema-grab: in the room in front of it, native hands_room_frame; an older settings text gets 16
+//                       added once, settings_migrate's rev 3).
 //   vr_hands_pack       a folder under <mod>\hands\, default generic-glove: the hand model. Missing or unusable: generic-glove,
 //                       then generic, then the boxes (logged).
 //   vr_hands_rest_curl  0..1, default 0.20: how far the middle, ring and little fingers curl with the grip released.
@@ -59,6 +61,9 @@ public sealed unsafe partial class FFXVRModule {
         public uint stamp;   // S3: the files' change stamp (a re-made pack loads again)
     }
     private const int k_h2_status_n = 21;           // ffxvr_hands2_status's values (ABI 29)
+    private const string k_h2_cinema_tip =           // cinema-grab: vr_hands_views 16
+        "On the 3D cinema screen your hands are drawn in the room at the controllers, in front of the screen (not in the game's "
+      + "picture), so you can see them as you grab the screen. Not in battle or a field menu, as everywhere.";
     [StructLayout(LayoutKind.Sequential)]
     private struct VrTapCfg { public int bytes, flags; public float sens; public int button, game, press_ms; }   // = native VrTapCfg (ABI 30; 24 bytes)
     private const int k_tap_status_n = 18;          // ffxvr_hands2_tap_status's values (ABI 31)
@@ -75,7 +80,7 @@ public sealed unsafe partial class FFXVRModule {
 
     private bool   _vr_hands = true;             // ini vr_hands (default 1 since release 0.1.0-alpha.1; an existing ini keeps its value)
     private int    _vr_hands_debug = 0;          // ini vr_hands_debug (bits 1, 2, 4)
-    private int    _vr_hands_views = 1;          // ini vr_hands_views (bit 0 first person, always; 2 diorama, 4 third person, 8 seat)
+    private int    _vr_hands_views = 17;         // ini vr_hands_views (bit 0 first person, always; 2 diorama, 4 third person, 8 seat, 16 the 3D cinema screen: on by default)
     private string _vr_hands_pack = "generic-glove";   // ini vr_hands_pack: a folder under <state>\hands\ or <mod>\hands\ (player_data.cs)
     private float  _vr_hands_rest_curl = 0.20f, _vr_hands_scale = 1.00f;
     private string _h2_mod_dir = "";             // the mod folder (load_native): the packs are under <mod>\hands\
@@ -110,7 +115,7 @@ public sealed unsafe partial class FFXVRModule {
         switch (k) {
             case "vr_hands":           pb(k, v, ref _vr_hands); return true;
             case "vr_hands_debug":     pi(k, v, ref _vr_hands_debug, 0, 15); return true;
-            case "vr_hands_views":     pi(k, v, ref _vr_hands_views, 0, 15); _vr_hands_views |= 1; return true;
+            case "vr_hands_views":     pi(k, v, ref _vr_hands_views, 0, 31); _vr_hands_views |= 1; return true;
             case "vr_hands_pack":      { string t = v.Trim();   // a folder name; whether it exists is the scan's business (it falls back, logged)
                                          if (t.Length > 0 && t.Length <= 255 && t.IndexOfAny(new[] { '\\', '/', ':', '*', '?', '"', '<', '>', '|' }) < 0 && t != "." && t != "..") _vr_hands_pack = t;
                                          else _ini_bad.Add($"{k}='{v}'"); } return true;
@@ -486,12 +491,13 @@ public sealed unsafe partial class FFXVRModule {
         }
         hands2_pack_ui(v);
         ImGui.TextWrapped("show in: first person (with your body hidden), and"); ui_same();
-        bool dio = (_vr_hands_views & 2) != 0, tp = (_vr_hands_views & 4) != 0, seat = (_vr_hands_views & 8) != 0;
+        bool dio = (_vr_hands_views & 2) != 0, tp = (_vr_hands_views & 4) != 0, seat = (_vr_hands_views & 8) != 0, cin = (_vr_hands_views & 16) != 0;
         if (ui_check("vr_hands_views", "the diorama##h2v2", ref dio)) _vr_hands_views = dio ? _vr_hands_views | 2 : _vr_hands_views & ~2;
         ui_same(); if (ui_check("vr_hands_views", "third person##h2v4", ref tp)) _vr_hands_views = tp ? _vr_hands_views | 4 : _vr_hands_views & ~4;
         ui_same(); if (ui_check("vr_hands_views", "the seat view##h2v8", ref seat)) _vr_hands_views = seat ? _vr_hands_views | 8 : _vr_hands_views & ~8;
+        ui_same(); if (ui_check("vr_hands_views", "the 3D cinema screen##h2v16", ref cin, UiTag.None, k_h2_cinema_tip)) _vr_hands_views = cin ? _vr_hands_views | 16 : _vr_hands_views & ~16;
         ui_grey("In the diorama and the seat view the hands are your own size in the scaled world: life-size to you, giant beside the miniature, and they go behind its walls and ground like a real hand would.");
-        ui_grey("Never in battle, on screens, menus, FMVs, battle transitions or under the dream filter. A controller put down for 10 s (nothing touched) hides its hand (with the touch sensors only).");
+        ui_grey("Never in battle, on the plain big screen, menus, FMVs, battle transitions or under the dream filter. A controller put down for 10 s (nothing touched) hides its hand (with the touch sensors only).");
         ui_slider("vr_hands_rest_curl", "idle finger curl##h2rc", ref _vr_hands_rest_curl, 0f, 1f, "%.2f", UiTag.None, null, 160f); ui_same();
         ui_slider("vr_hands_scale", "size##h2sc", ref _vr_hands_scale, 0.8f, 1.25f, "%.2f x", UiTag.None, null, 160f); ui_same(ui_w_button("defaults##h2rs"));
         if (ImGui.SmallButton("defaults##h2rs")) { _vr_hands_rest_curl = 0.20f; _vr_hands_scale = 1.00f; }

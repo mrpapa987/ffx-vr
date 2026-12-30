@@ -14688,7 +14688,8 @@ static void hands_latch(const float* Pj) {
 }
 }  // namespace
 
-/// The views the hands are set to show in (vr_hands_views): bit 0 first person (always), 1 diorama, 2 third person, 3 seat.
+/// The views the hands are set to show in (vr_hands_views): bit 0 first person (always), 1 diorama, 2 third person, 3 seat (bit 4, the
+/// 3D cinema screen, is hands_room_frame's: on the stereo screen this pass never draws, H2_SCREEN3D).
 static bool hands_view_ok(int mode) {
     switch (mode) {
         case 1: return true;
@@ -14699,8 +14700,8 @@ static bool hands_view_ok(int mode) {
     }
 }
 static const char* hands_views_text(int v) {
-    static char s[96];
-    snprintf(s, sizeof(s), "first person%s%s%s", (v & 2) ? " + diorama" : "", (v & 4) ? " + third person" : "", (v & 8) ? " + seat" : "");
+    static char s[128];
+    snprintf(s, sizeof(s), "first person%s%s%s%s", (v & 2) ? " + diorama" : "", (v & 4) ? " + third person" : "", (v & 8) ? " + seat" : "", (v & 16) ? " + the 3D cinema screen" : "");
     return s;
 }
 /// The frame-level hide rules, first match wins (the targets are checked at the resolve).
@@ -15113,6 +15114,210 @@ static int hands_draw_frame(ID3D11Texture2D* src) {
     return H2_NONE;
 }
 
+// -- cinema-grab: the VR hands over the 3D cinema screen ---------------------------------------------------------------------
+// On the stereo screen the eyes see the game's own camera on a quad in the room, so the scene's hands pass (hands_draw_frame: into
+// the scene target, through the game camera and the headset's head pose) would put them on the screen, not at the controllers.
+// With vr_hands_views bit 16 ("the 3D cinema screen") the hands are drawn instead in the room: at Present (xr_tick, before
+// xr_frame), with the views this frame is submitted for (xr_render_views) and the session's own space (the controllers' grip poses
+// as OpenXR gives them, no reference, no world mapping: hv_palette / hands_to_world with P 0, Rb I, sc 1), into an MSAA target of
+// their own (cleared transparent, its own depth), resolved per eye; xr_frame copies them premultiplied into the hands layer's
+// swapchains (ffxvr_xr.cpp 9 / 10) and submits them as a projection layer over the screen, under the menus. The same pack, finger
+// curls, calibration, trims and put-down rule as the scene's hands; no tap (first person only) and no sphere capture. The owner's
+// hide rules hold: not in battle or a field menu (the game gate, as hands_hide_why), and 2D frames (menus, movies) are not the
+// stereo screen at all.
+ID3D11Texture2D* g_hr_ms = nullptr; ID3D11RenderTargetView* g_hr_rtv = nullptr;   // the MSAA colour target (one for both eyes)
+ID3D11Texture2D* g_hr_ds = nullptr; ID3D11DepthStencilView* g_hr_dsv = nullptr;   // its depth
+ID3D11Texture2D* g_hr_res[2] = { nullptr, nullptr };                               // each eye resolved: xr_frame's copy source
+UINT g_hr_w = 0, g_hr_h = 0, g_hr_samples = 0; bool g_hr_failed = false;          // the size made; MSAA 4x or 1; making them failed (not tried again)
+uint32_t g_hr_drawn = 0;                                                           // frames drawn this headset session (the first is logged)
+static void hands_room_release() {
+    if (g_hr_rtv) { g_hr_rtv->Release(); g_hr_rtv = nullptr; }
+    if (g_hr_dsv) { g_hr_dsv->Release(); g_hr_dsv = nullptr; }
+    if (g_hr_ms) { g_hr_ms->Release(); g_hr_ms = nullptr; }
+    if (g_hr_ds) { g_hr_ds->Release(); g_hr_ds = nullptr; }
+    for (auto*& t : g_hr_res) if (t) { g_plain_srvs_forget(t); t->Release(); t = nullptr; }   // (the copy pass cached an SRV of each)
+    g_hr_w = g_hr_h = 0; g_hr_samples = 0;
+}
+/// xr_tick with the headset off: the targets go (the next session may have another size); a failure may be tried again.
+static void hands_room_off() { hands_room_release(); g_hr_failed = false; g_hr_drawn = 0; }
+/// The targets at w x h (render thread, at Present).
+static bool hands_room_targets(UINT w, UINT h) {
+    if (g_hr_failed) return false;
+    if (g_hr_w == w && g_hr_h == h && g_hr_rtv && g_hr_dsv && g_hr_res[0] && g_hr_res[1]) return true;
+    hands_room_release();
+    UINT qc = 0, qd = 0;
+    const bool ms4 = SUCCEEDED(g_device->CheckMultisampleQualityLevels(DXGI_FORMAT_R8G8B8A8_UNORM, 4, &qc)) && qc > 0
+                  && SUCCEEDED(g_device->CheckMultisampleQualityLevels(DXGI_FORMAT_D32_FLOAT, 4, &qd)) && qd > 0;
+    const UINT n = ms4 ? 4u : 1u;
+    D3D11_TEXTURE2D_DESC td = {};
+    td.Width = w; td.Height = h; td.MipLevels = 1; td.ArraySize = 1; td.Format = DXGI_FORMAT_R8G8B8A8_UNORM;
+    td.SampleDesc.Count = n; td.SampleDesc.Quality = 0; td.Usage = D3D11_USAGE_DEFAULT; td.BindFlags = D3D11_BIND_RENDER_TARGET;
+    bool ok = SUCCEEDED(g_device->CreateTexture2D(&td, nullptr, &g_hr_ms)) && SUCCEEDED(g_device->CreateRenderTargetView(g_hr_ms, nullptr, &g_hr_rtv));
+    D3D11_TEXTURE2D_DESC dd = td; dd.Format = DXGI_FORMAT_D32_FLOAT; dd.BindFlags = D3D11_BIND_DEPTH_STENCIL;
+    ok = ok && SUCCEEDED(g_device->CreateTexture2D(&dd, nullptr, &g_hr_ds)) && SUCCEEDED(g_device->CreateDepthStencilView(g_hr_ds, nullptr, &g_hr_dsv));
+    D3D11_TEXTURE2D_DESC rd = td; rd.SampleDesc.Count = 1; rd.BindFlags = D3D11_BIND_RENDER_TARGET | D3D11_BIND_SHADER_RESOURCE;
+    for (auto*& t : g_hr_res) ok = ok && SUCCEEDED(g_device->CreateTexture2D(&rd, nullptr, &t));
+    if (!ok) {
+        hands_room_release(); g_hr_failed = true;
+        diag("hands: the 3D cinema screen's hands could not get their targets (%ux%u, %u samples): not drawn there this session", w, h, n);
+        return false;
+    }
+    g_hr_w = w; g_hr_h = h; g_hr_samples = n;
+    diag("hands: the 3D cinema screen's hands: targets %ux%u, MSAA %ux", w, h, n);
+    return true;
+}
+/// xr_tick, before xr_frame, for a frame that goes out as the stereo screen: draws the hands in the room and hands them to xr_frame
+/// (screen.hands*), or leaves them null.
+static void hands_room_frame(XrScreen& screen) {
+    screen.hands[0] = screen.hands[1] = nullptr;
+    if (!g_h2cfg.on || !g_h2_ok || (g_h2cfg.views & 16) == 0 || !screen.on || !screen.stereo || !g_xr_active || !g_vrpad.ready || g_ctx == nullptr) return;
+    if (g_tapcfg_frame != 0xFFFFFFFFu && g_frames - g_tapcfg_frame <= 3 && gates::hands_game_hide(g_tapcfg.game) != 0) return;   // the owner's rule: not in battle or a field menu
+    if (!g_vrpad.hand[0].grip_valid && !g_vrpad.hand[1].grip_valid) return;
+    XrPoseOut ev[2]; XrFovTan ef[2];
+    if (!xr_render_views(ev, ef)) return;
+    if (!xr_hands_ensure()) return;
+    unsigned sw = 0, sh = 0; xr_hands_size(&sw, &sh);
+    if (sw < 16 || sh < 16 || !hands_room_targets(sw, sh)) return;
+    // The fingers: smoothed on the display clock of the synced poses (the scene pass's own state: only one of the two runs a frame).
+    const float dt = (g_h2_T_prev != 0 && g_vrpad.time > g_h2_T_prev) ? static_cast<float>(static_cast<double>(g_vrpad.time - g_h2_T_prev) * 1e-9) : (g_vrpad.time == g_h2_T_prev ? 0.f : -1.f);
+    g_h2_T_prev = g_vrpad.time;
+    const H2Gpu* pk = g_h2_gpu;
+    const bool mesh = pk != nullptr && (g_h2cfg.debug & 2) == 0;
+    const bool axes = (g_h2cfg.debug & 1) != 0;
+    const int kind = (axes ? 1 : 0) | (mesh ? 0 : 2);
+    if (g_h2_mesh_kind != kind) { g_h2_mesh_n = kind != 0 ? hv_box_mesh(g_h2_mesh, k_h2_max_verts / 2, axes, !mesh) : 0; g_h2_mesh_kind = kind; }
+    static HvVertex verts[k_h2_max_verts];   // render thread only
+    static H2Pal pal[2];
+    const float P0[3] = { 0.f, 0.f, 0.f }, I3[9] = { 1.f, 0.f, 0.f, 0.f, 1.f, 0.f, 0.f, 0.f, 1.f }, Z3[3] = { 0.f, 0.f, 0.f }, id_q[4] = { 0.f, 0.f, 0.f, 1.f };
+    int nv = 0, grips = 0;
+    for (int h = 0; h < 2; ++h) {
+        const XrHand& hd = g_vrpad.hand[h];
+        if (!hd.grip_valid) { g_h2_fs[h].anchor = false; continue; }
+        HvXform grip; hands_grip_ref(hd, id_q, P0, &grip);   // the session's space as it is
+        const float curl_sq = vpanel_curl_squeeze(h, hd.squeeze);
+        HvCtrl ctl = { vpanel_curl_trigger(h, hd.trigger), curl_sq, hd.trigger_touch, hd.thumb_stick, hd.thumb_rest, hd.thumb_face };
+        if (!g_vrpad.touch) ctl.thumb_stick = curl_sq > 0.5f;
+        hv_fingers_update(&g_h2_fs[h], ctl, dt);
+        if (!g_vrpad.touch) g_h2_fs[h].put_down = false;
+        if (g_vrpad.touch && hv_put_down_update(&g_h2_fs[h], ctl, grip.R, grip.t, dt)) continue;   // a controller on the desk: that hand is not drawn
+        HvXform G; hv_default_grip_to_hand(h, &G);
+        if (g_h2_cal_set[h]) memcpy(G.R, g_h2_cal[h], sizeof(G.R));
+        HvXform T; hv_trim(h, g_h2cfg.trim_rad, g_h2cfg.trim_off_m, &T);
+        HvXform GT; hv_xform_mul(G, T, &GT);
+        if (mesh) { HvXform PF; hv_trim(h, pk->req.rot, pk->req.off, &PF); hv_xform_mul(GT, PF, &GT); }
+        HvXform Hr; hv_xform_mul(grip, GT, &Hr);
+        HvBone wb[2];
+        hands_to_world(Hr, P0, I3, 1.f, Z3, 0.f, &wb[0]);
+        hands_to_world(grip, P0, I3, 1.f, Z3, 0.f, &wb[1]);
+        if (mesh) {
+            float D[HV_J][9]; HvXform skin[HV_J], posed[HV_J];
+            hv_pose_deltas(&g_h2_fs[h], pk->rig[h], h, g_h2cfg.rest_curl, pk->req.rest, D);
+            hv_fk_skin(pk->rig[h], D, skin, posed);
+            hv_palette(skin, Hr, pk->rig[h].bind[HV_PALM], pk->req.scale * g_h2cfg.scale, P0, I3, 1.f, Z3, 0.f, pal[h].B);
+        }
+        if (g_h2_mesh_n > 0 && nv + g_h2_mesh_n <= k_h2_max_verts) { hv_skin_rigid(g_h2_mesh, g_h2_mesh_n, wb, 2, verts + nv); nv += g_h2_mesh_n; }
+        grips |= 1 << h;
+    }
+    if (grips == 0) return;
+    // Per eye: VP = the eye's projection (OpenXR's tangents, D3D depth 0..1, 3 cm .. 20 m) x the inverse of the eye's pose; the
+    // light from above and in front in eye 0's view, as the scene pass.
+    H2Cb cb[2]; float V0[16];
+    for (int e = 0; e < 2; ++e) {
+        float M[9]; quat_to_mat(ev[e].q, M);   // the eye's axes as columns
+        float V[16];
+        for (int r = 0; r < 3; ++r) {
+            V[r*4+0] = M[0*3+r]; V[r*4+1] = M[1*3+r]; V[r*4+2] = M[2*3+r];
+            V[r*4+3] = -(M[0*3+r] * ev[e].p[0] + M[1*3+r] * ev[e].p[1] + M[2*3+r] * ev[e].p[2]);
+        }
+        V[12] = V[13] = V[14] = 0.f; V[15] = 1.f;
+        const XrFovTan& f = ef[e];
+        const float n = 0.03f, fa = 20.f, rl = f.r - f.l, ud = f.u - f.d;
+        if (!(rl > 0.01f) || !(ud > 0.01f)) return;
+        float P[16] = { 2.f / rl, 0.f, (f.r + f.l) / rl, 0.f,
+                        0.f, 2.f / ud, (f.u + f.d) / ud, 0.f,
+                        0.f, 0.f, fa / (n - fa), n * fa / (n - fa),
+                        0.f, 0.f, -1.f, 0.f };
+        mul4(P, V, cb[e].VP);
+        if (e == 0) memcpy(V0, V, sizeof(V0));
+        cb[e].K[0] = 0.55f; cb[e].K[1] = 0.45f; cb[e].K[2] = cb[e].K[3] = 0.f;
+    }
+    {
+        const float Lv[3] = { 0.30f, 0.80f, 0.52f };
+        float L[3]; for (int i = 0; i < 3; ++i) L[i] = V0[0*4+i] * Lv[0] + V0[1*4+i] * Lv[1] + V0[2*4+i] * Lv[2];
+        const float ll = sqrtf(L[0]*L[0] + L[1]*L[1] + L[2]*L[2]); if (ll > 1e-6f) for (float& x : L) x /= ll;
+        for (int e = 0; e < 2; ++e) { cb[e].L[0] = L[0]; cb[e].L[1] = L[1]; cb[e].L[2] = L[2]; cb[e].L[3] = 0.f; }
+    }
+    {
+        D3D11_MAPPED_SUBRESOURCE ms = {};
+        bool ok = true;
+        if (nv > 0) { ok = SUCCEEDED(g_orig_map(g_ctx, g_h2_vb, 0, D3D11_MAP_WRITE_DISCARD, 0, &ms)) && ms.pData != nullptr; if (ok) { memcpy(ms.pData, verts, sizeof(HvVertex) * nv); g_orig_unmap(g_ctx, g_h2_vb, 0); } }
+        for (int e = 0; e < 2 && ok; ++e) {
+            ok = SUCCEEDED(g_orig_map(g_ctx, g_h2_cb[e], 0, D3D11_MAP_WRITE_DISCARD, 0, &ms)) && ms.pData != nullptr;
+            if (ok) { memcpy(ms.pData, &cb[e], sizeof(H2Cb)); g_orig_unmap(g_ctx, g_h2_cb[e], 0); }
+        }
+        for (int h = 0; h < 2 && ok && mesh; ++h) {
+            if (!(grips & (1 << h))) continue;
+            ok = SUCCEEDED(g_orig_map(g_ctx, g_h2_pal[h], 0, D3D11_MAP_WRITE_DISCARD, 0, &ms)) && ms.pData != nullptr;
+            if (ok) { memcpy(ms.pData, &pal[h], sizeof(H2Pal)); g_orig_unmap(g_ctx, g_h2_pal[h], 0); }
+        }
+        if (!ok) return;
+    }
+    {
+        InEye2 guard;   // our hooks ignore this pass, the restore included
+        UidSaved s; uid_save(s);
+        ID3D11Buffer* o_cb[2] = { nullptr, nullptr }; g_ctx->VSGetConstantBuffers(0, 2, o_cb);
+        ID3D11Buffer* o_vb = nullptr; UINT o_stride = 0, o_off = 0; g_ctx->IAGetVertexBuffers(0, 1, &o_vb, &o_stride, &o_off);
+        ID3D11Buffer* o_ib = nullptr; DXGI_FORMAT o_ibf = DXGI_FORMAT_UNKNOWN; UINT o_ibo = 0; g_ctx->IAGetIndexBuffer(&o_ib, &o_ibf, &o_ibo);
+        g_ctx->PSSetShader(g_h2_ps, nullptr, 0);
+        g_ctx->GSSetShader(nullptr, nullptr, 0); g_ctx->HSSetShader(nullptr, nullptr, 0); g_ctx->DSSetShader(nullptr, nullptr, 0);
+        g_ctx->IASetPrimitiveTopology(D3D11_PRIMITIVE_TOPOLOGY_TRIANGLELIST);
+        g_ctx->OMSetBlendState(nullptr, nullptr, 0xFFFFFFFF); g_ctx->OMSetDepthStencilState(g_h2_dss, 0); g_ctx->RSSetState(g_h2_rs);
+        D3D11_VIEWPORT vp = {}; vp.Width = static_cast<float>(g_hr_w); vp.Height = static_cast<float>(g_hr_h); vp.MaxDepth = 1.f;
+        g_ctx->RSSetViewports(1, &vp);
+        g_ctx->PSSetSamplers(0, 1, &g_h2_smp);
+        const float clear0[4] = { 0.f, 0.f, 0.f, 0.f };
+        for (int e = 0; e < 2; ++e) {
+            ID3D11RenderTargetView* rts[1] = { g_hr_rtv };
+            g_ctx->OMSetRenderTargetsAndUnorderedAccessViews(1, rts, g_hr_dsv, 1, D3D11_KEEP_UNORDERED_ACCESS_VIEWS, nullptr, nullptr);   // UAVs kept (R42)
+            g_ctx->ClearRenderTargetView(g_hr_rtv, clear0);
+            g_ctx->ClearDepthStencilView(g_hr_dsv, D3D11_CLEAR_DEPTH, 1.f, 0);
+            g_orig_vssetcb(g_ctx, 0, 1, &g_h2_cb[e]);
+            if (mesh) {
+                g_ctx->VSSetShader(g_h2_vsk, nullptr, 0); g_ctx->IASetInputLayout(g_h2_ilk);
+                const UINT stride = sizeof(HvSkinVertex), off = 0; g_ctx->IASetVertexBuffers(0, 1, &pk->vb, &stride, &off);
+                g_ctx->IASetIndexBuffer(pk->ib, DXGI_FORMAT_R32_UINT, 0);
+                for (int h = 0; h < 2; ++h) {
+                    if (!(grips & (1 << h))) continue;
+                    g_orig_vssetcb(g_ctx, 1, 1, &g_h2_pal[h]);
+                    for (const HvBatch& b : pk->rig[h].batch) {
+                        ID3D11ShaderResourceView* t = (b.tex >= 0 && static_cast<size_t>(b.tex) < pk->srv[h].size() && pk->srv[h][static_cast<size_t>(b.tex)]) ? pk->srv[h][static_cast<size_t>(b.tex)] : g_h2_white;
+                        g_ctx->PSSetShaderResources(0, 1, &t);
+                        g_ctx->DrawIndexed(b.count, pk->ibase[h] + b.first, static_cast<INT>(pk->vbase[h]));
+                    }
+                }
+            }
+            if (nv > 0) {
+                g_ctx->VSSetShader(g_h2_vs, nullptr, 0); g_ctx->IASetInputLayout(g_h2_il);
+                const UINT stride = sizeof(HvVertex), off = 0; g_ctx->IASetVertexBuffers(0, 1, &g_h2_vb, &stride, &off);
+                g_ctx->PSSetShaderResources(0, 1, &g_h2_white);
+                g_ctx->Draw(static_cast<UINT>(nv), 0);
+            }
+            if (g_hr_samples > 1) g_ctx->ResolveSubresource(g_hr_res[e], 0, g_hr_ms, 0, DXGI_FORMAT_R8G8B8A8_UNORM);
+            else g_ctx->CopyResource(g_hr_res[e], g_hr_ms);
+        }
+        uid_restore(s);
+        g_orig_vssetcb(g_ctx, 0, 2, o_cb);
+        g_ctx->IASetVertexBuffers(0, 1, &o_vb, &o_stride, &o_off);
+        g_ctx->IASetIndexBuffer(o_ib, o_ibf, o_ibo);
+        for (auto* b : o_cb) if (b) b->Release();
+        if (o_vb) o_vb->Release(); if (o_ib) o_ib->Release();
+    }
+    for (int e = 0; e < 2; ++e) { screen.hands[e] = g_hr_res[e]; screen.hands_pose[e] = ev[e]; screen.hands_fov[e] = ef[e]; }
+    if (g_hr_drawn++ == 0)
+        diag("hands: first drawn over the 3D cinema screen at frame %u (in the room, %s, grips %s%s, %ux%u per eye, MSAA %ux)", g_frames,
+             mesh ? pk->req.name : "boxes", (grips & 1) ? "L" : "-", (grips & 2) ? "R" : "-", g_hr_w, g_hr_h, g_hr_samples);
+}
+
 /// Called by the managed ResolveSubresource detour BEFORE the game's resolve (ABI 27). With vr_hands=0: one branch.
 extern "C" __declspec(dllexport) void ffxvr_pre_resolve(void* dst_res, unsigned dst_sub, void* src_res, unsigned src_sub, unsigned fmt) {
     (void)dst_res; (void)dst_sub; (void)src_sub; (void)fmt;
@@ -15208,14 +15413,15 @@ static void hands_frame_end() {
 static void h2_cfg_apply(const VrHandsCfg& n);
 /// The settings (ABI 28), every frame from push_all: the native side reads min(bytes, its size) and defaults the rest.
 /// cpu-lean (b, ABI 38): returns 1 when the frame about to render can draw the hands (hands on, the headset wanted, neither the
-/// virtual screen nor the stereo screen nor a backdrop room), 0 when hands_hide_why will hide it before its battle rule. Those
+/// virtual screen nor the stereo screen nor a backdrop room; cinema-grab: or the stereo screen with vr_hands_views 16, the hands in
+/// the room over it, hands_room_frame), 0 when hands_hide_why will hide it before its battle rule. Those
 /// facts are set at Present (xr_tick, slow_apply) and by push_all before this call, and nothing changes them until the next
 /// Present, so the answer holds for the frame that uses the game bits ffxvr_hands2_tap_set gets next: managed reads them only
 /// then. (The view and a battle transition are left out on purpose: they are decided later, and reading costs only time.)
 extern "C" __declspec(dllexport) int ffxvr_hands2_set(const VrHandsCfg* c, int bytes) {
     VrHandsCfg n = { static_cast<int>(sizeof(VrHandsCfg)), 0, 1, 0, { 0.f, 0.f, 0.f }, { 0.f, 0.f, 0.f }, 0.20f, 1.f };
     if (c != nullptr && bytes > 0) memcpy(&n, c, static_cast<size_t>(bytes) < sizeof(n) ? static_cast<size_t>(bytes) : sizeof(n));
-    n.bytes = static_cast<int>(sizeof(VrHandsCfg)); n.on = n.on ? 1 : 0; n.views = (n.views & 14) | 1; n.debug &= 15;
+    n.bytes = static_cast<int>(sizeof(VrHandsCfg)); n.on = n.on ? 1 : 0; n.views = (n.views & 30) | 1; n.debug &= 15;   // (cinema-grab: + 16, the 3D cinema screen)
     for (int i = 0; i < 3; ++i) {
         const float r = n.trim_rad[i], m = n.trim_off_m[i];
         n.trim_rad[i] = std::isfinite(r) ? fmaxf(-0.7854f, fminf(0.7854f, r)) : 0.f;    // +-45 deg
@@ -15226,7 +15432,8 @@ extern "C" __declspec(dllexport) int ffxvr_hands2_set(const VrHandsCfg* c, int b
     g_h2_user = n;                                   // od-guard: the user's; the slow guard's vr_hands item switches the hands off
     if (slow_is_off(slow::IT_HANDS)) n.on = 0;
     h2_cfg_apply(n);
-    return (g_h2cfg.on && g_xr_want && !g_ovr_suspend && !g_xr_screen_now && !g_screen3d_now && !g_backdrop_room) ? 1 : 0;
+    return ((g_h2cfg.on && g_xr_want && !g_ovr_suspend && !g_xr_screen_now && !g_screen3d_now && !g_backdrop_room)
+            || (g_h2cfg.on && g_xr_want && (g_h2cfg.views & 16) != 0 && g_screen3d_now)) ? 1 : 0;   // cinema-grab: the hands over the stereo screen read the battle / menu bits too
 }
 /// The checked settings in effect (ffxvr_hands2_set, slow_apply): an on / off change starts / ends the hands: lines.
 static void h2_cfg_apply(const VrHandsCfg& n) {
@@ -19817,7 +20024,7 @@ extern "C" __declspec(dllexport) int ffxvr_fmv3d_text(int which, char* buf, int 
 }
 
 static void xr_tick() {
-    if (!g_xr_want) { vpanel_off(); relief_headset_off(); dream_headset_off(); uid_headset_off(); g_imgui_menu_prev = g_imgui_menu_place = g_imgui_menu_pose = false; g_imgui_where = 0; g_imgui_menu_gap = 0; return; }
+    if (!g_xr_want) { vpanel_off(); relief_headset_off(); dream_headset_off(); uid_headset_off(); hands_room_off(); g_imgui_menu_prev = g_imgui_menu_place = g_imgui_menu_pose = false; g_imgui_where = 0; g_imgui_menu_gap = 0; return; }
     if (!g_uid_tried && (g_uid_on || g_uid_backing > 0.001f)) uid_init();   // UD-6: the shaders compile here at Present, at headset start, not inside the game's frame
     if (g_h2cfg.on && !g_h2_tried) hands_pass_init();   // VR hands v2: the same rule (lazily, the first time vr_hands=1 with the headset on)
     hands_pack_tick();                                    // VR hands v2 (S2): start a pack load, or upload a finished one (at Present, vr_hands=1 only)
@@ -20076,6 +20283,7 @@ static void xr_tick() {
     // screen quad; anything else leaves the inputs as they are (relief_present above)
     ID3D11Texture2D* xe1 = e1; ID3D11Texture2D* xe2 = g_stereo ? e2 : nullptr; XrFovTan xused[2] = { used[0], used[1] };
     if (relief_present(e1, frame2d, menu, screen, &xe1, &xe2, xused)) { screen.on = false; ui.tex = nullptr; ui.otex = nullptr; }   // (od-bar-art round 6, N-F3: no bar layer over an FMV's relief)
+    if (screen.on && screen.stereo) hands_room_frame(screen);   // cinema-grab: the VR hands in the room over the stereo screen (vr_hands_views 16)
     {
         // The runtime composites on the game's own device context inside
         // these calls (Virtual Desktop binds its 2496x2688 eye textures and
