@@ -348,6 +348,7 @@ gamepad" in F8 > Controls). A normal gamepad works too. Two pictures show everyt
 | Recentre the view | Hold the **Meta** (system) button | **Home** |
 | Turn | Right stick: smooth turning, at the turn speed set in F8 > Controls (there is no snap turning) | Numpad 1 / 3 |
 | Change view: first person, third person, diorama | **Right grip + right stick click** | **End** |
+| 3D cinema screen on / off (the game's camera on the big screen, in 3D, as in blitzball) | **Right grip + left stick click** | **Delete** |
 | Reset the view (third person / diorama) | **Left grip + left stick click** | |
 | Battle: look through the next party member | **Left grip + right stick click** | **Insert** |
 | The overlay (F8 menu) | Hold the **left grip**, then press the **left menu button** | **F8** |

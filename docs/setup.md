@@ -502,7 +502,7 @@ tab is not: a launch with it saved opens View):
 
 | Tab | Sections |
 | --- | --- |
-| View | Starting (start in the headset, start in, open this menu at start); View (seat / first person / third person / diorama, world size, lean, seat view, field of view, the camera's tilt, seat height / forward); Third person & diorama; First person (your body, your body in battle, eye height, your own shadow, steady view during scripted moves, riding); Comfort (camera cuts, pans, blink when the view jumps); Panels (the floating panel and its distance / size, in front of nearby objects, darken behind it, the flashback filter, painted rooms, mod menus in the headset, the save screen on the big screen, menu text size); Graphics & performance (collapsed: shadows, culling, anti-aliasing, water trails, heat shimmer) |
+| View | Starting (start in the headset, start in, open this menu at start); View (seat / first person / third person / diorama, the 3D cinema screen on / off, world size, lean, seat view, field of view, the camera's tilt, seat height / forward); Third person & diorama; First person (your body, your body in battle, eye height or the eye's offset from the head with its smoothing, your own shadow, steady view during scripted moves, riding); Comfort (camera cuts, pans, blink when the view jumps); Panels (the floating panel and its distance / size / height / tilt, in front of nearby objects, darken behind it, the flashback filter, painted rooms, mod menus in the headset, the save screen on the big screen, menu text size); Graphics & performance (collapsed: shadows, culling, anti-aliasing, water trails, heat shimmer) |
 | Controls | Controllers (the gamepad, rumble with test buttons, quick grip squeeze, Virtual Desktop's chord, the save screen); Turning (with extra-smooth turning); Moving; Grab the world; Menu panel (in the headset: on / off, distance, height, size, **Bring it here**, the pointer's hand and ticks); Help (hover it: every key and chord) |
 | Battle | Battle view (incl. when characters swap, face the enemies); Characters and effects (the battle camera's hides, spell effects aimed at your eyes); Battle start effect; Target cursor; Blitzball; 3D damage numbers (experimental) |
 | Overdrives | Gestures (Lulu, Tidus, Auron's Bushido, buzz, guides, **Overdrives always ready**); Bushido targets (Practice targets, the layout, more time, art) |
@@ -753,8 +753,8 @@ about 8 %, so a finger resting on a trigger presses nothing; a very light half-p
 | Fahrenheit's save / load screen | page the list | moves the highlight; A loads / saves, B backs out, triggers jump to the ends |
 
 Battle: Y = Defend, right trigger held = scroll the turn order forward, left trigger = previous in the switch list. Chords
-(never reach the game): right grip + right stick click = the next view, left grip + right stick click = the next party
-member's view (battle), left grip + left stick click = reset the view, left grip held + left menu button = the F8 menu
+(never reach the game): right grip + right stick click = the next view, right grip + left stick click = the 3D cinema
+screen on / off (keyboard: Delete; below), left grip + right stick click = the next party member's view (battle), left grip + left stick click = reset the view, left grip held + left menu button = the F8 menu
 (see "The F8 menu"), both stick clicks = Virtual Desktop's overlay (the
 game gets neither Back nor R3). Gestures: a held grip grabs the world in the seat and diorama views (both grips: pan,
 turn, tilt and scale; in third person both grips set the follow distance); in first person in the field, with VR hands,
@@ -979,7 +979,7 @@ Every player-facing key in the settings (`<game>\fahrenheit\state\global\ffxvr\F
 0.2.0-alpha.1), with the default a fresh install has and the
 control that sets it in F8 (the tab and section in bold; the same key is at the end of each control's tooltip). The ranges
 are the ones the file accepts. Keys that only the Developer tab draws (the `diag_*` switches, the old bone hands'
-`hands_*`, the `fp_head_*` and `shadow_*` tuning, `sphere_carry_offset`, `hd_cluster_cache` (default 1 since
+`hands_*`, `fp_head_reach`, `fp_head_parts`, the `shadow_*` tuning, `sphere_carry_offset`, `hd_cluster_cache` (default 1 since
 0.1.0-alpha.1: the field and battle maps' textures stay loaded across random battles in one zone), `load_lock_release`,
 `slow_guard` and the rest of `k_dev_keys` in `src/managed/menu.cs`) are left out: leave them alone unless asked.
 Not in F8 at all: `ini_rev` (the file's revision, written by the mod), `menu_tab` (the tab last selected),
@@ -1027,7 +1027,10 @@ offers smooth turning), `hide_list`, `markers_game_art`, `hands_cal`, `hands_px_
 | `fp_body_mode` | 0 | 0 "hide all", 1 "show body, hide head", 2 "show everything" |
 | `fp_battle_hide` | 1 | 1 "hide by model (only your own character)", 0 "hide by distance (the old rule)" |
 | `fp_head_anchor` | 1 | 0 "fixed", 1 "follow the head (swim, crouch)", 2 "full head bone" |
-| `fp_eye_height` | 18 | "Eye height (units)" (0..40) |
+| `fp_eye_height` | 18 | "Eye height (units)" (0..40), with "fixed" |
+| `fp_head_up` | 1.5 | "Eye offset from the head (units)" (-5..10; negative lowers the eye below the head bone), with "follow the head" or "full head bone" |
+| `fp_head_fwd` | 1.5 | "forward (units)" (0..6), with "full head bone" |
+| `fp_head_smooth` | 1 | "Head smoothing" (0.05..1; 1 = none), with "follow the head" or "full head bone" (the default was 0.35 until December 2026; a settings file keeps the value it has) |
 | `fp_self_shadow` | 1 | "Your own shadow" |
 | `fp_event_hold` | 1 | "Steady view during scripted moves" |
 | `fp_event_leash` | 12 | "slack (units)" (5..40) |
@@ -1054,6 +1057,8 @@ offers smooth turning), `hide_list`, `markers_game_art`, `hands_cal`, `hands_px_
 | `ui_panel` | 1 | "Game menus and subtitles on a floating panel" |
 | `ui_distance` | 1.5 | "Panel distance (m)" (0.5..4) |
 | `ui_width` | 1.6 | "size (m)" (0.5..4) |
+| `ui_height` | 0 | "Panel height (m)" (-0.5..0.5; + raises the panel's centre, kept as an angle when the panel comes closer) |
+| `ui_tilt` | 0 | "tilt (deg)" (-30..30; + tips its top toward you) |
 | `ui_adaptive` | 1 | "Bring the panel in front of nearby objects" |
 | `ui_backing` | 0.35 | "Darken behind the panel" (0..1) |
 | `dream_overlay` | 1 | 1 "hide", 2 "tint both eyes", 0 "on the panel (old)" |
@@ -1258,6 +1263,12 @@ offers smooth turning), `hide_list`, `markers_game_art`, `hands_cal`, `hands_px_
 | `stereo_screen_auto` | 1 | "Auto depth" |
 | `stereo_screen_max_pop` | 2.5 | "max pop-out (% of the screen)" (0..6) |
 | `stereo_screen_plane` | 300 | "Screen plane" (10..5000) |
+
+The same screen on demand, not saved (each launch starts in your start view): **right grip + left stick click**, the
+**Delete** key, or F8 > View > View > "3D cinema screen" switch it on and off from any view, and the view switch (End,
+right grip + right stick click) or a view picked in F8 leaves it for the view you were in. Menus, movies and painted
+rooms keep their own screens; in battle it shows the battle camera; in blitzball (`stereo_screen_blitz`) and with
+"everywhere" the screen is on anyway.
 
 **Hands**
 

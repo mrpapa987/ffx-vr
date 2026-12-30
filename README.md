@@ -224,6 +224,8 @@ DLLs.
   **right grip + right stick click** (or **End**) for first person: your hands appear there.
 - **Recentre**: hold the Meta button, or press **Home**.
 - **Change view** (first person, third person, diorama): **right grip + right stick click**, or **End**.
+- **3D cinema screen** (the game's own camera on the big screen, in 3D, as in blitzball; handy in cutscenes): **right
+  grip + left stick click**, or **Delete**; the same again goes back to your view.
 - **Reset the view** (third person, diorama): **left grip + left stick click**.
 - **In battle, look through the next party member**: **left grip + right stick click**, or **Insert**.
 - **Turn**: right stick, smooth (the speed is in F8 > Controls > Turning); there is no snap turn.
@@ -247,6 +249,7 @@ adds. Both are in the release zip, and as `.svg` in [docs/img](docs/img).
 | Recentre the view | Hold the **Meta** (system) button | **Home** |
 | Turn | Right stick, smooth | Numpad 1 / 3 |
 | Change view: first person, third person, diorama | **Right grip + right stick click** | **End** |
+| 3D cinema screen on / off (the game's camera on the big screen, in 3D, as in blitzball) | **Right grip + left stick click** | **Delete** |
 | Reset the view (third person / diorama) | **Left grip + left stick click** | |
 | Battle: look through the next party member | **Left grip + right stick click** | **Insert** |
 | Open or close the F8 menu | Hold the **left grip**, then press the **left menu button** | **F8** |

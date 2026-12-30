@@ -132,6 +132,8 @@ The two pictures show every button and chord (the files are in `docs\img\` if yo
 Try each, and note any that does nothing or does the wrong thing:
 
 - **Right grip + right stick click**: first person, third person, diorama, in turn (keyboard: End).
+- **Right grip + left stick click** (keyboard: Delete): the 3D cinema screen (the game's camera on the big screen, in
+  3D); again: back to the view you were in. Try it in a cutscene and in a battle.
 - **Right stick**: smooth turning. Is it as smooth as turning your head? (F8 > Controls > Turning > "Extra-smooth stick
   turning (headset rate)" is on by default.)
 - Hold the **Meta** button (or press Home): the view recentres.
