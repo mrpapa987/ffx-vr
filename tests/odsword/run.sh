@@ -9,6 +9,7 @@
 #   4. tests/slow/spike_test.cpp (spell-spike): the spike watch of ffxvr_slow.h, and why the guard missed the battle spikes.
 #   5. tests/hitch/hitch_test.cpp (perf-pass): the hitch watch of ffxvr_hitch.h (trigger, longest step, line rate, episodes),
 #      and its glue in ffxvr_native.cpp, cut out by tests/hitch/cut_hitch.py and driven behind stand-ins.
+#   6. tests/pad/cinema_chord_test.cpp (issues-67): the 3D cinema chord of ffxvr_pad.h (pad::CinemaChord).
 set -e
 here="$(cd "$(dirname "$0")" && pwd)"
 tmp="${TMPDIR:-/tmp}"
@@ -23,3 +24,5 @@ g++ -std=c++17 -O1 -Wall -Wextra -I"$here/../../src/native" "$here/../slow/spike
 python3 "$here/../hitch/cut_hitch.py" "$here/../.." "$tmp/hitch_glue.inc"
 g++ -std=c++17 -O1 -Wall -Wextra -I"$here/../../src/native" -I"$tmp" "$here/../hitch/hitch_test.cpp" -o "$tmp/ffxvr_hitch_test"
 "$tmp/ffxvr_hitch_test"
+g++ -std=c++17 -O1 -Wall -Wextra -I"$here/../../src/native" "$here/../pad/cinema_chord_test.cpp" -o "$tmp/ffxvr_cinema_chord_test"
+"$tmp/ffxvr_cinema_chord_test"

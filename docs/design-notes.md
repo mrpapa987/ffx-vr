@@ -9834,8 +9834,11 @@ whatever view is under it (native keeps `_fp_mode` and only swaps the eyes' view
 show third person and the diorama for a moment each, in the middle of a cutscene; getting back would mean cycling round.
 A dedicated toggle switches in one press and returns to exactly the view it came from.
 - **Controllers: right grip + left stick click**, the one grip + stick click pair that was free. Checked: both stick
-  clicks are Virtual Desktop's overlay (the chord requires the right stick not clicked); the left grip + left click is the
-  reset (the chord requires the left grip open, so the two never fire together); the left grip + left menu is the F8 menu;
+  clicks are Virtual Desktop's overlay; the left grip + left click is the reset. A left click that is at any moment also
+  half of the both-clicks (the right click) or the reset's (the left grip) never fires the chord, and because the two
+  clicks of Virtual Desktop's chord seldom land in the same poll (`VdGate`), the chord fires only after it has held
+  Virtual Desktop's 80 ms with neither, or on the release of a quicker click (`pad::CinemaChord`, review; unit test
+  `tests/pad/cinema_chord_test.cpp`). The left grip + left menu is the F8 menu;
   a chord holds the game's pad back while it is down (`g_vrpad_suppress`: no Back from the left click, no tap gesture,
   `TG_CHORD`) and a stick click inside a squeeze makes it no quick squeeze (`GripSample::any_click`); where the grips are
   LB / RB at once (field, first / third person) the grip's RB has gone out before the click, as with the view chord; a

@@ -1869,10 +1869,13 @@ check('cinema: one switch for the stereo screen, s3_want() = everywhere || the t
       and 'private bool s3_want() => _s3_all || _s3_view || (_s3_blitz && _in_blitz);' in cin_cs
       and '"automatically during cutscenes" rule goes here too' in cin_cs and 'Later: automatic during cutscenes' in read('docs/design-notes.md'))
 gt = native[native.find('static void gesture_tick() {'):native.find('// Grabs: seat view only, gestures on')]
-check('cinema: the chord is right grip + left stick click, never with the left grip or the right click (reset, view chord, Virtual Desktop), held from the game like the other chords, reset with them',
-      'const bool cchord = R.squeeze > 0.5f && L.stick_click && !R.stick_click && !(L.squeeze > 0.5f);' in gt
-      and 'if (cchord && !g_gest_cchord_down) { g_gest_cinema++;' in gt and 'if (cchord) g_vrpad_suppress = true;' in gt
-      and native.count('g_gest_cchord_down = false') >= 3
+pad_h = read('src/native/ffxvr_pad.h')
+check('cinema: the chord is right grip + left stick click, never with the left grip or the right click (reset, view chord, Virtual Desktop, also a few polls apart: pad::CinemaChord, tests/pad), held from the game like the other chords, reset with them',
+      'struct CinemaChord {' in pad_h and 'if (l_grip || r_click) spoiled = true;' in pad_h and 'uint32_t delay_ms = k_vd_delay_ms' in pad_h
+      and 'if (g_gest_cc.step(R.squeeze > 0.5f, L.squeeze > 0.5f, L.stick_click, R.stick_click, GetTickCount())) { g_gest_cinema++;' in gt
+      and 'if (g_gest_cc.held) g_vrpad_suppress = true;' in gt
+      and native.count('g_gest_cc = pad::CinemaChord();') == 3
+      and 'cinema_chord_test.cpp' in read('tests/odsword/run.sh')
       and '((g_gest_cinema & 0xFF) << 16)' in native and 'g_gest_cinema = 0;' in native
       and 'if (((toggles >> 16) & 0xFF) != 0) s3_view_toggle("right grip + left stick click");' in mod_cs)
 check('cinema: Delete toggles on its press (after the text-input gate), is a view key for the battle transition, and the toggle ends an open window; not saved (no ini key)',

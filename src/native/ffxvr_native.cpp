@@ -1701,7 +1701,7 @@ float    g_gest_pan_gain = 1.f, g_gest_pan_accel = 0.f;   // grab-pan (ABI 74; i
 gpan::Speed g_gest_pan_v[3];                // ... the smoothed speed of each pan: the left hand, the right hand, the two hands' midpoint
 uint32_t g_gest_toggle_fp = 0;               // chord events, read and cleared by the managed side
 bool     g_gest_chord_down = false, g_gest_reset_down = false, g_gest_nchord_down = false; uint32_t g_gest_next_chr = 0;
-bool     g_gest_cchord_down = false; uint32_t g_gest_cinema = 0;   // issues-67: right grip + left stick click, the 3D cinema screen on / off (managed decides)
+pad::CinemaChord g_gest_cc; uint32_t g_gest_cinema = 0;   // issues-67: right grip + left stick click, the 3D cinema screen on / off (managed decides)
 bool     g_gest_active = false;              // a grab is in progress this frame (overlay)
 /// Each mode's default view offset / pitch / scale.
 static void view_defaults(int mode) {
@@ -2031,7 +2031,7 @@ static void grip_tick(const float hp[2][3], bool seat) {
 }
 static void gesture_tick() {
     g_vrpad_suppress = false; g_gest_active = false;
-    if (!g_vrpad.ready || !g_vrpad_enabled || !g_xr_active) { g_gest_grab[0] = g_gest_grab[1] = false; g_gest_chord_down = false; g_gest_cchord_down = false; grip_idle(); return; }
+    if (!g_vrpad.ready || !g_vrpad_enabled || !g_xr_active) { g_gest_grab[0] = g_gest_grab[1] = false; g_gest_chord_down = false; g_gest_cc = pad::CinemaChord(); grip_idle(); return; }
     const XrHand& L = g_vrpad.hand[0]; const XrHand& R = g_vrpad.hand[1];
     // Chord: right grip + right stick click -> toggle first person (on the press edge).
     // (Both stick clicks is Virtual Desktop's own performance overlay.)
@@ -2050,13 +2050,11 @@ static void gesture_tick() {
     if (rchord && !g_gest_reset_down) { view_reset(); xr_haptic(0, 0.6f, 0.08f); }
     g_gest_reset_down = rchord;
     if (rchord) g_vrpad_suppress = true;
-    // Cinema chord (issues-67): right grip + left stick click -> the 3D cinema screen on / off (managed: cinema.cs). Only with
-    // the left grip open and the right stick not clicked, so it never fires together with the reset chord (left grip + left
-    // click), the view chord (right grip + right click) or Virtual Desktop's both-clicks overlay.
-    const bool cchord = R.squeeze > 0.5f && L.stick_click && !R.stick_click && !(L.squeeze > 0.5f);
-    if (cchord && !g_gest_cchord_down) { g_gest_cinema++; xr_haptic(0, 0.5f, 0.06f); xr_haptic(1, 0.5f, 0.06f); }
-    g_gest_cchord_down = cchord;
-    if (cchord) g_vrpad_suppress = true;
+    // Cinema chord (issues-67): right grip + left stick click -> the 3D cinema screen on / off (managed: cinema.cs). A left
+    // click that is ever also the reset chord's (left grip) or half of Virtual Desktop's both-clicks (right click) never fires
+    // it, and it waits Virtual Desktop's 80 ms for the second click (pad::CinemaChord, ffxvr_pad.h).
+    if (g_gest_cc.step(R.squeeze > 0.5f, L.squeeze > 0.5f, L.stick_click, R.stick_click, GetTickCount())) { g_gest_cinema++; xr_haptic(0, 0.5f, 0.06f); xr_haptic(1, 0.5f, 0.06f); }
+    if (g_gest_cc.held) g_vrpad_suppress = true;
     // Grabs: seat view only, gestures on, both poses needed for two hands.
     const bool diorama = g_fp_mode >= 2 && g_fp_yaw_latched && !g_ovr_suspend;
     const bool third = g_fp_mode == 3;
@@ -16756,7 +16754,7 @@ static void leave_xr_state() {
     g_ej_hold = ej::Hold(); g_ej_face_rq.on = false; g_ej_head_snap = false;   // eye jumps (N6): no stale restore, face or head snap across a headset stop
     g_ui_state = UI_IDLE; g_ui_early = g_ui_early_keep = false; g_ui_last_frame_had_pass = false;   // robustness
     g_gest_active = false; g_vrpad_suppress = false; g_gest_grab[0] = g_gest_grab[1] = false;
-    g_gest_chord_down = g_gest_reset_down = g_gest_nchord_down = g_gest_cchord_down = false;
+    g_gest_chord_down = g_gest_reset_down = g_gest_nchord_down = false; g_gest_cc = pad::CinemaChord();
     g_fp_anchor_valid = false; g_seat_latched = false; g_fp_yaw_latched = false;
     g_sr_epoch++; g_sr_img.valid = false; g_sr_rec.valid = false; g_turn_T = 0; g_turn_frozen = false;   // stickrep: nothing held across a headset stop
     sr_headset_off();   // stickrep: the pacing anchor and the open-frame record (SR-12: psi does not survive a session)
@@ -20025,7 +20023,7 @@ static void xr_tick() {
     }
     hw_mark("tick: sphere hands, gestures");
     sph_tick();   // sphere hands: the grabs, the press sequence, the labels (before gesture_tick: a grab's grip is no quick squeeze)
-    if (g_bt_frozen) { g_vrpad_suppress = false; g_gest_active = false; g_gest_grab[0] = g_gest_grab[1] = false; g_gest_chord_down = g_gest_reset_down = g_gest_nchord_down = g_gest_cchord_down = false; }
+    if (g_bt_frozen) { g_vrpad_suppress = false; g_gest_active = false; g_gest_grab[0] = g_gest_grab[1] = false; g_gest_chord_down = g_gest_reset_down = g_gest_nchord_down = false; g_gest_cc = pad::CinemaChord(); }
     else gesture_tick();
     hw_mark("tick: next fov, sr_present, session");
     // What the next frame renders with.

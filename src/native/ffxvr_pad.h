@@ -117,6 +117,25 @@ struct VdGate {
     }
 };
 
+/// The 3D cinema chord (issues-67): right grip + left stick click, at most once per left click. A left click that is at any
+/// moment while it is held also the reset chord's (the left grip) or half of Virtual Desktop's both-clicks (the right click)
+/// never fires it, even after that is let go. Because the two clicks of Virtual Desktop's chord seldom land in the same poll
+/// (VdGate), it fires once the chord has held delay_ms with neither, or when the left click is let go before that (a quick
+/// click). `held`: the chord is down now (the caller holds the game's pad back).
+struct CinemaChord {
+    bool held = false, spoiled = false, fired = false; uint32_t t0 = 0;
+    /// true on the one step it fires.
+    bool step(bool r_grip, bool l_grip, bool l_click, bool r_click, uint32_t now, uint32_t delay_ms = k_vd_delay_ms) {
+        if (!l_click) { const bool f = held && !fired; held = spoiled = fired = false; return f; }
+        if (l_grip || r_click) spoiled = true;
+        const bool c = r_grip && !spoiled;
+        if (c && !held) t0 = now;
+        held = c;
+        if (c && !fired && static_cast<int32_t>(now - (t0 + delay_ms)) >= 0) { fired = true; return true; }
+        return false;
+    }
+};
+
 /// The grips that are down (1 left, 2 right).
 inline int grips_down(const In& in) { return (grip_down(in.h[0].squeeze) ? 1 : 0) | (grip_down(in.h[1].squeeze) ? 2 : 0); }
 
