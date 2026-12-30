@@ -94,6 +94,11 @@ struct XrUiPanel {
     // ow x oh: size (m). Only over a projection base (never the screens).
     ID3D11Texture2D* otex;
     float oq[4], op[3], ow, oh;
+    // issues-67 (issue #7): the UI panel's height and tilt, for the panel and the head-locked ImGui layer alike. up_tan: the
+    // centre's height over its distance (ui_height / ui_distance), so a layer at distance d sits d x up_tan above the eyes'
+    // level (the same angle when uidepth pulls the panel in, and for the ImGui layer at 0.95 x); tilt: radians about the
+    // panel's own horizontal axis, + tips its top toward the eyes. 0 and 0: straight ahead and upright, as before.
+    float up_tan, tilt;
 };
 
 /// Controller input through the OpenXR action system (Touch controllers;

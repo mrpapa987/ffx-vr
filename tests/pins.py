@@ -1222,14 +1222,14 @@ check('C: ffxvr_log_dir (ABI 80) takes the folder once, before the first line; a
       'extern "C" __declspec(dllexport) int ffxvr_log_dir(const wchar_t* dir)' in native
       and 'if (g_log_dir_state != 0 || g_log_state != 0) return -1;' in native
       and 'const bool early = InterlockedCompareExchange(&g_log_dir_state, 2, 0) == 0;' in native
-      and 'this line came before the mod named Fahrenheit\'s session logs folder' in native and 'constexpr int FFXVR_ABI = 81;' in native)
+      and 'this line came before the mod named Fahrenheit\'s session logs folder' in native and 'constexpr int FFXVR_ABI = 82;' in native)
 ln_body = mod_cs[mod_cs.find('private void load_native('):mod_cs.find('private void clear_native_fns(')]
 after_ok = ln_body[ln_body.find('_native_ok = true;'):]
 check('C: managed finds the folder at init before loading the native DLL, and gives it to the DLL as the first call after the ABI check',
       0 <= init_body.find('log_dir_find(mod_context);') < init_body.find('load_native(mod_context);')
       and re.match(r'_native_ok = true;\s*log_dir_push\(mod_context\.Paths\.ModDir\.FullName\);', after_ok) is not None
       and '_fn_log_dir = (delegate* unmanaged[Cdecl]<char*, int>)req("ffxvr_log_dir");' in mod_cs and '_fn_log_dir = null;' in mod_cs
-      and 'const int k_abi = 81;' in mod_cs)
+      and 'const int k_abi = 82;' in mod_cs)
 check('C: the session folder is the newest logs\\yyyyMMdd_HHmmss (UTC) holding our module log, not older than the game process',
       'string mine = _module_type_name + ".log";' in ld_cs and '"yyyyMMdd_HHmmss"' in ld_cs and 'AssumeUniversal' in ld_cs
       and 'mod_context.Paths.ModDir.Parent?.Parent?.FullName' in ld_cs and 'Path.Join(fh, "logs")' in ld_cs
@@ -1382,8 +1382,8 @@ check('settings: no managed code path writes ffxvr.ini (its name is only in sett
       all(rel == 'src/managed/settings_state.cs' for rel, _ in ini_lits) and len(ini_lits) == 2
       and not any(re.search(r'\.tmp"|\.bak"|bak-keep', cs_code(t)) for t in cs_all.values()),
       ', '.join(f'{r}:{n}' for r, n in ini_lits))
-check('settings: the native DLL reads no settings file (values only come pushed from managed); the ABI is 81 (fh-polish\'s ffxvr_data_dir)',
-      not re.search(r'ffxvr\.ini|GetPrivateProfile|FFXVR\.FFXVRModule', native_code) and 'constexpr int FFXVR_ABI = 81;' in native)
+check('settings: the native DLL reads no settings file (values only come pushed from managed); the ABI is 82 (issues-67\'s ffxvr_ui_set; 81: fh-polish\'s ffxvr_data_dir)',
+      not re.search(r'ffxvr\.ini|GetPrivateProfile|FFXVR\.FFXVRModule', native_code) and 'constexpr int FFXVR_ABI = 82;' in native)
 # The tools: one helper; nothing builds ffxvr.ini's path but it
 tools_ps = [f for f in ps_files if f != 'tools/paths.ps1']
 own_ini = []
@@ -1608,7 +1608,7 @@ check('data: the state folder goes to native as the call right after ffxvr_log_d
       re.search(r'log_dir_push\(mod_context\.Paths\.ModDir\.FullName\);[^\n]*\n\s*data_dir_push\(\);', mod_cs) is not None
       and '_fn_data_dir = (delegate* unmanaged[Cdecl]<char*, int>)req("ffxvr_data_dir");' in mod_cs and '_fn_data_dir = null;' in mod_cs
       and 'extern "C" __declspec(dllexport) int ffxvr_data_dir(const wchar_t* dir)' in native
-      and 'constexpr int FFXVR_ABI = 81;' in native and 'const int k_abi = 81;' in mod_cs)
+      and 'constexpr int FFXVR_ABI = 82;' in native and 'const int k_abi = 82;' in mod_cs)
 nat_c = re.sub(r'//[^\n]*', '', native)
 fdp = nat_c[nat_c.find('static void fmv_depth_path('):]
 fdp = fdp[:fdp.find('\n}\n') + 3]
@@ -1766,7 +1766,7 @@ check('hitch_ms: an ini key (default 25, 0..250), a Developer control with its t
       and re.search(r'ui_slider_int\("hitch_ms", "[^"]*\(hitch_ms\)[^"]*", ref _hitch_ms, 0, 250, "[^"]*", UiTag\.None, k_hitch_tip', cpu_cs) is not None
       and 'k_cpu_settings = 4;' in cpu_cs and 'v[3] = _hitch_ms;' in cpu_cs and 'v[18] = _hitch_ms;' in cpu_cs
       and 'if (n > M_N + 3) hw_thr_set(v[M_N + 3]);' in native and 'if (k > 3) hw_thr_set(v[3]);' in native
-      and 'static volatile LONG g_hw_thr_ms = 25;' in native and 'constexpr int FFXVR_ABI = 81;' in native and 'const int k_abi = 81;' in mod_cs)
+      and 'static volatile LONG g_hw_thr_ms = 25;' in native and 'constexpr int FFXVR_ABI = 82;' in native and 'const int k_abi = 82;' in mod_cs)
 _hb = native.find('static void hw_begin(LONGLONG q2) {')
 hw_begin = native[_hb:native.find('static void hw_mark(const char* name)', _hb)]
 check('the hitch watch stays on in the Release logging profile: hw_begin is gated by hitch_ms alone (not diag_verbose or a diagnostic key), and so are the phase timers with it',

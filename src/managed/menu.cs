@@ -502,6 +502,10 @@ public sealed unsafe partial class FFXVRModule {
         ui_check("ui_panel", "Game menus and subtitles on a floating panel", ref _ui_on, UiTag.None, "The game's menus, subtitles and HUD on their own panel in front of you.");
         ui_slider("ui_distance", "Panel distance (m)##uip", ref _ui_dist, 0.5f, 4f, "%.2f", UiTag.Common, null, 160f); ui_same();
         ui_slider("ui_width", "size (m)##uip", ref _ui_width, 0.5f, 4f, "%.2f", UiTag.Common, "The panel's width.", 160f);
+        ui_slider("ui_height", "Panel height (m)##uip", ref _ui_height, -0.5f, 0.5f, "%.2f", UiTag.Common,
+                  "Raises (+) or lowers (-) the panel's centre from straight ahead, in metres at the panel distance (it keeps its angle when the panel comes closer). Raise it if the battle bar or the subtitles at the bottom sit too low. 0 = straight ahead.", 160f); ui_same();
+        ui_slider("ui_tilt", "tilt (deg)##uip", ref _ui_tilt, -30f, 30f, "%.0f", UiTag.Common,
+                  "+ tips the panel's top toward you (it faces down at your eyes: for a raised panel); - tips it back (it faces up, like a lectern: for a lowered one). 0 = upright.", 160f);
         if (_ui_on) uidepth_ui();   // in front of nearby objects, the dark backing (uidepth.cs)
         dream_ui();                 // the flashback filter (dream_overlay.cs)
         ImGui.TextWrapped("Painted rooms (huts):"); ui_same();

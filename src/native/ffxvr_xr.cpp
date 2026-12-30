@@ -1009,6 +1009,12 @@ bool extra_base_ready() {
     if (!g_last_sent.base || !g_held.have) return false;
     return g_held.use_screen ? (g_eye[2].ever_released && (!g_held.stereo || g_eye[5].ever_released)) : (g_eye[0].ever_released && g_eye[1].ever_released);
 }
+/// issue #7: the head-locked UI panel's (and ImGui layer's) orientation, `tilt` radians about the view's x axis: + turns the
+/// quad's top toward the eyes (its front, +z, then faces down). Not finite: upright.
+XrQuaternionf ui_tilt_q(float tilt) {
+    if (!std::isfinite(tilt) || tilt == 0.f) return { 0, 0, 0, 1 };
+    return { sinf(0.5f * tilt), 0, 0, cosf(0.5f * tilt) };
+}
 
 } // namespace
 
@@ -1104,8 +1110,8 @@ void xr_frame(ID3D11Texture2D* eye1, ID3D11Texture2D* eye2, const XrFovTan used[
             uiq.subImage.swapchain = g_eye[3].sc;
             uiq.subImage.imageRect.offset = { 0, 0 };
             uiq.subImage.imageRect.extent = { static_cast<int32_t>(g_eye[3].w), static_cast<int32_t>(g_eye[3].h) };
-            uiq.pose.orientation = { 0, 0, 0, 1 };
-            uiq.pose.position = { 0, 0, -ui->dist };
+            uiq.pose.orientation = ui_tilt_q(ui->tilt);                          // issue #7: the panel's tilt and height (XrUiPanel)
+            uiq.pose.position = { 0, ui->up_tan * ui->dist, -ui->dist };
             uiq.size = { ui->width, ui->width * 9.f / 16.f };
             g_held.have_ui = true; g_held.ui_age = 0; g_held.uiq = uiq;
         }
@@ -1159,8 +1165,8 @@ void xr_frame(ID3D11Texture2D* eye1, ID3D11Texture2D* eye2, const XrFovTan used[
             }
             else {
                 imq.space = g_view_space;
-                imq.pose.orientation = { 0, 0, 0, 1 };
-                imq.pose.position = { 0, 0, -(ui->im_dist * 0.95f) };   // uidepth: the settings' distance, not the UI panel's adaptive one
+                imq.pose.orientation = ui_tilt_q(ui->tilt);   // issue #7: lies over the UI panel, so its height and tilt too
+                imq.pose.position = { 0, ui->up_tan * ui->im_dist * 0.95f, -(ui->im_dist * 0.95f) };   // uidepth: the settings' distance, not the UI panel's adaptive one
                 imq.size = { ui->im_width * 0.95f, ui->im_width * 0.95f * 9.f / 16.f };
             }
             g_held.have_imgui = true; g_held.imgui_age = 0; g_held.imq = imq;
