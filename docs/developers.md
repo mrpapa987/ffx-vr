@@ -34,4 +34,4 @@ alone if another mod changed them; the import and vtable slots are chained (what
 [docs/native-patches.md](native-patches.md) lists every one: the address, the bytes before and after, when it is
 written, and the setting that turns it off (the culling ones: F8 > View > Graphics & performance, `cull_dist` and
 `cull_scene`; the overdrive ones: F8 > Overdrives, the "Hide the game's ..." boxes). To run without any of them, take
-`ffxvr` out of `fahrenheit\mods\loadorder`. None of them is a place Fahrenheit 1.0.0 hooks itself.
+`ffxvr` out of `fahrenheit\mods\loadorder`. None of them is a place Fahrenheit (1.0.0 or 1.1.0) hooks itself.
