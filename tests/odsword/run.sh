@@ -12,6 +12,8 @@
 #   6. tests/pad/cinema_chord_test.cpp (issues-67): the 3D cinema chord of ffxvr_pad.h (pad::CinemaChord).
 #   7. tests/pad/cinema_grab_test.cpp (cinema-grab): the 3D cinema screen's grab of ffxvr_pad.h (pad::CinemaGrab, the grips'
 #      quick-squeeze side with the cinema flag).
+#   8. tests/pad/cinema_glue_test.cpp (cinema-grab): its glue in ffxvr_native.cpp (cinema_grab_input and the exports), cut out by
+#      tests/pad/cut_cinema.py and driven behind stand-ins.
 set -e
 here="$(cd "$(dirname "$0")" && pwd)"
 tmp="${TMPDIR:-/tmp}"
@@ -30,3 +32,6 @@ g++ -std=c++17 -O1 -Wall -Wextra -I"$here/../../src/native" "$here/../pad/cinema
 "$tmp/ffxvr_cinema_chord_test"
 g++ -std=c++17 -O1 -Wall -Wextra -I"$here/../../src/native" "$here/../pad/cinema_grab_test.cpp" -o "$tmp/ffxvr_cinema_grab_test"
 "$tmp/ffxvr_cinema_grab_test"
+python3 "$here/../pad/cut_cinema.py" "$here/../.." "$tmp/cinema_glue.inc"
+g++ -std=c++17 -O1 -Wall -Wextra -I"$here/../../src/native" -I"$tmp" "$here/../pad/cinema_glue_test.cpp" -o "$tmp/ffxvr_cinema_glue_test"
+"$tmp/ffxvr_cinema_glue_test"
