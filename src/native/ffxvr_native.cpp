@@ -9532,9 +9532,13 @@ static int dream_rule(int idx, const char** tag) {
                                g_dream_desc_len ? ", " : "", g_ui_draws_frame, layer ? "layer" : "speck", tx, g_draw_n, x0, y0, x1, y1, w, h, col);
         if (k > 0) { g_dream_desc_len += static_cast<size_t>(k); if (g_dream_desc_len >= sizeof(g_dream_desc_f)) g_dream_desc_len = sizeof(g_dream_desc_f) - 1; }
     }
-    if (g_dream_mode == 0) { *tag = layer ? "DREAM layer (headset: on the panel, mode 0)" : "DREAM speck (headset: on the panel, mode 0)"; return k_dream_pass; }
+    // cinema-subs review: on the 3D cinema screen the filter is part of the picture, as it was before that screen split its UI pass
+    // off: the layer and the specks drawn into both eye images, whatever dream_overlay says (its choices are for the 3D view; mode 1,
+    // the default, would hide it from the cinema screen, mode 0 would put it on the text layer in front of the screen)
+    const bool cinema = g_screen3d_now;
+    if (g_dream_mode == 0 && !cinema) { *tag = layer ? "DREAM layer (headset: on the panel, mode 0)" : "DREAM speck (headset: on the panel, mode 0)"; return k_dream_pass; }
     int ret = 0; const char* tg = layer ? "DREAM layer (headset: hidden)" : "DREAM speck (headset: hidden)";
-    if (g_dream_mode == 2 && layer) {
+    if ((g_dream_mode == 2 && layer) || cinema) {
         // Mode 2: the eye images have the scene resolve's size, which is the game's viewport for the UI pass. A viewport of any
         // other size or origin would draw the layer misplaced: the eye pass is skipped then (counted), never re-set.
         bool ok = g_ctx != nullptr && g_eye1_final != nullptr && g_eye1_final_rtv != nullptr && g_eye2_final_rtv != nullptr;
@@ -9551,7 +9555,7 @@ static int dream_rule(int idx, const char** tag) {
                 if (bd.AlphaToCoverageEnable) { g_dream_blend_now = dream_blend_no_a2c(bd); if (g_dream_blend_now) g_dream_w.a2c++; else ok = false; }
             }
         }
-        if (ok) { g_dream_eye_now = true; ret = 2; tg = "DREAM layer (headset: per eye)"; }
+        if (ok) { g_dream_eye_now = true; ret = 2; tg = cinema ? (layer ? "DREAM layer (3D cinema screen: in the picture, per eye)" : "DREAM speck (3D cinema screen: in the picture, per eye)") : "DREAM layer (headset: per eye)"; }
         else { g_dream_w.eye_skips++; tg = "DREAM layer (headset: hidden; the eye pass skipped: viewport, eye images or blend)"; }
     }
     if (g_frame_live) ui_census_draw(idx, tg);
