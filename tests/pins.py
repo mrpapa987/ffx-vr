@@ -1604,35 +1604,73 @@ check('check-setup: the advice for a crash in fps60_ffx! names CFG-MENU=0 first,
       and "Add-CsResult $rl 'Run log' \"$ran ended with $code (an access violation) in FFX-60fps (fps60_ffx! in the stack)\" $fpsFix" in cs
       and 'CFG-MENU' in (ps_string(cs, 'CsFps60Note') or re.search(r'\$CsFps60Note = "([^"]*)"', cs).group(1)))
 
-a = im.find("# ---------------------------------------------------------------- FFX-60fps's CFG-MENU")
+a = im.find("# ---------------------------------------------------------------- FFX-60fps's CFG-MENU and PERF-002")
 b = im.find('# ---------------------------------------------------------------- the setup check')
 f60 = im[a:b] if 0 < a < b else ''
 f60c = ps_code(f60)
-i_sw, i_con, i_rh, i_run, i_yes = (f60.find('} elseif ($SetFps60CfgMenuOff) {'), f60.find('} elseif (-not (Test-InstallConsole)) {'),
-                                   f60.find("Read-Host '  Set CFG-MENU=0 in fps60.ini now? [y/N]'"),
-                                   f60.find('if ($f60Yes -and (Get-FfxvrGameProcess $FfxvrRootExes).Count -gt 0) {'), f60.find('if ($f60Yes) {'))
+# One offer for both rows (0.3.0-alpha.1): a switch is the yes for its own row, the rest are asked about in one Read-Host
+# (in a console only), then one backup and one write of every row set.
+i_utf, i_sw, i_con, i_rh, i_run, i_yes = (f60.find('if ($f60.Utf16) {'), f60.find("if (($x.Name -eq 'CFG-MENU' -and $SetFps60CfgMenuOff) -or ($x.Name -eq 'PERF-002' -and $SetFps60Perf002Off)) { $f60Set += $x.Name }"),
+                                          f60.find('if (-not (Test-InstallConsole)) {'),
+                                          f60.find('try { $a = Read-Host "  Set $f60AskAll in fps60.ini now? [y/N]" } catch { $a = \'\' }'),
+                                          f60.find('if ($f60Yes -and (Get-FfxvrGameProcess $FfxvrRootExes).Count -gt 0) {'), f60.find('if ($f60Yes) {'))
 i_bak, i_ok, i_wr = (f60.find('try { Copy-Item -LiteralPath $f60File -Destination $f60Bak -ErrorAction Stop;'), f60.find('if ($f60Ok) {'),
-                     f60.find('[IO.File]::WriteAllBytes($f60Full, [Text.Encoding]::GetEncoding(28591).GetBytes($f60New.Text))'))
-check('install-mod: fps60.ini changes only after "y" or -SetFps60CfgMenuOff, and not while the game or its launcher runs',
-      bool(f60) and "[switch]$Force, [switch]$SetFps60CfgMenuOff," in im
-      and f60c.count('$f60Yes = $true') == 2 and "if (\"$a\".Trim() -match '^(?i)(y|yes)$') { $f60Yes = $true }" in f60
-      and re.search(r"\} elseif \(\$SetFps60CfgMenuOff\) \{\s*Write-Host '  -SetFps60CfgMenuOff: yes, setting it\.'\s*\$f60Yes = \$true\s*\}", f60) is not None
-      and 0 < i_sw < i_con < i_rh < i_run < i_yes < i_wr and f60.find('if ($f60.Utf16) {') < i_sw
-      and 'if ($NonInteractive) { return $false }' in im and "\"$a\".Trim()" in f60 and "$a = ''" in f60
-      and ps_code(im).count('WriteAllBytes') == 1 and ps_code(im).count('Set-FfxvrFps60CfgMenuOff') == 1)
-check('install-mod: fps60.ini is copied to fps60.ini.ffxvr-bak first (once, never over an existing one; no write when that fails), then one line changes',
+                     f60.find('[IO.File]::WriteAllBytes($f60Full, [Text.Encoding]::GetEncoding(28591).GetBytes($f60Text))'))
+check('install-mod: fps60.ini changes only after "y" or the row\'s own switch (-SetFps60CfgMenuOff, -SetFps60Perf002Off), and not while the game or its launcher runs',
+      bool(f60) and "[switch]$Force, [switch]$SetFps60CfgMenuOff," in im and '[switch]$SetFps60Perf002Off,' in im
+      and "foreach ($f60Name in @('CFG-MENU', 'PERF-002')) {" in f60 and '$f60r = Get-FfxvrFps60Row $f60.Text $f60Name' in f60
+      and "if ($f60r.State -eq 'off') { continue }" in f60
+      and f60c.count('$f60Set +=') == 2 and 'if ("$a".Trim() -match \'^(?i)(y|yes)$\') { $f60Set += $f60Ask }' in f60
+      and '$f60Yes = ($f60Set.Count -gt 0)' in f60 and '$f60Set = @()\n                } else {' in f60.replace('\r\n', '\n')
+      and 0 < i_sw < i_utf < i_con < i_rh < i_run < i_yes < i_wr
+      and 'if ($NonInteractive) { return $false }' in im and "$a = ''" in f60
+      and ps_code(im).count('WriteAllBytes') == 1 and ps_code(im).count('Set-FfxvrFps60RowOff') == 1
+      and 'Set-FfxvrFps60CfgMenuOff' not in ps_code(im))
+check('install-mod: fps60.ini is copied to fps60.ini.ffxvr-bak first (once, never over an existing one; no write when that fails), then only the rows set change, in one write',
       "$f60Bak = $f60File + '.ffxvr-bak'" in f60 and 0 < i_yes < i_bak < i_ok < i_wr
       and 'if ($f60Have -and -not (Test-Path -LiteralPath $f60Bak)) {' in f60
       and "catch { $f60Ok = $false;" in f60 and re.search(r'Copy-Item[^\n]*\$f60Bak[^\n]*-Force', f60) is None
-      and '$f60New = Set-FfxvrFps60CfgMenuOff $f60.Text' in f60 and 'Remove-Item' not in f60)
-check('install-mod: the CFG-MENU part is in a try whose catch only prints (a failure there never fails the install); build-fps60 checks its result with Get-FfxvrFps60CfgMenu',
+      and re.search(r'foreach \(\$f60Name in \$f60Set\) \{\s*\$f60New = Set-FfxvrFps60RowOff \$f60Text \$f60Name[^\n]*\n\s*\$f60Text = \$f60New\.Text', f60) is not None
+      and f60.find('$f60Text = $f60.Text') < f60.find('foreach ($f60Name in $f60Set) {') < i_bak and 'Remove-Item' not in f60)
+check('install-mod: the CFG-MENU / PERF-002 part is in a try whose catch only prints (a failure there never fails the install); build-fps60 checks its result with Get-FfxvrFps60CfgMenu and Get-FfxvrFps60Perf002',
       "try {\n    if (Test-Path -LiteralPath (Join-Path $game 'fps60_ffx.dll')) {" in im.replace('\r\n', '\n')
-      and re.search(r"\n\} catch \{ Write-Host ''; Write-Host \"  FFX-60fps's CFG-MENU was not checked [^\n]*\}\r?\n", im) is not None
-      and "if ((Get-FfxvrFps60CfgMenu $text).State -ne 'off') { Log 'WARNING:" in read('tools/build-fps60.ps1'))
+      and re.search(r"\n\} catch \{ Write-Host ''; Write-Host \"  FFX-60fps's CFG-MENU and PERF-002 were not checked [^\n]*\}\r?\n", im) is not None
+      and "if ((Get-FfxvrFps60CfgMenu $text).State -ne 'off') { Log 'WARNING:" in read('tools/build-fps60.ps1')
+      and "if ((Get-FfxvrFps60Perf002 $text).State -ne 'off') { Log 'WARNING:" in read('tools/build-fps60.ps1'))
 gs = read('tools/game-settings.ps1')
 check('game-settings -Profile vr -Fps: CFG-MENU=0 through Set-FfxvrFps60CfgMenuOff, under the same backup; -Profile flat keeps it off',
       '$fcm = Set-FfxvrFps60CfgMenuOff $fnew' in gs and gs.find('$fcm = Set-FfxvrFps60CfgMenuOff $fnew') < gs.find('[IO.File]::WriteAllBytes($fini, $latin1.GetBytes($fnew))')
       and '$keep = Set-FfxvrFps60CfgMenuOff $now.Text' in gs and "$wasOff = ($null -ne $was.Text) -and ((Get-FfxvrFps60CfgMenu $was.Text).State -eq 'off')" in gs)
+
+# ---------------------------------------------------------------------------------------------------------------------
+print()
+print('FFX-60fps: PERF-002=0 (0.3.0-alpha.1)')
+# ---------------------------------------------------------------------------------------------------------------------
+# FFX-60fps's PERF-002 row (on by default in every version; its shipped fps60.ini says PERF-002=1) steps the frame rate
+# down when it thinks the PC cannot hold it; in VR it takes the headset's frame pacing for that and held 60 fps through
+# battles on the owner's PC. Handled as CFG-MENU is: read and set through paths.ps1 (the shared row functions, above),
+# check-setup PASS off / WARN otherwise and writing nothing, Install.cmd's one offer (above), game-settings -Fps sets it
+# (and -Profile flat gives the backup's value back: it is a VR setting), build-fps60 sets it, and the docs say it.
+cs_pc = ps_code(cs)
+check('check-setup: reads PERF-002 through paths.ps1 (PASS off; WARN on, not a number, no line, no [rows] or no fps60.ini) and writes nothing',
+      '$p2i = Read-FfxvrFps60Ini $fini' in cs and '$p2r = Get-FfxvrFps60Perf002 $p2i.Text' in cs
+      and "if ($p2r.State -eq 'off') { Add-CsResult PASS 'PERF-002'" in cs
+      and len(re.findall(r"Add-CsResult WARN 'PERF-002' \"on \(", cs)) == 5 and "$p2Fix = 'set PERF-002=0 under [rows] in fps60.ini" in cs
+      and cs.find("Add-CsResult WARN 'CFG-MENU'") < cs.find("Add-CsResult WARN 'PERF-002'") < cs.find("Write-CsSection 'Game settings'")
+      and not any(f in cs_pc for f in ('Set-FfxvrFps60Perf002Off', 'Set-FfxvrFps60RowOff', 'Set-FfxvrFps60CfgMenuOff'))
+      and 'PERF-002=0' in (re.search(r'\$CsFps60Note = "([^"]*)"', cs).group(1)))
+fl = gs[gs.find("if ($Profile -eq 'flat') {"):gs.find('else {\n    # -Fps') if 'else {\n    # -Fps' in gs else gs.find("else {\r\n    # -Fps")]
+check('game-settings -Profile vr -Fps: PERF-002=0 through Set-FfxvrFps60Perf002Off, after CFG-MENU and under the same backup and write; -Profile flat gives the backup\'s value back',
+      '$fp2 = Set-FfxvrFps60Perf002Off $fnew' in gs
+      and gs.find('$fcm = Set-FfxvrFps60CfgMenuOff $fnew') < gs.find('$fp2 = Set-FfxvrFps60Perf002Off $fnew') < gs.find('[IO.File]::WriteAllBytes($fini, $latin1.GetBytes($fnew))')
+      and gs.find('$fnew = $fp2.Text') > 0 and bool(fl) and 'Perf002' not in ps_code(fl))
+bf = read('tools/build-fps60.ps1')
+check('build-fps60: PERF-002=0 through Set-FfxvrFps60Perf002Off after CFG-MENU, before the one Set-Content',
+      0 < bf.find("(Get-FfxvrFps60CfgMenu $text).State") < bf.find('$p2 = Set-FfxvrFps60Perf002Off $text') < bf.find('Set-Content -LiteralPath $ini -Value $text -NoNewline'))
+p2_docs = ['README.md', 'INSTALL-ALPHA.md', 'packaging/README-zip.md', 'docs/setup.md', '.github/release-template.md', 'docs/tester-checklist.md']
+miss = [rel for rel in p2_docs if '`PERF-002=0`' not in read(rel)] + ([] if '`PERF-002=0`' in entry else ['CHANGELOG entry'])
+check('the docs say PERF-002=0 for VR (README, INSTALL-ALPHA, the zip\'s README, setup.md, the release template, the tester checklist, the CHANGELOG entry)',
+      not miss and all('-SetFps60Perf002Off' in read(rel) for rel in ('packaging/README-zip.md', 'docs/setup.md')), ', '.join(miss) or 'ok')
 
 # ---------------------------------------------------------------------------------------------------------------------
 # fh-polish (0.2.0-alpha.2): the player's own data (own hand packs, FMV depth, bone labels) in Fahrenheit's state folder for

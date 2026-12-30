@@ -13,7 +13,7 @@
 # runtime and the Visual C++ Redistributable: x86 a FAIL when missing, x64 a WARN); the 32-bit OpenXR runtime and implicit
 # API layers; the installed mod (files, version against this zip, the load order, where its settings are and whether the old
 # ffxvr.ini was moved, diagnostics left on); Fahrenheit's newest session log and FFX VR's (a hook that could not be
-# installed) and its newest crash log; FFX-60fps (found or not, fps=, CFG-MENU, its
+# installed) and its newest crash log; FFX-60fps (found or not, fps=, CFG-MENU, PERF-002, its
 # dbghelp.dll loader); GameSetting.ini (V-Sync, the resolution); the Virtual Desktop Streamer; RivaTuner (RTSS) running,
 # and Special K running or its SpecialK32.dll in the game folder (an INFO line is always printed, found or not; a
 # Special K DLL in the game folder under another name is not detected); the PC's game controllers (GitHub #4: one that
@@ -39,8 +39,9 @@ $ErrorActionPreference = 'Continue'
 # FFX-60fps (review m5): the check cannot tell one FFX-60fps version from another, so it reports what is there. 21 Dec 2026:
 # its startup crash under Fahrenheit (the testers' 0xC0000005) comes from its CFG-MENU row, on by default (tools\paths.ps1,
 # above Get-FfxvrFps60CfgMenu); CFG-MENU=0 under [rows] in fps60.ini avoids it, so that line is checked (read only: the
-# file is never written here). The developer ran FFX-60fps 0.13 that way with FFX VR on 20 Dec 2026.
-$CsFps60Note = "optional; tested with FFX-60fps 0.13 and CFG-MENU=0 under [rows] in its fps60.ini (README.md, section 3)"
+# file is never written here). The developer ran FFX-60fps 0.13 that way with FFX VR on 20 Dec 2026. 0.3.0-alpha.1: its
+# PERF-002 row is checked the same way (on by default; in VR it steps the rate down wrongly), PASS off, WARN otherwise.
+$CsFps60Note = "optional; tested with FFX-60fps 0.13 and CFG-MENU=0 and PERF-002=0 under [rows] in its fps60.ini (README.md, section 3)"
 $CsSteamAppId = '359870'   # FINAL FANTASY X/X-2 HD Remaster
 
 # ---------------------------------------------------------------- the Windows-only calls (replaced by the unit test)
@@ -606,6 +607,26 @@ function Invoke-FfxvrSetupCheck {
                     elseif ($cmr.Found) { Add-CsResult WARN 'CFG-MENU' "on (CFG-MENU=$($cmr.Value) in fps60.ini is not a number, so FFX-60fps uses its default, on): $cfgWhy" $cfgFix $cfgNote }
                     elseif ($cmr.Rows) { Add-CsResult WARN 'CFG-MENU' "on (fps60.ini has no CFG-MENU line in its first [rows] section, which is the one FFX-60fps reads; on is its default): $cfgWhy" $cfgFix $cfgNote }
                     else { Add-CsResult WARN 'CFG-MENU' "on (fps60.ini has no [rows] section that FFX-60fps reads, and on is its default): $cfgWhy" $cfgFix $cfgNote }
+                }
+            }
+            # PERF-002 (0.3.0-alpha.1; on unless [rows] says PERF-002=0, and FFX-60fps's own fps60.ini says PERF-002=1): it steps
+            # the rate down when it thinks the PC cannot hold it. In VR it takes the headset's pacing for a slow PC and holds a
+            # lower rate (60 at fps=90) through battles. Read as FFX-60fps reads it (paths.ps1), like CFG-MENU; never written.
+            $p2Fix = 'set PERF-002=0 under [rows] in fps60.ini in the game folder, or run Install.cmd, which offers to do it'
+            $p2Note = "FFX-60fps then keeps the fps= rate of fps60.ini; if the PC cannot hold it, set a lower fps= there (README.md, section 3)"
+            $p2Why = "in VR it takes the headset's frame pacing for a slow PC and steps the frame rate down (90 to 60), mostly in battles"
+            if (-not (Test-Path -LiteralPath $fini)) { Add-CsResult WARN 'PERF-002' "on (no fps60.ini, and on is FFX-60fps's default): $p2Why" $p2Fix $p2Note }
+            else {
+                $p2i = Read-FfxvrFps60Ini $fini
+                if ($null -eq $p2i.Text) { Add-CsResult WARN 'PERF-002' "fps60.ini could not be read ($($p2i.Error))" 'close the game, then check again' }
+                else {
+                    $p2r = Get-FfxvrFps60Perf002 $p2i.Text
+                    if ($p2i.Utf16) { $p2Fix = 'set PERF-002=0 under [rows] in fps60.ini in the game folder (in Notepad: the file is UTF-16, which Install.cmd does not edit)' }
+                    if ($p2r.State -eq 'off') { Add-CsResult PASS 'PERF-002' "off (PERF-002=$($p2r.Value) under [rows] in fps60.ini)" }
+                    elseif ($p2r.State -eq 'on') { Add-CsResult WARN 'PERF-002' "on (PERF-002=$($p2r.Value) in the first [rows] section of fps60.ini): $p2Why" $p2Fix $p2Note }
+                    elseif ($p2r.Found) { Add-CsResult WARN 'PERF-002' "on (PERF-002=$($p2r.Value) in fps60.ini is not a number, so FFX-60fps uses its default, on): $p2Why" $p2Fix $p2Note }
+                    elseif ($p2r.Rows) { Add-CsResult WARN 'PERF-002' "on (fps60.ini has no PERF-002 line in its first [rows] section, which is the one FFX-60fps reads; on is its default): $p2Why" $p2Fix $p2Note }
+                    else { Add-CsResult WARN 'PERF-002' "on (fps60.ini has no [rows] section that FFX-60fps reads, and on is its default): $p2Why" $p2Fix $p2Note }
                 }
             }
         }

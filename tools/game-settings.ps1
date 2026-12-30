@@ -7,12 +7,15 @@
 #
 #   -Profile vr     Resolution=2560*1440, MSAA=4, and a ScreenMode that can show that size (below)
 #   -Profile flat   restore GameSetting.ini.flat-backup (made the first time vr is applied), and fps60.ini from
-#                   fps60.ini.flat-backup when -Fps ever made one (CFG-MENU=0 is kept when it was set: below)
+#                   fps60.ini.flat-backup when -Fps ever made one (CFG-MENU=0 is kept when it was set: below; PERF-002
+#                   goes back to what the backup has, as it is a VR setting only)
 #   -Fps <n>        (vr only, optional) also set fps= in FFX-60fps's fps60.ini next to FFX.exe (60..240, a multiple of
-#                   30; e.g. -Fps 90 with Virtual Desktop at 90 Hz), and CFG-MENU=0 under [rows] (FFX-60fps's own rows in
+#                   30; e.g. -Fps 90 with Virtual Desktop at 90 Hz), CFG-MENU=0 under [rows] (FFX-60fps's own rows in
 #                   the game's Config page start too early under Fahrenheit and close the game at startup; its settings
-#                   stay in fps60.ini). Only those two lines change (CFG-MENU=0 is added when it is not there: paths.ps1
-#                   Set-FfxvrFps60CfgMenuOff), the file is otherwise kept byte for byte; a backup is made the first time.
+#                   stay in fps60.ini) and PERF-002=0 under [rows] (0.3.0-alpha.1: with it on, FFX-60fps takes the
+#                   headset's frame pacing for a slow PC and steps the rate down, 90 to 60). Only those three lines change
+#                   (CFG-MENU=0 and PERF-002=0 are added when they are not there: paths.ps1 Set-FfxvrFps60CfgMenuOff and
+#                   Set-FfxvrFps60Perf002Off), the file is otherwise kept byte for byte; a backup is made the first time.
 #                   Without -Fps the file is not touched.
 #   -Width/-Height/-Msaa   override the vr numbers, e.g. -Width 3200 -Height 1800 -Msaa 4
 #   -ScreenMode auto|fullscreen|borderless|window   (vr only; default auto)
@@ -116,6 +119,7 @@ if ($Profile -eq 'flat') {
     if ($fini -and (Test-Path -LiteralPath "$fini.flat-backup")) {   # only when -Fps made one
         # CFG-MENU=0 is not a VR setting: with FFX-60fps's Config-page rows on, the game closes at startup under Fahrenheit
         # whatever the profile. So when it is off now and the backup has it on, it stays off (the one line, as -Fps sets it).
+        # PERF-002=0 is a VR setting (on a monitor its step-down does what it is meant to), so it comes back as the backup has it.
         $was = Read-FfxvrFps60Ini $fini
         $wasOff = ($null -ne $was.Text) -and ((Get-FfxvrFps60CfgMenu $was.Text).State -eq 'off')
         Copy-Item -LiteralPath "$fini.flat-backup" -Destination $fini -Force
@@ -221,19 +225,22 @@ else {
         if ($missing.Count -gt 0) { $msg += " (not set: $($missing -join ', '))" }
     }
     Write-Host $msg
-    if ($Fps -ne 0) {   # the one fps= line (the first) and the one CFG-MENU line under [rows], nothing else; the backup the first time
+    if ($Fps -ne 0) {   # the one fps= line (the first) and the CFG-MENU and PERF-002 lines under [rows], nothing else; the backup the first time
         $re = New-Object System.Text.RegularExpressions.Regex('(?mi)^(fps[ \t]*=[ \t]*)\d+')
         $fnew = $re.Replace($ftext, ('${1}' + $Fps), 1)
         $fpsSame = $fnew -ceq $ftext
         $fcm = Set-FfxvrFps60CfgMenuOff $fnew   # (paths.ps1: changes or adds that one line; the rest stays byte for byte)
         $fnew = $fcm.Text
-        if ($fnew -ceq $ftext) { Write-Host "fps60.ini: fps=$Fps and CFG-MENU=0 already" }
+        $fp2 = Set-FfxvrFps60Perf002Off $fnew   # (the same, for PERF-002)
+        $fnew = $fp2.Text
+        if ($fnew -ceq $ftext) { Write-Host "fps60.ini: fps=$Fps, CFG-MENU=0 and PERF-002=0 already" }
         else {
             if (-not (Test-Path -LiteralPath "$fini.flat-backup")) { Copy-Item -LiteralPath $fini -Destination "$fini.flat-backup"; Write-Host "Backed up $fini to $fini.flat-backup" }
             [IO.File]::WriteAllBytes($fini, $latin1.GetBytes($fnew))
             if ($fpsSame) { Write-Host "fps60.ini: fps=$Fps already" }
             else { Write-Host "fps60.ini: fps=$Fps (set the game's V-Sync off above 60, and Virtual Desktop to the same rate)" }
             if ($fcm.Changed) { Write-Host "fps60.ini: CFG-MENU=0 under [rows] (FFX-60fps's rows leave the game's Config page: with them on, the game closes at startup under Fahrenheit; its settings stay in fps60.ini)" }
+            if ($fp2.Changed) { Write-Host "fps60.ini: PERF-002=0 under [rows] (FFX-60fps keeps fps=${Fps} - with PERF-002 on it takes the headset's frame pacing for a slow PC and steps the rate down)" }
         }
     }
 }

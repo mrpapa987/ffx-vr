@@ -187,6 +187,12 @@ if ($text -match '(?mi)^CFG-MENU[ \t]*=') {
     Log 'WARNING: fps60.ini had no [rows] section; added one with CFG-MENU=0. Check fps60.log that the mod read it.'
 }
 if ((Get-FfxvrFps60CfgMenu $text).State -ne 'off') { Log 'WARNING: FFX-60fps would still read CFG-MENU as on (it reads only the first [rows] section): set CFG-MENU=0 there by hand, or the game closes at start under Fahrenheit.' }   # read as FFX-60fps reads it (paths.ps1)
+# PERF-002 (0.3.0-alpha.1; on by default, and the shipped fps60.ini says PERF-002=1): it steps the rate down when it thinks
+# the PC cannot hold it, and in VR it takes the headset's frame pacing for that and holds a lower rate through battles.
+# PERF-002=0 under the first [rows], as Install.cmd sets it (paths.ps1 Set-FfxvrFps60Perf002Off: one line, the rest kept).
+$p2 = Set-FfxvrFps60Perf002Off $text
+if ($p2.Changed) { $text = $p2.Text; Log "fps60.ini: PERF-002=0 ($($p2.How); FFX-60fps no longer steps the frame rate down in VR)" }
+if ((Get-FfxvrFps60Perf002 $text).State -ne 'off') { Log 'WARNING: FFX-60fps would still read PERF-002 as on: set PERF-002=0 under the first [rows] section by hand.' }
 Set-Content -LiteralPath $ini -Value $text -NoNewline
 Log ''
 Log 'Done. Start the game as usual (run-ffx.ps1); fps60.log in the game folder says what the mod found.'
