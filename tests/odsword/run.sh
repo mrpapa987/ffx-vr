@@ -14,6 +14,8 @@
 #      quick-squeeze side with the cinema flag).
 #   8. tests/pad/cinema_glue_test.cpp (cinema-grab): its glue in ffxvr_native.cpp (cinema_grab_input and the exports), cut out by
 #      tests/pad/cut_cinema.py and driven behind stand-ins.
+#   9. tests/s3text/s3text_test.cpp (cinema-subs): the game's text on the 3D cinema screen (ffxvr_s3text.h: when the UI pass is
+#      split off there, where the text layer's two quads go).
 set -e
 here="$(cd "$(dirname "$0")" && pwd)"
 tmp="${TMPDIR:-/tmp}"
@@ -35,3 +37,5 @@ g++ -std=c++17 -O1 -Wall -Wextra -I"$here/../../src/native" "$here/../pad/cinema
 python3 "$here/../pad/cut_cinema.py" "$here/../.." "$tmp/cinema_glue.inc"
 g++ -std=c++17 -O1 -Wall -Wextra -I"$here/../../src/native" -I"$tmp" "$here/../pad/cinema_glue_test.cpp" -o "$tmp/ffxvr_cinema_glue_test"
 "$tmp/ffxvr_cinema_glue_test"
+g++ -std=c++17 -O1 -Wall -Wextra -I"$here/../../src/native" "$here/../s3text/s3text_test.cpp" -o "$tmp/ffxvr_s3text_test"
+"$tmp/ffxvr_s3text_test"
